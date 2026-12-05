@@ -101,6 +101,14 @@ The design system's `:root` CSS variables (light and dark themes) live in `src/a
 
 Node 22, npm. All run from the repo root.
 
+A `justfile` wraps these plus docker compose, the pm UI and dev login. Run `just` to list recipes (`just setup`, `just dev`, `just check`, `just ci`, `just db-reset`, `just psql`, `just login <email>`, `just pm`). Install with the official installer:
+
+```bash
+curl --proto '=https' --tlsv1.2 -sSf https://just.systems/install.sh | bash -s -- --to ~/.local/bin
+```
+
+On Ubuntu 24.04+ or macOS, `sudo apt install just` / `brew install just` also work (22.04 has no apt package). Database recipes default `DATABASE_URL` to the compose Postgres on `localhost:5433`.
+
 - `npm install` — install deps
 - `npm run dev` — Next.js dev server on http://localhost:3000
 - `npm run build` — production build (standalone)
