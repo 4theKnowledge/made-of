@@ -312,6 +312,31 @@ export function GlyphShelf() {
   );
 }
 
+/** How-to-play glyph for the pantry (T-0395): a tile you've had, pulled
+ *  into the hold. */
+export function GlyphPantry() {
+  return (
+    <span aria-hidden="true" style={{ display: "flex", alignItems: "center", gap: 6 }}>
+      <span className="mt sm M">
+        <span className="d" />
+      </span>
+      <svg
+        viewBox="0 0 24 24"
+        width="18"
+        height="18"
+        style={{ fill: "none", stroke: "currentColor", strokeWidth: 2, strokeLinecap: "round", strokeLinejoin: "round" }}
+      >
+        <path d="M4 12h14M13 7l5 5-5 5" />
+      </svg>
+      <span style={{ display: "flex", padding: 3, border: "2px dashed var(--ink)", borderRadius: 4 }}>
+        <span className="mt sm M anim-rise">
+          <span className="d" />
+        </span>
+      </span>
+    </span>
+  );
+}
+
 export function GlyphGlow() {
   return (
     <span className="mc" aria-hidden="true">
