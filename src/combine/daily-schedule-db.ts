@@ -25,7 +25,12 @@ import {
   prevDay,
   rotationFor,
 } from "./daily-schedule";
-import { difficultyForUse, ensureDifficulty, type DifficultyStatus } from "./difficulty-db";
+import {
+  difficultyForUse,
+  difficultyStatus,
+  ensureDifficulty,
+  type DifficultyStatus,
+} from "./difficulty-db";
 import {
   buildManifest,
   type DifficultyMap,
@@ -163,7 +168,12 @@ export async function loadContext(
   let use = await difficultyForUse(bundle, themeCode);
   if (!use) {
     if (!opts.waitForDifficulty) {
-      throw new DifficultyNotReady({ state: "computing", done: 0, total: bundle.outputs.size });
+      const status = await difficultyStatus(bundle, themeCode);
+      throw new DifficultyNotReady(
+        status.state === "computing"
+          ? status
+          : { state: "computing", done: 0, total: bundle.outputs.size, hasPrevious: false },
+      );
     }
     const map = await ensureDifficulty(bundle, themeCode);
     use = { map, fresh: true, status: { state: "ready", computedAt: new Date().toISOString(), items: map.size } };

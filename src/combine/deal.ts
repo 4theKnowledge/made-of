@@ -27,10 +27,6 @@ import { pick, rand, type RngState } from "./rng";
 import { DISCOVERED_WEIGHT, softPool, type SoftPool } from "./progression";
 import type { ThemeBundle } from "./types";
 
-/** How many tools may sit on the board at once. The prototype's limit at
- *  cbPick line 3380–3381. */
-const MAX_TOOLS_ON_BOARD = 4;
-
 /** How many trays back the dealer remembers for anti-repetition. */
 const RECENT_TRAY_WINDOW = 2;
 
@@ -79,6 +75,12 @@ export interface DealerView {
   /** Items the player has discovered this run. Drives the reachability
    *  pool and the discovered-tile down-weight. */
   found: string[];
+  /** Daily starting-board tiles (T-0391). Count as known for the
+   *  reachability pool (so their partners get dealt) without counting as
+   *  discovered for the down-weight. Empty / absent for other modes. */
+  starters?: string[];
+  /** Hold-zone contents, so a tool parked in the hold isn't dealt again. */
+  hold?: Array<string | null>;
   /** Daily find-list (T-0245). When present + `manifestPartnerBias > 0`,
    *  the weighted pick multiplies tiles that are direct partners of
    *  unfound manifest items by `1 + partnerBias`. Null = no bias. */
@@ -172,8 +174,15 @@ export function applyDealerWeightHook(view: DealerView): DealerView {
 }
 
 /** Count how many of each reachable non-tool tile are on the board. */
+/** Ids the reachability pool treats as known: discoveries plus any daily
+ *  starters. Returns `found` itself when there are no starters so other
+ *  modes behave exactly as before. */
+function knownFor(view: DealerView): string[] {
+  return view.starters && view.starters.length > 0 ? [...view.found, ...view.starters] : view.found;
+}
+
 function tallyBoard(view: DealerView): Map<string, number> {
-  if (!view._softPool) view._softPool = softPool(view.bundle, view.found);
+  if (!view._softPool) view._softPool = softPool(view.bundle, knownFor(view));
   const inUse = view._softPool.pool;
   const counts = new Map<string, number>();
   for (const v of view.board) {
@@ -381,7 +390,7 @@ function heaviestPile(view: DealerView): { tile: string; count: number } | null 
 /** Pick ONE tile for the tray. Prefers tiles that fit the board; falls
  *  through weighted strategies on each roll. */
 export function pickOne(view: DealerView): string | null {
-  if (!view._softPool) view._softPool = softPool(view.bundle, view.found);
+  if (!view._softPool) view._softPool = softPool(view.bundle, knownFor(view));
   const sp = view._softPool;
   const ING = sp.pool;
   const BASE = sp.basePool;
@@ -392,13 +401,13 @@ export function pickOne(view: DealerView): string | null {
   const inTray = new Set(
     view.tray.filter((v): v is string => Boolean(v)),
   );
-  const toolsOut = view.board.filter(
-    (x) => x != null && view.bundle.tools.has(x),
-  ).length;
+  const inHold = new Set((view.hold ?? []).filter((v): v is string => Boolean(v)));
 
+  // Tools: never deal a duplicate of one already on the board, in the tray
+  // or in the hold. There's no cap on how many different tools are out;
+  // the hold zone is how players manage clutter (T-0391).
   const okTool = (x: string): boolean =>
-    !view.bundle.tools.has(x) ||
-    (!onBoard.has(x) && !inTray.has(x) && toolsOut < MAX_TOOLS_ON_BOARD);
+    !view.bundle.tools.has(x) || (!onBoard.has(x) && !inTray.has(x) && !inHold.has(x));
 
   const roll = rand(view.rng);
   const pile = heaviestPile(view);
@@ -500,8 +509,11 @@ export function pickOne(view: DealerView): string | null {
   }
 
   // 3. A made thing from this age — starts a chain next time.
-  if (roll < 0.88 && A.MID.length) {
-    return pickWeighted(view, applyKindCap(view, applyRecentMakesFilter(view, A.MID.slice()))) ?? null;
+  if (roll < 0.88) {
+    const mid = A.MID.filter((x) => okTool(x));
+    if (mid.length) {
+      return pickWeighted(view, applyKindCap(view, applyRecentMakesFilter(view, mid))) ?? null;
+    }
   }
 
   // 4. A raw thing for this age; occasionally allow tools too.
@@ -511,7 +523,8 @@ export function pickOne(view: DealerView): string | null {
   const pool =
     rand(view.rng) < 0.25 ? A.BASE.filter((x) => okTool(x)) : base;
   if (pool.length) return pickWeighted(view, applyKindCap(view, applyRecentMakesFilter(view, pool))) ?? null;
-  return pickWeighted(view, applyKindCap(view, applyRecentMakesFilter(view, [...A.ING]))) ?? null;
+  const anyOk = [...A.ING].filter((x) => okTool(x));
+  return pickWeighted(view, applyKindCap(view, applyRecentMakesFilter(view, anyOk.length ? anyOk : [...A.ING]))) ?? null;
 }
 
 /** Canonical fingerprint for a tray — sorted multiset of non-null tiles. */
@@ -539,7 +552,7 @@ function shouldDiversify(
   if (!pile || pile.count < 4) return false;
   const recent = view.recentTrays ?? [];
   if (recent.length < RECENT_TRAY_WINDOW) return false;
-  if (!view._softPool) view._softPool = softPool(view.bundle, view.found);
+  if (!view._softPool) view._softPool = softPool(view.bundle, knownFor(view));
   const partners = new Set<string>([pile.tile]);
   for (const r of view._softPool.reachableRecipes) {
     if (!r.all.includes(pile.tile)) continue;
@@ -575,7 +588,7 @@ export function dealTray(view: DealerView): Array<string | null> {
   // spreads (which shallow-copy the view) share the same references
   // instead of rebuilding them per pick.
   if (!view._foundSet) view._foundSet = new Set(view.found);
-  if (!view._softPool) view._softPool = softPool(view.bundle, view.found);
+  if (!view._softPool) view._softPool = softPool(view.bundle, knownFor(view));
   if (!view._adjEmpty) view._adjEmpty = tilesAdjacentToEmpty(view.board, view.size);
   const writeTray = (next: Array<string | null>): Array<string | null> => {
     for (let i = 0; i < view.tray.length; i++) view.tray[i] = next[i];
@@ -636,8 +649,16 @@ export function dealTray(view: DealerView): Array<string | null> {
 
   // Last resort: hand over both halves of a two-ingredient recipe from the
   // current reachable pool plus one pick.
-  if (!view._softPool) view._softPool = softPool(view.bundle, view.found);
-  const twos = view._softPool.reachableRecipes.filter((r) => r.all.length === 2).slice();
+  if (!view._softPool) view._softPool = softPool(view.bundle, knownFor(view));
+  // Skip recipes whose halves would duplicate a tool already out.
+  const outTools = new Set(
+    [...view.board, ...(view.hold ?? [])].filter(
+      (v): v is string => v != null && view.bundle.tools.has(v),
+    ),
+  );
+  const twos = view._softPool.reachableRecipes
+    .filter((r) => r.all.length === 2 && !r.all.some((x) => outTools.has(x)))
+    .slice();
   // Fisher-Yates with our RNG so order stays deterministic.
   for (let i = twos.length - 1; i > 0; i--) {
     const j = Math.floor(rand(view.rng) * (i + 1));

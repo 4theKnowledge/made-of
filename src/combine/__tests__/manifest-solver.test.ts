@@ -46,8 +46,8 @@ describe("isReachable", () => {
     expect(outs.length).toBeGreaterThan(50);
   });
 
-  it("matches a forward fixpoint closure for every output (T-0379)", () => {
-    const known = new Set<string>(bundle.base);
+  it("matches a forward fixpoint closure from every non-terminal item (T-0379, T-0391)", () => {
+    const known = new Set<string>([...bundle.base, ...bundle.ingredients]);
     let changed = true;
     while (changed) {
       changed = false;

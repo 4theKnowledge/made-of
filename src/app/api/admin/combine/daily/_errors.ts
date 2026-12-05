@@ -10,7 +10,9 @@ export function scheduleErrorResponse(err: unknown): NextResponse | null {
       {
         error: "difficulty_computing",
         message:
-          "Measuring item difficulty for this theme for the first time (a few minutes). Try again when it finishes.",
+          err.status.state === "computing"
+            ? `Measuring item difficulty for this theme for the first time: ${err.status.done}/${err.status.total} items. Daily builds are paused until it finishes; try again then.`
+            : "Measuring item difficulty for this theme for the first time. Daily builds are paused until it finishes; try again then.",
         status: err.status,
       },
       { status: 202 },

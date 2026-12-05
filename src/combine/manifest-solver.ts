@@ -3,8 +3,8 @@
  *
  * Builds each day's frozen core + bonus find lists.
  *
- *   1. `reachableSet` / `isReachable`: static closure. Can an item be made
- *      from the bundle's base tiles at all?
+ *   1. `reachableSet` / `isReachable`: static closure. Can a daily run
+ *      obtain the item at all, given any non-terminal can be a starter?
  *   2. `simulateReachable`: a seeded headless bot plays the real reducer
  *      and dealer. Used two ways:
  *        - difficulty: each item's solve rate over `DIFFICULTY_SEEDS`
@@ -29,18 +29,19 @@ import { matchAt } from "./match";
 
 const reachableCache = new WeakMap<ThemeBundle, Set<string>>();
 
-/** Every id buildable from `bundle.base` using only `bundle.recipes`
- *  (base ingredients included). Forward fixpoint closure: keep firing
- *  any recipe whose ingredients are all known until nothing changes.
- *  Cached per bundle reference.
+/** Every id a daily run can obtain in principle: forward fixpoint closure
+ *  from every non-terminal item (any of them can be a daily starter since
+ *  T-0391, and the dealer treats starters as known), firing any recipe
+ *  whose ingredients are all known until nothing changes. Cached per
+ *  bundle reference. This is only a cheap pre-filter; the seeded sims
+ *  decide what's actually usable.
  *
- *  Replaces a recursive walk whose cycle guard cached `false` for nodes
- *  visited mid-cycle, which wrongly marked ~25% of the Everything theme
- *  unreachable (T-0379). */
+ *  (T-0379 replaced a recursive walk whose cycle guard wrongly marked
+ *  ~25% of the Everything theme unreachable.) */
 export function reachableSet(bundle: ThemeBundle): Set<string> {
   const hit = reachableCache.get(bundle);
   if (hit) return hit;
-  const known = new Set<string>(bundle.base);
+  const known = new Set<string>([...bundle.base, ...bundle.ingredients]);
   let pending = bundle.recipes.slice();
   let changed = true;
   while (changed) {
@@ -428,6 +429,10 @@ export interface DifficultyEntry {
   solved: number;
   seeds: number;
   turns: number | null;
+  /** Fingerprint of the recipes in this item's build chain when it was
+   *  measured. An unchanged chain lets a later KB edit reuse the entry
+   *  instead of re-simulating (incremental remeasure, T-0391). */
+  chain?: string;
 }
 
 /** outputId → measured difficulty. Items missing from the map are not
@@ -457,26 +462,45 @@ export function effectiveTurns(e: DifficultyEntry | undefined): number | null {
   return e!.turns! / (e!.solved / e!.seeds);
 }
 
-/** Stable key for "this bundle's difficulty". Covers everything that
- *  changes the sim's result: recipes (with bands, which drive the
- *  dealer), base, engine + sim versions and probe settings. */
-export function difficultyKey(bundle: ThemeBundle, theme: ThemeKey): string {
-  const parts = bundle.recipes
-    .map((r) => `${r.out}<${[...r.all].sort().join("+")}@${r.band}`)
-    .sort();
-  const src = [
-    theme,
-    `e${ENGINE_VERSION}`,
-    `s${SIM_VERSION}`,
-    `n${DIFFICULTY_SEEDS}`,
-    `b${DIFFICULTY_PROBE_BUDGET}`,
-    `g${DIFFICULTY_GIVE_UP}`,
-    [...bundle.base].sort().join(","),
-    ...parts,
-  ].join("\n");
+function hash64(src: string): string {
   // Two independent FNV passes → 64 bits; collisions aren't a concern
   // at this cardinality.
   return hashStr(src).toString(16).padStart(8, "0") + hashStr(`x${src}`).toString(16).padStart(8, "0");
+}
+
+function recipeSig(r: CombineRecipe): string {
+  return `${r.out}<${[...r.all].sort().join("+")}@${r.band}`;
+}
+
+/** Fingerprint of everything about *how* difficulty is measured (engine
+ *  and sim versions, probe settings). Entries measured under a different
+ *  settings key are never reused. */
+export function difficultySettingsKey(theme: ThemeKey): string {
+  return hash64(
+    [theme, `e${ENGINE_VERSION}`, `s${SIM_VERSION}`, `n${DIFFICULTY_SEEDS}`, `b${DIFFICULTY_PROBE_BUDGET}`, `g${DIFFICULTY_GIVE_UP}`].join("\n"),
+  );
+}
+
+/** Stable key for "this bundle's difficulty": `<settings>.<bundle>`. The
+ *  bundle part covers recipes (with bands), base and starters' source
+ *  (the non-terminal set follows from the recipes). Any change makes the
+ *  stored map stale; `computeDifficultyAsync` then reuses entries whose
+ *  build chain didn't change. */
+export function difficultyKey(bundle: ThemeBundle, theme: ThemeKey): string {
+  const parts = bundle.recipes.map(recipeSig).sort();
+  const src = [[...bundle.base].sort().join(","), ...parts].join("\n");
+  return `${difficultySettingsKey(theme)}.${hash64(src)}`;
+}
+
+/** Fingerprint of the recipes in `id`'s build chain (every recipe that
+ *  produces `id` or one of its precursors). */
+export function chainKey(bundle: ThemeBundle, id: string): string {
+  const chain = getPrecursors(bundle, id);
+  const { byOutput } = simIndex(bundle);
+  const sigs: string[] = [];
+  for (const out of chain) for (const r of byOutput.get(out) ?? []) sigs.push(recipeSig(r));
+  sigs.sort();
+  return hash64(sigs.join("\n"));
 }
 
 /** Seed for probe `i`. Fixed so results are reproducible. */
@@ -535,12 +559,29 @@ export async function computeDifficultyAsync(
   bundle: ThemeBundle,
   theme: ThemeKey,
   onProgress?: (done: number, total: number) => void,
-): Promise<DifficultyMap> {
+  /** Entries from the previous map, measured under the same settings key.
+   *  Items whose build-chain fingerprint is unchanged reuse their entry
+   *  (incremental remeasure). The reuse ignores small knock-on effects of
+   *  edits elsewhere (the dealer and starter pool are theme-wide); every
+   *  scheduled day is still verified on its real seed. */
+  previous?: DifficultyMap,
+): Promise<{ map: DifficultyMap; reused: number; measured: number }> {
   const ids = [...bundle.outputs];
   const map: DifficultyMap = new Map();
   const tick = () => new Promise((r) => setImmediate(r));
+  let reused = 0;
+  let measured = 0;
   for (let i = 0; i < ids.length; i++) {
     const id = ids[i];
+    const chain = chainKey(bundle, id);
+    const prev = previous?.get(id);
+    if (prev && prev.chain === chain) {
+      map.set(id, prev);
+      reused++;
+      onProgress?.(i + 1, ids.length);
+      continue;
+    }
+    measured++;
     // Same logic as `measureItem`, yielding after every sim (a failed
     // probe can take ~0.5 s) so no single chunk holds the event loop.
     const seeds = DIFFICULTY_SEEDS;
@@ -560,10 +601,10 @@ export async function computeDifficultyAsync(
       }
       entry = { solved: wins.length, seeds, turns: wins.length ? median(wins) : null };
     }
-    map.set(id, entry);
+    map.set(id, { ...entry, chain });
     onProgress?.(i + 1, ids.length);
   }
-  return map;
+  return { map, reused, measured };
 }
 
 /** Pool health summary for admin diagnostics. */
