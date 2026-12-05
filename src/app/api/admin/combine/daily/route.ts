@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { asc, eq } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import { requireAdminApi } from "@/lib/admin";
-import { normaliseDailyConfig } from "@/combine/daily-config";
+import { normaliseDailyConfig, type DailyConfig } from "@/combine/daily-config";
 import {
   clearActiveDaily,
   getActiveDaily,
@@ -26,15 +26,15 @@ export async function GET() {
     .orderBy(asc(schema.combineThemes.position), asc(schema.combineThemes.code));
 
   const active = await getActiveDaily();
-  const schedule = active ? await readSchedule(active.themeCode, 30) : [];
+  const schedule = active ? await readSchedule(active.themeCode) : [];
 
   return NextResponse.json({ themes, active, schedule });
 }
 
 /** Set (or overwrite) the singleton daily config. Body: `{ themeCode,
- *  config }`. The config is validated via `normaliseDailyConfig`; an
- *  empty object is accepted and means "daily plays with the active theme
- *  but without caps or guests." */
+ *  config }`, validated by `normaliseDailyConfig`. An empty config is
+ *  accepted and means the daily is disabled (no find list). Saving does
+ *  not touch the schedule; Regenerate applies it. */
 export async function PUT(req: NextRequest) {
   const guard = await requireAdminApi();
   if (guard) return guard;
@@ -61,7 +61,7 @@ export async function PUT(req: NextRequest) {
     return NextResponse.json({ error: "unknown_theme" }, { status: 400 });
   }
 
-  let config;
+  let config: DailyConfig;
   try {
     config = normaliseDailyConfig(body.config) ?? {};
   } catch (err) {
@@ -71,12 +71,23 @@ export async function PUT(req: NextRequest) {
     );
   }
 
+  // Optional target filter must name a real combine theme.
+  if (config.manifest?.pool) {
+    const [pool] = await db
+      .select({ code: schema.combineThemes.code })
+      .from(schema.combineThemes)
+      .where(eq(schema.combineThemes.code, config.manifest.pool))
+      .limit(1);
+    if (!pool) {
+      return NextResponse.json({ error: "unknown_pool", message: `No combine theme "${config.manifest.pool}".` }, { status: 400 });
+    }
+  }
+
   await setActiveDaily(themeCode, config);
   return NextResponse.json({ ok: true, active: { themeCode, config } });
 }
 
-/** Clear the daily config entirely. Daily runs still play, but on the
- *  active theme with no cap or guest ingredients. */
+/** Clear the daily config entirely (disables the daily). */
 export async function DELETE() {
   const guard = await requireAdminApi();
   if (guard) return guard;

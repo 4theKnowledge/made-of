@@ -1,10 +1,9 @@
 import { NextResponse } from "next/server";
-import { and, eq, sql } from "drizzle-orm";
 import { getLiveSnapshot } from "@/graph/live";
 import { requireAdminApi } from "@/lib/admin";
 import { getSession } from "@/lib/session";
-import { getDb, schema } from "@/db/client";
-import { resetTodaySchedule } from "@/combine/daily-schedule-db";
+import { applyTodaySideEffects, resetTodayActiveDaily } from "@/combine/daily-schedule-db";
+import { scheduleErrorResponse } from "../_errors";
 import { todayKey } from "@/combine/rng";
 import { limiters } from "@/api/rate-limit";
 
@@ -13,15 +12,14 @@ export const dynamic = "force-dynamic";
 
 /** Reset today's daily puzzle for the currently active theme.
  *
- *  Destructive. Overwrites the `combine_dailies` row for today, which
- *  invalidates every in-flight run save client-side (they'll resume to a
- *  different seed/tray when the player refreshes). Optional
- *  `wipeResults` flag also deletes finished `progress` rows for today —
- *  used when the admin needs to clear a corrupted leaderboard, not for
- *  routine reruns. Never touches `combine_discoveries` (collection is
- *  lifetime).
+ *  Rebuilds today's `combine_dailies` row from the saved config. Players
+ *  who already started keep the list they started with (server runs
+ *  freeze their manifest) unless `restartInProgress` is set, which
+ *  invalidates today's active daily runs. `wipeResults` also deletes
+ *  today's finished results. Never touches `combine_discoveries`
+ *  (collections are lifetime). See `applyTodaySideEffects`.
  *
- *  Body: `{ confirmDay: string, wipeResults?: boolean }`.
+ *  Body: `{ confirmDay: string, restartInProgress?: boolean, wipeResults?: boolean }`.
  *  `confirmDay` must match the server's `todayKey()` — defends against a
  *  client that drifted past midnight mid-UAT.
  *
@@ -44,7 +42,7 @@ export async function POST(req: Request) {
     );
   }
 
-  let body: { confirmDay?: unknown; wipeResults?: unknown };
+  let body: { confirmDay?: unknown; wipeResults?: unknown; restartInProgress?: unknown };
   try {
     body = (await req.json()) as typeof body;
   } catch {
@@ -59,10 +57,11 @@ export async function POST(req: Request) {
     );
   }
   const wipeResults = body.wipeResults === true;
+  const restartInProgress = body.restartInProgress === true;
 
   try {
     const live = await getLiveSnapshot();
-    const result = await resetTodaySchedule(live.snapshot);
+    const result = await resetTodayActiveDaily(live.snapshot);
     if (!result) {
       return NextResponse.json(
         { error: "no_active_daily", message: "No daily config is set." },
@@ -70,39 +69,26 @@ export async function POST(req: Request) {
       );
     }
 
-    let deletedResults = 0;
-    if (wipeResults) {
-      const del = await getDb()
-        .delete(schema.progress)
-        .where(
-          and(
-            eq(schema.progress.kind, "combine"),
-            eq(schema.progress.ref, result.themeCode),
-            sql`${schema.progress.result}->>'daily' = ${today}`,
-          ),
-        )
-        .returning({ id: schema.progress.id });
-      deletedResults = del.length;
-    }
-
-    // Audit line — picked up by Railway log aggregation. Keep the shape
-    // grep-friendly: `[admin-action] <verb> key=value ...`.
     const session = await getSession();
-    const actor = (session?.user as { id?: string; email?: string } | undefined)?.id ?? "unknown";
-    console.warn(
-      `[admin-action] reset-today themeCode=${result.themeCode} day=${today} ` +
-        `wipeResults=${wipeResults} deletedResults=${deletedResults} actorUserId=${actor}`,
-    );
+    const actor = (session?.user as { id?: string } | undefined)?.id ?? "unknown";
+    const effects = await applyTodaySideEffects(result.themeCode, today, {
+      restartInProgress,
+      wipeResults,
+      actor,
+      verb: "reset-today",
+    });
 
     return NextResponse.json({
       ok: true,
       themeCode: result.themeCode,
       day: today,
       payload: result.payload,
-      unresolvedExamples: result.unresolvedExamples,
-      deletedResults,
+      deletedResults: effects.deletedResults,
+      restartedRuns: effects.restartedRuns,
     });
   } catch (err) {
+    const known = scheduleErrorResponse(err);
+    if (known) return known;
     const msg = err instanceof Error ? err.message : String(err);
     return NextResponse.json({ error: "reset_failed", message: msg }, { status: 500 });
   }

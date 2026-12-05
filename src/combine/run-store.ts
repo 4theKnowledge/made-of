@@ -276,6 +276,32 @@ export async function invalidateRunsForTheme(theme: string): Promise<number> {
   return rows.length;
 }
 
+/** Invalidate the active daily runs for one (theme, day). Used when an
+ *  admin changes today's daily and opts to restart players mid-run: their
+ *  next checkpoint 409s and the client reconciles, same as theme edits.
+ *  Returns the count of rows transitioned. */
+export async function invalidateDailyRunsForDay(theme: string, day: string): Promise<number> {
+  const db = getDb();
+  const rows = await db
+    .update(schema.combineRuns)
+    .set({
+      status: "invalidated",
+      endedAt: new Date(),
+      updatedAt: new Date(),
+      epoch: sql`${schema.combineRuns.epoch} + 1`,
+    })
+    .where(
+      and(
+        eq(schema.combineRuns.theme, theme),
+        eq(schema.combineRuns.mode, "daily"),
+        eq(schema.combineRuns.dailyKey, day),
+        eq(schema.combineRuns.status, "active"),
+      ),
+    )
+    .returning({ id: schema.combineRuns.id });
+  return rows.length;
+}
+
 /** Invalidate every active run across all themes. Used by broad admin
  *  operations (bulk uploads, pictogram uploads) where we can't cheaply
  *  enumerate which themes were touched. Returns the count. */

@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { dailyResultFields } from "@/combine/progress-writer";
 import { NextResponse, type NextRequest } from "next/server";
 import { getRunOwner } from "@/lib/anon-session";
 import { isAdmin, getSession } from "@/lib/session";
@@ -30,7 +31,7 @@ interface FinishBody {
   /** Elapsed wall-clock time for the run, measured client-side from the
    *  moment the player confirmed "Start" (daily) or opened the board
    *  (endless/fast). Stored on the `progress` row's `result.durationMs`
-   *  for daily leaderboard tie-breaks and end-card display. Server-
+   *  for the daily leaderboard's Time column and end-card display (not ranked on, T-0386). Server-
    *  trusted — anti-cheat is weak here, but the number isn't a scoring
    *  input. */
   durationMs?: unknown;
@@ -266,19 +267,9 @@ export async function POST(
       mode: run.mode,
       engineVersion: ENGINE_VERSION,
     };
-    const manifestSize = final.manifest?.length ?? 0;
-    const manifestFound = final.manifestFound.length;
     const resultValue =
       run.mode === "daily"
-        ? {
-            ...base,
-            daily: run.dailyKey || null,
-            turns: final.moves,
-            found: final.found.length,
-            manifestFound,
-            manifestSize,
-            durationMs,
-          }
+        ? { ...base, daily: run.dailyKey || null, ...dailyResultFields(final), durationMs }
         : base;
     try {
       await getDb()

@@ -91,9 +91,11 @@ import {
 import {
   AgePromoToast,
   ChapterToast,
+  DailyNoticeToast,
   DiscoveryToast,
   HintToast,
 } from "@/components/combine/board-parts/toasts";
+import { cap } from "@/lib/taxonomy";
 import {
   FeedbackSheet,
   type FeedbackPrefill,
@@ -153,6 +155,9 @@ interface Props {
    *  partners). Frozen on the payload's `config.manifest.partnerBias`.
    *  Null falls through to the engine's default coercion. */
   dailyManifestPartnerBias?: number | null;
+  /** Daily bonus items (T-0383): optional, harder finds that add score.
+   *  Null when today's payload has none. */
+  dailyBonus?: string[] | null;
   /** True iff a daily payload exists for today but its manifest is empty
    *  (T-0329). When true the Daily entry is soft-blocked: picker tile reads
    *  "Check back tomorrow" and `startDaily()` is a no-op. */
@@ -235,6 +240,7 @@ export function CombineBoard({
   dailyPayloadSeed = null,
   dailyManifest = null,
   dailyManifestPartnerBias = null,
+  dailyBonus = null,
   dailyManifestEmpty = false,
   dailyEnabled = true,
   admin = false,
@@ -443,6 +449,7 @@ export function CombineBoard({
               seed: dailySeed(day),
               manifest: dailyManifest,
               manifestPartnerBias: dailyManifestPartnerBias,
+              bonus: dailyBonus,
             }).state,
       );
       return;
@@ -554,10 +561,11 @@ export function CombineBoard({
               seed: dailySeed(today),
               manifest: dailyManifest,
               manifestPartnerBias: dailyManifestPartnerBias,
+              bonus: dailyBonus,
             }).state,
       );
     }
-  }, [activeTheme, initialMode, themeFromUrl, dailyHostTheme, bundles, dailyBundles, fastBundles, dailyPayloadSeed, dailyManifest, dailyManifestPartnerBias, dailyManifestEmpty, dailyEnabled, run.ready, admin]);
+  }, [activeTheme, initialMode, themeFromUrl, dailyHostTheme, bundles, dailyBundles, fastBundles, dailyPayloadSeed, dailyManifest, dailyManifestPartnerBias, dailyBonus, dailyManifestEmpty, dailyEnabled, run.ready, admin]);
 
   // T-0333: prior-day daily run recovery. A one-shot probe asks the
   // server for an owner's most-recent abandoned daily (dailyKey < today).
@@ -721,6 +729,7 @@ export function CombineBoard({
     firstLifetime: boolean;
     recipeId?: string;
   } | null>(null);
+  const [dailyNotice, setDailyNotice] = useState<{ title: string; body: string } | null>(null);
   const [chapterToast, setChapterToast] = useState<{
     chapter: number;
     sample: string[];
@@ -1025,6 +1034,7 @@ export function CombineBoard({
         sample: string[];
         grants: { mv: number; swap: number; clear: number; hint: number; shore: number; pluck: number };
       } | null = null;
+      let latestDailyNotice: { title: string; body: string } | null = null;
 
       // Outputs discovered in this batch — used to flash the forming cell
       // when the matching combine pops. (Discovery event precedes its combine
@@ -1257,6 +1267,15 @@ export function CombineBoard({
           latestChapterUp = { chapter: e.chapter, sample: e.sample, grants: e.grants };
           playFx("age");
           vibrate([15, 30, 15, 30, 30]);
+        } else if (e.type === "core-complete") {
+          latestDailyNotice = {
+            title: `Daily complete in ${e.turns} turns`,
+            body: "Your turn count is locked in. Bonus items are just for the stars: keep going as long as you like, or tap End run in the ⋯ menu.",
+          };
+          playFx("age");
+        } else if (e.type === "bonus-found") {
+          const name = bundle.items.get(e.out)?.name ?? "Bonus item";
+          latestDailyNotice ??= { title: `Bonus: ${cap(name)} ★`, body: "Found a bonus item." };
         } else if (e.type === "over") {
           playFx("over");
         }
@@ -1288,6 +1307,11 @@ export function CombineBoard({
       }
       if (latestChapterUp) {
         setChapterToast(latestChapterUp);
+      }
+      if (latestDailyNotice) {
+        setDailyNotice(latestDailyNotice);
+        const id = window.setTimeout(() => setDailyNotice(null), 5200);
+        timers.current.push(id);
       }
 
       if (Object.keys(immediate).length) {
@@ -1717,6 +1741,7 @@ export function CombineBoard({
           seed: dailySeed(day),
           manifest: dailyManifest,
           manifestPartnerBias: dailyManifestPartnerBias,
+          bonus: dailyBonus,
         }).state,
       );
       dailyStartRef.current = null;
@@ -1724,7 +1749,7 @@ export function CombineBoard({
       setDailyStartPending(true);
     }
     resetTransient();
-  }, [bundles, dailyBundles, dailyHostTheme, state, resetTransient, dailyPayloadSeed, dailyManifest, dailyManifestPartnerBias, dailyManifestEmpty, dailyEnabled, admin]);
+  }, [bundles, dailyBundles, dailyHostTheme, state, resetTransient, dailyPayloadSeed, dailyManifest, dailyManifestPartnerBias, dailyBonus, dailyManifestEmpty, dailyEnabled, admin]);
 
   // Player tapped "Start" on the Start-daily sheet. Stamps the clock
   // locally + server-side (T-0247: `run.markStartedDaily()` so a
@@ -1807,6 +1832,7 @@ export function CombineBoard({
         seed: dailySeed(day),
         manifest: dailyManifest,
         manifestPartnerBias: dailyManifestPartnerBias,
+        bonus: dailyBonus,
       }).state,
     );
     dailyStartRef.current = null;
@@ -1814,7 +1840,7 @@ export function CombineBoard({
     setDailyStartPending(true);
     setOverCardOpen(false);
     resetTransient();
-  }, [admin, dailyBundles, dailyHostTheme, dailyManifest, dailyManifestPartnerBias, resetTransient]);
+  }, [admin, dailyBundles, dailyHostTheme, dailyManifest, dailyManifestPartnerBias, dailyBonus, resetTransient]);
 
   const shareDaily = useCallback(async () => {
     const dr = dailyDone;
@@ -2913,6 +2939,19 @@ export function CombineBoard({
                   manifestFound={[]}
                   bundle={bundle}
                 />
+                {state.bonus && state.bonus.length > 0 && (
+                  <>
+                    <p className="cbmanifest-label">
+                      Bonus · optional, harder, just for the stars
+                    </p>
+                    <ManifestGrid
+                      manifest={state.bonus}
+                      manifestFound={[]}
+                      bundle={bundle}
+                      variant="bonus"
+                    />
+                  </>
+                )}
               </>
             ) : (
               <>
@@ -3061,6 +3100,9 @@ export function CombineBoard({
               setDiscovery(null);
             }}
           />
+        )}
+        {dailyNotice && !discovery && (
+          <DailyNoticeToast notice={dailyNotice} onDismiss={() => setDailyNotice(null)} />
         )}
         {hintToast && (
           <HintToast

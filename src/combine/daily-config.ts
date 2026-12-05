@@ -1,31 +1,20 @@
 /**
- * Daily-mode overrides for a Combine theme.
+ * Daily config: the singleton settings for Combine's daily puzzle.
  *
- * Daily is a manifest run (T-0237 / T-0240). Every daily is won by making
- * every item on a per-day, server-generated **manifest** (`string[]` of
- * item ids). `guestIngredient` is kept as the generic "drip rare tiles
- * into the tray" scaffolding; the manifest config layers on top with its
- * own pool.
+ * Every daily is won by making every item on a per-day, server-generated
+ * core find list (`manifest`). Optional bonus items (T-0383) add score.
+ * The concrete lists are built at schedule time by the solver and frozen
+ * onto each day's payload.
  *
- * `guestIngredient` is a deterministic "guest of the day" tile injected
- * into the dealer: per-day RNG picks N tiles from the catalogue at or
- * above band `minBand` and seeds them into the tray on chosen turns.
- * Same for every player so leaderboards stay comparable.
+ * The old guest-of-the-day injection (`guestIngredient`) was removed in
+ * T-0382: once the daily age cap went away it only duplicated recipes
+ * that were already in the bundle. Stored configs that still carry it
+ * are accepted and the field is dropped.
  */
 
 export interface DailyConfig {
-  /** Guest-ingredient injection. */
-  guestIngredient?: {
-    /** How many guest tiles to inject per daily run. */
-    perRun: number;
-    /** Minimum catalogue band (1-based) a guest tile's output lives in.
-     *  Higher = rarer / later-era items. The "band" here is the thematic
-     *  catalogue grouping (I, II, III…), not a progression gate. */
-    minBand: number;
-  };
-  /** Manifest / find-list config (T-0237). When an admin has an active
-   *  daily, this field is REQUIRED — target-count dailies were removed
-   *  along with the pre-manifest playerbase (user decision 2026-11-08).
+  /** Find-list config (T-0237). Absent = the daily is disabled (players
+   *  see "Check back tomorrow").
    *
    *  The concrete per-day list is built at schedule-build time by the
    *  solver (T-0242) from `pool`'s members, respecting pins, and frozen
@@ -34,13 +23,16 @@ export interface DailyConfig {
    *
    *  Daily-only. Endless and fast never read this field. */
   manifest?: {
-    /** `combine_themes.code` whose membership sets the pool the generator
-     *  samples from. The API handler (not this normaliser) checks the
-     *  code exists — keeping this file sync + pure. */
-    pool: string;
-    /** Manifest size (number of items the player must find). 6–12 so the
-     *  grid fits a 4×2 pictogram display on narrow widths without scroll. */
+    /** Optional target filter: a `combine_themes.code` whose membership
+     *  limits which items can appear on the find list. Omitted = the daily
+     *  theme's own membership (the common case). The API handler checks
+     *  the code exists. */
+    pool?: string;
+    /** Core size: items the player must find to win. 1–12. */
     size: number;
+    /** Bonus size (T-0383): extra, harder items that add score when found
+     *  but aren't needed to win. 0–6; default 0 (no bonus row). */
+    bonusSize?: number;
     /** Admin-pinned item ids. Length ≤ `size`, unique. Pins are placed
      *  first; the generator fills the rest from the pool. Each pin is
      *  validated for reachability at save-time (admin API) and at
@@ -48,8 +40,7 @@ export interface DailyConfig {
     pins?: string[];
     /** Dealer weight multiplier for tiles that are direct partners of
      *  unfound manifest items (`1 + partnerBias` on the dealer pass).
-     *  0 disables the bias. Range [0, 2]; default 0.3. Ignored by the
-     *  dealer until T-0245 lands. */
+     *  0 disables the bias. Range [0, 2]; default 0.3. */
     partnerBias?: number;
   };
 }
@@ -62,6 +53,10 @@ export const DEFAULT_DAILY_CONFIG: DailyConfig = {};
 export const DEFAULT_MANIFEST_SIZE = 8;
 /** Default dealer partner-bias multiplier for unfound manifest items. */
 export const DEFAULT_MANIFEST_PARTNER_BIAS = 0.3;
+/** Default bonus-row size when the admin opts in without specifying one. */
+export const DEFAULT_MANIFEST_BONUS_SIZE = 3;
+/** Upper bound on the bonus row. */
+export const MAX_MANIFEST_BONUS_SIZE = 6;
 
 /** Validate a candidate dailyConfig payload (admin API or seed). Returns a
  *  normalised shape or null if the payload is empty / falsy. Throws on
@@ -71,25 +66,14 @@ export function normaliseDailyConfig(raw: unknown): DailyConfig | null {
   if (typeof raw !== "object") throw new Error("dailyConfig must be an object");
   const out: DailyConfig = {};
   const r = raw as Record<string, unknown>;
-  if (r.guestIngredient != null) {
-    const g = r.guestIngredient as Record<string, unknown>;
-    const perRun = Number(g.perRun);
-    const minBand = Number(g.minBand);
-    if (!Number.isInteger(perRun) || perRun < 0 || perRun > 10) {
-      throw new Error("dailyConfig.guestIngredient.perRun must be in [0, 10]");
-    }
-    if (!Number.isInteger(minBand) || minBand < 1 || minBand > 30) {
-      throw new Error("dailyConfig.guestIngredient.minBand must be in [1, 30]");
-    }
-    out.guestIngredient = { perRun, minBand };
-  }
+  // `guestIngredient` (removed in T-0382) is ignored if present.
   if (r.manifest != null) {
     if (typeof r.manifest !== "object") {
       throw new Error("dailyConfig.manifest must be an object");
     }
     const m = r.manifest as Record<string, unknown>;
-    if (typeof m.pool !== "string" || m.pool.length === 0) {
-      throw new Error("dailyConfig.manifest.pool must be a non-empty string");
+    if (m.pool != null && (typeof m.pool !== "string" || m.pool.length === 0)) {
+      throw new Error("dailyConfig.manifest.pool must be a non-empty string when set");
     }
     const size =
       m.size == null ? DEFAULT_MANIFEST_SIZE : Number(m.size);
@@ -125,7 +109,18 @@ export function normaliseDailyConfig(raw: unknown): DailyConfig | null {
       }
       partnerBias = pb;
     }
-    out.manifest = { pool: m.pool, size, partnerBias };
+    let bonusSize = 0;
+    if (m.bonusSize != null) {
+      bonusSize = Number(m.bonusSize);
+      if (!Number.isInteger(bonusSize) || bonusSize < 0 || bonusSize > MAX_MANIFEST_BONUS_SIZE) {
+        throw new Error(
+          `dailyConfig.manifest.bonusSize must be an integer in [0, ${MAX_MANIFEST_BONUS_SIZE}]`,
+        );
+      }
+    }
+    out.manifest = { size, partnerBias };
+    if (typeof m.pool === "string") out.manifest.pool = m.pool;
+    if (bonusSize > 0) out.manifest.bonusSize = bonusSize;
     if (pins && pins.length > 0) out.manifest.pins = pins;
   }
   return Object.keys(out).length ? out : null;

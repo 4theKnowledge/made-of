@@ -66,7 +66,7 @@ export const TIER_VALUE: Record<string, number> = {
  * It is fine (and expected) to skip bumping for pure refactors that
  * leave the reducer's output-for-input identical.
  */
-export const ENGINE_VERSION = 9;
+export const ENGINE_VERSION = 10;
 
 /** Baseline hold-zone capacity at chapter 0. */
 const HOLD_CAPACITY_BASE = 2;
@@ -256,6 +256,19 @@ export interface GameState {
    *  the bias (also the implicit value for null-manifest runs). Only the
    *  dealer reads this; UI doesn't surface it. */
   manifestPartnerBias: number;
+  /** Daily bonus items (T-0383): optional, harder finds. Not needed to
+   *  win and worth no points; the leaderboard ranks them after core
+   *  turns (T-0385). Frozen at `newGame` from
+   *  `DailyPayload.bonus`; null when the day has none (and for every
+   *  non-daily run). */
+  bonus: string[] | null;
+  /** Subset of `bonus` found so far, in bonus order. */
+  bonusFound: string[];
+  /** `moves` at the moment every core manifest item was found, or null
+   *  while the core is incomplete. With a bonus row the run continues
+   *  after the core, so the leaderboard ranks speed on this, not on
+   *  total moves. */
+  coreTurns: number | null;
   /** The initial seed this run started with. Daily runs only — endless/fast
    *  leave this null. Stamped onto saves so a resume after admin reset-today
    *  can detect the seed mismatch and drop the stale save. */
@@ -297,13 +310,17 @@ export type Event =
   | { type: "discovery"; out: string; recipe: string[]; recipeId: string }
   | { type: "dealt" }
   | { type: "wipe"; age: number }
+  /** Daily core list complete but bonus items remain (T-0383). The run
+   *  carries on; the player can keep going or bank with `finish`. */
+  | { type: "core-complete"; turns: number }
+  | { type: "bonus-found"; out: string }
   | { type: "over" };
 
 /** Tile source for placement actions. */
 export type TileSource = "tray" | "hold";
 
 export type Action =
-  | { type: "new-game"; theme: ThemeKey; mode: Mode; daily: string | null; size: number; seed?: number; manifest?: string[] | null; manifestPartnerBias?: number | null }
+  | { type: "new-game"; theme: ThemeKey; mode: Mode; daily: string | null; size: number; seed?: number; manifest?: string[] | null; manifestPartnerBias?: number | null; bonus?: string[] | null }
   | { type: "place"; slot: number; cell: number; source?: TileSource }
   | { type: "drop-on"; slot: number; cell: number; source?: TileSource }
   | { type: "choose"; outputIndex: number }
@@ -394,6 +411,11 @@ function cloneState(s: GameState): GameState {
     manifest: s.manifest,
     manifestFound: [...s.manifestFound],
     manifestPartnerBias: s.manifestPartnerBias,
+    // Older saves predate T-0383; normalise so the reducer never sees
+    // undefined.
+    bonus: s.bonus ?? null,
+    bonusFound: s.bonusFound ? [...s.bonusFound] : [],
+    coreTurns: s.coreTurns ?? null,
     scripted: s.scripted ? s.scripted.slice() : undefined,
   };
 }
@@ -625,6 +647,13 @@ function finishResolve(
       foundSet.add(recipe.out);
       state.manifestFound = state.manifest.filter((id) => foundSet.has(id));
     }
+    // Bonus check (T-0383): same ordering rule. No score (T-0385).
+    if (state.bonus && state.bonus.includes(recipe.out) && !state.bonusFound.includes(recipe.out)) {
+      const bonusSet = new Set(state.bonusFound);
+      bonusSet.add(recipe.out);
+      state.bonusFound = state.bonus.filter((id) => bonusSet.has(id));
+      events.push({ type: "bonus-found", out: recipe.out });
+    }
   }
   const first = isClassic(state.mode) && uniqueFind;
   if (first) {
@@ -739,19 +768,26 @@ function afterMove(
     else state.madeCountsEma[k] = next;
   }
 
-  // 0. Daily manifest win: every item on the frozen per-day find list
-  //    has been discovered. `manifestFound` is kept in manifest order
-  //    denormalised from `found` in `finishResolve`, so the length check
-  //    is O(1). Gated on `state.mode === "daily"` defensively; a non-
-  //    daily run should never carry a non-null manifest.
+  // 0. Daily manifest win: every item on the frozen per-day core list
+  //    has been discovered. With unfound bonus items left (T-0383) the
+  //    run carries on (the player banks with `finish` when they like);
+  //    otherwise it ends here. `coreTurns` records when the core
+  //    completed, for the leaderboard. Gated on `mode === "daily"`
+  //    defensively; non-daily runs never carry a manifest.
   if (
     state.mode === "daily" &&
     state.manifest != null &&
     state.manifestFound.length >= state.manifest.length
   ) {
-    state.over = true;
-    events.push({ type: "over" });
-    return;
+    const justCompleted = state.coreTurns == null;
+    if (justCompleted) state.coreTurns = state.moves;
+    const bonusLeft = state.bonus ? state.bonus.length - state.bonusFound.length : 0;
+    if (bonusLeft <= 0) {
+      state.over = true;
+      events.push({ type: "over" });
+      return;
+    }
+    if (justCompleted) events.push({ type: "core-complete", turns: state.moves });
   }
 
   // 1. Chapter up? Chapters are discovery-driven: each threshold is a
@@ -954,6 +990,9 @@ export function newGame(
      *  Only honoured when `mode === "daily"` AND a non-empty manifest is
      *  set; falls back to 0 (no-op) otherwise. */
     manifestPartnerBias?: number | null;
+    /** Daily bonus ids (T-0383). Only honoured alongside a non-empty
+     *  daily manifest; ids already on the manifest are dropped. */
+    bonus?: string[] | null;
     /** Scripted dealer queue — tutorial mode only. Copied into
      *  `state.scripted`; consumed from the front on every `dealTray`.
      *  Tiles must exist in the bundle or the dealer will insert `null`
@@ -987,6 +1026,8 @@ export function newGame(
   const manifestPartnerBias = Number.isFinite(rawBias)
     ? Math.max(0, Math.min(2, rawBias as number))
     : 0;
+  const bonusRaw = manifest ? (opts.bonus ?? []).filter((id) => !manifest.includes(id)) : [];
+  const bonus = bonusRaw.length > 0 ? [...new Set(bonusRaw)] : null;
   const state: GameState = {
     theme,
     mode,
@@ -1027,6 +1068,9 @@ export function newGame(
     manifest,
     manifestFound: [],
     manifestPartnerBias,
+    bonus,
+    bonusFound: [],
+    coreTurns: null,
     initialSeed: mode === "daily" ? seed : null,
     scripted: opts.scripted ? opts.scripted.slice() : undefined,
   };
@@ -1149,6 +1193,7 @@ export function reduce(
         seed: action.seed,
         manifest: action.manifest ?? null,
         manifestPartnerBias: action.manifestPartnerBias ?? null,
+        bonus: action.bonus ?? null,
       });
 
     case "choose": {

@@ -133,6 +133,10 @@ export interface StoredGame {
   /** Dealer partner-bias multiplier (T-0245). Persisted so a resume
    *  rebuilds the dealer's bias without reading the daily payload. */
   manifestPartnerBias?: number;
+  /** T-0383: daily bonus row + progress. Optional for older saves. */
+  bonus?: string[] | null;
+  bonusFound?: string[];
+  coreTurns?: number | null;
 }
 
 export interface DailyResult {
@@ -200,6 +204,9 @@ function toStored(state: GameState): StoredGame {
     manifest: state.manifest ? state.manifest.slice() : null,
     manifestFound: state.manifestFound.slice(),
     manifestPartnerBias: state.manifestPartnerBias,
+    bonus: state.bonus ? state.bonus.slice() : null,
+    bonusFound: state.bonusFound.slice(),
+    coreTurns: state.coreTurns,
   };
 }
 
@@ -438,6 +445,9 @@ export function hydrateGame(s: StoredGame): GameState {
     manifest: s.manifest && s.manifest.length > 0 ? s.manifest.slice() : null,
     manifestFound: s.manifestFound ? s.manifestFound.slice() : [],
     manifestPartnerBias: s.manifestPartnerBias ?? 0,
+    bonus: s.bonus && s.bonus.length > 0 ? s.bonus.slice() : null,
+    bonusFound: s.bonusFound ? s.bonusFound.slice() : [],
+    coreTurns: s.coreTurns ?? null,
     initialSeed: s.mode === "daily" ? s.initialSeed ?? null : null,
   };
 }

@@ -1231,7 +1231,7 @@ a.btn.primary{color:var(--bg)}
  * translate-based centering. height:fit-content keeps a small 2-3
  * option dialog hugging its content rather than stretching full-height;
  * the .opts list scrolls internally when options exceed max-height. */
-.cbchoose{position:fixed;left:6px;right:6px;top:0;bottom:0;margin:auto;z-index:40;height:fit-content;max-height:calc(100dvh - 32px);padding:10px;border:2.5px solid var(--ink);border-radius:4px;background:var(--bg);box-shadow:4px 4px 0 var(--ink);display:flex;flex-direction:column;gap:8px;animation:mdin .2s ease-out;box-sizing:border-box;overflow:hidden}
+.cbchoose{position:fixed;left:6px;right:6px;top:0;bottom:0;margin:auto;z-index:40;height:fit-content;max-width:400px;max-height:calc(100dvh - 32px);padding:10px;border:2.5px solid var(--ink);border-radius:4px;background:var(--bg);box-shadow:4px 4px 0 var(--ink);display:flex;flex-direction:column;gap:8px;animation:mdin .2s ease-out;box-sizing:border-box;overflow:hidden}
 .cbchoose .k{font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;font-weight:700;text-align:center;flex:none}
 .cbchoose .opts{display:flex;flex-wrap:wrap;justify-content:center;gap:8px;overflow-y:auto;overscroll-behavior:contain;-webkit-overflow-scrolling:touch;min-height:0;padding:2px}
 /* Footer button (Cancel) stays pinned under the scrolling list. */
@@ -1854,6 +1854,8 @@ a.btn.primary{color:var(--bg)}
 .cbmanifest-tile-missed{opacity:.45;filter:saturate(.3)}
 .cbmanifest-check,.cbmanifest-cross{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:9px;background:#111417;color:#fff;font-family:var(--mono);font-size:11px;font-weight:700;line-height:18px;text-align:center;box-shadow:0 0 0 1.5px var(--bg)}
 .cbmanifest-cross{background:#6a6f74}
+.cbmanifest-star{background:var(--surface);color:var(--ink);box-shadow:0 0 0 1.5px var(--ink)}
+.cbmanifest-label{margin:8px 0 0;font-family:var(--mono);font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
 @media (max-width:420px){
   .cbmanifest{grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
   .cbmanifest-tile{padding:6px 4px 4px}

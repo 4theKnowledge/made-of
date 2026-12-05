@@ -133,11 +133,7 @@ export interface ThemeBundle {
   items: Map<string, CombineItem>;
   /** Minimum band (1..n) each output can be made in. */
   outBand: Map<string, number>;
-  /** When set, this bundle was built for a daily run. Carries the
-   *  theme's `dailyConfig` so the dealer + target resolver can read
-   *  guest-ingredient settings and target discoveries. */
+  /** When set, this bundle was built for a daily run and carries the
+   *  daily config it was built with. Informational. */
   dailyConfig?: DailyConfig | null;
-  /** Output ids eligible as guest-of-the-day tiles. Only populated on
-   *  daily bundles whose `dailyConfig.guestIngredient.perRun > 0`. */
-  guestPool?: string[];
 }

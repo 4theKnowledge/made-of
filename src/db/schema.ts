@@ -634,6 +634,32 @@ export const combineDailies = pgTable(
 );
 
 /* ========================================================================
+ * Combine daily difficulty cache (T-0380).
+ *
+ * The manifest solver's per-item difficulty (solve rate over several
+ * seeded sims) for one theme's daily bundle. Expensive to compute
+ * (minutes) and only valid for the exact bundle it was measured on, so
+ * it's keyed by `key` = `difficultyKey(bundle, theme)` (recipes, bands,
+ * engine + sim versions). One row per theme; a mismatched key means the
+ * KB changed and the row is stale.
+ * ====================================================================== */
+
+export const combineDifficulty = pgTable("combine_difficulty", {
+  themeCode: text("theme_code")
+    .primaryKey()
+    .references(() => combineThemes.code, {
+      onDelete: "cascade",
+      onUpdate: "cascade",
+    }),
+  key: text("key").notNull(),
+  /** `{ [itemId]: { solved, seeds, turns } }` */
+  entries: jsonb("entries").notNull(),
+  computedAt: timestamp("computed_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+/* ========================================================================
  * Combine season.
  *
  * One row per theme tracking the highest `numAges` value ever promoted. The

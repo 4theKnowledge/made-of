@@ -12,7 +12,7 @@ export const runtime = "nodejs";
 
 interface FinalizeStaleBody {
   /** `"save"` writes a progress row from the stored state (ranked on
-   *  yesterday's leaderboard by manifestFound → turns → duration → score);
+   *  yesterday's leaderboard by manifestFound → turns → bonus → score → finish order);
    *  `"discard"` just endRun's with no progress written. */
   action?: unknown;
 }

@@ -16,6 +16,10 @@ import { fillVar } from "@/components/combine/board-parts/util";
  *   - GameOverCard: end-of-run summary. `endMode` dims missed tiles
  *     and marks them with ✗; found tiles get ✓.
  *
+ * `variant="bonus"` (T-0383) renders the optional bonus row: same tile
+ * look as the core, with a ★ badge; a missed bonus item is muted but not
+ * marked ✗, since it was never required.
+ *
  * Tap on any tile fires `onInfo(id)` → caller opens DetailCard. Tiles
  * without a resolved bundle entry fall back to a placeholder so an
  * admin content drift doesn't break the render.
@@ -25,6 +29,7 @@ export function ManifestGrid({
   manifestFound,
   bundle,
   mode = "progress",
+  variant = "core",
   onInfo,
 }: {
   manifest: string[];
@@ -38,11 +43,18 @@ export function ManifestGrid({
    *  `end` — post-run summary. Found get ✓, missed render muted + ✗.
    *    Used on the GameOverCard. */
   mode?: "progress" | "end";
+  /** `core` — the find list that wins the daily. `bonus` — optional extras. */
+  variant?: "core" | "bonus";
   onInfo?: (id: string) => void;
 }) {
   const foundSet = new Set(manifestFound);
+  const bonus = variant === "bonus";
   return (
-    <div className="cbmanifest" role="list" aria-label="Today's find list">
+    <div
+      className={bonus ? "cbmanifest cbmanifest-bonus" : "cbmanifest"}
+      role="list"
+      aria-label={bonus ? "Today's bonus items" : "Today's find list"}
+    >
       {manifest.map((id) => {
         const it = bundle.items.get(id);
         const found = foundSet.has(id);
@@ -55,8 +67,8 @@ export function ManifestGrid({
         const label = it ? cap(it.name) : id;
         const title =
           mode === "end"
-            ? `${label} · ${found ? "found" : "missed"}`
-            : `${label} · ${found ? "found" : "to find"}`;
+            ? `${label} · ${found ? "found" : bonus ? "not found" : "missed"}`
+            : `${label} · ${found ? "found" : bonus ? "bonus" : "to find"}`;
         const inner = it ? (
           <>
             <Pictogram
@@ -65,12 +77,18 @@ export function ManifestGrid({
               kind={it.kind}
               symbol={it.symbol}
             />
-            {found && (
+            {found ? (
               <span className="cbmanifest-check" aria-hidden="true">
                 ✓
               </span>
+            ) : (
+              bonus && (
+                <span className="cbmanifest-check cbmanifest-star" aria-hidden="true">
+                  ★
+                </span>
+              )
             )}
-            {!found && mode === "end" && (
+            {!found && mode === "end" && !bonus && (
               <span className="cbmanifest-cross" aria-hidden="true">
                 ✗
               </span>

@@ -6,8 +6,6 @@ import {
   buildAllBundles,
   buildAllDailyBundles,
   buildAllFastBundles,
-  buildThemeBundle,
-  type GuestRecipeExtension,
 } from "@/combine/data";
 import { type DailyConfig } from "@/combine/daily-config";
 import { getActiveDaily } from "@/combine/daily-config-db";
@@ -15,7 +13,7 @@ import { DEFAULT_THEME, type ThemeKey } from "@/combine/types";
 import { serialiseBundle } from "@/combine/serialise";
 import { loadAllSeasons, promoteSeason } from "@/combine/season";
 import { CombineBoard } from "@/components/combine/CombineBoard";
-import { getDailyPayload, resolveGuestRecipes } from "@/combine/daily-schedule-db";
+import { getDailyPayload } from "@/combine/daily-schedule-db";
 import { todayKey } from "@/combine/rng";
 import { getSession, isAdmin } from "@/lib/session";
 import { listActiveRuns } from "@/combine/run-store";
@@ -92,12 +90,11 @@ export async function CombinePageBody({ theme: themeParam, mode: modeParam }: Pr
   }
   const fastBundles = buildAllFastBundles(live.snapshot, themesToBuild);
 
-  // Daily config + guest recipes live only on the daily host theme.
+  // The daily config lives only on the daily host theme.
   const dailyConfigs: Partial<Record<string, DailyConfig | null>> = {};
   if (activeDaily) dailyConfigs[activeDaily.themeCode] = activeDaily.config;
 
   const today = todayKey();
-  const guestRecipes: Partial<Record<string, GuestRecipeExtension[] | null>> = {};
   // T-0240: target-count daily removed. The daily today has no discovery
   // target; the manifest (T-0241+) will drive the win condition. For now
   // `dailyTarget` is always null so the engine's daily-win branch gated
@@ -107,6 +104,7 @@ export async function CombinePageBody({ theme: themeParam, mode: modeParam }: Pr
   let dailyPayloadSeed: number | null = null;
   let dailyManifest: string[] | null = null;
   let dailyManifestPartnerBias: number | null = null;
+  let dailyBonus: string[] | null = null;
   // Rare edge case (T-0329): a payload exists for today but its manifest
   // resolved to zero items — admin pruning, misconfigured pool, solver
   // gave up. UI greys out Daily with a "check back tomorrow" message
@@ -117,33 +115,13 @@ export async function CombinePageBody({ theme: themeParam, mode: modeParam }: Pr
     dailyPayloadSeed = todaysPayload.seed;
     dailyManifest = todaysPayload.manifest.length > 0 ? todaysPayload.manifest : null;
     dailyManifestPartnerBias = todaysPayload.config.manifest?.partnerBias ?? null;
+    dailyBonus = todaysPayload.bonus && todaysPayload.bonus.length > 0 ? todaysPayload.bonus : null;
     dailyManifestEmpty = todaysPayload.manifest.length === 0;
-  }
-  if (activeDaily && todaysPayload && todaysPayload.guestOutputIds.length > 0) {
-    const fullThemeBundle = buildThemeBundle(
-      live.snapshot,
-      activeDaily.themeCode,
-      prev[activeDaily.themeCode] ?? 0,
-    );
-    const cappedThemeBundle = buildThemeBundle(
-      live.snapshot,
-      activeDaily.themeCode,
-      prev[activeDaily.themeCode] ?? 0,
-      "daily",
-      activeDaily.config,
-    );
-    const { extensions } = resolveGuestRecipes(
-      fullThemeBundle,
-      cappedThemeBundle,
-      todaysPayload.guestOutputIds,
-    );
-    guestRecipes[activeDaily.themeCode] = extensions;
   }
   const dailyBundles = buildAllDailyBundles(
     live.snapshot,
     prev,
     dailyConfigs,
-    guestRecipes,
     themesToBuild,
   );
 
@@ -211,6 +189,7 @@ export async function CombinePageBody({ theme: themeParam, mode: modeParam }: Pr
         dailyPayloadSeed={dailyEnabled ? dailyPayloadSeed : null}
         dailyManifest={dailyEnabled ? dailyManifest : null}
         dailyManifestPartnerBias={dailyEnabled ? dailyManifestPartnerBias : null}
+        dailyBonus={dailyEnabled ? dailyBonus : null}
         dailyManifestEmpty={dailyEnabled ? dailyManifestEmpty : false}
         dailyEnabled={dailyEnabled}
         admin={admin}
