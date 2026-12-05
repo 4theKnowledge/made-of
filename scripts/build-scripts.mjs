@@ -48,6 +48,11 @@ await Promise.all([
   }),
   build({
     ...common,
+    entryPoints: ["scripts/compute-daily-difficulty.ts"],
+    outfile: "dist-scripts/compute-daily-difficulty.js",
+  }),
+  build({
+    ...common,
     entryPoints: ["scripts/reconcile-uuidv5-item-ids.ts"],
     outfile: "dist-scripts/reconcile-uuidv5-item-ids.js",
   }),

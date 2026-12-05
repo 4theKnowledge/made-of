@@ -138,16 +138,7 @@ export async function ensureDifficulty(
   const existing = inflight.get(theme);
   if (existing && existing.key === key) return existing.promise;
 
-  // Previous measurement under the same settings: reused for unchanged
-  // build chains, and usable by builds while this compute runs.
-  const [prevRow] = await getDb()
-    .select()
-    .from(schema.combineDifficulty)
-    .where(eq(schema.combineDifficulty.themeCode, theme))
-    .limit(1);
-  const settings = difficultySettingsKey(theme);
-  const previous =
-    prevRow && prevRow.key.split(".")[0] === settings ? fromJson(prevRow.entries) : undefined;
+  const hasPrevious = await hasStoredRow(theme);
   // Another caller may have started the same compute while we read.
   const raced = inflight.get(theme);
   if (raced && raced.key === key) return raced.promise;
@@ -156,37 +147,99 @@ export async function ensureDifficulty(
     key,
     done: 0,
     total: bundle.outputs.size,
-    hasPrevious: !!prevRow,
+    hasPrevious,
     promise: Promise.resolve(new Map()),
   };
-  job.promise = (async () => {
-    const t0 = Date.now();
-    const { map, reused, measured } = await computeDifficultyAsync(
-      bundle,
-      theme,
-      (done, total) => {
-        job.done = done;
-        job.total = total;
-      },
-      previous,
-    );
-    const entries = Object.fromEntries(map);
+  job.promise = computeAndStoreDifficulty(bundle, theme, {
+    onProgress: (done, total) => {
+      job.done = done;
+      job.total = total;
+    },
+  })
+    .then((r) => r.map)
+    .finally(() => {
+      if (inflight.get(theme) === job) inflight.delete(theme);
+    });
+  inflight.set(theme, job);
+  return job.promise;
+}
+
+async function hasStoredRow(theme: ThemeKey): Promise<boolean> {
+  const [row] = await getDb()
+    .select({ key: schema.combineDifficulty.key })
+    .from(schema.combineDifficulty)
+    .where(eq(schema.combineDifficulty.themeCode, theme))
+    .limit(1);
+  return !!row;
+}
+
+/** Suffix marking a stored row as an unfinished compute. A partial row's
+ *  key never equals a bundle key, so it's never treated as fresh, but its
+ *  entries are reused by the next compute and usable by builds. */
+const PARTIAL = "~partial";
+
+/** Measure and store the theme's difficulty, reusing what it can:
+ *  - entries from the stored row measured under the same settings, whose
+ *    build chain is unchanged (incremental remeasure);
+ *  - with `budgetMs`, stops at the deadline and saves what it has as a
+ *    partial row (the next compute, at runtime or the next deploy, picks
+ *    up from there).
+ *  Progress is checkpointed to the DB every 25 newly measured items. In a
+ *  partial save, items not yet re-measured keep their previous entry
+ *  marked `stale`, so builds that fall back to the stored map don't lose
+ *  them. Used by `ensureDifficulty` and the predeploy script. */
+export async function computeAndStoreDifficulty(
+  bundle: ThemeBundle,
+  theme: ThemeKey,
+  opts: { budgetMs?: number; onProgress?: (done: number, total: number) => void } = {},
+): Promise<{ map: DifficultyMap; complete: boolean; reused: number; measured: number; ms: number }> {
+  const t0 = Date.now();
+  const key = difficultyKey(bundle, theme);
+  const [prevRow] = await getDb()
+    .select()
+    .from(schema.combineDifficulty)
+    .where(eq(schema.combineDifficulty.themeCode, theme))
+    .limit(1);
+  const settings = difficultySettingsKey(theme);
+  const prevEntries = prevRow ? fromJson(prevRow.entries) : undefined;
+  const sameSettings = !!prevRow && prevRow.key.split(".")[0] === settings;
+  const previous = sameSettings ? prevEntries : undefined;
+
+  const save = async (map: DifficultyMap, complete: boolean) => {
+    const out = new Map(map);
+    if (!complete && prevEntries) {
+      for (const [id, e] of prevEntries) {
+        if (!out.has(id) && bundle.outputs.has(id)) out.set(id, { ...e, stale: true });
+      }
+    }
+    const rowKey = complete ? key : `${key}${PARTIAL}`;
+    const entries = Object.fromEntries(out);
     const computedAt = new Date();
     await getDb()
       .insert(schema.combineDifficulty)
-      .values({ themeCode: theme, key, entries, computedAt })
+      .values({ themeCode: theme, key: rowKey, entries, computedAt })
       .onConflictDoUpdate({
         target: schema.combineDifficulty.themeCode,
-        set: { key, entries, computedAt },
+        set: { key: rowKey, entries, computedAt },
       });
-    memory.set(theme, { key, map, computedAt });
-    console.warn(
-      `[difficulty] computed theme=${theme} items=${map.size} reused=${reused} measured=${measured} ms=${Date.now() - t0}`,
-    );
-    return map;
-  })().finally(() => {
-    if (inflight.get(theme) === job) inflight.delete(theme);
-  });
-  inflight.set(theme, job);
-  return job.promise;
+    if (complete) memory.set(theme, { key, map: out, computedAt });
+    else memory.set(theme, { key: rowKey, map: out, computedAt });
+  };
+
+  const { map, reused, measured, complete } = await computeDifficultyAsync(
+    bundle,
+    theme,
+    opts.onProgress,
+    previous,
+    {
+      deadline: opts.budgetMs != null ? t0 + opts.budgetMs : undefined,
+      onCheckpoint: (m) => save(m, false),
+    },
+  );
+  await save(map, complete);
+  const ms = Date.now() - t0;
+  console.warn(
+    `[difficulty] ${complete ? "computed" : "partial"} theme=${theme} items=${map.size}/${bundle.outputs.size} reused=${reused} measured=${measured} ms=${ms}`,
+  );
+  return { map, complete, reused, measured, ms };
 }
