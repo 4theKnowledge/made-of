@@ -1,19 +1,21 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getLiveSnapshot } from "@/graph/live";
-import { scheduleActiveDaily } from "@/combine/daily-schedule-db";
+import { topUpActiveDaily } from "@/combine/daily-schedule-db";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** Internal endpoint: keep the active daily's schedule ≥30 days ahead of
- *  today. Called by a Railway cron job once a day.
+/** Internal endpoint: keep the active daily's schedule filled for the
+ *  next 30 days (today included), backfilling any holes. Called by a
+ *  Railway cron job once a day. Idempotent: existing rows are never
+ *  touched, and a run with nothing missing writes nothing.
  *
  *  Auth: the request must carry `x-cron-secret: $CRON_SECRET`. If the
  *  secret env var isn't configured, the endpoint 500s rather than opening
  *  up.
  *
- *  Uses mode: "extend" so existing scheduled days aren't disturbed. Admin
- *  must click "Regenerate" to wipe + reroll days ≥ today. */
+ *  If the theme has never had its difficulty measured, this request waits
+ *  for that (a few minutes) before building. */
 export async function POST(req: NextRequest) {
   const expected = process.env.CRON_SECRET;
   if (!expected) {
@@ -29,13 +31,19 @@ export async function POST(req: NextRequest) {
 
   try {
     const live = await getLiveSnapshot();
-    const r = await scheduleActiveDaily(live.snapshot, "extend", 30);
+    const r = await topUpActiveDaily(live.snapshot);
+    if (!r) return NextResponse.json({ ok: true, themeCode: null, written: 0, failed: [] });
+    if (r.failed.length) {
+      console.warn(
+        `[combine-dailies/extend] ${r.failed.length} day(s) unsolved: ${r.failed.map((f) => f.day).join(", ")}`,
+      );
+    }
     return NextResponse.json({
       ok: true,
       themeCode: r.themeCode,
       written: r.written.length,
-      skipped: r.skipped,
-      unresolvedExamples: r.unresolvedExamples,
+      failed: r.failed,
+      difficultyFresh: r.difficultyFresh,
     });
   } catch (err) {
     const msg = err instanceof Error ? err.message : String(err);

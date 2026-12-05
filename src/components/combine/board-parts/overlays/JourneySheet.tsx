@@ -60,7 +60,8 @@ function DailyJourney({
   // Items the player made that aren't on the manifest — tracked
   // separately so the player sees progress without the list turning
   // into noise. Rendered compactly below the grid.
-  const extras = state.found.filter((id) => !manifest.includes(id));
+  const bonus = state.bonus ?? [];
+  const extras = state.found.filter((id) => !manifest.includes(id) && !bonus.includes(id));
   return (
     <ResponsiveSheet open onDismiss={onDismiss} ariaLabel="Journey" className="cbagesheet">
       <span className="k">Journey</span>
@@ -72,8 +73,15 @@ function DailyJourney({
           <p>
             {foundCount < total
               ? `${total - foundCount} to find · ${state.moves} turn${state.moves === 1 ? "" : "s"} so far. Fewer turns ranks higher.`
-              : `Complete in ${state.moves} turn${state.moves === 1 ? "" : "s"}.`}
+              : `Complete in ${state.coreTurns ?? state.moves} turn${(state.coreTurns ?? state.moves) === 1 ? "" : "s"}.`}
+            {bonus.length > 0 &&
+              (foundCount < total
+                ? ` Bonus items are optional and only break ties.`
+                : ` Your turns are locked in; keep going for bonus stars as long as you like, or tap End run in the ⋯ menu.`)}
           </p>
+          {/* Lists scroll inside the sheet (`.cbagelist`); the heading and
+              Done button stay put. */}
+          <div className="cbagelist">
           <ManifestRowList
             manifest={manifest}
             manifestFound={state.manifestFound}
@@ -81,6 +89,21 @@ function DailyJourney({
             bundle={bundle}
             onInfo={onInfo}
           />
+          {bonus.length > 0 && (
+            <>
+              <p className="k" style={{ marginTop: 8 }}>
+                Bonus — {state.bonusFound.length} of {bonus.length}
+              </p>
+              <ManifestRowList
+                manifest={bonus}
+                manifestFound={state.bonusFound}
+                moves={state.moves}
+                bundle={bundle}
+                onInfo={onInfo}
+                bonus
+              />
+            </>
+          )}
           {extras.length > 0 && (
             <>
               <p className="k" style={{ marginTop: 8 }}>
@@ -95,6 +118,7 @@ function DailyJourney({
               </div>
             </>
           )}
+          </div>
         </>
       ) : (
         <>
@@ -269,12 +293,15 @@ function ManifestRowList({
   moves,
   bundle,
   onInfo,
+  bonus = false,
 }: {
   manifest: string[];
   manifestFound: string[];
   moves: number;
   bundle: ThemeBundle;
   onInfo: (id: string) => void;
+  /** Bonus row (T-0383): unfound items read "bonus ★" instead of "to find". */
+  bonus?: boolean;
 }) {
   const foundSet = useMemo(() => new Set(manifestFound), [manifestFound]);
   const manifestKey = manifest.join(",");
@@ -294,7 +321,7 @@ function ManifestRowList({
   }, [manifestFound, moves]);
 
   return (
-    <ol className="cbmanifest-rows" aria-label="Today's find list">
+    <ol className="cbmanifest-rows" aria-label={bonus ? "Today's bonus items" : "Today's find list"}>
       {manifest.map((id) => {
         const it = bundle.items.get(id);
         const found = foundSet.has(id);
@@ -305,8 +332,10 @@ function ManifestRowList({
           ? delta === 0 || delta == null
             ? "just now"
             : `${delta}t ago`
-          : "to find";
-        const title = `${label} · ${found ? "found" : "to find"}`;
+          : bonus
+            ? "bonus ★"
+            : "to find";
+        const title = `${label} · ${found ? "found" : bonus ? "bonus" : "to find"}`;
         return (
           <li key={id} className={`cbmanifest-row${found ? " found" : ""}`}>
             <button

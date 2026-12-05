@@ -1,3 +1,4 @@
+import { ButtonGroup } from "@/components/common/ButtonGroup";
 import React from "react";
 import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
 
@@ -8,7 +9,7 @@ import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
  *
  *  - **Save**: write a progress row from the stored state, dated to the
  *    original `dailyKey`. Ranks on that day's leaderboard via the
- *    existing manifestFound → turns → duration → score sort.
+ *    existing manifestFound → turns → bonus → score → finish-order sort.
  *  - **Discard**: just end the run; nothing banked.
  *  - **Dismiss** (scrim / Escape): defer the choice; the prompt re-fires
  *    on next mount until the player picks one.
@@ -59,45 +60,24 @@ export function StaleDailyPromptSheet({
         )}{" "}
         Save it to that day&rsquo;s leaderboard, or discard it?
       </p>
-      <div
-        style={{
-          display: "flex",
-          flexDirection: "column",
-          gap: 8,
-          width: "100%",
-          marginTop: 4,
-        }}
-      >
-        <button
-          type="button"
-          className="btn"
-          onClick={onSave}
-          disabled={busy}
-        >
+      {/* Same buttons as the board's other dialogs (ConfirmDialog). */}
+      <ButtonGroup stack="always">
+        <button type="button" className="cbh" onClick={onSave} disabled={busy}>
           Save score
         </button>
         <button
           type="button"
-          className="btn"
+          className="cbh"
           onClick={onDiscard}
           disabled={busy}
-          style={{
-            background: "var(--bad)",
-            borderColor: "var(--bad)",
-            color: "var(--bg)",
-          }}
+          style={{ background: "var(--bad)", borderColor: "var(--bad)", color: "var(--bg)" }}
         >
           Discard
         </button>
-        <button
-          type="button"
-          className="btn ghost"
-          onClick={onDismiss}
-          disabled={busy}
-        >
+        <button type="button" className="cbh" onClick={onDismiss} disabled={busy}>
           Decide later
         </button>
-      </div>
+      </ButtonGroup>
     </ResponsiveSheet>
   );
 }

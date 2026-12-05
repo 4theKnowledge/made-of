@@ -9,10 +9,8 @@ import { DailyAdmin, type ScheduleRow, type ThemeOption } from "./DailyAdmin";
 
 export const dynamic = "force-dynamic";
 
-/** Dedicated Combine → Daily admin page. Daily is a top-level gameplay
- *  mode, not a theme attribute; this page is where the admin chooses
- *  which theme hosts the daily, tunes the capped-run knobs, and reviews /
- *  regenerates the 30-day precomputed schedule. */
+/** Combine → Daily admin page: choose the daily theme and find-list
+ *  settings, and review / regenerate the precomputed schedule. */
 export default async function AdminCombineDailyPage() {
   const db = getDb();
 
@@ -23,7 +21,7 @@ export default async function AdminCombineDailyPage() {
   const themes: ThemeOption[] = themeRows.map((t) => ({ code: t.code, label: t.label }));
 
   const active = await getActiveDaily();
-  const schedule: ScheduleRow[] = active ? await readSchedule(active.themeCode, 30) : [];
+  const schedule: ScheduleRow[] = active ? await readSchedule(active.themeCode) : [];
 
   // id → name map for guest rendering. We only need items referenced in
   // the schedule's guest lists, but loading the whole item name column is
@@ -47,7 +45,7 @@ export default async function AdminCombineDailyPage() {
         />
         <h2>Combine · Daily</h2>
         <p style={{ color: "var(--muted)" }}>
-          Pick which theme hosts the daily puzzle and tune its length + guest drip.
+          Choose the daily theme, how many core and bonus items it asks for, and review the schedule.
         </p>
       </section>
       <DailyAdmin

@@ -1,20 +1,16 @@
 import { describe, expect, it } from "vitest";
-import { loadKnowledgeBase } from "../../data/load";
-import { toRows } from "../../data/rows";
-import { buildSnapshot } from "../../graph/snapshot";
-import { buildThemeBundle } from "../data";
+import { dailySeed } from "../rng";
 import {
-  buildDailyPayload,
-  buildSchedule,
-  cappedBuildableSet,
+  type DailyPayload,
   dayRange,
   daysBetween,
-  guestPoolFor,
+  lastServedBefore,
+  makePayload,
+  missingDays,
   nextDay,
-  pickGuests,
+  payloadItems,
   prevDay,
-  reachableGuestRecipe,
-  rotationWindow,
+  rotationFor,
 } from "../daily-schedule";
 
 describe("day math", () => {
@@ -48,225 +44,55 @@ describe("day math", () => {
   });
 });
 
-describe("rotationWindow", () => {
-  it("returns pool/perRun ceiled", () => {
-    expect(rotationWindow(100, 2)).toBe(50);
-    expect(rotationWindow(99, 2)).toBe(50);
-    expect(rotationWindow(5, 1)).toBe(5);
-  });
-  it("returns 0 when perRun or pool are 0", () => {
-    expect(rotationWindow(0, 2)).toBe(0);
-    expect(rotationWindow(10, 0)).toBe(0);
-  });
-});
-
-describe("pickGuests", () => {
-  const pool = ["a", "b", "c", "d", "e"];
-
-  it("prefers never-served items", () => {
-    const recent = new Map([["a", 1], ["b", 2]]); // a,b recently served
-    const picks = pickGuests("2026-01-01", pool, 2, recent);
-    // Never-served subset: c, d, e. All three should rank above a or b.
-    expect(picks.every((id) => ["c", "d", "e"].includes(id))).toBe(true);
-    expect(picks.length).toBe(2);
-  });
-
-  it("falls back to oldest-served when never-served is exhausted", () => {
-    const recent = new Map([
-      ["a", 10],
-      ["b", 2],
-      ["c", 5],
-      ["d", 1],
-      ["e", 8],
-    ]);
-    const picks = pickGuests("2026-01-01", pool, 2, recent);
-    // Oldest is a (10 days ago), then e (8). Expect those.
-    expect(picks).toEqual(["a", "e"]);
-  });
-
-  it("is deterministic for the same day + pool + history", () => {
-    const recent = new Map<string, number>();
-    const a = pickGuests("2026-01-01", pool, 3, recent);
-    const b = pickGuests("2026-01-01", pool, 3, recent);
-    expect(a).toEqual(b);
-  });
-
-  it("produces different picks on different days", () => {
-    const recent = new Map<string, number>();
-    const a = pickGuests("2026-01-01", pool, 3, recent);
-    const b = pickGuests("2026-01-02", pool, 3, recent);
-    expect(a).not.toEqual(b);
-  });
-
-  it("returns empty on k=0 or empty pool", () => {
-    expect(pickGuests("2026-01-01", pool, 0, new Map())).toEqual([]);
-    expect(pickGuests("2026-01-01", [], 3, new Map())).toEqual([]);
-  });
-});
-
-describe("guestPoolFor + reachableGuestRecipe", () => {
-  const snapshot = buildSnapshot(toRows(loadKnowledgeBase()));
-  const full = buildThemeBundle(snapshot, "everything");
-
-  it("guestPoolFor yields outputs whose min catalogue band is ≥ guestMinBand", () => {
-    const pool = guestPoolFor(full, { guestIngredient: { perRun: 2, minBand: 5 } });
-    expect(pool.length).toBeGreaterThan(0);
-    // Returned pool is sorted.
-    expect([...pool].sort()).toEqual(pool);
-    // Every pool entry has a min-band ≥ 5 in the full bundle.
-    for (const id of pool) {
-      const b = full.outBand.get(id);
-      expect(b).toBeDefined();
-      expect(b!).toBeGreaterThanOrEqual(5);
-    }
-  });
-
-  it("reachableGuestRecipe prefers smaller recipes and respects the player's buildable set", () => {
-    const pool = guestPoolFor(full, { guestIngredient: { perRun: 2, minBand: 5 } });
-    // Simulated "what the player could already make" — just the bundle's
-    // base ingredients plus a few shallow outputs. Enough for the
-    // reachable-guest resolver to find a candidate for at least one pool
-    // entry.
-    const buildable = cappedBuildableSet(full);
-    let anyReachable = 0;
-    for (const id of pool.slice(0, 50)) {
-      const r = reachableGuestRecipe(full, id, buildable);
-      if (r) {
-        anyReachable++;
-        expect(r.all.every((part) => buildable.has(part))).toBe(true);
-      }
-    }
-    expect(anyReachable).toBeGreaterThan(0);
-  });
-});
-
-describe("buildSchedule", () => {
-  const snapshot = buildSnapshot(toRows(loadKnowledgeBase()));
-  const full = buildThemeBundle(snapshot, "everything");
-
-  it("rotates so the same output rarely repeats inside the window", () => {
-    const cfg = {guestIngredient: { perRun: 1, minBand: 5 } };
-    const schedule = buildSchedule(
-      { theme: "everything", fullBundle: full, dailyConfig: cfg },
-      "2026-01-01",
-      14,
-      [],
-    );
-    expect(schedule).toHaveLength(14);
-    // Each day picks exactly one guest.
-    for (const row of schedule) expect(row.payload.guestOutputIds).toHaveLength(1);
-    // Within the first `window` days, every guest should be unique.
-    const pool = guestPoolFor(full, cfg);
-    const window = rotationWindow(pool.length, 1);
-    const windowedIds = schedule
-      .slice(0, Math.min(window, 14))
-      .flatMap((r) => r.payload.guestOutputIds);
-    expect(new Set(windowedIds).size).toBe(windowedIds.length);
-  });
-
-  it("uses priorRows to continue the rotation without repeats", () => {
-    const cfg = {guestIngredient: { perRun: 1, minBand: 5 } };
-    const first = buildSchedule(
-      { theme: "everything", fullBundle: full, dailyConfig: cfg },
-      "2026-01-01",
-      5,
-      [],
-    );
-    const second = buildSchedule(
-      { theme: "everything", fullBundle: full, dailyConfig: cfg },
-      "2026-01-06",
-      5,
-      first,
-    );
-    const firstIds = new Set(first.flatMap((r) => r.payload.guestOutputIds));
-    const secondIds = new Set(second.flatMap((r) => r.payload.guestOutputIds));
-    // No overlap within the window.
-    for (const id of secondIds) expect(firstIds.has(id)).toBe(false);
-  });
-
-  it("payload freezes the config at build time", () => {
-    const cfg = {guestIngredient: { perRun: 2, minBand: 4 } };
-    const schedule = buildSchedule(
-      { theme: "everything", fullBundle: full, dailyConfig: cfg },
-      "2026-01-01",
-      1,
-      [],
-    );
-    expect(schedule[0].payload.config).toEqual(cfg);
-    expect(schedule[0].payload.version).toBe(1);
-  });
-
-  it("is deterministic for the same input", () => {
-    const cfg = {guestIngredient: { perRun: 2, minBand: 5 } };
-    const a = buildSchedule(
-      { theme: "everything", fullBundle: full, dailyConfig: cfg },
-      "2026-01-01",
-      7,
-      [],
-    );
-    const b = buildSchedule(
-      { theme: "everything", fullBundle: full, dailyConfig: cfg },
-      "2026-01-01",
-      7,
-      [],
-    );
-    for (let i = 0; i < a.length; i++) {
-      expect(a[i].day).toBe(b[i].day);
-      expect(a[i].payload.guestOutputIds).toEqual(b[i].payload.guestOutputIds);
-    }
-  });
-});
-
-describe("buildDailyPayload", () => {
-  const snapshot = buildSnapshot(toRows(loadKnowledgeBase()));
-  const full = buildThemeBundle(snapshot, "everything");
-
-  it("seeds from the day key", () => {
-    const cfg = {guestIngredient: { perRun: 2, minBand: 5 } };
-    const p1 = buildDailyPayload(
-      { theme: "everything", fullBundle: full, dailyConfig: cfg },
-      "2026-01-01",
-      new Map(),
-    );
-    const p2 = buildDailyPayload(
-      { theme: "everything", fullBundle: full, dailyConfig: cfg },
-      "2026-01-02",
-      new Map(),
-    );
-    // Seeds are derived from the day key; different days → different seeds.
-    expect(p1.seed).not.toBe(p2.seed);
-  });
-
-  it("returns empty guests when guestIngredient is absent", () => {
-    const p = buildDailyPayload(
-      { theme: "everything", fullBundle: full, dailyConfig: {} },
-      "2026-01-01",
-      new Map(),
-    );
+describe("makePayload", () => {
+  it("seeds from the day key and writes no guests (T-0382)", () => {
+    const p = makePayload({ day: "2026-12-07", config: {}, manifest: ["a"], bonus: ["b"] });
+    expect(p.seed).toBe(dailySeed("2026-12-07"));
     expect(p.guestOutputIds).toEqual([]);
+    expect(p.manifest).toEqual(["a"]);
+    expect(p.bonus).toEqual(["b"]);
   });
 
-  it("stamps the required manifest array (empty when no solver is wired)", () => {
-    const p = buildDailyPayload(
-      { theme: "everything", fullBundle: full, dailyConfig: {} },
-      "2026-11-09",
-      new Map(),
-    );
-    expect(p.manifest).toEqual([]);
+  it("keeps an explicit seed (per-day edits preserve the row's seed)", () => {
+    expect(makePayload({ day: "2026-12-07", config: {}, manifest: [], seed: 42 }).seed).toBe(42);
+  });
+});
+
+describe("rotation", () => {
+  const row = (day: string, manifest: string[], bonus: string[] = []) => ({
+    day,
+    payload: makePayload({ day, config: {}, manifest, bonus }),
   });
 
-  it("accepts a solver-provided manifest and freezes it on the payload", () => {
-    const manifest = ["item-a", "item-b", "item-c"];
-    const p = buildDailyPayload(
-      {
-        theme: "everything",
-        fullBundle: full,
-        dailyConfig: { manifest: { pool: "x", size: 3 } },
-      },
-      "2026-11-09",
-      new Map(),
-      manifest,
-    );
-    expect(p.manifest).toEqual(manifest);
+  it("payloadItems covers core and bonus, tolerating legacy rows without bonus", () => {
+    const legacy = { ...makePayload({ day: "2026-01-01", config: {}, manifest: ["a"] }) } as DailyPayload;
+    delete legacy.bonus;
+    expect(payloadItems(legacy)).toEqual(["a"]);
+    expect(payloadItems(row("2026-01-01", ["a"], ["b"]).payload)).toEqual(["a", "b"]);
+  });
+
+  it("lastServedBefore keeps the most recent day per item, strictly before the cutoff", () => {
+    const rows = [row("2026-01-03", ["a"]), row("2026-01-01", ["a", "b"]), row("2026-01-05", ["c"], ["a"])];
+    const m = lastServedBefore(rows, "2026-01-05");
+    expect(m.get("a")).toBe("2026-01-03");
+    expect(m.get("b")).toBe("2026-01-01");
+    expect(m.has("c")).toBe(false);
+  });
+
+  it("rotationFor turns last-served days into days-ago", () => {
+    const r = rotationFor(new Map([["a", "2026-01-03"], ["b", "2026-01-10"]]), "2026-01-10");
+    expect(r.get("a")).toBe(7);
+    expect(r.has("b")).toBe(false);
+  });
+});
+
+describe("missingDays", () => {
+  it("returns every day in the window without a row, including interior holes", () => {
+    const have = ["2026-01-01", "2026-01-02", "2026-01-04"];
+    expect(missingDays(have, "2026-01-01", 5)).toEqual(["2026-01-03", "2026-01-05"]);
+  });
+
+  it("is empty when the window is full (top-up is idempotent)", () => {
+    expect(missingDays(dayRange("2026-01-01", 30), "2026-01-01", 30)).toEqual([]);
   });
 });

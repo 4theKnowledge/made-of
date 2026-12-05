@@ -10,7 +10,7 @@ const THEMES = new Set(["everything"] as const);
 /**
  * Daily leaderboard for Combine. Returns up to the top 100 players for a
  * given (theme, day). Manifest daily rows (T-0241) sort by
- * `(manifestFound DESC, turns ASC, durationMs ASC, score DESC)` —
+ * `(manifestFound DESC, turns ASC, bonusFound DESC, score DESC, finished first)`; `turns` is the turn the core was completed (T-0383), so bonus play after it costs nothing (T-0385) —
  * completions float to the top, partial completions rank by how many
  * manifest items were found, then ties break by turns, time, score.
  *
@@ -38,25 +38,31 @@ export async function GET(req: Request) {
 
   // `DISTINCT ON (user_id)` pinned to the leaderboard sort keeps each user
   // at their best attempt for the day. The outer ORDER BY applies after the
-  // distinct is resolved. `durationMs` may be missing on legacy rows — the
-  // COALESCE treats missing as "slowest possible" so new timed runs win
-  // tie-breaks against pre-timer rows.
+  // distinct is resolved. Time (`durationMs`) is shown but not ranked on
+  // (T-0386): the clock has no pause and isn't visible during play. The
+  // final tiebreak is finish order (`created_at`). `durationMs` may be
+  // missing on legacy rows; the sentinel renders as "—".
   const rows = await getDb().execute<{
     handle: string | null;
     manifest_found: number | null;
     manifest_size: number | null;
+    bonus_found: number | null;
+    bonus_size: number | null;
     turns: number | null;
     duration_ms: number | null;
     score: number | null;
   }>(sql`
-    SELECT handle, manifest_found, manifest_size, turns, duration_ms, score FROM (
+    SELECT handle, manifest_found, manifest_size, bonus_found, bonus_size, turns, duration_ms, score FROM (
       SELECT DISTINCT ON (p.user_id)
         u.handle AS handle,
         COALESCE((p.result->>'manifestFound')::int, 0) AS manifest_found,
         COALESCE((p.result->>'manifestSize')::int, 0) AS manifest_size,
+        COALESCE((p.result->>'bonusFound')::int, 0) AS bonus_found,
+        COALESCE((p.result->>'bonusSize')::int, 0) AS bonus_size,
         COALESCE((p.result->>'turns')::int, 0) AS turns,
         COALESCE((p.result->>'durationMs')::bigint, 9223372036854775807) AS duration_ms,
-        COALESCE((p.result->>'score')::int, 0) AS score
+        COALESCE((p.result->>'score')::int, 0) AS score,
+        p.created_at AS finished_at
       FROM progress p
       INNER JOIN "user" u ON u.id = p.user_id
       WHERE p.kind = 'combine'
@@ -65,13 +71,15 @@ export async function GET(req: Request) {
       ORDER BY p.user_id,
                COALESCE((p.result->>'manifestFound')::int, 0) DESC,
                COALESCE((p.result->>'turns')::int, 0) ASC,
-               COALESCE((p.result->>'durationMs')::bigint, 9223372036854775807) ASC,
-               COALESCE((p.result->>'score')::int, 0) DESC
+               COALESCE((p.result->>'bonusFound')::int, 0) DESC,
+               COALESCE((p.result->>'score')::int, 0) DESC,
+               p.created_at ASC
     ) best
     ORDER BY best.manifest_found DESC,
              best.turns ASC,
-             best.duration_ms ASC,
-             best.score DESC
+             best.bonus_found DESC,
+             best.score DESC,
+             best.finished_at ASC
     LIMIT 100
   `);
 
@@ -80,6 +88,8 @@ export async function GET(req: Request) {
       handle: string | null;
       manifest_found: number;
       manifest_size: number;
+      bonus_found: number;
+      bonus_size: number;
       turns: number;
       duration_ms: number | string | null;
       score: number;
@@ -89,6 +99,8 @@ export async function GET(req: Request) {
       handle: string | null;
       manifest_found: number;
       manifest_size: number;
+      bonus_found: number;
+      bonus_size: number;
       turns: number;
       duration_ms: number | string | null;
       score: number;
@@ -110,6 +122,8 @@ export async function GET(req: Request) {
         handle: r.handle ?? null,
         manifestFound: Number(r.manifest_found) || 0,
         manifestSize: Number(r.manifest_size) || 0,
+        bonusFound: Number(r.bonus_found) || 0,
+        bonusSize: Number(r.bonus_size) || 0,
         turns: Number(r.turns) || 0,
         durationMs,
         score: Number(r.score) || 0,

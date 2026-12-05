@@ -362,6 +362,20 @@ export function GameOverCard({
               bundle={bundle}
               mode="end"
             />
+            {state.bonus && state.bonus.length > 0 && (
+              <>
+                <p className="sub" style={{ marginTop: 4 }}>
+                  Bonus — {state.bonusFound.length} of {state.bonus.length}
+                </p>
+                <ManifestGrid
+                  manifest={state.bonus}
+                  manifestFound={state.bonusFound}
+                  bundle={bundle}
+                  mode="end"
+                  variant="bonus"
+                />
+              </>
+            )}
           </>
         ) : (
           state.found.length > 0 && (

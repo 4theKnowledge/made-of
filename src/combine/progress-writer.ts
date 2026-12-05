@@ -74,19 +74,9 @@ export async function finalizeFromStoredState(
   };
   if (opts.legacy) base.legacyFinalize = true;
 
-  const manifestSize = stored.manifest?.length ?? 0;
-  const manifestFound = stored.manifestFound?.length ?? 0;
   const resultValue =
     run.mode === "daily"
-      ? {
-          ...base,
-          daily: run.dailyKey || null,
-          turns: stored.moves,
-          found: stored.found.length,
-          manifestFound,
-          manifestSize,
-          durationMs,
-        }
+      ? { ...base, daily: run.dailyKey || null, ...dailyResultFields(stored), durationMs }
       : base;
 
   let progressWritten = false;
@@ -119,3 +109,38 @@ export async function finalizeFromStoredState(
 /** Re-export so callers don't need a direct import just to pick the
  *  current engine version when finalizing a current-engine stored state. */
 export { ENGINE_VERSION };
+
+/** Daily-specific fields on a finished run's `progress.result`. Shared by
+ *  the finish route and the stale/legacy finalisers so they can't drift.
+ *
+ *  `turns` is what the leaderboard ranks speed on: the turn the core list
+ *  was completed when it was (bonus play after that doesn't count against
+ *  the player, T-0383/T-0385), otherwise total turns. `totalTurns` keeps the raw
+ *  count. */
+export function dailyResultFields(state: {
+  moves: number;
+  found: string[];
+  manifest?: string[] | null;
+  manifestFound?: string[];
+  bonus?: string[] | null;
+  bonusFound?: string[];
+  coreTurns?: number | null;
+}): {
+  turns: number;
+  totalTurns: number;
+  found: number;
+  manifestFound: number;
+  manifestSize: number;
+  bonusFound: number;
+  bonusSize: number;
+} {
+  return {
+    turns: state.coreTurns ?? state.moves,
+    totalTurns: state.moves,
+    found: state.found.length,
+    manifestFound: state.manifestFound?.length ?? 0,
+    manifestSize: state.manifest?.length ?? 0,
+    bonusFound: state.bonusFound?.length ?? 0,
+    bonusSize: state.bonus?.length ?? 0,
+  };
+}

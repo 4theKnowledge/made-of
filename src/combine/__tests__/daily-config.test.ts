@@ -14,13 +14,11 @@ describe("normaliseDailyConfig", () => {
     expect(normaliseDailyConfig({})).toBeNull();
   });
 
-  it("accepts a well-formed guestIngredient config", () => {
-    const cfg = normaliseDailyConfig({
-      guestIngredient: { perRun: 2, minBand: 7 },
-    });
-    expect(cfg).toEqual({
-      guestIngredient: { perRun: 2, minBand: 7 },
-    });
+  it("drops the removed guestIngredient field (T-0382)", () => {
+    expect(normaliseDailyConfig({ guestIngredient: { perRun: 2, minBand: 7 } })).toBeNull();
+    expect(
+      normaliseDailyConfig({ guestIngredient: { perRun: 2, minBand: 7 }, manifest: { size: 5 } }),
+    ).toEqual({ manifest: { size: 5, partnerBias: 0.3 } });
   });
 
   it("silently ignores unknown keys (e.g. legacy targetDiscoveries / maxAges)", () => {
@@ -35,13 +33,9 @@ describe("normaliseDailyConfig", () => {
         maxAges: 5,
         targetDiscoveries: 40,
         guestIngredient: { perRun: 1, minBand: 8 },
+        manifest: { size: 4 },
       }),
-    ).toEqual({ guestIngredient: { perRun: 1, minBand: 8 } });
-  });
-
-  it("rejects malformed guestIngredient", () => {
-    expect(() => normaliseDailyConfig({ guestIngredient: { perRun: -1, minBand: 1 } })).toThrow();
-    expect(() => normaliseDailyConfig({ guestIngredient: { perRun: 1, minBand: 0 } })).toThrow();
+    ).toEqual({ manifest: { size: 4, partnerBias: 0.3 } });
   });
 
   // T-0240: manifest branch
@@ -71,8 +65,24 @@ describe("normaliseDailyConfig", () => {
     });
   });
 
+  it("pool is an optional target filter (T-0384)", () => {
+    expect(normaliseDailyConfig({ manifest: {} })).toEqual({
+      manifest: { size: 8, partnerBias: 0.3 },
+    });
+  });
+
+  it("accepts bonusSize and drops 0 (T-0383)", () => {
+    expect(normaliseDailyConfig({ manifest: { size: 5, bonusSize: 3 } })).toEqual({
+      manifest: { size: 5, bonusSize: 3, partnerBias: 0.3 },
+    });
+    expect(normaliseDailyConfig({ manifest: { size: 5, bonusSize: 0 } })).toEqual({
+      manifest: { size: 5, partnerBias: 0.3 },
+    });
+    expect(() => normaliseDailyConfig({ manifest: { size: 5, bonusSize: 7 } })).toThrow(/bonusSize/);
+    expect(() => normaliseDailyConfig({ manifest: { size: 5, bonusSize: 1.5 } })).toThrow(/bonusSize/);
+  });
+
   it("rejects malformed manifest", () => {
-    expect(() => normaliseDailyConfig({ manifest: {} })).toThrow(/pool/);
     expect(() => normaliseDailyConfig({ manifest: { pool: "" } })).toThrow(/pool/);
     expect(() =>
       normaliseDailyConfig({ manifest: { pool: "x", size: 0 } }),
@@ -109,59 +119,28 @@ describe("buildThemeBundle with dailyConfig", () => {
   const snapshot = buildSnapshot(toRows(loadKnowledgeBase()));
   const endless = buildThemeBundle(snapshot, "everything");
 
-  it("endless bundle (no dailyConfig) has no guestPool", () => {
+  it("endless bundle has no dailyConfig", () => {
     expect(endless.dailyConfig).toBeNull();
-    expect(endless.guestPool).toBeUndefined();
   });
 
-  it("daily with guestIngredient populates guestPool with min-band-or-deeper outputs", () => {
-    const daily = buildThemeBundle(snapshot, "everything", 0, "daily", {
-      guestIngredient: { perRun: 2, minBand: 5 },
-    });
-    expect(daily.guestPool).toBeDefined();
-    expect(daily.guestPool!.length).toBeGreaterThan(0);
-    // Every guest output has a min-band >= 5 (verified via the bundle's
-    // outBand map which captures lowest band per output).
-    for (const g of daily.guestPool!) {
-      const b = daily.outBand.get(g);
-      expect(b).toBeDefined();
-      expect(b!).toBeGreaterThanOrEqual(5);
-    }
-  });
-
-  it("perRun=0 omits the guest pool even when guestIngredient is present", () => {
-    const daily = buildThemeBundle(snapshot, "everything", 0, "daily", {
-      guestIngredient: { perRun: 0, minBand: 5 },
-    });
-    expect(daily.guestPool).toBeUndefined();
-  });
-
-  it("daily recipes include every endless recipe (no banded cap)", () => {
-    const daily = buildThemeBundle(snapshot, "everything", 0, "daily", {
-      guestIngredient: { perRun: 2, minBand: 5 },
-    });
+  it("daily recipes are exactly the endless recipes (no cap, no guest duplicates — T-0382)", () => {
+    const daily = buildThemeBundle(snapshot, "everything", 0, "daily", { manifest: { size: 5 } });
     expect(daily.recipes.length).toBe(endless.recipes.length);
   });
 
   it("buildAllDailyBundles with null config returns an endless-shaped bundle", () => {
     const d = buildAllDailyBundles(snapshot, {}, { everything: null });
     expect(d.everything.theme.ages.length).toBe(endless.theme.ages.length);
-    expect(d.everything.guestPool).toBeUndefined();
   });
 
-  it("serialising + hydrating a daily bundle preserves dailyConfig + guestPool", () => {
-    const daily = buildThemeBundle(snapshot, "everything", 0, "daily", {
-      guestIngredient: { perRun: 2, minBand: 5 },
-    });
+  it("serialising + hydrating a daily bundle preserves dailyConfig", () => {
+    const daily = buildThemeBundle(snapshot, "everything", 0, "daily", { manifest: { size: 5, bonusSize: 2 } });
     const rehydrated = hydrateBundle(serialiseBundle(daily));
-    expect(rehydrated.dailyConfig?.guestIngredient?.perRun).toBe(2);
-    expect(rehydrated.guestPool).toEqual(daily.guestPool);
+    expect(rehydrated.dailyConfig?.manifest?.bonusSize).toBe(2);
   });
 
   it("newGame on a daily bundle starts at chapter 0", () => {
-    const daily = buildThemeBundle(snapshot, "everything", 0, "daily", {
-      guestIngredient: { perRun: 2, minBand: 5 },
-    });
+    const daily = buildThemeBundle(snapshot, "everything", 0, "daily", { manifest: { size: 5 } });
     const { state } = newGame("everything", daily, { daily: "2026-01-01", size: 6 });
     expect(state.chapter).toBe(0);
   });

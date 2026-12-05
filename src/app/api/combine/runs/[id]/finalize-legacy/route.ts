@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { dailyResultFields } from "@/combine/progress-writer";
 import { NextResponse, type NextRequest } from "next/server";
 import { getRunOwner } from "@/lib/anon-session";
 import { getSession } from "@/lib/session";
@@ -160,19 +161,9 @@ export async function POST(
       engineVersion: run.engineVersion,
       legacyFinalize: true,
     };
-    const manifestSize = s.manifest?.length ?? 0;
-    const manifestFound = s.manifestFound?.length ?? 0;
     const resultValue =
       run.mode === "daily"
-        ? {
-            ...base,
-            daily: run.dailyKey || null,
-            turns: s.moves,
-            found: s.found.length,
-            manifestFound,
-            manifestSize,
-            durationMs,
-          }
+        ? { ...base, daily: run.dailyKey || null, ...dailyResultFields({ ...s, moves: s.moves ?? 0, found: s.found ?? [] }), durationMs }
         : base;
     try {
       await getDb()

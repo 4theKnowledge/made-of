@@ -1,5 +1,7 @@
 # Combine Daily Manifest Solver — State + Options
 
+> **Update (2026-12, T-0378):** the solver was reworked. `buildManifestForDay` / `buildClusterManifest` are replaced by one `buildManifest`; difficulty is now a solve rate over several seeds, cached in `combine_difficulty`; the daily has a core list plus an optional bonus row; guest ingredients are gone. See `src/combine/manifest-solver.ts` and pm task T-0378. The rest of this doc is the original design, kept for context.
+
 **Context:** `src/combine/manifest-solver.ts` validates that each day's
 auto-generated manifest can actually be completed by a hypothetical
 player on today's deterministic seed. If validation fails the admin's

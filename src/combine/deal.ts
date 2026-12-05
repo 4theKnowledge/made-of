@@ -15,7 +15,14 @@
  */
 
 import type { ItemKind } from "../db/schema";
-import { matchAt, playsInOne, playsInTwo, type Board } from "./match";
+import {
+  couldMatchNear,
+  matchAt,
+  playsInOne,
+  playsInTwo,
+  tilesAdjacentToEmpty,
+  type Board,
+} from "./match";
 import { pick, rand, type RngState } from "./rng";
 import { DISCOVERED_WEIGHT, softPool, type SoftPool } from "./progression";
 import type { ThemeBundle } from "./types";
@@ -93,6 +100,11 @@ export interface DealerView {
    *  dealTray (iterates all recipes, expensive for 439-item themes),
    *  shared across the ~180+ pickOne calls per deal retry loop. */
   _softPool?: SoftPool;
+  /** Lazily built per tray deal: ids of tiles edge-adjacent to at least
+   *  one empty cell. Lets `pickOne` skip tiles that can't combine
+   *  anywhere without scanning every cell (T-0380). The board is fixed
+   *  for the life of one `dealTray` call. */
+  _adjEmpty?: Set<string>;
   /** Internal: lazily-populated Set of tile ids that are direct partners
    *  (`in` sides) of recipes producing an unfound manifest item. Built
    *  once per `dealTray` and recomputed when manifest / manifestFound
@@ -440,7 +452,10 @@ export function pickOne(view: DealerView): string | null {
     for (const x of A.ING) {
       if (!okTool(x)) continue;
       if (inTray.has(x)) continue;
-      // Does it combine somewhere?
+      // Does it combine somewhere? Cheap necessary check first: some
+      // partner of x must sit next to an empty cell.
+      if (!view._adjEmpty) view._adjEmpty = tilesAdjacentToEmpty(view.board, view.size);
+      if (!couldMatchNear(view.bundle, x, view._adjEmpty)) continue;
       let fits = false;
       for (let i = 0; i < view.board.length; i++) {
         if (view.board[i]) continue;
@@ -561,6 +576,7 @@ export function dealTray(view: DealerView): Array<string | null> {
   // instead of rebuilding them per pick.
   if (!view._foundSet) view._foundSet = new Set(view.found);
   if (!view._softPool) view._softPool = softPool(view.bundle, view.found);
+  if (!view._adjEmpty) view._adjEmpty = tilesAdjacentToEmpty(view.board, view.size);
   const writeTray = (next: Array<string | null>): Array<string | null> => {
     for (let i = 0; i < view.tray.length; i++) view.tray[i] = next[i];
     return view.tray;

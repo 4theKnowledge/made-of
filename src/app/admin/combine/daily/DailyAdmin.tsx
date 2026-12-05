@@ -2,15 +2,16 @@
 
 import { Fragment, useCallback, useEffect, useMemo, useState } from "react";
 import {
+  DEFAULT_MANIFEST_BONUS_SIZE,
   DEFAULT_MANIFEST_PARTNER_BIAS,
   DEFAULT_MANIFEST_SIZE,
+  MAX_MANIFEST_BONUS_SIZE,
   type DailyConfig,
 } from "@/combine/daily-config";
 import type { DailyPayload } from "@/combine/daily-schedule";
 import { todayKey } from "@/combine/rng";
 import { useConfirm } from "@/components/common/useConfirm";
 import { EditDayModal } from "./EditDayModal";
-
 
 export interface ThemeOption {
   code: string;
@@ -30,33 +31,48 @@ interface PoolStatsPayload {
   unsolvableIds: string[];
   medianDifficulty: number;
   difficultyBuckets: Array<{ range: string; count: number }>;
+  coreBand: number;
+  bonusBand: number;
 }
+
+type DifficultyStatus =
+  | { state: "ready"; computedAt: string; items: number }
+  | { state: "computing"; done: number; total: number }
+  | { state: "missing" };
 
 interface ManifestPreview {
   day: string;
-  themeCode: string;
-  poolSize: number;
-  pinned: string[];
-  generated: string[];
   manifest: string[];
-  turnsToSolve: number;
-  poolStats?: PoolStatsPayload;
-  clusters?: Array<{ seed: string; members: string[] }> | null;
-  sampler?: "cluster" | "single";
+  bonus: string[];
+  pinned: string[];
+  turnsToSolve: number | null;
+  sampler: string | null;
+  reducedFrom: number | null;
+  poolSize: number;
+  poolStats: PoolStatsPayload;
+  difficultyFresh: boolean;
 }
 
-interface ManifestPreviewError {
+interface ApiError {
   error: string;
   message: string;
   pin?: string;
   manifest?: string[];
-  breakers?: Array<{ id: string; difficulty: number | null }> | null;
-  poolStats?: PoolStatsPayload;
+  breakers?: Array<{ id: string; solveRate: number | null }> | null;
+  status?: DifficultyStatus;
+}
+
+interface FailedDay {
+  day: string;
+  reason: string;
+  items: string[];
 }
 
 export interface ScheduleRow {
   day: string;
-  payload: DailyPayload;
+  /** Null when the day has no row (not generated yet, or the solver
+   *  couldn't build it). */
+  payload: DailyPayload | null;
   isPast: boolean;
 }
 
@@ -65,14 +81,19 @@ export interface ActivePayload {
   config: DailyConfig;
 }
 
-/** Admin page body for /admin/combine/daily. Combines:
- *  - Theme picker (which theme hosts today's daily)
- *  - Daily config form (caps, scale, guest-of-the-day)
- *  - 30-day schedule review table + Regenerate button
+/** Admin page body for /admin/combine/daily.
  *
- *  Save first, regenerate second — the schedule reads whatever config is
- *  currently saved. A banner highlights that the config has changed since
- *  the last regenerate so the admin doesn't forget. */
+ *  1. Setup: which theme hosts the daily and how its find list is built
+ *     (core size, bonus size, optional target filter, pins, partner bias).
+ *     Save stores the config; Test settings samples tomorrow from the *unsaved*
+ *     form without writing anything.
+ *  2. Schedule: the past 14 days plus the next 30. Missing days are
+ *     flagged. Regenerate rebuilds every day after today from the saved
+ *     config; the nightly cron fills missing days on its own.
+ *
+ *  Item difficulty (solve rates from the simulator) is cached per theme
+ *  and recomputed in the background when the KB changes; its status shows
+ *  at the top of the setup card. */
 export function DailyAdmin({
   themes,
   initialActive,
@@ -84,170 +105,109 @@ export function DailyAdmin({
   initialSchedule: ScheduleRow[];
   itemNamesById: Record<string, string>;
 }) {
+  const initialManifest = initialActive?.config.manifest;
   const [themeCode, setThemeCode] = useState<string>(
     initialActive?.themeCode ?? themes[0]?.code ?? "",
   );
-  const [guestPerRun, setGuestPerRun] = useState<string>(
-    initialActive?.config.guestIngredient?.perRun?.toString() ?? "",
+  const [enabled, setEnabled] = useState<boolean>(!!initialManifest || !initialActive);
+  const [coreSize, setCoreSize] = useState<string>(
+    String(initialManifest?.size ?? DEFAULT_MANIFEST_SIZE),
   );
-  const [guestMinBand, setGuestMinBand] = useState<string>(
-    initialActive?.config.guestIngredient?.minBand?.toString() ?? "",
+  const [bonusSize, setBonusSize] = useState<string>(
+    String(initialManifest?.bonusSize ?? (initialManifest ? 0 : DEFAULT_MANIFEST_BONUS_SIZE)),
   );
-  // Manifest config state (T-0243). `manifestPool` empty-string =
-  // manifest is disabled; the admin opts in by picking a pool.
-  const [manifestPool, setManifestPool] = useState<string>(
-    initialActive?.config.manifest?.pool ?? "",
+  const [targetFilter, setTargetFilter] = useState<string>(initialManifest?.pool ?? "");
+  const [partnerBias, setPartnerBias] = useState<string>(
+    String(initialManifest?.partnerBias ?? DEFAULT_MANIFEST_PARTNER_BIAS),
   );
-  const [manifestSize, setManifestSize] = useState<string>(
-    initialActive?.config.manifest?.size?.toString() ??
-      DEFAULT_MANIFEST_SIZE.toString(),
-  );
-  const [manifestPartnerBias, setManifestPartnerBias] = useState<string>(
-    initialActive?.config.manifest?.partnerBias?.toString() ??
-      DEFAULT_MANIFEST_PARTNER_BIAS.toString(),
-  );
-  const [manifestPins, setManifestPins] = useState<string[]>(
-    initialActive?.config.manifest?.pins?.slice() ?? [],
-  );
-  // Pool members for the currently-selected pool. Fetched lazily on
-  // pool change — only needed for pin typeahead. `null` = not loaded.
+  const [pins, setPins] = useState<string[]>(initialManifest?.pins?.slice() ?? []);
+
   const [poolMembers, setPoolMembers] = useState<PoolMember[] | null>(null);
-  const [poolLoading, setPoolLoading] = useState<boolean>(false);
-  const [pinQuery, setPinQuery] = useState<string>("");
+  const [pinQuery, setPinQuery] = useState("");
   const [preview, setPreview] = useState<ManifestPreview | null>(null);
-  const [previewError, setPreviewError] = useState<ManifestPreviewError | null>(null);
-  const [previewBusy, setPreviewBusy] = useState<boolean>(false);
+  const [previewError, setPreviewError] = useState<ApiError | null>(null);
   const [schedule, setSchedule] = useState<ScheduleRow[]>(initialSchedule);
-  const [busy, setBusy] = useState<"save" | "regen" | "clear" | "reset" | null>(null);
+  const [busy, setBusy] = useState<"save" | "preview" | "regen" | "clear" | "reset" | null>(null);
   const [msg, setMsg] = useState<{ text: string; kind: "ok" | "err" } | null>(null);
-  const [unresolved, setUnresolved] = useState<string[]>([]);
+  const [failedDays, setFailedDays] = useState<FailedDay[]>([]);
   const [editingDay, setEditingDay] = useState<ScheduleRow | null>(null);
-  const [guestPoolMembers, setGuestPoolMembers] = useState<PoolMember[] | null>(null);
+  const [difficulty, setDifficulty] = useState<DifficultyStatus | null>(null);
+  const [wipeTodayResults, setWipeTodayResults] = useState(false);
+  const [restartTodayRuns, setRestartTodayRuns] = useState(false);
+  const [savedSnapshot, setSavedSnapshot] = useState<string>(
+    JSON.stringify(initialActive ?? null),
+  );
 
-  const payloadConfig = useCallback((): DailyConfig => {
-    const cfg: DailyConfig = {};
-    if (guestPerRun.trim() || guestMinBand.trim()) {
-      cfg.guestIngredient = {
-        perRun: Number(guestPerRun || "0"),
-        minBand: Number(guestMinBand || "1"),
-      };
-    }
-    if (manifestPool.trim()) {
-      const size = Number(manifestSize || DEFAULT_MANIFEST_SIZE);
-      const partnerBias = Number(
-        manifestPartnerBias || DEFAULT_MANIFEST_PARTNER_BIAS,
-      );
-      cfg.manifest = {
-        pool: manifestPool,
-        size,
-        partnerBias,
-      };
-      if (manifestPins.length > 0) cfg.manifest.pins = manifestPins.slice();
-    }
-    return cfg;
-  }, [
-    guestPerRun,
-    guestMinBand,
-    manifestPool,
-    manifestSize,
-    manifestPartnerBias,
-    manifestPins,
-  ]);
+  const effectivePool = targetFilter || themeCode;
 
-  // Fetch pool members when the admin picks (or changes) the manifest
-  // pool. Kept lazy so visiting the page with no manifest configured
-  // doesn't hit the DB for an empty pool.
+  const formConfig = useCallback((): DailyConfig => {
+    if (!enabled) return {};
+    const manifest: NonNullable<DailyConfig["manifest"]> = {
+      size: Number(coreSize || DEFAULT_MANIFEST_SIZE),
+      partnerBias: Number(partnerBias || DEFAULT_MANIFEST_PARTNER_BIAS),
+    };
+    const b = Number(bonusSize || 0);
+    if (b > 0) manifest.bonusSize = b;
+    if (targetFilter) manifest.pool = targetFilter;
+    if (pins.length > 0) manifest.pins = pins.slice();
+    return { manifest };
+  }, [enabled, coreSize, bonusSize, partnerBias, targetFilter, pins]);
+
+  const dirty = JSON.stringify({ themeCode, config: formConfig() }) !== savedSnapshot;
+
+  // Difficulty cache status. Opening the page warms it; poll while it's
+  // computing.
   useEffect(() => {
-    if (!manifestPool) {
-      setPoolMembers(null);
-      return;
-    }
     let cancelled = false;
-    setPoolLoading(true);
+    let timer: ReturnType<typeof setTimeout> | null = null;
+    const poll = async () => {
+      try {
+        const res = await fetch("/api/admin/combine/daily/difficulty");
+        if (!res.ok) return;
+        const j = (await res.json()) as { status: DifficultyStatus };
+        if (cancelled) return;
+        setDifficulty(j.status);
+        if (j.status.state === "computing") timer = setTimeout(poll, 4000);
+      } catch {
+        // Status is advisory; ignore.
+      }
+    };
+    void poll();
+    return () => {
+      cancelled = true;
+      if (timer) clearTimeout(timer);
+    };
+  }, [savedSnapshot]);
+
+  // Pool members for the pin typeahead + per-day edits.
+  useEffect(() => {
+    if (!effectivePool) return;
+    let cancelled = false;
+    setPoolMembers(null);
     (async () => {
       try {
         const res = await fetch(
-          `/api/admin/combine/daily/pool-members?pool=${encodeURIComponent(manifestPool)}`,
+          `/api/admin/combine/daily/pool-members?pool=${encodeURIComponent(effectivePool)}`,
         );
         if (!res.ok) throw new Error(`pool_fetch_${res.status}`);
         const j = (await res.json()) as { items: PoolMember[] };
         if (!cancelled) setPoolMembers(j.items);
-      } catch (e) {
-        if (!cancelled) {
-          setPoolMembers([]);
-          setMsg({
-            text: e instanceof Error ? e.message : String(e),
-            kind: "err",
-          });
-        }
-      } finally {
-        if (!cancelled) setPoolLoading(false);
+      } catch {
+        if (!cancelled) setPoolMembers([]);
       }
     })();
     return () => {
       cancelled = true;
     };
-  }, [manifestPool]);
+  }, [effectivePool]);
 
-  // Filtered pin typeahead matches. Excludes already-pinned items.
   const pinSuggestions = useMemo<PoolMember[]>(() => {
     if (!poolMembers) return [];
     const q = pinQuery.trim().toLowerCase();
-    const already = new Set(manifestPins);
+    const already = new Set(pins);
     const matches = poolMembers.filter((m) => !already.has(m.id));
-    if (!q) return matches.slice(0, 8);
-    return matches
-      .filter((m) => m.name.toLowerCase().includes(q))
-      .slice(0, 8);
-  }, [poolMembers, pinQuery, manifestPins]);
-
-  const addPin = useCallback((id: string) => {
-    setManifestPins((cur) => {
-      if (cur.includes(id)) return cur;
-      const size = Number(manifestSize || DEFAULT_MANIFEST_SIZE);
-      if (cur.length >= size) return cur;
-      return [...cur, id];
-    });
-    setPinQuery("");
-  }, [manifestSize]);
-
-  const removePin = useCallback((id: string) => {
-    setManifestPins((cur) => cur.filter((p) => p !== id));
-  }, []);
-
-  const previewManifest = useCallback(async () => {
-    if (!manifestPool) return;
-    setPreviewBusy(true);
-    setPreview(null);
-    setPreviewError(null);
-    try {
-      // First save the pending config so the preview endpoint sees the
-      // admin's live edits — the preview reads from getActiveDaily().
-      const saveRes = await fetch("/api/admin/combine/daily", {
-        method: "PUT",
-        headers: { "content-type": "application/json" },
-        body: JSON.stringify({ themeCode, config: payloadConfig() }),
-      });
-      if (!saveRes.ok) {
-        const j = (await saveRes.json()) as { error?: string; message?: string };
-        throw new Error(j.message ?? j.error ?? `save_failed_${saveRes.status}`);
-      }
-      const res = await fetch("/api/admin/combine/daily/preview-manifest");
-      const j = (await res.json()) as ManifestPreview | ManifestPreviewError;
-      if (!res.ok) {
-        setPreviewError(j as ManifestPreviewError);
-      } else {
-        setPreview(j as ManifestPreview);
-      }
-    } catch (e) {
-      setPreviewError({
-        error: "preview_failed",
-        message: e instanceof Error ? e.message : String(e),
-      });
-    } finally {
-      setPreviewBusy(false);
-    }
-  }, [manifestPool, themeCode, payloadConfig]);
+    return (q ? matches.filter((m) => m.name.toLowerCase().includes(q)) : matches).slice(0, 8);
+  }, [poolMembers, pinQuery, pins]);
 
   const refreshSchedule = useCallback(async () => {
     const res = await fetch("/api/admin/combine/daily");
@@ -256,52 +216,51 @@ export function DailyAdmin({
     setSchedule(j.schedule);
   }, []);
 
-  // Fetch the active daily's resolved guest pool when the admin first
-  // opens an Edit modal. Cached for the life of the page — the pool
-  // only changes when the global config changes, and the admin can
-  // reload the page after saving a new config.
-  const ensureGuestPool = useCallback(async () => {
-    if (guestPoolMembers !== null) return;
-    try {
-      const res = await fetch("/api/admin/combine/daily/guest-pool");
-      if (!res.ok) throw new Error(`guest_pool_fetch_${res.status}`);
-      const j = (await res.json()) as { items: PoolMember[] };
-      setGuestPoolMembers(j.items);
-    } catch (e) {
-      setGuestPoolMembers([]);
-      setMsg({
-        text: e instanceof Error ? e.message : String(e),
-        kind: "err",
-      });
-    }
-  }, [guestPoolMembers]);
-
-  const openEdit = useCallback(
-    (row: ScheduleRow) => {
-      void ensureGuestPool();
-      setEditingDay(row);
-    },
-    [ensureGuestPool],
-  );
-
   const { confirm, dialog: confirmDialog } = useConfirm();
+
+  const describeError = (j: ApiError): string => {
+    if (j.error === "difficulty_computing" && j.status?.state === "computing") {
+      return `${j.message} (${j.status.done}/${j.status.total})`;
+    }
+    return j.message ?? j.error;
+  };
 
   const save = async () => {
     setBusy("save");
     setMsg(null);
     try {
+      const body = { themeCode, config: formConfig() };
       const res = await fetch("/api/admin/combine/daily", {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({ themeCode, config: payloadConfig() }),
+        body: JSON.stringify(body),
       });
-      const j = (await res.json()) as { ok?: boolean; error?: string; message?: string };
-      if (!res.ok || !j.ok) {
-        throw new Error(j.message ?? j.error ?? `request_failed_${res.status}`);
-      }
-      setMsg({ text: "Saved. Click Regenerate to apply to the schedule.", kind: "ok" });
+      const j = (await res.json()) as { ok?: boolean } & Partial<ApiError>;
+      if (!res.ok || !j.ok) throw new Error(j.message ?? j.error ?? `request_failed_${res.status}`);
+      setSavedSnapshot(JSON.stringify(body));
+      setMsg({ text: "Saved. Regenerate to apply it to upcoming days.", kind: "ok" });
     } catch (e) {
       setMsg({ text: e instanceof Error ? e.message : String(e), kind: "err" });
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const previewTomorrow = async () => {
+    setBusy("preview");
+    setPreview(null);
+    setPreviewError(null);
+    try {
+      const res = await fetch("/api/admin/combine/daily/preview-manifest", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ themeCode, config: formConfig() }),
+      });
+      const j = (await res.json()) as ManifestPreview | ApiError;
+      if (!res.ok || "error" in j) setPreviewError(j as ApiError);
+      else setPreview(j as ManifestPreview);
+    } catch (e) {
+      setPreviewError({ error: "preview_failed", message: e instanceof Error ? e.message : String(e) });
     } finally {
       setBusy(null);
     }
@@ -310,8 +269,10 @@ export function DailyAdmin({
   const regenerate = async () => {
     if (
       !(await confirm({
-        title: "Regenerate schedule?",
-        body: "Wipe days ≥ today and reroll the next 30 days.",
+        title: "Regenerate upcoming days?",
+        body: dirty
+          ? "You have unsaved changes; Regenerate uses the saved config. Every day after today is rebuilt. Today is left alone."
+          : "Every day after today is rebuilt from the saved config. Today is left alone.",
         confirmLabel: "Regenerate",
         destructive: true,
       }))
@@ -319,22 +280,23 @@ export function DailyAdmin({
       return;
     setBusy("regen");
     setMsg(null);
-    setUnresolved([]);
+    setFailedDays([]);
     try {
       const res = await fetch("/api/admin/combine/daily/regenerate", { method: "POST" });
       const j = (await res.json()) as {
         ok?: boolean;
         written?: number;
-        removed?: number;
-        error?: string;
-        message?: string;
-        unresolvedExamples?: string[];
-      };
-      if (!res.ok || !j.ok) {
-        throw new Error(j.message ?? j.error ?? `request_failed_${res.status}`);
-      }
-      setMsg({ text: `Wrote ${j.written} day(s), removed ${j.removed}.`, kind: "ok" });
-      setUnresolved(j.unresolvedExamples ?? []);
+        failed?: FailedDay[];
+        difficultyFresh?: boolean;
+      } & Partial<ApiError>;
+      if (!res.ok || !j.ok) throw new Error(describeError(j as ApiError));
+      const failed = j.failed ?? [];
+      setFailedDays(failed);
+      const stale = j.difficultyFresh === false ? " (using the previous difficulty map while it recomputes)" : "";
+      setMsg({
+        text: `Built ${j.written} day(s)${failed.length ? `, ${failed.length} couldn't be solved` : ""}${stale}.`,
+        kind: failed.length ? "err" : "ok",
+      });
       await refreshSchedule();
     } catch (e) {
       setMsg({ text: e instanceof Error ? e.message : String(e), kind: "err" });
@@ -344,53 +306,50 @@ export function DailyAdmin({
   };
 
   const resetToday = useCallback(
-    async ({ wipeResults }: { wipeResults: boolean }) => {
+    async ({ wipeResults, restartInProgress }: { wipeResults: boolean; restartInProgress: boolean }) => {
       if (
         !(await confirm({
-          title: "Reset today's daily?",
-          body:
-            "This invalidates every in-progress run save. Players currently in a run will lose their progress and need to start over.",
-          confirmLabel: "Reset today",
+          title: "Rebuild today's daily?",
+          body: restartInProgress
+            ? "Today gets a new list from the saved config, and players who are mid-run start over on it."
+            : "Today gets a new list from the saved config. Players who are mid-run keep the list they started with.",
+          confirmLabel: "Rebuild today",
           destructive: true,
         }))
       )
         return;
-      if (wipeResults) {
-        if (
-          !(await confirm({
-            title: "Also delete today's finished run records?",
-            body: "This cannot be undone.",
-            confirmLabel: "Delete results",
-            destructive: true,
-          }))
-        )
-          return;
-      }
-      const dayKey = todayKey();
-
+      if (
+        wipeResults &&
+        !(await confirm({
+          title: "Also delete today's finished run records?",
+          body: "This cannot be undone.",
+          confirmLabel: "Delete results",
+          destructive: true,
+        }))
+      )
+        return;
       setBusy("reset");
       setMsg(null);
       try {
         const res = await fetch("/api/admin/combine/daily/reset-today", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ confirmDay: dayKey, wipeResults }),
+          body: JSON.stringify({ confirmDay: todayKey(), wipeResults, restartInProgress }),
         });
         const j = (await res.json()) as {
           ok?: boolean;
           deletedResults?: number;
-          error?: string;
-          message?: string;
-        };
-        if (!res.ok || !j.ok) {
-          throw new Error(j.message ?? j.error ?? `request_failed_${res.status}`);
-        }
-        const suffix = wipeResults ? ` Deleted ${j.deletedResults ?? 0} result(s).` : "";
-        setMsg({ text: `Today's daily reset.${suffix}`, kind: "ok" });
+          restartedRuns?: number;
+        } & Partial<ApiError>;
+        if (!res.ok || !j.ok) throw new Error(describeError(j as ApiError));
+        const parts = ["Today's daily rebuilt."];
+        if (restartInProgress) parts.push(`Restarted ${j.restartedRuns ?? 0} run(s) in progress.`);
+        if (wipeResults) parts.push(`Deleted ${j.deletedResults ?? 0} result(s).`);
+        setMsg({ text: parts.join(" "), kind: "ok" });
         await refreshSchedule();
       } catch (e) {
         setMsg({ text: e instanceof Error ? e.message : String(e), kind: "err" });
-        throw e; // rethrow so modal can surface it
+        throw e;
       } finally {
         setBusy(null);
       }
@@ -398,12 +357,12 @@ export function DailyAdmin({
     [confirm, refreshSchedule],
   );
 
-  const clearConfig = async () => {
+  const disableDaily = async () => {
     if (
       !(await confirm({
-        title: "Clear daily config?",
-        body: "Daily will still play on the chosen theme but with no cap or guests.",
-        confirmLabel: "Clear",
+        title: "Turn off the daily?",
+        body: "Clears the daily config. Already scheduled days stay as they are; new days get no find list, so players see “Check back tomorrow”.",
+        confirmLabel: "Turn off",
         destructive: true,
       }))
     )
@@ -413,16 +372,11 @@ export function DailyAdmin({
     try {
       const res = await fetch("/api/admin/combine/daily", { method: "DELETE" });
       if (!res.ok) throw new Error(`request_failed_${res.status}`);
-      setGuestPerRun("");
-      setGuestMinBand("");
-      setManifestPool("");
-      setManifestSize(DEFAULT_MANIFEST_SIZE.toString());
-      setManifestPartnerBias(DEFAULT_MANIFEST_PARTNER_BIAS.toString());
-      setManifestPins([]);
+      setEnabled(false);
       setPreview(null);
       setPreviewError(null);
-      setMsg({ text: "Cleared.", kind: "ok" });
-      await refreshSchedule();
+      setSavedSnapshot(JSON.stringify(null));
+      setMsg({ text: "Daily turned off.", kind: "ok" });
     } catch (e) {
       setMsg({ text: e instanceof Error ? e.message : String(e), kind: "err" });
     } finally {
@@ -430,61 +384,21 @@ export function DailyAdmin({
     }
   };
 
+  const upcoming = schedule.filter((r) => !r.isPast);
+  const missing = upcoming.filter((r) => !r.payload || r.payload.manifest.length === 0);
+  const name = (id: string) => itemNamesById[id] ?? id;
+
   return (
     <div style={{ display: "grid", gap: 16 }}>
       <section className="feat">
-        <h3 style={{ marginTop: 0, fontSize: 16 }}>Active theme</h3>
-        <p style={{ fontSize: 12, color: "var(--muted)", marginTop: 0 }}>
-          Which theme&apos;s recipes power today&apos;s daily. Endless and Fast are
-          unaffected — they always use the player&apos;s chosen theme. Switching
-          here is safe; players mid-run on today&apos;s daily keep the previous
-          theme until the day rolls over (UTC midnight), or until you reset
-          today&apos;s daily in the Danger zone below.
-        </p>
-        <select
-          value={themeCode}
-          onChange={(e) => setThemeCode(e.target.value)}
-          style={input}
-        >
-          {themes.map((t) => (
-            <option key={t.code} value={t.code}>
-              {t.label} ({t.code})
-            </option>
-          ))}
-        </select>
-      </section>
-
-      <section className="feat">
-        <h3 style={{ marginTop: 0, fontSize: 16 }}>Manifest</h3>
-        <p style={{ fontSize: 12, color: "var(--muted)", marginTop: 0 }}>
-          Players win by discovering every item on the per-day find list.
-          Pick the pool (any combine theme), how big the list is, and
-          optionally pin items that must always appear. The solver fills
-          the rest and verifies the list is reachable from the daily
-          seed before scheduling.
-        </p>
+        <h3 style={{ marginTop: 0, fontSize: 16 }}>Setup</h3>
+        <DifficultyLine status={difficulty} />
         <div style={{ display: "grid", gap: 10, maxWidth: 560 }}>
           <Field
-            label="Pool"
-            hint={
-              <>
-                Combine theme whose membership defines the items available
-                for the manifest. Blank = daily disabled (not recommended
-                post-T-0240).
-              </>
-            }
+            label="Daily theme"
+            hint="Whose recipes power the daily board. Endless and Fast are unaffected. Players mid-run keep today's daily until UTC midnight."
           >
-            <select
-              value={manifestPool}
-              onChange={(e) => {
-                setManifestPool(e.target.value);
-                setManifestPins([]); // reset pins when pool changes
-                setPreview(null);
-                setPreviewError(null);
-              }}
-              style={input}
-            >
-              <option value="">— disabled —</option>
+            <select value={themeCode} onChange={(e) => setThemeCode(e.target.value)} style={input}>
               {themes.map((t) => (
                 <option key={t.code} value={t.code}>
                   {t.label} ({t.code})
@@ -492,160 +406,81 @@ export function DailyAdmin({
               ))}
             </select>
           </Field>
-          {manifestPool && (
+
+          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13 }}>
+            <input type="checkbox" checked={enabled} onChange={(e) => setEnabled(e.target.checked)} />
+            Daily is on (players get a find list each day)
+          </label>
+
+          {enabled && (
             <>
-              <div
-                style={{
-                  display: "grid",
-                  gridTemplateColumns: "1fr 1fr",
-                  gap: 10,
-                }}
-              >
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                 <Field
-                  label="Size"
-                  hint={
-                    <>
-                      Items on the list. 1–12; 8 is the sweet spot, but on
-                      broad pools (e.g. Everything) the current solver
-                      handles 1–3 reliably — raise as the KB and solver
-                      grow.
-                    </>
-                  }
+                  label="Core items"
+                  hint="Finding all of them wins the daily. Drawn from the easier part of the pool. 5 builds reliably; 8 sometimes needs a smaller core on hard days."
                 >
                   <input
                     type="number"
                     min={1}
                     max={12}
-                    value={manifestSize}
-                    onChange={(e) => setManifestSize(e.target.value)}
+                    value={coreSize}
+                    onChange={(e) => setCoreSize(e.target.value)}
                     style={input}
                   />
                 </Field>
                 <Field
-                  label="Partner bias"
-                  hint={
-                    <>
-                      Dealer weight multiplier for tiles that are direct
-                      partners of unfound manifest items. 0 disables; 0.3
-                      is default.
-                    </>
-                  }
+                  label="Bonus items"
+                  hint={`Optional, harder items shown as stars. No points; they break ties after turns, and playing on for them after the core costs nothing. 0 turns the bonus row off. Max ${MAX_MANIFEST_BONUS_SIZE}.`}
                 >
                   <input
                     type="number"
                     min={0}
-                    max={2}
-                    step={0.1}
-                    value={manifestPartnerBias}
-                    onChange={(e) => setManifestPartnerBias(e.target.value)}
+                    max={MAX_MANIFEST_BONUS_SIZE}
+                    value={bonusSize}
+                    onChange={(e) => setBonusSize(e.target.value)}
                     style={input}
                   />
                 </Field>
               </div>
+
               <Field
-                label={`Pinned items (${manifestPins.length} / ${manifestSize || "?"})`}
-                hint={
-                  <>
-                    Pins land on every day&apos;s list. The generator fills
-                    the rest. Each pin must be reachable from the capped
-                    bundle — unreachable pins reject on save + preview.
-                  </>
-                }
+                label="Target filter (optional)"
+                hint="Limit which items can appear on the list to another combine theme's members. Leave as is to use the daily theme's own items."
               >
-                <div
-                  style={{
-                    display: "flex",
-                    flexWrap: "wrap",
-                    gap: 6,
-                    marginBottom: 6,
-                  }}
-                >
-                  {manifestPins.map((id) => {
-                    const name = itemNamesById[id] ?? id;
-                    return (
-                      <span
-                        key={id}
-                        style={{
-                          display: "inline-flex",
-                          alignItems: "center",
-                          gap: 6,
-                          border: "1px solid var(--ink)",
-                          borderRadius: 10,
-                          padding: "2px 4px 2px 10px",
-                          fontSize: 12,
-                        }}
-                      >
-                        {name}
-                        <button
-                          type="button"
-                          aria-label={`Remove ${name}`}
-                          onClick={() => removePin(id)}
-                          style={{
-                            width: 18,
-                            height: 18,
-                            lineHeight: "16px",
-                            borderRadius: 9,
-                            border: "1px solid var(--line)",
-                            background: "var(--surface)",
-                            cursor: "pointer",
-                            fontSize: 12,
-                          }}
-                        >
-                          ×
-                        </button>
-                      </span>
-                    );
-                  })}
-                  {manifestPins.length === 0 && (
-                    <span style={{ fontSize: 12, color: "var(--muted)" }}>
-                      No pins yet.
-                    </span>
-                  )}
-                </div>
+                <select value={targetFilter} onChange={(e) => { setTargetFilter(e.target.value); setPins([]); }} style={input}>
+                  <option value="">Same as daily theme</option>
+                  {themes.filter((t) => t.code !== themeCode).map((t) => (
+                    <option key={t.code} value={t.code}>
+                      {t.label} ({t.code})
+                    </option>
+                  ))}
+                </select>
+              </Field>
+
+              <Field
+                label={`Pinned items (${pins.length})`}
+                hint="Pins go on every day's core list; the solver fills the rest."
+              >
+                <ChipRow ids={pins} name={name} onRemove={(id) => setPins((p) => p.filter((x) => x !== id))} empty="No pins." />
                 <div style={{ position: "relative" }}>
                   <input
                     type="text"
                     value={pinQuery}
                     onChange={(e) => setPinQuery(e.target.value)}
-                    placeholder={
-                      poolLoading
-                        ? "Loading pool…"
-                        : `Search ${poolMembers?.length ?? 0} items to pin…`
-                    }
-                    disabled={poolLoading}
+                    placeholder={poolMembers == null ? "Loading items…" : `Search ${poolMembers.length} items to pin…`}
+                    disabled={poolMembers == null}
                     style={input}
                   />
                   {pinQuery && pinSuggestions.length > 0 && (
-                    <div
-                      style={{
-                        position: "absolute",
-                        top: "100%",
-                        left: 0,
-                        right: 0,
-                        marginTop: 4,
-                        background: "var(--surface)",
-                        border: "1px solid var(--ink)",
-                        borderRadius: 3,
-                        maxHeight: 220,
-                        overflowY: "auto",
-                        zIndex: 20,
-                      }}
-                    >
+                    <div style={suggestBox}>
                       {pinSuggestions.map((m) => (
                         <button
                           key={m.id}
                           type="button"
-                          onClick={() => addPin(m.id)}
-                          style={{
-                            display: "block",
-                            width: "100%",
-                            textAlign: "left",
-                            padding: "6px 10px",
-                            border: "none",
-                            background: "transparent",
-                            cursor: "pointer",
-                            fontSize: 13,
-                            color: "var(--ink)",
+                          style={suggestItem}
+                          onClick={() => {
+                            setPins((p) => (p.includes(m.id) || p.length >= Number(coreSize || 0) ? p : [...p, m.id]));
+                            setPinQuery("");
                           }}
                         >
                           {m.name}
@@ -655,29 +490,42 @@ export function DailyAdmin({
                   )}
                 </div>
               </Field>
+
+              <Field
+                label="Partner bias"
+                hint="How much the dealer favours tiles that combine toward unfound core items. 0 = off, 0.3 = default, 2 = max."
+              >
+                <input
+                  type="number"
+                  min={0}
+                  max={2}
+                  step={0.1}
+                  value={partnerBias}
+                  onChange={(e) => setPartnerBias(e.target.value)}
+                  style={{ ...input, maxWidth: 140 }}
+                />
+              </Field>
             </>
           )}
+
           <div className="cb-daily-actions">
-            <button
-              type="button"
-              className="btn"
-              disabled={busy !== null || !themeCode}
-              onClick={save}
-            >
-              {busy === "save" ? "…" : "Save"}
+            <button type="button" className="btn" disabled={busy !== null || !themeCode || !dirty} onClick={save}>
+              {busy === "save" ? "…" : dirty ? "Save" : "Saved"}
             </button>
-            <button type="button" className="btn" disabled={busy !== null} onClick={clearConfig}>
-              Clear
-            </button>
-            {manifestPool && (
+            {enabled && (
               <button
                 type="button"
                 className="btn"
-                disabled={previewBusy || busy !== null}
-                onClick={previewManifest}
-                title="Save current config + preview today's manifest"
+                disabled={busy !== null}
+                onClick={previewTomorrow}
+                title="Build a sample day from the form as it is now. Nothing is saved and the schedule doesn't change."
               >
-                {previewBusy ? "…" : "Preview today's manifest"}
+                {busy === "preview" ? "…" : "Test settings"}
+              </button>
+            )}
+            {initialActive && (
+              <button type="button" className="btn" disabled={busy !== null} onClick={disableDaily}>
+                Turn off daily
               </button>
             )}
             {msg && (
@@ -686,34 +534,24 @@ export function DailyAdmin({
               </span>
             )}
           </div>
+
           {previewError && (
-            <div
-              style={{
-                border: "1.5px solid #f85149",
-                borderRadius: 3,
-                padding: 10,
-                background: "color-mix(in srgb, #f85149 10%, var(--surface))",
-                fontSize: 13,
-              }}
-            >
-              <strong>Preview failed:</strong> {previewError.message}
+            <div style={errorBox}>
+              <strong>Preview failed:</strong> {describeError(previewError)}
               {previewError.pin && (
                 <div style={{ marginTop: 4, fontSize: 12, color: "var(--muted)" }}>
-                  Unreachable pin: <code>{itemNamesById[previewError.pin] ?? previewError.pin}</code>
+                  Pin that can&apos;t be made: <code>{name(previewError.pin)}</code>
                 </div>
               )}
               {previewError.breakers && previewError.breakers.length > 0 && (
                 <div style={{ marginTop: 8, fontSize: 12, color: "var(--muted)" }}>
-                  <div style={{ marginBottom: 4 }}>
-                    Last attempt&apos;s picks, with simulator turn-cost per item
-                    (null = sim can&apos;t solve alone):
-                  </div>
-                  <ul style={{ margin: 0, paddingLeft: 18 }}>
+                  Last attempt (solve rate in the simulator; &ldquo;failed&rdquo; = couldn&apos;t make it on this day&apos;s seed):
+                  <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
                     {previewError.breakers.map((b) => (
                       <li key={b.id}>
-                        {itemNamesById[b.id] ?? b.id}
+                        {name(b.id)}
                         <span style={{ marginLeft: 6, opacity: 0.7 }}>
-                          — {b.difficulty === null ? "unsolvable" : `${b.difficulty} turns`}
+                          — {b.solveRate == null ? "failed" : `${Math.round(b.solveRate * 100)}%`}
                         </span>
                       </li>
                     ))}
@@ -722,375 +560,148 @@ export function DailyAdmin({
               )}
             </div>
           )}
-          {(preview?.poolStats || previewError?.poolStats) && (
-            <PoolHealth
-              stats={(preview?.poolStats ?? previewError?.poolStats)!}
-              itemNamesById={itemNamesById}
-            />
-          )}
-          {preview && (
-            <div
-              style={{
-                border: "1px solid var(--line)",
-                borderRadius: 3,
-                padding: 10,
-                background: "var(--surface)",
-                fontSize: 13,
-                display: "grid",
-                gap: 6,
-              }}
-            >
-              <div style={{ fontSize: 11, color: "var(--muted)" }}>
-                Preview ({preview.day}) · pool {preview.poolSize} items ·
-                simulator solved in <strong>{preview.turnsToSolve}</strong> turns
-                {preview.sampler === "cluster" && preview.clusters && (
-                  <>
-                    {" "}
-                    · <strong>{preview.clusters.length}</strong> cluster
-                    {preview.clusters.length === 1 ? "" : "s"}
-                  </>
-                )}
-              </div>
-              {preview.pinned.length > 0 && (
-                <div>
-                  <span style={{ fontSize: 11, color: "var(--muted)" }}>PINNED </span>
-                  {preview.pinned.map((id) => (
-                    <span key={id} style={pillStyle}>
-                      {itemNamesById[id] ?? id}
-                    </span>
-                  ))}
-                </div>
-              )}
-              {preview.sampler === "cluster" && preview.clusters ? (
-                <div style={{ display: "grid", gap: 6 }}>
-                  {preview.clusters.map((c, i) => (
-                    <div key={c.seed}>
-                      <span style={{ fontSize: 11, color: "var(--muted)" }}>
-                        CLUSTER {i + 1} · seed {itemNamesById[c.seed] ?? c.seed}{" "}
-                      </span>
-                      {c.members.map((id) => (
-                        <span key={id} style={pillStyle}>
-                          {itemNamesById[id] ?? id}
-                        </span>
-                      ))}
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <div>
-                  <span style={{ fontSize: 11, color: "var(--muted)" }}>GENERATED </span>
-                  {preview.generated.map((id) => (
-                    <span key={id} style={pillStyle}>
-                      {itemNamesById[id] ?? id}
-                    </span>
-                  ))}
-                </div>
-              )}
-            </div>
-          )}
-        </div>
-      </section>
 
-      <section className="feat">
-        <h3 style={{ marginTop: 0, fontSize: 16 }}>Dealer tuning</h3>
-        <p style={{ fontSize: 12, color: "var(--muted)", marginTop: 0 }}>
-          Controls what&apos;s in the deal — how deep the recipe pool goes and
-          what rare items drip in via guests. These don&apos;t change how long
-          the run is (the target does that); they change what the player
-          encounters along the way.
-        </p>
-        <div style={{ display: "grid", gap: 10, maxWidth: 520 }}>
-          <fieldset
-            style={{
-              border: "1px solid var(--line)",
-              borderRadius: 3,
-              padding: 10,
-              margin: 0,
-              minWidth: 0,
-            }}
-          >
-            <legend style={{ fontSize: 12, color: "var(--muted)", padding: "0 6px" }}>
-              Guest ingredient of the day (optional)
-            </legend>
-            <div style={{ fontSize: 12, color: "var(--muted)", marginBottom: 8 }}>
-              Each day, inject a deterministic set of harder-to-reach recipes into the dealer.
-              Everyone sees the same guests; a rotation memory in the scheduler keeps a
-              given item out for ~one full cycle before it can repeat. This is what lets
-              players discover rare items from difficulty bands past the daily&apos;s cap.
-              Leave Per run at 0 to disable.
+          {preview && (
+            <div style={panel}>
+              <div style={{ fontSize: 11, color: "var(--muted)" }}>
+                Sample of what {preview.day} would get if you saved these settings and regenerated. Nothing has
+                been saved. Simulator finished the core in <strong>{preview.turnsToSolve ?? "—"}</strong> turns
+                {preview.reducedFrom && <> · core reduced from {preview.reducedFrom} to {preview.manifest.length} to make it solvable</>}
+                {!preview.difficultyFresh && <> · using the previous difficulty map while it recomputes</>}
+              </div>
+              <PillRow label="CORE" ids={preview.manifest} name={name} />
+              {preview.bonus.length > 0 && <PillRow label="BONUS" ids={preview.bonus} name={name} dashed />}
+              {(() => {
+                const scheduled = schedule.find((r) => r.day === preview.day)?.payload;
+                if (!scheduled || scheduled.manifest.length === 0) return null;
+                const same =
+                  scheduled.manifest.join() === preview.manifest.join() &&
+                  (scheduled.bonus ?? []).join() === preview.bonus.join();
+                return (
+                  <div style={{ borderTop: "1px dashed var(--line)", paddingTop: 6 }}>
+                    <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 4 }}>
+                      {same
+                        ? `Same as what's scheduled for ${preview.day}.`
+                        : `Currently scheduled for ${preview.day} (stays until you regenerate or edit that day). Lists can differ even with the same settings, because the solver avoids items used on recent days, and earlier days may have changed since this one was built.`}
+                    </div>
+                    {!same && (
+                      <>
+                        <PillRow label="CORE" ids={scheduled.manifest} name={name} />
+                        {(scheduled.bonus?.length ?? 0) > 0 && (
+                          <PillRow label="BONUS" ids={scheduled.bonus!} name={name} dashed />
+                        )}
+                      </>
+                    )}
+                  </div>
+                );
+              })()}
+              <PoolHealth stats={preview.poolStats} name={name} />
             </div>
-            <div className="cb-daily-guest-grid">
-              <Field
-                label="Per run"
-                hint={
-                  <>
-                    How many guest recipes to inject each day.
-                    <br />
-                    <strong>0</strong> = disabled. <strong>1–2</strong> = a small daily surprise,
-                    collection drips in over months. <strong>3+</strong> = heavier — can feel
-                    noisy or make the daily harder to parse.{" "}
-                    <em>1 or 2 is a good default.</em>
-                  </>
-                }
-              >
-                <input
-                  type="number"
-                  min={0}
-                  max={10}
-                  value={guestPerRun}
-                  onChange={(e) => setGuestPerRun(e.target.value)}
-                  style={input}
-                  placeholder="0"
-                />
-              </Field>
-              <Field
-                label="Min difficulty band"
-                hint={
-                  <>
-                    Guests must live in this difficulty band or higher (1 = easiest to
-                    discover, 14 = hardest on Everything today). The game auto-raises this
-                    to at least &ldquo;cap + 1&rdquo; so guests never overlap the normal
-                    daily progression.
-                    <br />
-                    <strong>Just above the cap</strong> = adjacent rare items players nearly
-                    reached. <strong>Much higher</strong> = exotic late-game drops.{" "}
-                    <em>Try cap + 1 to start.</em>
-                  </>
-                }
-              >
-                <input
-                  type="number"
-                  min={1}
-                  max={30}
-                  value={guestMinBand}
-                  onChange={(e) => setGuestMinBand(e.target.value)}
-                  style={input}
-                  placeholder="1"
-                />
-              </Field>
-            </div>
-          </fieldset>
+          )}
         </div>
       </section>
 
       <section className="feat">
         <h3 style={{ marginTop: 0, fontSize: 16 }}>Schedule</h3>
         <p style={{ fontSize: 12, color: "var(--muted)", marginTop: 0 }}>
-          Past 14 days (read-only, served to players) plus today and the upcoming 30.
-          The Railway cron extends the upcoming window nightly; Regenerate wipes
-          days <em>after</em> today and rerolls with the saved config. Today&apos;s
-          row is protected to avoid shifting guests under an in-flight run.
+          The past 14 days (read-only) plus today and the next 29. A nightly job fills any missing upcoming
+          days from the saved config. Regenerate rebuilds every day after today; today itself only changes
+          through Edit or Reset.
         </p>
         <div className="cb-daily-actions" style={{ marginBottom: 10 }}>
-          <button
-            type="button"
-            className="btn"
-            disabled={busy !== null}
-            onClick={regenerate}
-          >
-            {busy === "regen" ? "…" : "Regenerate schedule"}
+          <button type="button" className="btn" disabled={busy !== null || !initialActive} onClick={regenerate}>
+            {busy === "regen" ? "Building…" : "Regenerate upcoming days"}
           </button>
+          <span style={{ fontSize: 12, color: missing.length ? "var(--warn, #a66400)" : "var(--muted)" }}>
+            {upcoming.length - missing.length} of {upcoming.length} upcoming days have a daily
+            {missing.length > 0 && ` · ${missing.length} missing`}
+          </span>
         </div>
-        {unresolved.length > 0 && (
-          <div
-            style={{
-              background: "var(--surface)",
-              border: "1px solid var(--warn, #a66400)",
-              borderRadius: 3,
-              padding: 10,
-              marginBottom: 10,
-              fontSize: 12,
-            }}
-          >
-            <strong style={{ color: "var(--warn, #a66400)" }}>Unresolved guests</strong>
-            <div style={{ color: "var(--muted)", marginTop: 4 }}>
-              These guest outputs had no recipe path through the capped bundle. They
-              stay scheduled but won&apos;t surface in the game. Raise the difficulty cap
-              or lower Guest min difficulty band to fix.
+
+        {failedDays.length > 0 && (
+          <div style={{ ...panel, borderColor: "var(--warn, #a66400)", marginBottom: 10 }}>
+            <strong style={{ color: "var(--warn, #a66400)" }}>Days the solver couldn&apos;t build</strong>
+            <div style={{ color: "var(--muted)" }}>
+              These days have no daily. Edit a day to hand-pick its list, lower the core size, or loosen pins and regenerate.
             </div>
-            <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
-              {unresolved.map((id) => (
-                <li key={id} style={{ fontFamily: "var(--mono, monospace)" }}>
-                  {itemNamesById[id] ?? id}
+            <ul style={{ margin: "4px 0 0", paddingLeft: 18 }}>
+              {failedDays.map((f) => (
+                <li key={f.day}>
+                  <code>{f.day}</code>
+                  {f.reason === "unreachable_pin" ? ` — pin can't be made: ${f.items.map(name).join(", ")}` : " — no solvable list found"}
                 </li>
               ))}
             </ul>
           </div>
         )}
+
         {schedule.length === 0 ? (
-          <p style={{ fontSize: 12, color: "var(--muted)" }}>
-            No schedule yet. Save a config and click Regenerate.
-          </p>
+          <p style={{ fontSize: 12, color: "var(--muted)" }}>No schedule yet. Save a config and click Regenerate.</p>
         ) : (
-          <>
-          <div className="cb-daily-schedule-list">
-            {schedule.map((r, i) => {
-              const prev = i > 0 ? schedule[i - 1] : null;
-              const showTodayDivider = prev && prev.isPast && !r.isPast;
-              return (
-                <Fragment key={`m-${r.day}`}>
-                  {showTodayDivider && (
-                    <div
-                      style={{
-                        fontSize: 10,
-                        textTransform: "uppercase",
-                        letterSpacing: "0.08em",
-                        color: "var(--muted)",
-                        padding: "4px 0",
-                      }}
-                    >
-                      — Today —
-                    </div>
-                  )}
-                  <div className={`cb-daily-schedule-card${r.isPast ? " past" : ""}`}>
-                    <div className="cb-day">
-                      <span>
-                        {r.day}
-                        {r.isPast && (
-                          <span style={{ marginLeft: 6, fontSize: 10, color: "var(--muted)", fontWeight: 400 }}>
-                            served
-                          </span>
-                        )}
-                      </span>
-                      <span style={{ display: "inline-flex", alignItems: "center", gap: 8 }}>
-                        <span className="cb-seed">seed {r.payload.seed || "—"}</span>
-                        {!r.isPast && (
-                          <button
-                            type="button"
-                            className="btn"
-                            style={{ padding: "2px 8px", fontSize: 11 }}
-                            onClick={() => openEdit(r)}
-                          >
-                            Edit
-                          </button>
-                        )}
-                      </span>
-                    </div>
-                    {r.payload.manifest && r.payload.manifest.length > 0 && (
-                      <div style={{ marginTop: 4 }}>
-                        <div style={{ fontSize: 10, color: "var(--muted)", marginBottom: 2 }}>
-                          MANIFEST ({r.payload.manifest.length})
-                        </div>
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-                          {r.payload.manifest.map((id) => (
-                            <span key={id} style={pillStyle}>
-                              {itemNamesById[id] ?? id}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                    {r.payload.guestOutputIds.length > 0 && (
-                      <div style={{ marginTop: 4 }}>
-                        <div style={{ fontSize: 10, color: "var(--muted)", marginBottom: 2 }}>
-                          GUESTS
-                        </div>
-                        <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-                          {r.payload.guestOutputIds.map((id) => (
-                            <span key={id} style={pillStyle}>
-                              {itemNamesById[id] ?? id}
-                            </span>
-                          ))}
-                        </div>
-                      </div>
-                    )}
-                    {(!r.payload.manifest || r.payload.manifest.length === 0) &&
-                      r.payload.guestOutputIds.length === 0 && (
-                        <span style={{ opacity: 0.5 }}>—</span>
-                      )}
-                  </div>
-                </Fragment>
-              );
-            })}
-          </div>
-          <div className="cb-daily-schedule-table" style={{ overflowX: "auto" }}>
+          <div style={{ overflowX: "auto" }}>
             <table style={{ width: "100%", borderCollapse: "collapse", fontSize: 12 }}>
               <thead>
                 <tr style={{ textAlign: "left", borderBottom: "1px solid var(--line)" }}>
                   <th style={th}>Day</th>
-                  <th style={th}>Manifest</th>
-                  <th style={th}>Guests</th>
-                  <th style={th}>Seed</th>
+                  <th style={th}>Find list</th>
+                  <th style={th}>Check</th>
                   <th style={th}></th>
                 </tr>
               </thead>
               <tbody>
                 {schedule.map((r, i) => {
                   const prev = i > 0 ? schedule[i - 1] : null;
-                  const showTodayDivider = prev && prev.isPast && !r.isPast;
+                  const isToday = !!prev && prev.isPast && !r.isPast;
+                  const p = r.payload;
+                  const hole = !p || p.manifest.length === 0;
                   return (
                     <Fragment key={r.day}>
-                      {showTodayDivider && (
-                        <tr>
-                          <td
-                            colSpan={5}
-                            style={{
-                              padding: "4px 10px",
-                              fontSize: 10,
-                              textTransform: "uppercase",
-                              letterSpacing: "0.08em",
-                              color: "var(--muted)",
-                              background: "var(--surface)",
-                              borderTop: "1px solid var(--line)",
-                              borderBottom: "1px solid var(--line)",
-                            }}
-                          >
-                            Today
-                          </td>
-                        </tr>
-                      )}
                       <tr
                         style={{
                           borderBottom: "1px solid var(--line)",
                           opacity: r.isPast ? 0.55 : 1,
+                          ...(isToday ? todayRow : {}),
                         }}
                       >
-                        <td style={{ ...td, fontFamily: "var(--mono, monospace)" }}>
+                        <td style={{ ...td, fontFamily: "var(--mono, monospace)", whiteSpace: "nowrap" }}>
                           {r.day}
-                          {r.isPast && (
-                            <span style={{ marginLeft: 6, fontSize: 10, color: "var(--muted)" }}>
-                              served
+                          {isToday && <span style={todayTag}>Today</span>}
+                        </td>
+                        <td style={td}>
+                          {hole ? (
+                            <span style={{ color: r.isPast ? "var(--muted)" : "var(--warn, #a66400)" }}>
+                              {p ? "No daily (empty list)" : r.isPast ? "—" : "Missing"}
                             </span>
-                          )}
-                        </td>
-                        <td style={td}>
-                          {!r.payload.manifest || r.payload.manifest.length === 0 ? (
-                            <span style={{ opacity: 0.5 }}>—</span>
                           ) : (
-                            <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-                              {r.payload.manifest.map((id) => (
-                                <span key={id} style={pillStyle}>
-                                  {itemNamesById[id] ?? id}
-                                </span>
-                              ))}
-                            </div>
+                            <>
+                              <PillRow ids={p.manifest} name={name} />
+                              {(p.bonus?.length ?? 0) > 0 && <PillRow ids={p.bonus!} name={name} dashed />}
+                            </>
                           )}
                         </td>
-                        <td style={td}>
-                          {r.payload.guestOutputIds.length === 0 ? (
-                            <span style={{ opacity: 0.5 }}>—</span>
+                        <td style={{ ...td, color: "var(--muted)", whiteSpace: "nowrap" }}>
+                          {p?.meta ? (
+                            p.meta.source === "explicit" ? (
+                              "hand-picked"
+                            ) : (
+                              <>
+                                {p.meta.turnsToSolve ?? "—"} turns
+                                {p.meta.reducedFrom ? ` · core cut from ${p.meta.reducedFrom}` : ""}
+                              </>
+                            )
                           ) : (
-                            <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-                              {r.payload.guestOutputIds.map((id) => (
-                                <span key={id} style={pillStyle}>
-                                  {itemNamesById[id] ?? id}
-                                </span>
-                              ))}
-                            </div>
+                            "—"
                           )}
-                        </td>
-                        <td style={{ ...td, fontFamily: "var(--mono, monospace)", opacity: 0.7 }}>
-                          {r.payload.seed || "—"}
                         </td>
                         <td style={{ ...td, textAlign: "right", whiteSpace: "nowrap" }}>
-                          {!r.isPast && (
+                          {!r.isPast && initialActive && (
                             <button
                               type="button"
                               className="btn"
                               style={{ padding: "2px 8px", fontSize: 11 }}
-                              onClick={() => openEdit(r)}
+                              onClick={() => setEditingDay(r)}
                             >
-                              Edit
+                              {p ? "Edit" : "Fill"}
                             </button>
                           )}
                         </td>
@@ -1101,9 +712,55 @@ export function DailyAdmin({
               </tbody>
             </table>
           </div>
-          </>
         )}
       </section>
+
+      {initialActive && (
+        <section className="feat">
+          <h3 style={{ marginTop: 0, fontSize: 16, color: "var(--warn, #a66400)" }}>Rebuild today</h3>
+          <p style={{ fontSize: 12, color: "var(--muted)", marginTop: 0 }}>
+            Give today ({todayKey()}) a fresh list from the saved config. To pick or reroll today&apos;s list
+            yourself, use Edit on today&apos;s row instead. Collections are never touched.
+          </p>
+          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, marginBottom: 6 }}>
+            <input
+              type="checkbox"
+              checked={restartTodayRuns}
+              onChange={(e) => setRestartTodayRuns(e.target.checked)}
+              disabled={busy !== null}
+            />
+            Restart players who are mid-run
+            <span style={{ fontSize: 11, color: "var(--muted)" }}>(they start over on the new list)</span>
+          </label>
+          <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, marginBottom: 10 }}>
+            <input
+              type="checkbox"
+              checked={wipeTodayResults}
+              onChange={(e) => setWipeTodayResults(e.target.checked)}
+              disabled={busy !== null}
+            />
+            Also delete today&apos;s finished player results
+            <span style={{ fontSize: 11, color: "var(--muted)" }}>(clears today&apos;s leaderboard)</span>
+          </label>
+          <button
+            type="button"
+            className="btn danger"
+            disabled={busy !== null}
+            onClick={() => {
+              resetToday({ wipeResults: wipeTodayResults, restartInProgress: restartTodayRuns }).catch(() => {
+                // Message already shown via setMsg.
+              });
+            }}
+          >
+            {busy === "reset" ? "…" : "Rebuild today's daily"}
+          </button>
+          {msg && (
+            <p style={{ fontSize: 12, marginBottom: 0, color: msg.kind === "err" ? "#f85149" : "var(--good, #2a7a2a)" }}>
+              {msg.text}
+            </p>
+          )}
+        </section>
+      )}
 
       {confirmDialog}
       {editingDay && (
@@ -1112,95 +769,59 @@ export function DailyAdmin({
           isToday={editingDay.day === todayKey()}
           currentPayload={editingDay.payload}
           itemNamesById={itemNamesById}
-          guestPoolMembers={guestPoolMembers}
           manifestPoolMembers={poolMembers}
           configPins={initialActive?.config.manifest?.pins ?? []}
           onClose={() => setEditingDay(null)}
-          onSaved={async () => {
+          onSaved={async (summary) => {
             await refreshSchedule();
-            setMsg({ text: `Updated ${editingDay.day}.`, kind: "ok" });
+            setMsg({ text: summary ?? `Updated ${editingDay.day}.`, kind: "ok" });
           }}
-          onResetToday={resetToday}
         />
       )}
     </div>
   );
 }
 
-function PoolHealth({
-  stats,
-  itemNamesById,
-}: {
-  stats: PoolStatsPayload;
-  itemNamesById: Record<string, string>;
-}) {
-  const [showUnsolvable, setShowUnsolvable] = useState(false);
-  const warnColor = stats.unsolvable > 0 ? "var(--warn, #a66400)" : "var(--muted)";
+function DifficultyLine({ status }: { status: DifficultyStatus | null }) {
+  if (!status) return null;
+  const text =
+    status.state === "ready"
+      ? `Item difficulty measured ${new Date(status.computedAt).toLocaleString()} (${status.items} items).`
+      : status.state === "computing"
+        ? `Measuring item difficulty for the current KB… ${status.done}/${status.total}. Builds use the previous measurement until this finishes.`
+        : "Item difficulty hasn't been measured for this theme yet.";
   return (
-    <div
-      style={{
-        border: "1px solid var(--line)",
-        borderRadius: 3,
-        padding: 10,
-        background: "var(--surface)",
-        fontSize: 12,
-        display: "grid",
-        gap: 6,
-      }}
-    >
-      <div style={{ fontSize: 11, color: "var(--muted)", textTransform: "uppercase", letterSpacing: "0.08em" }}>
-        Pool health
-      </div>
+    <p style={{ fontSize: 12, color: status.state === "ready" ? "var(--muted)" : "var(--warn, #a66400)", marginTop: 0 }}>
+      {text}
+    </p>
+  );
+}
+
+function PoolHealth({ stats, name }: { stats: PoolStatsPayload; name: (id: string) => string }) {
+  const [showUnsolvable, setShowUnsolvable] = useState(false);
+  return (
+    <div style={{ display: "grid", gap: 4, fontSize: 12, borderTop: "1px dashed var(--line)", paddingTop: 6 }}>
       <div>
-        <strong>{stats.total}</strong> in pool ·{" "}
-        <strong>{stats.reachable}</strong> reachable ·{" "}
-        <strong>{stats.solvable}</strong> solvable by sim ·{" "}
-        <span style={{ color: warnColor }}>
-          <strong>{stats.unsolvable}</strong> unsolvable
-        </span>
+        <strong>{stats.total}</strong> items in pool · <strong>{stats.solvable}</strong> usable ({stats.coreBand} core,{" "}
+        {stats.bonusBand} bonus) · <strong>{stats.unsolvable}</strong> the simulator never made
       </div>
       <div style={{ color: "var(--muted)" }}>
-        Median solo-solve: <strong>{stats.medianDifficulty.toFixed(1)}</strong> turns
+        Median expected turns: <strong>{stats.medianDifficulty}</strong>
+        {stats.difficultyBuckets.map((b) => (
+          <span key={b.range} style={{ ...pillStyle, marginLeft: 6 }}>
+            {b.range}t · {b.count}
+          </span>
+        ))}
       </div>
-      {stats.difficultyBuckets.length > 0 && (
-        <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
-          {stats.difficultyBuckets.map((b) => (
-            <span
-              key={b.range}
-              style={{
-                border: "1px solid var(--line)",
-                borderRadius: 10,
-                padding: "1px 8px",
-                fontSize: 11,
-                color: "var(--muted)",
-              }}
-            >
-              {b.range}t · {b.count}
-            </span>
-          ))}
-        </div>
-      )}
       {stats.unsolvable > 0 && (
         <div>
-          <button
-            type="button"
-            onClick={() => setShowUnsolvable((v) => !v)}
-            style={{
-              background: "transparent",
-              border: "none",
-              padding: 0,
-              fontSize: 11,
-              color: "var(--warn, #a66400)",
-              cursor: "pointer",
-              textDecoration: "underline",
-            }}
-          >
-            {showUnsolvable ? "Hide" : "Show"} {stats.unsolvable} unsolvable item{stats.unsolvable === 1 ? "" : "s"}
+          <button type="button" onClick={() => setShowUnsolvable((v) => !v)} style={linkButton}>
+            {showUnsolvable ? "Hide" : "Show"} {stats.unsolvable} unused item{stats.unsolvable === 1 ? "" : "s"}
           </button>
           {showUnsolvable && (
             <ul style={{ margin: "6px 0 0", paddingLeft: 18 }}>
               {stats.unsolvableIds.map((id) => (
-                <li key={id}>{itemNamesById[id] ?? id}</li>
+                <li key={id}>{name(id)}</li>
               ))}
             </ul>
           )}
@@ -1210,24 +831,61 @@ function PoolHealth({
   );
 }
 
-function Field({
+function PillRow({
   label,
-  hint,
-  children,
+  ids,
+  name,
+  dashed,
 }: {
-  label: string;
-  hint?: React.ReactNode;
-  children: React.ReactNode;
+  label?: string;
+  ids: string[];
+  name: (id: string) => string;
+  dashed?: boolean;
 }) {
+  return (
+    <div>
+      {label && <span style={{ fontSize: 11, color: "var(--muted)" }}>{label} </span>}
+      {ids.map((id) => (
+        <span key={id} style={dashed ? { ...pillStyle, borderStyle: "dashed" } : pillStyle}>
+          {name(id)}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function ChipRow({
+  ids,
+  name,
+  onRemove,
+  empty,
+}: {
+  ids: string[];
+  name: (id: string) => string;
+  onRemove: (id: string) => void;
+  empty: string;
+}) {
+  if (ids.length === 0) return <span style={{ fontSize: 12, color: "var(--muted)" }}>{empty}</span>;
+  return (
+    <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginBottom: 6 }}>
+      {ids.map((id) => (
+        <span key={id} style={chip}>
+          {name(id)}
+          <button type="button" aria-label={`Remove ${name(id)}`} onClick={() => onRemove(id)} style={chipX}>
+            ×
+          </button>
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function Field({ label, hint, children }: { label: string; hint?: React.ReactNode; children: React.ReactNode }) {
   return (
     <label style={{ display: "grid", gap: 4, fontSize: 13 }}>
       <span>{label}</span>
       {children}
-      {hint && (
-        <span style={{ fontSize: 11, color: "var(--muted)", lineHeight: 1.45 }}>
-          {hint}
-        </span>
-      )}
+      {hint && <span style={{ fontSize: 11, color: "var(--muted)", lineHeight: 1.45 }}>{hint}</span>}
     </label>
   );
 }
@@ -1240,15 +898,24 @@ const input: React.CSSProperties = {
   background: "var(--card)",
   color: "var(--ink)",
   width: "100%",
-  // box-sizing: border-box is essential whenever width is 100% and the
-  // element has padding/border — otherwise the element overflows its
-  // container by the padding + border width. The project's global
-  // stylesheet doesn't set this universally (see docs/BANDS.html follow-up
-  // task), so set it inline here.
+  // Width 100% plus padding needs border-box; the global stylesheet
+  // doesn't set it universally.
   boxSizing: "border-box",
 };
 const th: React.CSSProperties = { padding: "6px 10px", fontSize: 11, color: "var(--muted)" };
 const td: React.CSSProperties = { padding: "6px 10px", verticalAlign: "top" };
+const todayRow: React.CSSProperties = {
+  background: "var(--surface)",
+  borderTop: "2px solid var(--ink)",
+};
+const todayTag: React.CSSProperties = {
+  display: "block",
+  marginTop: 2,
+  fontSize: 10,
+  textTransform: "uppercase",
+  letterSpacing: "0.08em",
+  color: "var(--muted)",
+};
 const pillStyle: React.CSSProperties = {
   display: "inline-block",
   border: "1px solid var(--line)",
@@ -1256,4 +923,72 @@ const pillStyle: React.CSSProperties = {
   padding: "1px 8px",
   margin: "0 4px 4px 0",
   fontSize: 11,
+};
+const panel: React.CSSProperties = {
+  border: "1px solid var(--line)",
+  borderRadius: 3,
+  padding: 10,
+  background: "var(--surface)",
+  fontSize: 13,
+  display: "grid",
+  gap: 6,
+};
+const errorBox: React.CSSProperties = {
+  border: "1.5px solid #f85149",
+  borderRadius: 3,
+  padding: 10,
+  background: "color-mix(in srgb, #f85149 10%, var(--surface))",
+  fontSize: 13,
+};
+const suggestBox: React.CSSProperties = {
+  position: "absolute",
+  top: "100%",
+  left: 0,
+  right: 0,
+  marginTop: 4,
+  background: "var(--surface)",
+  border: "1px solid var(--ink)",
+  borderRadius: 3,
+  maxHeight: 220,
+  overflowY: "auto",
+  zIndex: 20,
+};
+const suggestItem: React.CSSProperties = {
+  display: "block",
+  width: "100%",
+  textAlign: "left",
+  padding: "6px 10px",
+  border: "none",
+  background: "transparent",
+  cursor: "pointer",
+  fontSize: 13,
+  color: "var(--ink)",
+};
+const chip: React.CSSProperties = {
+  display: "inline-flex",
+  alignItems: "center",
+  gap: 6,
+  border: "1px solid var(--ink)",
+  borderRadius: 10,
+  padding: "2px 4px 2px 10px",
+  fontSize: 12,
+};
+const chipX: React.CSSProperties = {
+  width: 18,
+  height: 18,
+  lineHeight: "16px",
+  borderRadius: 9,
+  border: "1px solid var(--line)",
+  background: "var(--surface)",
+  cursor: "pointer",
+  fontSize: 12,
+};
+const linkButton: React.CSSProperties = {
+  background: "transparent",
+  border: "none",
+  padding: 0,
+  fontSize: 11,
+  color: "var(--warn, #a66400)",
+  cursor: "pointer",
+  textDecoration: "underline",
 };

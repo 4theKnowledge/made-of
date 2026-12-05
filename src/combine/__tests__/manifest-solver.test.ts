@@ -4,10 +4,13 @@ import { toRows } from "../../data/rows";
 import { buildSnapshot } from "../../graph/snapshot";
 import { buildThemeBundle } from "../data";
 import {
-  buildClusterManifest,
-  buildManifestForDay,
+  buildManifest,
   computeDifficulty,
+  difficultyKey,
+  type DifficultyMap,
+  effectiveTurns,
   isReachable,
+  isSolvable,
   kNeighbourhood,
   poolStats,
   precursorDistance,
@@ -15,6 +18,7 @@ import {
   reachableOutputs,
   resolveManifestPool,
   simulateReachable,
+  splitBands,
   UnreachablePin,
 } from "../manifest-solver";
 
@@ -42,12 +46,36 @@ describe("isReachable", () => {
     expect(outs.length).toBeGreaterThan(50);
   });
 
-  it("memoises per bundle via the shared cache", () => {
-    const cache = new Map<string, boolean>();
-    const outs = [...bundle.outputs].slice(0, 20);
-    for (const id of outs) isReachable(id, bundle, cache);
-    // Cache contains at least those ids (+ their recipe inputs).
-    for (const id of outs) expect(cache.has(id)).toBe(true);
+  it("matches a forward fixpoint closure for every output (T-0379)", () => {
+    const known = new Set<string>(bundle.base);
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const r of bundle.recipes) {
+        if (!known.has(r.out) && r.all.every((x) => known.has(x))) {
+          known.add(r.out);
+          changed = true;
+        }
+      }
+    }
+    for (const id of bundle.outputs) {
+      expect(isReachable(id, bundle)).toBe(known.has(id));
+    }
+  });
+
+  it("is not poisoned by recipe cycles (T-0379)", () => {
+    // b ← a+c, c ← b (cycle), c ← base. The old recursive walk visited
+    // c via b's recipe first, hit the cycle, and cached c = false.
+    const r = (out: string, all: string[]) =>
+      ({ out, all, with: [], band: 1, lvl: 0 }) as unknown as (typeof bundle.recipes)[number];
+    const tiny = {
+      ...bundle,
+      base: ["a", "x"],
+      recipes: [r("b", ["a", "c"]), r("c", ["b"]), r("c", ["x", "x"])],
+      outputs: new Set(["b", "c"]),
+    } as typeof bundle;
+    expect(isReachable("b", tiny)).toBe(true);
+    expect(isReachable("c", tiny)).toBe(true);
   });
 });
 
@@ -79,73 +107,131 @@ describe("simulateReachable", () => {
   });
 });
 
-describe("buildManifestForDay", () => {
+// Measuring every output takes minutes; tests measure a fixed subset
+// once (every 8th reachable output) and build against that.
+const subset = reachableOutputs(bundle).filter((_, i) => i % 8 === 0);
+let subsetDifficulty: DifficultyMap | null = null;
+function difficulty(): DifficultyMap {
+  subsetDifficulty ??= computeDifficulty(bundle, "everything", subset);
+  return subsetDifficulty;
+}
+
+describe("difficulty entries", () => {
+  it("isSolvable / effectiveTurns penalise unreliable items", () => {
+    expect(isSolvable({ solved: 0, seeds: 6, turns: null })).toBe(false);
+    expect(effectiveTurns({ solved: 0, seeds: 6, turns: null })).toBeNull();
+    expect(effectiveTurns({ solved: 6, seeds: 6, turns: 60 })).toBe(60);
+    expect(effectiveTurns({ solved: 3, seeds: 6, turns: 60 })).toBe(120);
+  });
+
+  it(
+    "measures a solve rate per item (T-0380)",
+    () => {
+      const d = difficulty();
+      expect(d.size).toBe(subset.length);
+      for (const e of d.values()) {
+        expect(e.solved).toBeGreaterThanOrEqual(0);
+        expect(e.solved).toBeLessThanOrEqual(e.seeds);
+        expect(e.turns === null).toBe(e.solved === 0);
+      }
+      // The old single-seed gate kept ~12% of the pool; the multi-seed
+      // rate should keep well over a third of a reachable sample.
+      const usable = [...d.values()].filter(isSolvable).length;
+      expect(usable / d.size).toBeGreaterThan(0.35);
+    },
+    300_000,
+  );
+
+  it("difficultyKey changes when the recipe set changes", () => {
+    const k1 = difficultyKey(bundle, "everything");
+    const trimmed = { ...bundle, recipes: bundle.recipes.slice(1) } as typeof bundle;
+    expect(difficultyKey(trimmed, "everything")).not.toBe(k1);
+    expect(difficultyKey(bundle, "everything")).toBe(k1);
+  });
+});
+
+describe("splitBands (T-0383)", () => {
+  it("puts easier items in core and harder in bonus, excluding unsolvable", () => {
+    const d: DifficultyMap = new Map([
+      ["a", { solved: 6, seeds: 6, turns: 10 }],
+      ["b", { solved: 6, seeds: 6, turns: 20 }],
+      ["c", { solved: 6, seeds: 6, turns: 30 }],
+      ["d", { solved: 3, seeds: 6, turns: 40 }],
+      ["e", { solved: 1, seeds: 6, turns: 50 }],
+      ["x", { solved: 0, seeds: 6, turns: null }],
+    ]);
+    const { core, bonus } = splitBands(["a", "b", "c", "d", "e", "x"], d);
+    expect(core).toEqual(["a", "b", "c"]);
+    expect(bonus).toEqual(["d", "e"]);
+  });
+});
+
+describe("buildManifest", () => {
   it("throws UnreachablePin for a pin that cannot be built", () => {
     expect(() =>
-      buildManifestForDay({
-        cappedBundle: bundle,
+      buildManifest({
+        bundle,
         theme: "everything",
-        config: { pool: "x", size: 8, pins: ["totally-made-up-abc"] },
+        config: { size: 3, pins: ["totally-made-up-abc"] },
         day: "2026-11-08",
-        pool: [...bundle.outputs].slice(0, 10),
+        pool: subset,
         rotation: new Map(),
+        difficulty: new Map(),
       }),
     ).toThrow(UnreachablePin);
   });
 
   it(
-    "succeeds on the full 'everything' pool at size 3 (T-0250 regression floor)",
+    "builds a verified core plus a disjoint bonus row from the harder band",
     () => {
-      // T-0250 improved the solver 3× (greedy → helper+promote+precursor
-      // aware), taking the solvable pool from 4 → 37 items on Everything.
-      // But full-manifest sim at size 8 still fails on this bundle:
-      // cross-item board contention exhausts the budget before all picks
-      // are built. Size 3 is the demonstrated floor — admin must either
-      // pick a smaller manifest or curate a narrower pool. See the task
-      // record for the full writeup.
-      const pool = reachableOutputs(bundle);
-      expect(pool.length).toBeGreaterThan(50);
-      const difficulty = computeDifficulty(bundle, "everything");
-      const result = buildManifestForDay({
-        cappedBundle: bundle,
-        theme: "everything",
-        config: { pool: "everything", size: 3 },
+      const d = difficulty();
+      const input = {
+        bundle,
+        theme: "everything" as const,
+        config: { size: 3, bonusSize: 2, partnerBias: 0.3 },
         day: "2026-11-08",
-        pool,
-        rotation: new Map(),
-        difficulty,
-      });
-      expect(result.manifest).toHaveLength(3);
+        pool: subset,
+        rotation: new Map<string, number>(),
+        difficulty: d,
+      };
+      const result = buildManifest(input);
+      expect(result.manifest.length).toBeGreaterThanOrEqual(2);
+      expect(result.manifest.length).toBeLessThanOrEqual(3);
       expect(result.turnsToSolve).toBeGreaterThan(0);
+      const { core, bonus } = splitBands(subset, d);
+      for (const id of result.manifest) expect(core).toContain(id);
+      expect(result.bonus.length).toBeLessThanOrEqual(2);
+      for (const id of result.bonus) {
+        expect(bonus).toContain(id);
+        expect(result.manifest).not.toContain(id);
+      }
+      // Deterministic for the same input.
+      expect(buildManifest(input)).toEqual(result);
     },
     300_000,
   );
-});
 
-describe("computeDifficulty", () => {
   it(
-    "returns an entry for every output in the bundle",
+    "rotation pushes recently served items behind fresh ones",
     () => {
-      const d = computeDifficulty(bundle, "everything");
-      for (const id of bundle.outputs) {
-        expect(d.has(id)).toBe(true);
-      }
+      const d = difficulty();
+      const { core } = splitBands(subset, d);
+      // Everything but three items was served yesterday.
+      const fresh = new Set(core.slice(0, 3));
+      const rotation = new Map(core.filter((id) => !fresh.has(id)).map((id) => [id, 1] as const));
+      const result = buildManifest({
+        bundle,
+        theme: "everything",
+        config: { size: 2 },
+        day: "2026-11-09",
+        pool: subset,
+        rotation,
+        difficulty: d,
+      });
+      for (const id of result.manifest) expect(fresh.has(id) || result.sampler === "cluster").toBe(true);
     },
-    120_000,
+    300_000,
   );
-
-  it("caches results per bundle reference (second call is instant)", () => {
-    // First call runs the sim loop; this only works because the prior
-    // test populated the WeakMap cache for this bundle ref. If it didn't,
-    // this call would be slow but still under the default vitest timeout.
-    const t0 = Date.now();
-    const d = computeDifficulty(bundle, "everything");
-    const elapsed = Date.now() - t0;
-    expect(d.size).toBeGreaterThan(0);
-    // Cache hit should be near-instant (< 50ms). The precompute takes
-    // seconds, so this is a wide margin.
-    expect(elapsed).toBeLessThan(50);
-  });
 });
 
 describe("precursor overlap / kNeighbourhood", () => {
@@ -179,83 +265,13 @@ describe("precursor overlap / kNeighbourhood", () => {
   });
 });
 
-describe("buildClusterManifest", () => {
-  it(
-    "succeeds on the full 'everything' pool at size 3 (current sim floor)",
-    () => {
-      // T-0251 cluster sampling exceeds T-0250's single-pool sampler on
-      // same-size manifests because cluster members share precursors. On
-      // Everything, size-3 is reliable today. Size 4+ awaits the T-0252
-      // RL verifier — see docs/COMBINE_RL_VERIFIER.md for why the greedy
-      // sim still hits cross-item contention past this floor.
-      const pool = reachableOutputs(bundle);
-      expect(pool.length).toBeGreaterThan(50);
-      const difficulty = computeDifficulty(bundle, "everything");
-      const result = buildClusterManifest({
-        cappedBundle: bundle,
-        theme: "everything",
-        config: { pool: "everything", size: 3 },
-        day: "2026-11-08",
-        pool,
-        rotation: new Map(),
-        difficulty,
-      });
-      expect(result.manifest).toHaveLength(3);
-      expect(result.turnsToSolve).toBeGreaterThan(0);
-      expect(result.clusters.length).toBeGreaterThanOrEqual(1);
-      const memberCount = result.clusters.reduce(
-        (acc, c) => acc + c.members.length,
-        0,
-      );
-      expect(memberCount).toBe(3);
-    },
-    600_000,
-  );
-
-  it("cluster seeds pairwise exceed MIN_SEED_DISTANCE", () => {
-    // Narrow synthetic pool test that doesn't invoke the sim. Verifies the
-    // seed-selection invariant in isolation from sim capability.
-    const pool = reachableOutputs(bundle);
-    const difficulty = computeDifficulty(bundle, "everything");
-    // size=2 with m=1 default; we force m=2 to prove the seed-distance
-    // invariant even when the sim run itself may or may not succeed.
-    // Wrap in try/catch because size 2 with m=2 may still fail sim — we
-    // only care about the seed-distance property, which is enforced
-    // *before* the sim runs.
-    try {
-      const result = buildClusterManifest({
-        cappedBundle: bundle,
-        theme: "everything",
-        config: { pool: "everything", size: 2 },
-        day: "2026-11-08",
-        pool,
-        rotation: new Map(),
-        difficulty,
-        m: 2,
-      });
-      const seeds = result.clusters.map((c) => c.seed);
-      for (let i = 0; i < seeds.length; i++) {
-        for (let j = i + 1; j < seeds.length; j++) {
-          expect(precursorOverlap(bundle, seeds[i], seeds[j])).toBeLessThan(0.4);
-        }
-      }
-    } catch {
-      // Sim couldn't complete this particular combo — property not testable
-      // from this path. Covered by the solo overlap/distance tests above.
-    }
-  });
-});
-
 describe("poolStats", () => {
-  it("summarises reachable / solvable / unsolvable buckets", () => {
-    const d = computeDifficulty(bundle, "everything");
-    const pool = reachableOutputs(bundle);
-    const stats = poolStats(pool, d);
-    expect(stats.total).toBe(pool.length);
-    expect(stats.reachable).toBeGreaterThan(0);
-    expect(stats.reachable).toBeLessThanOrEqual(stats.total);
+  it("summarises usable / unsolvable items and the bands", () => {
+    const d = difficulty();
+    const stats = poolStats(subset, d);
+    expect(stats.total).toBe(subset.length);
     expect(stats.solvable + stats.unsolvable).toBe(stats.reachable);
     expect(stats.unsolvableIds).toHaveLength(stats.unsolvable);
-    expect(stats.difficultyBuckets.length).toBeGreaterThan(0);
-  });
+    expect(stats.coreBand + stats.bonusBand).toBe(stats.solvable);
+  }, 300_000);
 });

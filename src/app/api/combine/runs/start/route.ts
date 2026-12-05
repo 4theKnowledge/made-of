@@ -109,6 +109,7 @@ export async function POST(req: Request) {
     bundle,
     manifest: manifestInfo?.manifest ?? null,
     manifestPartnerBias: manifestInfo?.partnerBias ?? null,
+    bonus: manifestInfo?.bonus ?? null,
   });
 
   // Admin flag shadows onto the row via the state field; non-admin

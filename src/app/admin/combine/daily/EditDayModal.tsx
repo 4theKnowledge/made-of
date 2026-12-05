@@ -12,7 +12,6 @@ interface PoolMember {
 interface SaveResponse {
   ok?: boolean;
   payload?: DailyPayload;
-  unresolvedGuests?: string[];
   turnsToSolve?: number | null;
   error?: string;
   message?: string;
@@ -24,74 +23,73 @@ interface SaveResponse {
 
 type ManifestMode = "solver" | "explicit";
 
-/** Edit a single scheduled day's guests + extra pins. Future days only.
- *  The modal saves via `PUT /api/admin/combine/daily/[day]`, which
- *  re-runs the solver to produce a fresh manifest from the merged
- *  pin set.
+/** Edit one scheduled day (today or later), or fill a missing day.
+ *  Saves via `PUT /api/admin/combine/daily/[day]`: either the solver
+ *  reruns (with this day's extra pins, or a reroll salt) or a hand-picked
+ *  core + bonus list is saved as-is.
  *
- *  `manifestPoolMembers` and `guestPoolMembers` are passed in from the
- *  parent so this component doesn't re-fetch on every open. `null`
- *  for either means the pool isn't loaded yet (empty typeahead). */
+ *  `manifestPoolMembers` comes from the parent so this doesn't re-fetch
+ *  on every open; `null` means not loaded yet. */
 export function EditDayModal({
   day,
   isToday,
   currentPayload,
   itemNamesById,
-  guestPoolMembers,
   manifestPoolMembers,
   configPins,
   onClose,
   onSaved,
-  onResetToday,
 }: {
   day: string;
   isToday: boolean;
-  currentPayload: DailyPayload;
+  /** Null when the day has no row yet (a hole in the schedule). */
+  currentPayload: DailyPayload | null;
   itemNamesById: Record<string, string>;
-  guestPoolMembers: PoolMember[] | null;
   manifestPoolMembers: PoolMember[] | null;
   configPins: string[];
   onClose: () => void;
-  onSaved: () => void | Promise<void>;
-  /** Fire the full today-reroll. The parent owns the confirm flow +
-   *  wipeResults state since both predate this modal. Only wired when
-   *  `isToday` — ignored otherwise. */
-  onResetToday?: (opts: { wipeResults: boolean }) => Promise<void>;
+  /** Called after a successful save with a short summary for the page. */
+  onSaved: (summary?: string) => void | Promise<void>;
 }) {
-  const [guests, setGuests] = useState<string[]>(
-    currentPayload.guestOutputIds.slice(),
-  );
   // Extra pins are pins the admin is adding to this day only — on top of
   // the globally-configured pins (which stay in configPins, shown but not
   // editable here).
   const existingExtras = useMemo(() => {
     const configSet = new Set(configPins);
-    return (currentPayload.config?.manifest?.pins ?? []).filter(
+    return (currentPayload?.config?.manifest?.pins ?? []).filter(
       (p) => !configSet.has(p),
     );
   }, [currentPayload, configPins]);
   const [extraPins, setExtraPins] = useState<string[]>(existingExtras);
 
-  const [guestQuery, setGuestQuery] = useState("");
   const [pinQuery, setPinQuery] = useState("");
-  const [busy, setBusy] = useState<"save" | "reset" | "reroll" | null>(null);
+  const [busy, setBusy] = useState<"save" | "reroll" | null>(null);
   const [err, setErr] = useState<string | null>(null);
+  // Today only: Save first shows a confirm step with these options.
+  const [confirming, setConfirming] = useState(false);
+  const [restartInProgress, setRestartInProgress] = useState(false);
   const [wipeResults, setWipeResults] = useState(false);
 
   // Live preview of the current manifest. Starts as the row's saved
   // manifest; Reroll replaces it via PUT, explicit-mode edits replace it
   // locally until Save.
   const [displayManifest, setDisplayManifest] = useState<string[]>(
-    currentPayload.manifest,
+    currentPayload?.manifest ?? [],
   );
+  const [displayBonus, setDisplayBonus] = useState<string[]>(currentPayload?.bonus ?? []);
   const [manifestMode, setManifestMode] = useState<ManifestMode>("solver");
+  // Salt of an unsaved reroll draft. Reroll is a dry run; Save rebuilds
+  // with this salt (deterministic, so it writes the list on screen).
+  const [draftSalt, setDraftSalt] = useState<number | null>(null);
   // Explicit manifest the admin curates by hand. Seeded with the current
   // display manifest so switching modes picks up where the solver left
   // off.
   const [explicitManifest, setExplicitManifest] = useState<string[]>(
-    currentPayload.manifest,
+    currentPayload?.manifest ?? [],
   );
   const [explicitQuery, setExplicitQuery] = useState("");
+  const [explicitBonus, setExplicitBonus] = useState<string[]>(currentPayload?.bonus ?? []);
+  const [bonusQuery, setBonusQuery] = useState("");
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -100,15 +98,6 @@ export function EditDayModal({
     document.addEventListener("keydown", onKey);
     return () => document.removeEventListener("keydown", onKey);
   }, [onClose]);
-
-  const guestSuggestions = useMemo<PoolMember[]>(() => {
-    if (!guestPoolMembers) return [];
-    const already = new Set(guests);
-    const q = guestQuery.trim().toLowerCase();
-    const matches = guestPoolMembers.filter((m) => !already.has(m.id));
-    if (!q) return matches.slice(0, 8);
-    return matches.filter((m) => m.name.toLowerCase().includes(q)).slice(0, 8);
-  }, [guestPoolMembers, guests, guestQuery]);
 
   const pinSuggestions = useMemo<PoolMember[]>(() => {
     if (!manifestPoolMembers) return [];
@@ -128,12 +117,20 @@ export function EditDayModal({
     return matches.filter((m) => m.name.toLowerCase().includes(q)).slice(0, 8);
   }, [manifestPoolMembers, explicitManifest, explicitQuery]);
 
-  const addGuest = useCallback((id: string) => {
-    setGuests((cur) => (cur.includes(id) ? cur : [...cur, id]));
-    setGuestQuery("");
+  const bonusSuggestions = useMemo<PoolMember[]>(() => {
+    if (!manifestPoolMembers) return [];
+    const already = new Set([...explicitManifest, ...explicitBonus]);
+    const q = bonusQuery.trim().toLowerCase();
+    const matches = manifestPoolMembers.filter((m) => !already.has(m.id));
+    if (!q) return matches.slice(0, 8);
+    return matches.filter((m) => m.name.toLowerCase().includes(q)).slice(0, 8);
+  }, [manifestPoolMembers, explicitManifest, explicitBonus, bonusQuery]);
+  const addBonus = useCallback((id: string) => {
+    setExplicitBonus((cur) => (cur.includes(id) ? cur : [...cur, id]));
+    setBonusQuery("");
   }, []);
-  const removeGuest = useCallback((id: string) => {
-    setGuests((cur) => cur.filter((g) => g !== id));
+  const removeBonus = useCallback((id: string) => {
+    setExplicitBonus((cur) => cur.filter((p) => p !== id));
   }, []);
   const addExtraPin = useCallback((id: string) => {
     setExtraPins((cur) => (cur.includes(id) ? cur : [...cur, id]));
@@ -156,11 +153,7 @@ export function EditDayModal({
       {
         method: "PUT",
         headers: { "content-type": "application/json" },
-        body: JSON.stringify({
-          guestOutputIds: guests,
-          extraPins,
-          ...extra,
-        }),
+        body: JSON.stringify({ extraPins, ...extra }),
       },
     );
     const j = (await res.json()) as SaveResponse;
@@ -185,14 +178,33 @@ export function EditDayModal({
     return j;
   };
 
+  const pinsChanged = extraPins.join() !== existingExtras.join();
+  const unchanged =
+    manifestMode === "solver" && draftSalt == null && !pinsChanged && !!currentPayload;
   const save = async () => {
+    // Solver mode with nothing changed: nothing to write.
+    if (unchanged) {
+      onClose();
+      return;
+    }
+    // Today: ask what should happen to players before writing.
+    if (isToday && !confirming) {
+      setConfirming(true);
+      return;
+    }
     setBusy("save");
     setErr(null);
     try {
-      await callPut(
-        manifestMode === "explicit" ? { explicitManifest } : {},
-      );
-      await onSaved();
+      const j = (await callPut({
+        ...(manifestMode === "explicit"
+          ? { explicitManifest, explicitBonus }
+          : { rerollSalt: draftSalt ?? currentPayload?.meta?.salt ?? null }),
+        ...(isToday ? { restartInProgress, wipeResults } : {}),
+      })) as SaveResponse & { restartedRuns?: number; deletedResults?: number };
+      const extras: string[] = [];
+      if (isToday && restartInProgress) extras.push(`restarted ${j.restartedRuns ?? 0} run(s) in progress`);
+      if (isToday && wipeResults) extras.push(`deleted ${j.deletedResults ?? 0} result(s)`);
+      await onSaved(`Updated ${day}${extras.length ? ` · ${extras.join(" · ")}` : ""}.`);
       onClose();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
@@ -208,12 +220,14 @@ export function EditDayModal({
       // Fresh salt per click. Not deterministic — we don't need it to be;
       // the admin just wants a different draw.
       const salt = Math.floor(Math.random() * 1_000_000);
-      const j = await callPut({ rerollSalt: salt });
+      const j = await callPut({ rerollSalt: salt, dryRun: true });
       if (j.payload) {
         setDisplayManifest(j.payload.manifest);
+        setDisplayBonus(j.payload.bonus ?? []);
         setExplicitManifest(j.payload.manifest);
+        setExplicitBonus(j.payload.bonus ?? []);
+        setDraftSalt(salt);
       }
-      await onSaved();
     } catch (e) {
       setErr(e instanceof Error ? e.message : String(e));
     } finally {
@@ -254,14 +268,14 @@ export function EditDayModal({
               fontFamily: "var(--mono, monospace)",
             }}
           >
-            seed {currentPayload.seed || "—"}
+            {currentPayload ? `seed ${currentPayload.seed}` : "not scheduled"}
           </span>
         </div>
 
         <p style={{ fontSize: 12, color: "var(--muted)", marginTop: 0 }}>
-          Tweak guests or add extra pins for this day only. The solver reruns
-          to rebuild the manifest on save. Seed stays stable so the board
-          layout stays deterministic.
+          Add pins for this day only and let the solver rebuild the list, or
+          hand-pick the exact core and bonus items. The seed stays the same,
+          so the board layout doesn&apos;t change.
         </p>
         {isToday && (
           <div
@@ -278,41 +292,15 @@ export function EditDayModal({
             <strong style={{ color: "var(--warn, #a66400)" }}>
               Editing today&apos;s row.
             </strong>{" "}
-            Save tweaks guests + pins but keeps the seed, so players already
-            mid-run stay on their current board until they refresh. For a full
-            reroll that invalidates in-flight saves, use the Danger zone at
-            the bottom.
+            When you save, you&apos;ll choose whether players who are
+            already mid-run should start over on the new list.
           </div>
         )}
 
         <div style={{ display: "grid", gap: 14 }}>
           <Section
-            label={`Guests (${guests.length})`}
-            hint="Guest ingredients injected into the dealer for this day. Must come from the active config's guest pool."
-          >
-            <ChipList
-              ids={guests}
-              itemNamesById={itemNamesById}
-              onRemove={removeGuest}
-              emptyText="No guests."
-            />
-            <Typeahead
-              query={guestQuery}
-              onQuery={setGuestQuery}
-              suggestions={guestSuggestions}
-              onPick={addGuest}
-              placeholder={
-                guestPoolMembers == null
-                  ? "Loading guest pool…"
-                  : `Search ${guestPoolMembers.length} guest candidates…`
-              }
-              disabled={guestPoolMembers == null}
-            />
-          </Section>
-
-          <Section
             label={`Extra pins for this day (${extraPins.length})`}
-            hint="Items that must appear on this day's manifest, on top of the globally-pinned items."
+            hint="Items that must appear on this day's core list, on top of the config's pins. Used by Save and Reroll in Solver mode."
           >
             {configPins.length > 0 && (
               <div style={{ marginBottom: 6 }}>
@@ -349,7 +337,7 @@ export function EditDayModal({
               onPick={addExtraPin}
               placeholder={
                 manifestPoolMembers == null
-                  ? "Loading manifest pool…"
+                  ? "Loading pool…"
                   : `Search ${manifestPoolMembers.length} items to pin…`
               }
               disabled={manifestPoolMembers == null}
@@ -372,7 +360,7 @@ export function EditDayModal({
                 gap: 8,
               }}
             >
-              <div style={{ fontSize: 13, fontWeight: 600 }}>Manifest</div>
+              <div style={{ fontSize: 13, fontWeight: 600 }}>Find list</div>
               <div
                 role="radiogroup"
                 aria-label="Manifest mode"
@@ -396,9 +384,10 @@ export function EditDayModal({
                 <div
                   style={{ fontSize: 11, color: "var(--muted)", lineHeight: 1.45 }}
                 >
-                  Solver rebuilds the manifest from the pool + pins on Save.
-                  Reroll draws a different random manifest now and persists
-                  it — keep clicking until you see one you like, then close.
+                  Reroll shows a different list; keep clicking until you like
+                  one, then Save to keep it (Cancel discards it). Changing the
+                  extra pins rebuilds the list on Save. Every list is checked
+                  by the simulator on the day&apos;s real seed.
                 </div>
                 <div>
                   <div
@@ -410,11 +399,11 @@ export function EditDayModal({
                       marginBottom: 4,
                     }}
                   >
-                    Current ({displayManifest.length})
+                    Core ({displayManifest.length}){draftSalt != null ? " · unsaved draft" : ""}
                   </div>
                   {displayManifest.length === 0 ? (
                     <div style={{ fontSize: 12, color: "var(--muted)" }}>
-                      No manifest yet — Save or Reroll to build one.
+                      Nothing yet. Save or Reroll to build one.
                     </div>
                   ) : (
                     <div
@@ -428,6 +417,28 @@ export function EditDayModal({
                     </div>
                   )}
                 </div>
+                {displayBonus.length > 0 && (
+                  <div>
+                    <div
+                      style={{
+                        fontSize: 10,
+                        color: "var(--muted)",
+                        textTransform: "uppercase",
+                        letterSpacing: "0.08em",
+                        marginBottom: 4,
+                      }}
+                    >
+                      Bonus ({displayBonus.length})
+                    </div>
+                    <div style={{ display: "flex", flexWrap: "wrap", gap: 4 }}>
+                      {displayBonus.map((id) => (
+                        <span key={id} style={{ ...pillStyle, borderStyle: "dashed" }}>
+                          {itemNamesById[id] ?? id}
+                        </span>
+                      ))}
+                    </div>
+                  </div>
+                )}
                 <div style={{ display: "flex", justifyContent: "flex-end" }}>
                   <button
                     type="button"
@@ -435,7 +446,7 @@ export function EditDayModal({
                     onClick={reroll}
                     disabled={busy !== null}
                   >
-                    {busy === "reroll" ? "…" : "Reroll manifest"}
+                    {busy === "reroll" ? "…" : "Reroll"}
                   </button>
                 </div>
               </>
@@ -444,9 +455,11 @@ export function EditDayModal({
                 <div
                   style={{ fontSize: 11, color: "var(--muted)", lineHeight: 1.45 }}
                 >
-                  Hand-pick the exact items for this day&apos;s manifest. Extra
-                  pins above are ignored. Each item must be reachable in the
-                  capped bundle — unreachable picks reject on Save.
+                  Hand-pick the exact core (needed to win) and bonus (optional)
+                  items. Extra pins above are ignored. Each item must be makeable
+                  in the daily theme. Hand-picked lists skip the simulator
+                  check, so keep them reasonable. An empty core means no daily
+                  that day.
                 </div>
                 <ChipList
                   ids={explicitManifest}
@@ -461,8 +474,29 @@ export function EditDayModal({
                   onPick={addExplicit}
                   placeholder={
                     manifestPoolMembers == null
-                      ? "Loading manifest pool…"
-                      : `Search ${manifestPoolMembers.length} items…`
+                      ? "Loading pool…"
+                      : `Search ${manifestPoolMembers.length} items for the core…`
+                  }
+                  disabled={manifestPoolMembers == null}
+                />
+                <div style={{ fontSize: 12, fontWeight: 600, marginTop: 4 }}>
+                  Bonus ({explicitBonus.length})
+                </div>
+                <ChipList
+                  ids={explicitBonus}
+                  itemNamesById={itemNamesById}
+                  onRemove={removeBonus}
+                  emptyText="No bonus items."
+                />
+                <Typeahead
+                  query={bonusQuery}
+                  onQuery={setBonusQuery}
+                  suggestions={bonusSuggestions}
+                  onPick={addBonus}
+                  placeholder={
+                    manifestPoolMembers == null
+                      ? "Loading pool…"
+                      : `Search ${manifestPoolMembers.length} items for the bonus row…`
                   }
                   disabled={manifestPoolMembers == null}
                 />
@@ -486,98 +520,82 @@ export function EditDayModal({
           )}
         </div>
 
-        <div
-          style={{
-            display: "flex",
-            justifyContent: "flex-end",
-            gap: 8,
-            marginTop: 16,
-          }}
-        >
-          <button
-            type="button"
-            className="btn"
-            onClick={onClose}
-            disabled={busy !== null}
-          >
-            Cancel
-          </button>
-          <button
-            type="button"
-            className="btn"
-            onClick={save}
-            disabled={busy !== null}
-          >
-            {busy === "save" ? "…" : "Save"}
-          </button>
-        </div>
-
-        {isToday && onResetToday && (
+        {confirming ? (
           <div
             style={{
-              marginTop: 20,
+              marginTop: 16,
               paddingTop: 14,
               borderTop: "1px solid var(--line)",
               display: "grid",
               gap: 10,
             }}
           >
-            <div
-              style={{
-                fontSize: 13,
-                fontWeight: 600,
-                color: "var(--warn, #a66400)",
-              }}
-            >
-              Danger zone
-            </div>
+            <div style={{ fontSize: 13, fontWeight: 600 }}>Save today&apos;s daily?</div>
             <div style={{ fontSize: 12, color: "var(--muted)", lineHeight: 1.5 }}>
-              Reroll today&apos;s daily from scratch (new seed, new manifest,
-              new guests). Every in-progress run save is invalidated — players
-              mid-run lose their board on refresh and start over. Collection
-              discoveries are kept (they&apos;re lifetime).
+              Players who haven&apos;t started yet will get the new list. Players
+              already mid-run keep the list they started with, unless you restart
+              them. Collections are never touched.
             </div>
-            <label
-              style={{
-                display: "flex",
-                alignItems: "center",
-                gap: 8,
-                fontSize: 13,
-                color: "var(--ink)",
-              }}
-            >
+            <label style={checkRow}>
+              <input
+                type="checkbox"
+                checked={restartInProgress}
+                onChange={(e) => setRestartInProgress(e.target.checked)}
+                disabled={busy !== null}
+              />
+              <span>
+                Restart players who are mid-run
+                <span style={checkHint}>
+                  Their current run ends and they start over on the new list.
+                </span>
+              </span>
+            </label>
+            <label style={checkRow}>
               <input
                 type="checkbox"
                 checked={wipeResults}
                 onChange={(e) => setWipeResults(e.target.checked)}
                 disabled={busy !== null}
               />
-              Also delete today&apos;s finished player results
-              <span style={{ fontSize: 11, color: "var(--muted)" }}>
-                (clears today&apos;s leaderboard)
+              <span>
+                Delete today&apos;s finished results
+                <span style={checkHint}>Clears today&apos;s leaderboard. Can&apos;t be undone.</span>
               </span>
             </label>
-            <div style={{ display: "flex", justifyContent: "flex-end" }}>
+            <div style={{ display: "flex", justifyContent: "flex-end", gap: 8 }}>
               <button
                 type="button"
-                className="btn danger"
+                className="btn"
+                onClick={() => setConfirming(false)}
                 disabled={busy !== null}
-                onClick={async () => {
-                  setBusy("reset");
-                  setErr(null);
-                  try {
-                    await onResetToday({ wipeResults });
-                    onClose();
-                  } catch (e) {
-                    setErr(e instanceof Error ? e.message : String(e));
-                  } finally {
-                    setBusy(null);
-                  }
-                }}
               >
-                {busy === "reset" ? "…" : "Reset today's daily"}
+                Back
+              </button>
+              <button
+                type="button"
+                className={restartInProgress || wipeResults ? "btn danger" : "btn"}
+                onClick={save}
+                disabled={busy !== null}
+              >
+                {busy === "save" ? "…" : "Save today's daily"}
               </button>
             </div>
+          </div>
+        ) : (
+          <div
+            style={{
+              display: "flex",
+              justifyContent: "flex-end",
+              gap: 8,
+              marginTop: 16,
+            }}
+          >
+            <button type="button" className="btn" onClick={onClose} disabled={busy !== null}>
+              Cancel
+            </button>
+            <button type="button" className="btn" onClick={save} disabled={busy !== null}>
+              {busy === "save" ? "…" : unchanged ? "Close" : "Save"}
+            </button>
           </div>
         )}
       </section>
@@ -782,4 +800,18 @@ const pillStyle: React.CSSProperties = {
   padding: "1px 8px",
   margin: "0 4px 4px 0",
   fontSize: 11,
+};
+
+const checkRow: React.CSSProperties = {
+  display: "flex",
+  alignItems: "flex-start",
+  gap: 8,
+  fontSize: 13,
+  color: "var(--ink)",
+};
+
+const checkHint: React.CSSProperties = {
+  display: "block",
+  fontSize: 11,
+  color: "var(--muted)",
 };

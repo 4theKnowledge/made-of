@@ -24,9 +24,9 @@
  */
 
 import { randomInt } from "node:crypto";
-import { buildThemeBundle, buildAllDailyBundles } from "./data";
+import { buildThemeBundle } from "./data";
 import { getActiveDaily } from "./daily-config-db";
-import { getDailyPayload, resolveGuestRecipes } from "./daily-schedule-db";
+import { getDailyPayload } from "./daily-schedule-db";
 import { loadAllSeasons } from "./season";
 import { getLiveSnapshot } from "@/graph/live";
 import { ENGINE_VERSION, newGame, reduce, type Action, type Event, type GameState } from "./engine";
@@ -52,7 +52,9 @@ export type ServerMode = "endless" | "fast" | "daily";
 export async function bundleForRun(
   mode: ServerMode,
   theme: ThemeKey,
-  dailyKey: string | null,
+  // Kept for call-site compatibility; the daily bundle no longer varies
+  // by day now that guest recipes are gone (T-0382).
+  _dailyKey: string | null,
 ): Promise<ThemeBundle> {
   const live = await getLiveSnapshot();
   const prev = await loadAllSeasons();
@@ -62,46 +64,12 @@ export async function bundleForRun(
   if (mode === "endless") {
     return buildThemeBundle(live.snapshot, theme, prev[theme] ?? 0, "endless");
   }
-  // Daily: pull the active daily config + today's guest recipes so the
-  // bundle matches what the page body ships.
+  // Daily: the active daily's config is threaded through so the bundle
+  // matches what the page body ships and what the solver verified
+  // against. (Guest recipes were removed in T-0382.)
   const activeDaily = await getActiveDaily();
-  if (!activeDaily || activeDaily.themeCode !== theme) {
-    // Daily on a theme that isn't the active host — fall back to the
-    // theme's plain daily (capped by any config it may carry).
-    return buildThemeBundle(live.snapshot, theme, prev[theme] ?? 0, "daily");
-  }
-  const todaysPayload = dailyKey
-    ? await getDailyPayload(activeDaily.themeCode, dailyKey)
-    : null;
-  const guestRecipes: Record<string, ReturnType<typeof resolveGuestRecipes>["extensions"] | null> = {};
-  if (todaysPayload && todaysPayload.guestOutputIds.length > 0) {
-    const full = buildThemeBundle(
-      live.snapshot,
-      activeDaily.themeCode,
-      prev[activeDaily.themeCode] ?? 0,
-    );
-    const capped = buildThemeBundle(
-      live.snapshot,
-      activeDaily.themeCode,
-      prev[activeDaily.themeCode] ?? 0,
-      "daily",
-      activeDaily.config,
-    );
-    const resolved = resolveGuestRecipes(full, capped, todaysPayload.guestOutputIds);
-    guestRecipes[activeDaily.themeCode] = resolved.extensions;
-  }
-  const bundles = buildAllDailyBundles(
-    live.snapshot,
-    prev,
-    { [activeDaily.themeCode]: activeDaily.config },
-    guestRecipes,
-    [theme],
-  );
-  const built = bundles[theme];
-  if (!built) {
-    throw new Error(`failed to build daily bundle for theme=${theme}`);
-  }
-  return built;
+  const config = activeDaily && activeDaily.themeCode === theme ? activeDaily.config : null;
+  return buildThemeBundle(live.snapshot, theme, prev[theme] ?? 0, "daily", config);
 }
 
 /** Resolve the per-day manifest + dealer partner-bias for today's daily
@@ -111,11 +79,12 @@ export async function bundleForRun(
 export async function dailyManifestForRun(
   theme: ThemeKey,
   dailyKey: string | null,
-): Promise<{ manifest: string[]; partnerBias: number } | null> {
+): Promise<{ manifest: string[]; bonus: string[]; partnerBias: number } | null> {
   if (!dailyKey) return null;
   const payload = await getDailyPayload(theme, dailyKey);
   return {
     manifest: payload?.manifest ?? [],
+    bonus: payload?.bonus ?? [],
     partnerBias: payload?.config.manifest?.partnerBias ?? 0,
   };
 }
@@ -146,6 +115,8 @@ export function newServerGame(opts: {
   /** Dealer partner-bias (T-0245). Frozen onto `GameState.manifestPartnerBias`
    *  so the dealer's weighting matches between client + server replay. */
   manifestPartnerBias?: number | null;
+  /** Daily bonus ids (T-0383). */
+  bonus?: string[] | null;
 }): GameState {
   const { state } = newGame(opts.theme, opts.bundle, {
     mode: opts.mode as Mode,
@@ -154,6 +125,7 @@ export function newServerGame(opts: {
     seed: opts.seed,
     manifest: opts.manifest ?? null,
     manifestPartnerBias: opts.manifestPartnerBias ?? null,
+    bonus: opts.bonus ?? null,
   });
   return state;
 }

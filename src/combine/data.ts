@@ -375,22 +375,12 @@ function makeItemView(node: GraphNode): CombineItem {
   };
 }
 
-/** Guest recipes to splice into a daily bundle after capping. Each one
- *  comes from the full (uncapped) theme recipe set via the scheduler and
- *  is placed in the final band so the dealer treats it like a current-age
- *  recipe. Pass `null` for non-daily or guest-less builds. */
-export interface GuestRecipeExtension {
-  /** The recipe row to splice in. Its `band` is overwritten to the cap. */
-  recipe: CombineRecipe;
-}
-
 export function buildThemeBundle(
   snapshot: Snapshot,
   theme: ThemeKey,
   prevNumAges: number = 0,
   mode: Mode = "endless",
   dailyConfig: DailyConfig | null = null,
-  guestRecipes: GuestRecipeExtension[] | null = null,
 ): ThemeBundle {
   // Prefer DB-backed meta from the snapshot (threads `collectionVersion`
   // for completion acknowledgements, T-0217). Fall back to the Proxy
@@ -407,7 +397,6 @@ export function buildThemeBundle(
   }
 
   let meta: typeof base_meta;
-  let guestPool: string[] | undefined;
   if (mode === "fast") {
     // Fast mode has no age progression — every recipe stays in band 1 and
     // the theme exposes a single age label so UI surfaces that render age
@@ -429,37 +418,6 @@ export function buildThemeBundle(
     // too few recipes for the dealer to surface progression combos.
     const effectiveNumAges = assignAges(snapshot, recipes, preOutputs, numAges);
     meta = { ...base_meta, ages: pool.slice(0, effectiveNumAges) };
-
-    // Guest-of-the-day pool (daily only). Outputs whose minimum catalogue
-    // band is at or above `guestIngredient.minBand` — "rare content from
-    // thematic era N and deeper". Band is read here as the catalogue's
-    // thematic classification, not a progression gate.
-    if (dailyConfig?.guestIngredient && dailyConfig.guestIngredient.perRun > 0) {
-      const { minBand } = dailyConfig.guestIngredient;
-      const minBandByOutput = new Map<string, number>();
-      for (const r of recipes) {
-        const cur = minBandByOutput.get(r.out);
-        if (cur == null || r.band < cur) minBandByOutput.set(r.out, r.band);
-      }
-      const gpool: string[] = [];
-      for (const [out, minB] of minBandByOutput) {
-        if (minB >= minBand) gpool.push(out);
-      }
-      guestPool = gpool;
-    }
-
-    // Splice in today's guest recipes. They're picked per-day from the
-    // guest pool and injected here so the dealer surfaces them in the
-    // normal reachability flow. First-finds on them count toward the
-    // daily collection (scope=daily) via the normal discovery path.
-    if (guestRecipes && guestRecipes.length > 0) {
-      for (const g of guestRecipes) {
-        // Clone so we don't mutate the shared recipe object held by the
-        // full-theme bundle. Band stays at the recipe's original value —
-        // no banded cap exists to clamp it against.
-        recipes.push({ ...g.recipe });
-      }
-    }
   }
 
   const outputs = new Set<string>(recipes.map((r) => r.out));
@@ -536,7 +494,6 @@ export function buildThemeBundle(
     items,
     outBand,
     dailyConfig: dailyConfig ?? null,
-    guestPool,
   };
 }
 
@@ -633,20 +590,13 @@ export function buildAllBundles(
   return out;
 }
 
-/** Build the per-theme daily bundles. A theme without a `dailyConfig` just
- *  gets its endless bundle back (the daily plays the full-run shape). A
- *  theme with a config gets a bundle with capped ages, filtered recipes,
- *  optional ageNeedScale, and (if `guestRecipes` is supplied) today's
- *  guest items spliced in as current-age recipes.
- *
- *  Both `dailyConfigs` and `guestRecipes` are injected rather than loaded
- *  here so callers in server components stay cacheable and tests can
- *  supply synthetic values. */
+/** Build the per-theme daily bundles. The daily plays the full theme;
+ *  `dailyConfigs` is threaded onto the bundle for reference (guest
+ *  injection was removed in T-0382). */
 export function buildAllDailyBundles(
   snapshot: Snapshot,
   prevNumAges: Partial<Record<string, number>> = {},
   dailyConfigs: Partial<Record<string, DailyConfig | null>> = {},
-  guestRecipes: Partial<Record<string, GuestRecipeExtension[] | null>> = {},
   themes: readonly string[] = ["everything"],
 ): Record<string, ThemeBundle> {
   const out: Record<string, ThemeBundle> = {};
@@ -657,7 +607,6 @@ export function buildAllDailyBundles(
       prevNumAges[code] ?? 0,
       "daily",
       dailyConfigs[code] ?? null,
-      guestRecipes[code] ?? null,
     );
   }
   return out;

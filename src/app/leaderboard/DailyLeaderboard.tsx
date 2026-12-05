@@ -7,6 +7,8 @@ type Row = {
   handle: string | null;
   manifestFound: number;
   manifestSize: number;
+  bonusFound?: number;
+  bonusSize?: number;
   turns: number;
   score: number;
   durationMs?: number | null;
@@ -185,6 +187,11 @@ export function DailyLeaderboard({
                         {r.manifestFound}
                         {manifestSize != null && (
                           <span className="lb-muted"> / {manifestSize}</span>
+                        )}
+                        {(r.bonusSize ?? 0) > 0 && (
+                          <span className="lb-muted" title="Bonus items found">
+                            {" "}+{r.bonusFound ?? 0}★
+                          </span>
                         )}
                       </td>
                       <td className="lb-num">{r.turns}</td>

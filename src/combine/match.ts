@@ -76,16 +76,131 @@ export function matchAt(
 ): MatchResult | null {
   const rs = bundle.byIngredient.get(x);
   if (!rs) return null;
-  for (const r of rs) {
-    // 1-input recipes don't auto-fire on placement — they're surfaced via
-    // the explicit `promote` action so the chain is a deliberate player
-    // moment (star → supernova → sulfur, etc.), not a hidden transform.
-    if (r.all.length < 2) continue;
-    const need = r.all.filter((y) => y !== x);
+  // Pure prefilters (T-0380): only visit recipes that include a tile
+  // sitting next to `i` (plus `[x, x…]` recipes, which need nothing
+  // else), in their original biggest-first order, and skip any whose
+  // remaining tiles aren't on the board in sufficient count. Results are
+  // identical to scanning every recipe — `grow` could never satisfy the
+  // skipped ones — this just avoids proving each miss.
+  const xi = partnerIndex(rs, x);
+  let cand: number[] | null = xi.selfOnly.length ? xi.selfOnly.slice() : null;
+  const seenNb: string[] = [];
+  for (const c of edgeNeighbours(i, size)) {
+    const v = board[c];
+    if (!v || v === x || seenNb.includes(v)) continue;
+    seenNb.push(v);
+    const l = xi.byPartner.get(v);
+    if (!l) continue;
+    if (!cand) cand = l.slice();
+    else for (const k of l) cand.push(k);
+  }
+  if (!cand) return null;
+  if (seenNb.length > 1 || xi.selfOnly.length) {
+    cand = [...new Set(cand)].sort((a, b) => a - b);
+  }
+  for (const k of cand) {
+    const r = rs[k];
+    const need = needFor(r, x);
+    if (need.length > 0 && !onBoard(need, board, i)) continue;
     const got = grow(board, [i], need, size);
     if (got) return { recipe: r, cells: got };
   }
   return null;
+}
+
+interface PartnerIndex {
+  /** partner id → ascending indices into the recipe list. */
+  byPartner: Map<string, number[]>;
+  /** Indices of recipes made only of `x` (≥2 copies). */
+  selfOnly: number[];
+}
+
+const partnerCache = new WeakMap<CombineRecipe[], Map<string, PartnerIndex>>();
+
+/** Index one tile's recipe list (`bundle.byIngredient.get(x)`) by the
+ *  other ingredients. 1-input recipes are excluded: they never fire on
+ *  placement (they're `promote`-only). */
+function partnerIndex(rs: CombineRecipe[], x: string): PartnerIndex {
+  let perList = partnerCache.get(rs);
+  if (!perList) partnerCache.set(rs, (perList = new Map()));
+  const hit = perList.get(x);
+  if (hit) return hit;
+  const byPartner = new Map<string, number[]>();
+  const selfOnly: number[] = [];
+  rs.forEach((r, k) => {
+    if (r.all.length < 2) return;
+    const others = new Set(r.all.filter((y) => y !== x));
+    if (others.size === 0) {
+      selfOnly.push(k);
+      return;
+    }
+    for (const y of others) {
+      let l = byPartner.get(y);
+      if (!l) byPartner.set(y, (l = []));
+      l.push(k);
+    }
+  });
+  const idx = { byPartner, selfOnly };
+  perList.set(x, idx);
+  return idx;
+}
+
+/** Ids of tiles edge-adjacent to at least one empty cell. */
+export function tilesAdjacentToEmpty(board: Board, size: number): Set<string> {
+  const out = new Set<string>();
+  for (let i = 0; i < board.length; i++) {
+    if (board[i]) continue;
+    for (const c of edgeNeighbours(i, size)) {
+      const v = board[c];
+      if (v) out.add(v);
+    }
+  }
+  return out;
+}
+
+/** Necessary condition for `matchAt(bundle, board, i, x, size)` to hit
+ *  on some empty cell `i`: `x` has a `[x, x…]` recipe, or some partner
+ *  of `x` is in `adjacent` (from `tilesAdjacentToEmpty`). */
+export function couldMatchNear(bundle: ThemeBundle, x: string, adjacent: Set<string>): boolean {
+  const rs = bundle.byIngredient.get(x);
+  if (!rs) return false;
+  const xi = partnerIndex(rs, x);
+  if (xi.selfOnly.length) return true;
+  for (const id of adjacent) {
+    if (id !== x && xi.byPartner.has(id)) return true;
+  }
+  return false;
+}
+
+const needCache = new WeakMap<CombineRecipe, Map<string, string[]>>();
+
+/** `r.all` minus every copy of `x` (what `grow` must find around the
+ *  placed tile). Cached per recipe object; callers must not mutate. */
+function needFor(r: CombineRecipe, x: string): string[] {
+  let m = needCache.get(r);
+  if (!m) needCache.set(r, (m = new Map()));
+  let need = m.get(x);
+  if (!need) m.set(x, (need = r.all.filter((y) => y !== x)));
+  return need;
+}
+
+
+/** Does `board` (ignoring cell `skip`) hold every tile in `need`, with
+ *  multiplicity? Allocation-free; `need` is tiny. */
+function onBoard(need: string[], board: Board, skip: number): boolean {
+  for (let k = 0; k < need.length; k++) {
+    const y = need[k];
+    // Only count each distinct id once (at its first occurrence).
+    if (need.indexOf(y) !== k) continue;
+    let want = 0;
+    for (const z of need) if (z === y) want++;
+    let have = 0;
+    for (let c = 0; c < board.length && have < want; c++) {
+      if (c !== skip && board[c] === y) have++;
+    }
+    if (have < want) return false;
+  }
+  return true;
 }
 
 /** Deduping key for a recipe's ingredient set — recipes whose ingredient

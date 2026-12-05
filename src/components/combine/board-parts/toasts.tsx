@@ -25,6 +25,26 @@ export function AgePromoToast({
   );
 }
 
+/** Daily core/bonus moments (T-0383): "core complete, bonus left" and
+ *  "bonus item found". Same look as the age-promo toast. */
+export function DailyNoticeToast({
+  notice,
+  onDismiss,
+}: {
+  notice: { title: string; body: string };
+  onDismiss: () => void;
+}) {
+  return (
+    <div className="cbdisc cbagepromo" role="status" onClick={onDismiss}>
+      <div className="cbagebody">
+        <span className="k">Daily · tap to close</span>
+        <b>{notice.title}</b>
+        <p>{notice.body}</p>
+      </div>
+    </div>
+  );
+}
+
 export function ChapterToast({
   toast,
   bundle: _bundle,

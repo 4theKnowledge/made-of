@@ -24,6 +24,7 @@ export function ChapterBar({
     const foundN = state.manifestFound.length;
     const pct = Math.min(100, Math.round((foundN / Math.max(1, total)) * 100));
     const done = foundN >= total;
+    const bonusTotal = state.bonus?.length ?? 0;
     const ariaLabel = done
       ? `Daily complete — all ${total} items found. Tap for details.`
       : `Daily — ${foundN} of ${total} items found. Tap for details.`;
@@ -39,7 +40,11 @@ export function ChapterBar({
             <i style={{ width: `${pct}%` }} />
             <span className="an">Daily</span>
             <span className="nx">
-              {done ? "Complete" : `${foundN}/${total} items found`}
+              {done
+                ? bonusTotal > 0
+                  ? `Complete · bonus ${state.bonusFound.length}/${bonusTotal}`
+                  : "Complete"
+                : `${foundN}/${total} items found`}
               <span className="cbage-chev" aria-hidden="true">›</span>
             </span>
           </span>
