@@ -86,6 +86,7 @@ import {
   GlyphCrumble,
   GlyphDrag,
   GlyphGlow,
+  GlyphPantry,
   GlyphShelf,
   OnboardingDemo,
 } from "@/components/combine/board-parts/onboarding";
@@ -3370,13 +3371,18 @@ export function CombineBoard({
             },
             {
               glyph: <GlyphShelf />,
-              title: "Finished things go to your shelf",
-              body: "Some recipes finish into a shipped item. It leaves the board, lands on your shelf for the rest of the run, and scores a bonus.",
+              title: "Your run's history",
+              body: "The strip under the chapter bar shows everything you've made and been dealt this run. Some recipes finish into a shipped item: it leaves the board, joins your history and scores a bonus.",
             },
             {
               glyph: <span className="msc">+pts</span>,
               title: "Score builds the run",
               body: "Every combine scores. Bigger, later-tier results score more, and shipping a finished item pays a bonus. The run's total is what the leaderboard tracks.",
+            },
+            {
+              glyph: <GlyphPantry />,
+              title: "Pull from your pantry",
+              body: "Know how to make something but missing a part? Tap the history strip to open your pantry: everything you've had this run. Pick an item and pull a copy into your hold. Each pull uses a charge and a turn. (Not in fast mode.)",
             },
             {
               glyph: <GlyphGlow />,
@@ -3401,7 +3407,7 @@ export function CombineBoard({
                 </span>
               ),
               title: "Stuck? Use a Helper",
-              body: "Tap the Helpers button mid-run for a hint, a swap, a clear, a move or a shore.",
+              body: "Tap Helpers mid-run for a hint, swap, clear, move, shore, pluck, pull or undo. Later chapters unlock a board wipe. Making new things earns more charges.",
             },
           ]}
         />
