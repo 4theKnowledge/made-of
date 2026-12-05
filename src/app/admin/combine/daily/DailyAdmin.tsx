@@ -37,7 +37,7 @@ interface PoolStatsPayload {
 
 type DifficultyStatus =
   | { state: "ready"; computedAt: string; items: number }
-  | { state: "computing"; done: number; total: number }
+  | { state: "computing"; done: number; total: number; hasPrevious?: boolean }
   | { state: "missing" };
 
 interface ManifestPreview {
@@ -788,7 +788,9 @@ function DifficultyLine({ status }: { status: DifficultyStatus | null }) {
     status.state === "ready"
       ? `Item difficulty measured ${new Date(status.computedAt).toLocaleString()} (${status.items} items).`
       : status.state === "computing"
-        ? `Measuring item difficulty for the current KB… ${status.done}/${status.total}. Builds use the previous measurement until this finishes.`
+        ? status.hasPrevious
+          ? `Updating item difficulty for the current KB… ${status.done}/${status.total} (unchanged items are reused). Builds use the previous measurement until this finishes.`
+          : `Measuring item difficulty for the first time… ${status.done}/${status.total}. Daily builds (Test settings, Reroll, Regenerate) are paused until this finishes.`
         : "Item difficulty hasn't been measured for this theme yet.";
   return (
     <p style={{ fontSize: 12, color: status.state === "ready" ? "var(--muted)" : "var(--warn, #a66400)", marginTop: 0 }}>

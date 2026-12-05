@@ -66,7 +66,11 @@ export const TIER_VALUE: Record<string, number> = {
  * It is fine (and expected) to skip bumping for pure refactors that
  * leave the reducer's output-for-input identical.
  */
-export const ENGINE_VERSION = 10;
+export const ENGINE_VERSION = 11;
+
+/** Starting-board tiles for a daily run (T-0391). Other modes seed 5
+ *  (4 on smaller boards). */
+export const DAILY_STARTERS = 6;
 
 /** Baseline hold-zone capacity at chapter 0. */
 const HOLD_CAPACITY_BASE = 2;
@@ -264,6 +268,10 @@ export interface GameState {
   bonus: string[] | null;
   /** Subset of `bonus` found so far, in bonus order. */
   bonusFound: string[];
+  /** Daily starting-board tiles (T-0391), sampled uniformly from every
+   *  non-terminal item. The dealer treats them as known so their partners
+   *  get dealt. Empty for other modes. */
+  starters: string[];
   /** `moves` at the moment every core manifest item was found, or null
    *  while the core is incomplete. With a bonus row the run continues
    *  after the core, so the leaderboard ranks speed on this, not on
@@ -415,6 +423,7 @@ function cloneState(s: GameState): GameState {
     // undefined.
     bonus: s.bonus ?? null,
     bonusFound: s.bonusFound ? [...s.bonusFound] : [],
+    starters: s.starters ? [...s.starters] : [],
     coreTurns: s.coreTurns ?? null,
     scripted: s.scripted ? s.scripted.slice() : undefined,
   };
@@ -736,6 +745,8 @@ function dealerViewFromState(state: GameState, bundle: ThemeBundle) {
     rng: state.rng,
     recentTrays: state.recentTrays,
     found: state.found,
+    starters: state.starters,
+    hold: state.hold,
     scripted: state.scripted,
     manifest: state.manifest,
     manifestFound: state.manifestFound,
@@ -1070,6 +1081,7 @@ export function newGame(
     manifestPartnerBias,
     bonus,
     bonusFound: [],
+    starters: [],
     coreTurns: null,
     initialSeed: mode === "daily" ? seed : null,
     scripted: opts.scripted ? opts.scripted.slice() : undefined,
@@ -1088,7 +1100,7 @@ export function newGame(
   // the player makes is one they explicitly set up, and random seed
   // tiles can't accidentally auto-combine with the scripted deck
   // (e.g. a seeded "water" fighting the deck's rock+water story).
-  const seedCount = mode === "tutorial" ? 0 : size === 6 ? 5 : 4;
+  const seedCount = mode === "tutorial" ? 0 : mode === "daily" ? DAILY_STARTERS : size === 6 ? 5 : 4;
   // Candidate cells: interior-ish positions, avoiding edges that touch each
   // other too tightly. These are a superset of the prototype's hardcoded
   // picks for each board size, so starts stay visually "spread out".
@@ -1146,7 +1158,7 @@ export function newGame(
   const BASE_FLOOR = Math.min(2, bundle.base.length);
   // Pick until we hit seedCount, falling back to base-only when we'd miss
   // the base floor. Weighted when extras are present; uniform otherwise.
-  for (let k = 0; seedTiles.length < spots.length && k < 50; k++) {
+  for (let k = 0; mode !== "daily" && seedTiles.length < spots.length && k < 50; k++) {
     const basesSoFar = seedTiles.filter((t) => baseSet.has(t)).length;
     const remaining = spots.length - seedTiles.length;
     const needBasesNow = BASE_FLOOR - basesSoFar >= remaining;
@@ -1157,13 +1169,31 @@ export function newGame(
       seedTiles.push(x);
     }
   }
-  seedTiles.forEach((x, k) => {
-    const cell = spots[k];
-    if (cell == null) return;
-    // Skip if placing would already combine with the existing seeds.
-    const m = matchAt(bundle, state.board, cell, x, size);
-    if (!m) state.board[cell] = x;
-  });
+  if (mode === "daily") {
+    // Daily (T-0391): sample uniformly from every non-terminal item (any
+    // tile that goes into some recipe, tools included), no bias toward
+    // base or early-era tiles. Walk a seeded shuffle and place each tile
+    // unless it would combine with the seeds already down. No duplicates.
+    const pool = [...bundle.ingredients].sort();
+    const order = shuffle(state.rng, pool);
+    let k = 0;
+    for (const x of order) {
+      if (k >= spots.length) break;
+      const cell = spots[k];
+      if (matchAt(bundle, state.board, cell, x, size)) continue;
+      state.board[cell] = x;
+      state.starters.push(x);
+      k++;
+    }
+  } else {
+    seedTiles.forEach((x, k) => {
+      const cell = spots[k];
+      if (cell == null) return;
+      // Skip if placing would already combine with the existing seeds.
+      const m = matchAt(bundle, state.board, cell, x, size);
+      if (!m) state.board[cell] = x;
+    });
+  }
 
   dealTray(dealerViewFromState(state, bundle));
   events.push({ type: "dealt" });

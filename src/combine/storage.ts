@@ -137,6 +137,8 @@ export interface StoredGame {
   bonus?: string[] | null;
   bonusFound?: string[];
   coreTurns?: number | null;
+  /** T-0391: daily starting-board tiles. */
+  starters?: string[];
 }
 
 export interface DailyResult {
@@ -207,6 +209,7 @@ function toStored(state: GameState): StoredGame {
     bonus: state.bonus ? state.bonus.slice() : null,
     bonusFound: state.bonusFound.slice(),
     coreTurns: state.coreTurns,
+    starters: state.starters.slice(),
   };
 }
 
@@ -448,6 +451,7 @@ export function hydrateGame(s: StoredGame): GameState {
     bonus: s.bonus && s.bonus.length > 0 ? s.bonus.slice() : null,
     bonusFound: s.bonusFound ? s.bonusFound.slice() : [],
     coreTurns: s.coreTurns ?? null,
+    starters: s.starters ? s.starters.slice() : [],
     initialSeed: s.mode === "daily" ? s.initialSeed ?? null : null,
   };
 }

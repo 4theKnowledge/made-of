@@ -6,9 +6,11 @@
  * three ways, keyed on `difficultyKey(bundle, theme)`:
  *   1. in memory (this process),
  *   2. in `combine_difficulty` (survives deploys),
- *   3. otherwise computed once, asynchronously, yielding between items
+ *   3. otherwise computed once, asynchronously, yielding between sims
  *      so the single instance keeps serving requests. Concurrent callers
- *      share one in-flight compute.
+ *      share one in-flight compute. Entries from the previous stored map
+ *      (same measurement settings) are reused for items whose build chain
+ *      didn't change, so a typical KB edit re-simulates only a few items.
  */
 
 import { eq } from "drizzle-orm";
@@ -16,6 +18,7 @@ import { getDb, schema } from "@/db/client";
 import {
   computeDifficultyAsync,
   difficultyKey,
+  difficultySettingsKey,
   type DifficultyEntry,
   type DifficultyMap,
 } from "./manifest-solver";
@@ -25,6 +28,7 @@ interface Inflight {
   key: string;
   done: number;
   total: number;
+  hasPrevious: boolean;
   promise: Promise<DifficultyMap>;
 }
 
@@ -33,13 +37,19 @@ const inflight = new Map<string, Inflight>();
 
 export type DifficultyStatus =
   | { state: "ready"; computedAt: string; items: number }
-  | { state: "computing"; done: number; total: number }
+  | {
+      state: "computing";
+      done: number;
+      total: number;
+      /** Whether an older measurement exists that builds can use meanwhile. */
+      hasPrevious: boolean;
+    }
   | { state: "missing" };
 
 function fromJson(entries: unknown): DifficultyMap {
   const map: DifficultyMap = new Map();
   for (const [id, e] of Object.entries(entries as Record<string, DifficultyEntry>)) {
-    map.set(id, { solved: e.solved, seeds: e.seeds, turns: e.turns });
+    map.set(id, { solved: e.solved, seeds: e.seeds, turns: e.turns, ...(e.chain ? { chain: e.chain } : {}) });
   }
   return map;
 }
@@ -67,7 +77,9 @@ export async function difficultyStatus(
     return { state: "ready", computedAt: m.computedAt.toISOString(), items: m.map.size };
   }
   const job = inflight.get(theme);
-  if (job && job.key === key) return { state: "computing", done: job.done, total: job.total };
+  if (job && job.key === key) {
+    return { state: "computing", done: job.done, total: job.total, hasPrevious: job.hasPrevious };
+  }
   return { state: "missing" };
 }
 
@@ -126,18 +138,38 @@ export async function ensureDifficulty(
   const existing = inflight.get(theme);
   if (existing && existing.key === key) return existing.promise;
 
+  // Previous measurement under the same settings: reused for unchanged
+  // build chains, and usable by builds while this compute runs.
+  const [prevRow] = await getDb()
+    .select()
+    .from(schema.combineDifficulty)
+    .where(eq(schema.combineDifficulty.themeCode, theme))
+    .limit(1);
+  const settings = difficultySettingsKey(theme);
+  const previous =
+    prevRow && prevRow.key.split(".")[0] === settings ? fromJson(prevRow.entries) : undefined;
+  // Another caller may have started the same compute while we read.
+  const raced = inflight.get(theme);
+  if (raced && raced.key === key) return raced.promise;
+
   const job: Inflight = {
     key,
     done: 0,
     total: bundle.outputs.size,
+    hasPrevious: !!prevRow,
     promise: Promise.resolve(new Map()),
   };
   job.promise = (async () => {
     const t0 = Date.now();
-    const map = await computeDifficultyAsync(bundle, theme, (done, total) => {
-      job.done = done;
-      job.total = total;
-    });
+    const { map, reused, measured } = await computeDifficultyAsync(
+      bundle,
+      theme,
+      (done, total) => {
+        job.done = done;
+        job.total = total;
+      },
+      previous,
+    );
     const entries = Object.fromEntries(map);
     const computedAt = new Date();
     await getDb()
@@ -149,7 +181,7 @@ export async function ensureDifficulty(
       });
     memory.set(theme, { key, map, computedAt });
     console.warn(
-      `[difficulty] computed theme=${theme} items=${map.size} ms=${Date.now() - t0}`,
+      `[difficulty] computed theme=${theme} items=${map.size} reused=${reused} measured=${measured} ms=${Date.now() - t0}`,
     );
     return map;
   })().finally(() => {
