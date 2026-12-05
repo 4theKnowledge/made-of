@@ -66,7 +66,7 @@ export const TIER_VALUE: Record<string, number> = {
  * It is fine (and expected) to skip bumping for pure refactors that
  * leave the reducer's output-for-input identical.
  */
-export const ENGINE_VERSION = 11;
+export const ENGINE_VERSION = 12;
 
 /** Starting-board tiles for a daily run (T-0391). Other modes seed 5
  *  (4 on smaller boards). */
@@ -201,6 +201,15 @@ export interface GameState {
    *  first empty hold slot. Scales like the other helpers via
    *  `helperGrants`. */
   pluck: number;
+  /** Pantry-pull charges (T-0393). Each use copies one pantry item into
+   *  the first empty hold slot and counts as a turn. Granted like swap. */
+  pulls: number;
+  /** Everything this run has had (T-0393): starters, every tile dealt or
+   *  on the board, and every item made, in first-seen order. Doubles as
+   *  the run's history strip (T-0394). Terminal items are listed (they're
+   *  history) but can't be pulled. Run-local; empty in fast and tutorial
+   *  runs, which have no pantry. */
+  pantry: string[];
   over: boolean;
   newBest: boolean;
   moves: number;
@@ -342,6 +351,8 @@ export type Action =
   | { type: "unshore"; cell: number }
   | { type: "hold"; slot: number }
   | { type: "pluck-hold"; cell: number }
+  /** Copy a pantry item into the first empty hold slot (T-0393). */
+  | { type: "pull"; item: string }
   | { type: "wipe-board" }
   | { type: "finish" }
   | { type: "undo" }
@@ -393,6 +404,8 @@ function cloneState(s: GameState): GameState {
     howMade: { ...s.howMade },
     discoveredAtChapter: { ...s.discoveredAtChapter },
     shelf: [...s.shelf],
+    pantry: s.pantry ? [...s.pantry] : [],
+    pulls: s.pulls ?? 0,
     hold: s.hold.slice(),
     crumb: cloneCrumb(s.crumb),
     shored: s.shored.slice(),
@@ -446,8 +459,8 @@ function fullness(board: Board): number {
  *  progress (deeper chapters give richer grants) and are clamped to
  *  sensible floors/ceilings so no single grant swamps the game or
  *  leaves a new player helper-starved. */
-export const HELPER_MIN = { mv: 2, swap: 1, clear: 1, hint: 1, shore: 1, pluck: 1 } as const;
-export const HELPER_MAX = { mv: 8, swap: 5, clear: 3, hint: 4, shore: 4, pluck: 3 } as const;
+export const HELPER_MIN = { mv: 2, swap: 1, clear: 1, hint: 1, shore: 1, pluck: 1, pull: 1 } as const;
+export const HELPER_MAX = { mv: 8, swap: 5, clear: 3, hint: 4, shore: 4, pluck: 3, pull: 5 } as const;
 
 /** 0-based chapter at which the wipe-board helper unlocks. The player must
  *  be at this chapter (or higher) to use it, and each wipe costs one
@@ -462,6 +475,7 @@ export type HelperGrants = {
   hint: number;
   shore: number;
   pluck: number;
+  pull: number;
 };
 
 /** Given a progression weight (chapter index, or milestone index for mid-
@@ -478,6 +492,7 @@ export function helperGrants(weight: number): HelperGrants {
     hint: grant("hint"),
     shore: grant("shore"),
     pluck: grant("pluck"),
+    pull: grant("pull"),
   };
 }
 
@@ -488,6 +503,31 @@ function applyHelperGrants(state: GameState, g: HelperGrants): void {
   state.hints += g.hint;
   state.shore += g.shore;
   state.pluck += g.pluck;
+  if (hasPantry(state.mode)) state.pulls += g.pull;
+}
+
+/** Modes with a pantry (T-0393). Fast is a short-recipe sprint and the
+ *  tutorial is scripted, so neither has one. */
+export function hasPantry(mode: Mode): boolean {
+  return mode === "daily" || mode === "endless";
+}
+
+/** Add every tile currently in play (tray, hold, board) plus everything
+ *  found to the pantry, keeping first-seen order. Called after every
+ *  state-changing reduce. */
+function notePantry(state: GameState, bundle: ThemeBundle): void {
+  if (!hasPantry(state.mode)) return;
+  const have = new Set(state.pantry);
+  const add = (x: string | null | undefined) => {
+    if (!x || have.has(x) || !bundle.items.has(x)) return;
+    have.add(x);
+    state.pantry.push(x);
+  };
+  for (const x of state.starters) add(x);
+  for (const x of state.tray) add(x);
+  for (const x of state.hold) add(x);
+  for (const x of state.board) add(x);
+  for (const x of state.found) add(x);
 }
 
 /** Tier value for scoring. Falls back to M=2 for unknown tiers. */
@@ -747,6 +787,8 @@ function dealerViewFromState(state: GameState, bundle: ThemeBundle) {
     found: state.found,
     starters: state.starters,
     hold: state.hold,
+    bonus: state.bonus,
+    bonusFound: state.bonusFound,
     scripted: state.scripted,
     manifest: state.manifest,
     manifestFound: state.manifestFound,
@@ -1062,6 +1104,8 @@ export function newGame(
     mv: 0,
     shore: 0,
     pluck: 0,
+    pulls: 0,
+    pantry: [],
     over: false,
     newBest: false,
     moves: 0,
@@ -1197,6 +1241,7 @@ export function newGame(
 
   dealTray(dealerViewFromState(state, bundle));
   events.push({ type: "dealt" });
+  notePantry(state, bundle);
 
   return { state, events };
 }
@@ -1204,6 +1249,17 @@ export function newGame(
 /** Reduce one action. Pure: returns a new state and the event list without
  *  mutating the input. */
 export function reduce(
+  prev: GameState,
+  bundle: ThemeBundle,
+  action: Action,
+): ReduceResult {
+  const result = reduceInner(prev, bundle, action);
+  // Pantry bookkeeping (T-0393) for any action that produced a new state.
+  if (result.state !== prev) notePantry(result.state, bundle);
+  return result;
+}
+
+function reduceInner(
   prev: GameState,
   bundle: ThemeBundle,
   action: Action,
@@ -1557,6 +1613,33 @@ export function reduce(
       // reset needed here.
       if (!state.shored[action.cell]) return { state: prev, events: [] };
       state.shored[action.cell] = false;
+      return { state, events };
+    }
+
+    case "pull": {
+      // Pantry pull (T-0393): copy something you've already had this run
+      // into the first empty hold slot. Costs a charge and a turn (crumble
+      // ticks, afterMove runs), so it's a deliberate trade, never free.
+      if (!hasPantry(state.mode)) return { state: prev, events: [] };
+      if (!state.debug && state.pulls <= 0) return { state: prev, events: [] };
+      if (!state.pantry.includes(action.item)) return { state: prev, events: [] };
+      // Terminal items combine into nothing; they're history, not stock.
+      if (bundle.terminal.has(action.item)) return { state: prev, events: [] };
+      const target = state.hold.findIndex((v) => v == null);
+      if (target === -1) return { state: prev, events: [] };
+      // Tools are never duplicated (same rule as the dealer).
+      if (
+        bundle.tools.has(action.item) &&
+        (state.board.includes(action.item) ||
+          state.tray.includes(action.item) ||
+          state.hold.includes(action.item))
+      ) {
+        return { state: prev, events: [] };
+      }
+      if (!state.debug) state.pulls--;
+      state.hold[target] = action.item;
+      state.moves++;
+      afterMove(state, bundle, events);
       return { state, events };
     }
 

@@ -81,6 +81,10 @@ export interface DealerView {
   starters?: string[];
   /** Hold-zone contents, so a tool parked in the hold isn't dealt again. */
   hold?: Array<string | null>;
+  /** Daily bonus row + progress (T-0393 goal slot targets bonus items
+   *  once the core is complete). */
+  bonus?: string[] | null;
+  bonusFound?: string[];
   /** Daily find-list (T-0245). When present + `manifestPartnerBias > 0`,
    *  the weighted pick multiplies tiles that are direct partners of
    *  unfound manifest items by `1 + partnerBias`. Null = no bias. */
@@ -569,7 +573,71 @@ function shouldDiversify(
  * Writes the result in-place into `view.tray` (so callers that share the
  * tray array see the changes), then returns the same array.
  */
+/** Deal a fresh tray. For daily runs, also guarantees a goal tile
+ *  (T-0393): see `applyGoalSlot`. */
 export function dealTray(view: DealerView): Array<string | null> {
+  dealTrayInner(view);
+  applyGoalSlot(view);
+  return view.tray;
+}
+
+/** Ingredients of the recipes for the daily's current targets: unfound
+ *  core items, or unfound bonus items once the core is complete. Empty
+ *  for non-daily runs. */
+function goalTiles(view: DealerView): Set<string> {
+  const out = new Set<string>();
+  const manifest = view.manifest ?? [];
+  if (manifest.length === 0) return out;
+  const coreFound = new Set(view.manifestFound ?? []);
+  let targets = manifest.filter((m) => !coreFound.has(m));
+  if (targets.length === 0) {
+    const bonusFound = new Set(view.bonusFound ?? []);
+    targets = (view.bonus ?? []).filter((m) => !bonusFound.has(m));
+  }
+  if (targets.length === 0) return out;
+  const t = new Set(targets);
+  for (const r of view.bundle.recipes) {
+    if (!t.has(r.out)) continue;
+    for (const x of r.all) if (!t.has(x)) out.add(x);
+  }
+  return out;
+}
+
+/** Daily goal slot (T-0393). If no tray tile is an ingredient of a
+ *  current target, replace one slot with such an ingredient, chosen with
+ *  the day's RNG so it's identical for every player. The ingredient may
+ *  sit outside the normal reachability pool (that's the point: the
+ *  player knows the recipe but can't otherwise get the part). Prefers a
+ *  slot whose replacement keeps the tray playable within one placement.
+ *  Never duplicates a tool. */
+function applyGoalSlot(view: DealerView): void {
+  if (view.scripted && view.scripted.length > 0) return;
+  const goal = goalTiles(view);
+  if (goal.size === 0) return;
+  const tray = view.tray;
+  if (tray.some((x) => x != null && goal.has(x))) return;
+  const out = new Set(
+    [...view.board, ...(view.hold ?? []), ...tray].filter((v): v is string => v != null),
+  );
+  const candidates = [...goal]
+    .filter((x) => !(view.bundle.tools.has(x) && out.has(x)))
+    .sort();
+  if (candidates.length === 0) return;
+  const tile = candidates[Math.floor(rand(view.rng) * candidates.length)];
+  const wasPlayable = playsInOne(view.bundle, view.board, tray, view.size);
+  let slot = tray.length - 1;
+  for (let i = 0; i < tray.length; i++) {
+    const trial = tray.slice();
+    trial[i] = tile;
+    if (!wasPlayable || playsInOne(view.bundle, view.board, trial, view.size)) {
+      slot = i;
+      break;
+    }
+  }
+  tray[slot] = tile;
+}
+
+function dealTrayInner(view: DealerView): Array<string | null> {
   // Scripted dealer (tutorial): consume from the front of the queue and
   // skip every heuristic. If the queue runs out mid-tray, top up the
   // remaining slots with `pickOne` so the tutorial degrades gracefully

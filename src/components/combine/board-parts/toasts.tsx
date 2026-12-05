@@ -53,7 +53,7 @@ export function ChapterToast({
   toast: {
     chapter: number;
     sample: string[];
-    grants: { mv: number; swap: number; clear: number; hint: number; shore: number; pluck: number };
+    grants: { mv: number; swap: number; clear: number; hint: number; shore: number; pluck: number; pull?: number };
   };
   bundle: ThemeBundle;
   onDismiss: () => void;
@@ -65,6 +65,7 @@ export function ChapterToast({
     toast.grants.hint > 0 ? `${toast.grants.hint} hint` : null,
     toast.grants.shore > 0 ? `${toast.grants.shore} shore` : null,
     toast.grants.pluck > 0 ? `${toast.grants.pluck} pluck` : null,
+    (toast.grants.pull ?? 0) > 0 ? `${toast.grants.pull} pull` : null,
   ].filter(Boolean) as string[];
   return (
     <div
