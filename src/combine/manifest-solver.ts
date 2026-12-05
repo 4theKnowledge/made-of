@@ -433,6 +433,10 @@ export interface DifficultyEntry {
    *  measured. An unchanged chain lets a later KB edit reuse the entry
    *  instead of re-simulating (incremental remeasure, T-0391). */
   chain?: string;
+  /** Carried over from a measurement under different settings (or an
+   *  unchanged-but-unremeasured item in a partial save). Usable for
+   *  sampling, never reused as fresh by an incremental remeasure. */
+  stale?: boolean;
 }
 
 /** outputId → measured difficulty. Items missing from the map are not
@@ -565,17 +569,29 @@ export async function computeDifficultyAsync(
    *  edits elsewhere (the dealer and starter pool are theme-wide); every
    *  scheduled day is still verified on its real seed. */
   previous?: DifficultyMap,
-): Promise<{ map: DifficultyMap; reused: number; measured: number }> {
+  opts: {
+    /** Stop (returning `complete: false`) once Date.now() passes this. */
+    deadline?: number;
+    /** Called every `checkpointEvery` newly measured items with the map
+     *  so far, so a long compute can save progress. */
+    onCheckpoint?: (map: DifficultyMap) => Promise<void>;
+    checkpointEvery?: number;
+  } = {},
+): Promise<{ map: DifficultyMap; reused: number; measured: number; complete: boolean }> {
   const ids = [...bundle.outputs];
   const map: DifficultyMap = new Map();
   const tick = () => new Promise((r) => setImmediate(r));
   let reused = 0;
   let measured = 0;
+  const every = opts.checkpointEvery ?? 25;
   for (let i = 0; i < ids.length; i++) {
+    if (opts.deadline != null && Date.now() > opts.deadline) {
+      return { map, reused, measured, complete: false };
+    }
     const id = ids[i];
     const chain = chainKey(bundle, id);
     const prev = previous?.get(id);
-    if (prev && prev.chain === chain) {
+    if (prev && prev.chain === chain && !prev.stale) {
       map.set(id, prev);
       reused++;
       onProgress?.(i + 1, ids.length);
@@ -603,8 +619,9 @@ export async function computeDifficultyAsync(
     }
     map.set(id, { ...entry, chain });
     onProgress?.(i + 1, ids.length);
+    if (opts.onCheckpoint && measured % every === 0) await opts.onCheckpoint(map);
   }
-  return { map, reused, measured };
+  return { map, reused, measured, complete: true };
 }
 
 /** Pool health summary for admin diagnostics. */

@@ -106,4 +106,21 @@ describe("incremental difficulty (T-0391)", () => {
     expect(map.get(ids[0])?.turns).toBe(42);
     expect(map.get(ids[5])?.chain).toBe(chainKey(bundle, ids[5]));
   }, 120_000);
+  it("never reuses a stale entry, even with a matching chain (T-0392)", async () => {
+    const id = [...bundle.outputs][0];
+    const previous = new Map([[id, { solved: 6, seeds: 6, turns: 1, chain: chainKey(bundle, id), stale: true }]]);
+    const sub = { ...bundle, outputs: new Set([id]) } as ThemeBundle;
+    const { reused, measured, map } = await computeDifficultyAsync(sub, "everything", undefined, previous);
+    expect(reused).toBe(0);
+    expect(measured).toBe(1);
+    expect(map.get(id)?.stale).toBeUndefined();
+  }, 120_000);
+
+  it("stops at the deadline and reports complete: false (T-0392)", async () => {
+    const { complete, map } = await computeDifficultyAsync(bundle, "everything", undefined, undefined, {
+      deadline: Date.now() - 1,
+    });
+    expect(complete).toBe(false);
+    expect(map.size).toBe(0);
+  });
 });
