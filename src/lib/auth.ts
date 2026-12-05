@@ -3,6 +3,7 @@ import { drizzleAdapter } from "better-auth/adapters/drizzle";
 import { magicLink } from "better-auth/plugins";
 import { Resend } from "resend";
 import { getDb, schema } from "@/db/client";
+import { AUTH_IP_ADDRESS_HEADERS } from "./auth-ip";
 import { suggestAvailableHandle } from "./handle";
 import { randomHandleCandidate } from "./handle-words";
 import { redeemInvite } from "./invites";
@@ -192,6 +193,7 @@ function buildAuth() {
     },
     advanced: {
       cookiePrefix: "madeof",
+      ipAddress: { ipAddressHeaders: AUTH_IP_ADDRESS_HEADERS },
       useSecureCookies: process.env.NODE_ENV === "production",
       defaultCookieAttributes: {
         sameSite: "lax",

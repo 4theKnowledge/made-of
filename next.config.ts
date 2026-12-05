@@ -17,7 +17,6 @@ const nextConfig: NextConfig = {
     return [
       { source: "/ingest/static/:path*", destination: `${assetHost}/static/:path*` },
       { source: "/ingest/:path*", destination: `${host}/:path*` },
-      { source: "/ingest/decide", destination: `${host}/decide` },
     ];
   },
   async redirects() {

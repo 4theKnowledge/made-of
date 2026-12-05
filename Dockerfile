@@ -35,6 +35,11 @@ ENV NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000 \
     HOSTNAME=0.0.0.0
+# Node's Happy Eyeballs gives each IPv6/IPv4 connect attempt 250ms by
+# default. From Railway that's too short for outbound calls, and the
+# /ingest rewrite to PostHog failed with AggregateError ETIMEDOUT
+# (T-0390). A Railway NODE_OPTIONS service var overrides this.
+ENV NODE_OPTIONS=--network-family-autoselection-attempt-timeout=1000
 RUN addgroup -g 1001 -S nodejs && adduser -S -u 1001 -G nodejs nextjs
 
 # Standalone output includes a minimal node_modules and server.js.
