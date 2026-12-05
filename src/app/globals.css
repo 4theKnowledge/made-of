@@ -1717,6 +1717,10 @@ a.btn.primary{color:var(--bg)}
 @keyframes rsheet-in{from{opacity:.3;transform:translate(-50%,-47%)}to{opacity:1;transform:translate(-50%,-50%)}}
 @keyframes rsheet-fade{from{opacity:0}to{opacity:1}}
 @media (max-width: 600px){
+  /* Every dialog (sheets, centred cards, the choice picker) uses the same
+     phone cap, including ones (journey, pantry) that set their own desktop
+     max-height. */
+  .rsheet.rsheet,.cbover.cbover,.cbchoose.cbchoose{max-height:88dvh}
   .rsheet{
     left:0;right:0;bottom:0;top:auto;
     transform:none;
