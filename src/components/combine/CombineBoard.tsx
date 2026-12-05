@@ -10,6 +10,7 @@ import React, {
 import {
   hasHelperMove,
   hasOrganicFinishingMove,
+  hasPantry,
   newGame,
   reduce,
   WIPE_UNLOCK_CHAPTER,
@@ -96,6 +97,7 @@ import {
   HintToast,
 } from "@/components/combine/board-parts/toasts";
 import { cap } from "@/lib/taxonomy";
+import { PantrySheet } from "@/components/combine/board-parts/overlays/PantrySheet";
 import {
   FeedbackSheet,
   type FeedbackPrefill,
@@ -716,6 +718,8 @@ export function CombineBoard({
   const [shoreMode, setShoreMode] = useState(false);
   // Pluck-mode: next tap on a board tile lifts it into hold.
   const [pluckMode, setPluckMode] = useState(false);
+  // Pantry picker (T-0393): pull something you've had into hold.
+  const [pantryOpen, setPantryOpen] = useState(false);
   // Wipe-board confirmation dialog.
   const [wipeConfirm, setWipeConfirm] = useState(false);
   // End-run confirmation dialog — endless/fast only, see engine `finish`.
@@ -733,7 +737,7 @@ export function CombineBoard({
   const [chapterToast, setChapterToast] = useState<{
     chapter: number;
     sample: string[];
-    grants: { mv: number; swap: number; clear: number; hint: number; shore: number; pluck: number };
+    grants: { mv: number; swap: number; clear: number; hint: number; shore: number; pluck: number; pull?: number };
   } | null>(null);
   // Admin-only debug panel visibility. Only ever flipped from the FAB
   // button below the board, which itself only renders when the server
@@ -1032,7 +1036,7 @@ export function CombineBoard({
       let latestChapterUp: {
         chapter: number;
         sample: string[];
-        grants: { mv: number; swap: number; clear: number; hint: number; shore: number; pluck: number };
+        grants: { mv: number; swap: number; clear: number; hint: number; shore: number; pluck: number; pull?: number };
       } | null = null;
       let latestDailyNotice: { title: string; body: string } | null = null;
 
@@ -2476,10 +2480,22 @@ export function CombineBoard({
         | "move"
         | "shore"
         | "pluck"
+        | "pull"
         | "wipe"
         | "undo",
     ) => {
       setHelpersOpen(false);
+      if (which === "pull") {
+        if (state.pulls <= 0 || state.over) return;
+        if (!state.hold.some((v) => v == null)) return;
+        setClearMode(false);
+        setMoveMode(null);
+        setShoreMode(false);
+        setPluckMode(false);
+        setSelectedSlot(null);
+        setPantryOpen(true);
+        return;
+      }
       // Undo rewinds the last placement/drop/move. Blocked by the
       // engine when the last turn produced a discovery (so daily
       // scope stays safe from unlock-then-undo gaming).
@@ -2793,7 +2809,14 @@ export function CombineBoard({
           fx={fx}
           newUnlocks={newUnlocks}
           onInfo={(id) => setInfoTile(id)}
-          onOpenManifest={() => setAgesOpen(true)}
+          onOpenPantry={() => {
+            setClearMode(false);
+            setMoveMode(null);
+            setShoreMode(false);
+            setPluckMode(false);
+            setSelectedSlot(null);
+            setPantryOpen(true);
+          }}
         />
         {(!loaded || dailyStartPending) && (
           <BoardPlaceholder size={6} traySlots={3} holdSlots={3} />
@@ -3104,6 +3127,17 @@ export function CombineBoard({
         {dailyNotice && !discovery && (
           <DailyNoticeToast notice={dailyNotice} onDismiss={() => setDailyNotice(null)} />
         )}
+        {pantryOpen && !state.over && (
+          <PantrySheet
+            state={state}
+            bundle={bundle}
+            onSelect={(id) => {
+              setPantryOpen(false);
+              setInfoTile(id);
+            }}
+            onDismiss={() => setPantryOpen(false)}
+          />
+        )}
         {hintToast && (
           <HintToast
             hint={hintToast}
@@ -3235,6 +3269,31 @@ export function CombineBoard({
             itemReactions={itemReactions}
             onVoteReaction={voteReaction}
             reactionsAuthed={reactionsAuthed}
+            pull={
+              hasPantry(state.mode) &&
+              !state.over &&
+              state.pantry.includes(infoTile) &&
+              !bundle.terminal.has(infoTile)
+                ? {
+                    left: state.pulls,
+                    blocked:
+                      state.pulls <= 0
+                        ? "No pulls left. Making new things earns more."
+                        : !state.hold.some((v) => v == null)
+                          ? "Your hold is full. Place something from it first."
+                          : bundle.tools.has(infoTile) &&
+                              [...state.board, ...state.tray, ...state.hold].includes(infoTile)
+                            ? "This tool is already in play."
+                            : null,
+                    onPull: () => {
+                      const id = infoTile;
+                      setInfoTile(null);
+                      setInfoCell(null);
+                      act({ type: "pull", item: id });
+                    },
+                  }
+                : undefined
+            }
             onDismiss={() => {
               setInfoTile(null);
               setInfoCell(null);

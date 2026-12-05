@@ -1,5 +1,5 @@
 import React, { useEffect, useRef, useState } from "react";
-import type { GameState } from "@/combine/engine";
+import { hasPantry, type GameState } from "@/combine/engine";
 import type { ThemeBundle } from "@/combine/types";
 import { cap } from "@/lib/taxonomy";
 import type { Fx } from "@/components/combine/board-parts/types";
@@ -11,6 +11,7 @@ export function Shelf({
   fx,
   newUnlocks,
   onInfo,
+  onOpenPantry,
 }: {
   state: GameState;
   bundle: ThemeBundle;
@@ -20,12 +21,17 @@ export function Shelf({
    *  flagged here renders a ★ badge. Omitted or empty = no badges. */
   newUnlocks?: ReadonlySet<string>;
   onInfo: (id: string) => void;
+  /** Open the full pantry sheet (T-0394). Only used in pantry modes. */
+  onOpenPantry?: () => void;
 }) {
-  // Every make shows here (ingredients-that-are-also-outputs, mids, and
-  // terminal shipped items alike). `found` is first-time-discovery order;
-  // newest-first reads better here so recent activity is always visible
-  // without scrolling.
-  const ids = [...state.found].reverse();
+  // In pantry modes (daily, endless) the strip is the whole pantry:
+  // everything this run has had, made or dealt (T-0394). Otherwise it's
+  // every make (mids and terminal shipped items alike). Newest first so
+  // recent activity is visible without scrolling.
+  const pantryMode = hasPantry(state.mode) && !!onOpenPantry;
+  const ids = pantryMode ? [...state.pantry].reverse() : [...state.found].reverse();
+  const madeSet = new Set(state.found);
+  const madeN = state.found.length;
   const empty = ids.length === 0;
   // Flash the most recent discovery when its sparkle fx fires. Repeats
   // don't flash — the badge count change is the cue.
@@ -57,9 +63,28 @@ export function Shelf({
   return (
     <div
       ref={shelfRef}
-      className={`cbshelf${empty ? " none" : ""}${overflow.left ? " ov-l" : ""}${overflow.right ? " ov-r" : ""}`}
-      aria-label={`Made this run: ${ids.length}`}
+      className={`cbshelf${empty ? " none" : ""}${overflow.left ? " ov-l" : ""}${overflow.right ? " ov-r" : ""}${pantryMode ? " cbshelf-pantry" : ""}`}
+      aria-label={
+        pantryMode
+          ? `Pantry: ${ids.length} item${ids.length === 1 ? "" : "s"}, ${madeN} made, ${state.pulls} pull${state.pulls === 1 ? "" : "s"} left. Open the pantry`
+          : `Made this run: ${ids.length}`
+      }
       data-tour="shelf"
+      // Pantry modes (T-0394): the whole strip is one target that opens the
+      // pantry sheet; items there open their detail card.
+      {...(pantryMode
+        ? {
+            role: "button",
+            tabIndex: 0,
+            onClick: onOpenPantry,
+            onKeyDown: (e: React.KeyboardEvent) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                onOpenPantry?.();
+              }
+            },
+          }
+        : {})}
     >
       <span className="cbshelf-slots">
         {ids.map((id) => {
@@ -68,22 +93,29 @@ export function Shelf({
           const n = state.madeCounts[id] ?? 1;
           const isNew = id === freshlyMade;
           const isUnlocked = newUnlocks?.has(id) ?? false;
+          const made = madeSet.has(id);
           const classes: string[] = [];
           if (isNew) classes.push("new");
           if (isUnlocked) classes.push("unlock");
+          // Dealt but not made this run: shown muted (T-0394).
+          if (pantryMode && !made) classes.push("had");
           return (
             <CombineTile
               key={id}
+              {...(pantryMode
+                ? { as: "span" as const, "aria-hidden": true }
+                : {
+                    onClick: () => onInfo(id),
+                    "aria-label": `${cap(item.name)}${n > 1 ? `, ×${n}` : ""}${
+                      isUnlocked ? ", new in your collection" : ""
+                    }. Show how it's made`,
+                  })}
               variant="slot"
               item={item}
               className={classes.length ? classes.join(" ") : undefined}
-              aria-label={`${cap(item.name)}${n > 1 ? `, ×${n}` : ""}${
-                isUnlocked ? ", new in your collection" : ""
-              }. Show how it's made`}
               title={cap(item.name)}
-              onClick={() => onInfo(id)}
             >
-              {n > 1 && <b>{n}</b>}
+              {made && n > 1 && <b>{n}</b>}
               {isUnlocked && (
                 <span className="cbunlock-star" aria-hidden="true">
                   ★
@@ -98,14 +130,25 @@ export function Shelf({
             <span key={i} className="cbslot cbslot-ph" aria-hidden="true" />
           ))}
       </span>
-      <span className="cbshelf-empty cbshelf-tally" aria-hidden="true">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M3 12a9 9 0 1 0 3-6.7" />
-          <path d="M3 4v5h5" />
-          <path d="M12 7v5l3 2" />
-        </svg>
-        {empty ? <em>History</em> : <em>{ids.length} made</em>}
-      </span>
+      {pantryMode ? (
+        <span className="cbshelf-empty cbshelf-tally" aria-hidden="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M4 4h16v6H4zM8 10v4h8v-4M12 14v6M9 17l3 3 3-3" />
+          </svg>
+          <em>
+            {madeN} made · {state.pulls} pull{state.pulls === 1 ? "" : "s"}
+          </em>
+        </span>
+      ) : (
+        <span className="cbshelf-empty cbshelf-tally" aria-hidden="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M3 12a9 9 0 1 0 3-6.7" />
+            <path d="M3 4v5h5" />
+            <path d="M12 7v5l3 2" />
+          </svg>
+          {empty ? <em>History</em> : <em>{ids.length} made</em>}
+        </span>
+      )}
     </div>
   );
 }

@@ -198,6 +198,7 @@ export function validateActionShape(a: unknown): a is Action {
     "unshore",
     "hold",
     "pluck-hold",
+    "pull",
     "wipe-board",
     "finish",
     "undo",

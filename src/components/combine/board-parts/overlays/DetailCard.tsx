@@ -29,6 +29,7 @@ export function DetailCard({
   onDismiss,
   onReport,
   onReportRecipe,
+  pull,
 }: {
   tileId: string;
   bundle: ThemeBundle;
@@ -60,6 +61,10 @@ export function DetailCard({
   /** Open the feedback sheet pre-seeded for a specific recipe (ingredient
    *  list + output). Called from a per-recipe-row report tap. */
   onReportRecipe?: (ingredients: string[]) => void;
+  /** Pantry pull for this item (T-0394). Omitted when the item isn't in
+   *  the run's pantry or can't be pulled at all (terminal, fast mode).
+   *  `blocked` explains why it's disabled right now, or null if usable. */
+  pull?: { left: number; blocked: string | null; onPull: () => void };
 }) {
   const item = bundle.items.get(tileId);
   // Routing-picker state. Thumbs-up is treated as a direct item-level vote
@@ -362,6 +367,22 @@ export function DetailCard({
             })}
             {unfoundCount > 0 && (
               <span className="q">+{unfoundCount} to discover</span>
+            )}
+          </div>
+        )}
+        {pull && (
+          <div style={{ marginTop: 12 }}>
+            <button
+              type="button"
+              className="cbh"
+              style={{ width: "100%" }}
+              onClick={pull.onPull}
+              disabled={pull.blocked != null}
+            >
+              Pull into hold ({pull.left} left)
+            </button>
+            {pull.blocked && (
+              <p style={{ margin: "6px 0 0", fontSize: 12, color: "var(--muted)" }}>{pull.blocked}</p>
             )}
           </div>
         )}

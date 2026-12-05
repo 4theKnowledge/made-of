@@ -1,5 +1,5 @@
 import React from "react";
-import { WIPE_UNLOCK_CHAPTER, type GameState } from "@/combine/engine";
+import { WIPE_UNLOCK_CHAPTER, hasPantry, type GameState } from "@/combine/engine";
 import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
 
 export type HelperKey =
@@ -9,6 +9,7 @@ export type HelperKey =
   | "move"
   | "shore"
   | "pluck"
+  | "pull"
   | "wipe"
   | "undo";
 
@@ -35,6 +36,7 @@ export function HelpersButton({
   const wipeUnlocked = state.chapter >= WIPE_UNLOCK_CHAPTER;
   const holdFull = !state.hold.some((v) => v == null);
   const boardEmpty = !state.board.some((v) => v != null);
+  const pantryOn = hasPantry(state.mode);
   const helpersLeft =
     state.swaps +
     state.clears +
@@ -42,6 +44,7 @@ export function HelpersButton({
     state.mv +
     state.shore +
     state.pluck +
+    (pantryOn ? state.pulls : 0) +
     (wipeUnlocked ? 1 : 0) +
     (canUndo ? 1 : 0);
   const modeActive = clearMode || moveMode || shoreMode || pluckMode;
@@ -191,6 +194,30 @@ export function HelpersButton({
           </span>
           <b className="c">{state.pluck}</b>
         </button>
+        {pantryOn && (
+          <button
+            type="button"
+            className="cbhm"
+            onClick={() => onHelper("pull")}
+            disabled={state.pulls === 0 || holdFull || state.pantry.length === 0}
+            aria-label={
+              state.pulls === 0
+                ? "Pull used"
+                : holdFull
+                  ? "Pull unavailable — hold is full"
+                  : `Pull something you've had into hold, ${state.pulls} left`
+            }
+          >
+            <svg viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 4h16v6H4zM8 10v4h8v-4M12 14v6M9 17l3 3 3-3" />
+            </svg>
+            <span className="nm">
+              <b className="t">Pull</b>
+              <em>Bring anything you&apos;ve had this run into your hold. Uses a turn. Making new things earns more.</em>
+            </span>
+            <b className="c">{state.pulls}</b>
+          </button>
+        )}
         <button
           type="button"
           className="cbhm"

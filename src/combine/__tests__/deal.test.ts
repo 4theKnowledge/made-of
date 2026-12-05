@@ -163,8 +163,11 @@ describe("manifest partner-bias (T-0245)", () => {
     };
   }
 
-  it("partnerBias=0 behaves identically to a non-manifest dealer", () => {
-    // Deal many trays with bias=0 and bias=null — the two should agree.
+  it("partnerBias=0 matches a non-manifest dealer apart from the goal slot (T-0393)", () => {
+    // With bias 0 the weighting is identical; the only difference is the
+    // daily goal slot, which swaps at most one tile for a manifest
+    // ingredient, and only when the plain tray had none.
+    const goal = new Set(partners);
     const sampleSize = 100;
     for (let i = 0; i < sampleSize; i++) {
       const biasZero = dealTray(viewWith(0, 1000 + i));
@@ -176,7 +179,13 @@ describe("manifest partner-bias (T-0245)", () => {
         rng: makeRng(1000 + i),
         found: [],
       });
-      expect(biasZero).toEqual(noManifest);
+      if (noManifest.some((t) => t != null && goal.has(t))) {
+        expect(biasZero).toEqual(noManifest);
+      } else {
+        const diff = biasZero.filter((t, k) => t !== noManifest[k]);
+        expect(diff).toHaveLength(1);
+        expect(goal.has(diff[0]!)).toBe(true);
+      }
     }
   });
 
@@ -201,9 +210,9 @@ describe("manifest partner-bias (T-0245)", () => {
   });
 
   it("items on the manifest that are already found drop out of the bias set", () => {
-    // With both partners "already found" via manifestFound (treated as
-    // the win having happened), the bias set is empty and the dealer
-    // falls back to the base distribution. Compare against bias=0.
+    // With the manifest item already found, the bias set is empty and the
+    // goal slot has no target, so the dealer behaves as if there were no
+    // manifest.
     const sampleSize = 50;
     for (let i = 0; i < sampleSize; i++) {
       const biased: DealerView = {
@@ -217,8 +226,17 @@ describe("manifest partner-bias (T-0245)", () => {
         manifestFound: [manifestItem],
         manifestPartnerBias: 1,
       };
-      const unbiased = viewWith(0, 30000 + i);
-      expect(dealTray(biased)).toEqual(dealTray(unbiased));
+      // Everything found: no bias set and no goal slot, so it deals
+      // exactly like a dealer with no manifest at all.
+      const plain: DealerView = {
+        bundle: everything,
+        board: emptyBoard(5),
+        tray: [null, null, null],
+        size: 5,
+        rng: makeRng(30000 + i),
+        found: [],
+      };
+      expect(dealTray(biased)).toEqual(dealTray(plain));
     }
   });
 });
