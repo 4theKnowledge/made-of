@@ -165,6 +165,23 @@ describe("lessons", () => {
     }
   });
 
+  it("collection: open More → Collection, with this run's finds in it", () => {
+    const start = lessonState(idx("collection"), "everything");
+    expect(start.found).toEqual([T("pasta"), T("lemonade")]);
+    const s = finishes(idx("collection"), [
+      { signal: "more-open" },
+      { signal: "book-open" },
+      { next: true },
+      { next: true },
+      { next: true },
+    ]);
+    expect(s.found).toEqual([T("pasta"), T("lemonade")]);
+  });
+
+  it("collection: comes right after chains", () => {
+    expect(idx("collection")).toBe(idx("chains") + 1);
+  });
+
   it("promote: milk → pick butter or cream", () => {
     const s = finishes(idx("promote"), [
       { type: "promote", cell: 14 },

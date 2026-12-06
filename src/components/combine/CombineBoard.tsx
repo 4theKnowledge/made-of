@@ -2765,6 +2765,12 @@ export function CombineBoard({
     if (historyOpen) tutSignal("history-open");
   }, [historyOpen, tutSignal]);
   useEffect(() => {
+    if (moreOpen) tutSignal("more-open");
+  }, [moreOpen, tutSignal]);
+  useEffect(() => {
+    if (bookOpen) tutSignal("book-open");
+  }, [bookOpen, tutSignal]);
+  useEffect(() => {
     if (reachableActiveId) tutSignal("recipe-chip");
   }, [reachableActiveId, tutSignal]);
   // Leaving tutorial mode any other way (mode picker) ends the tutorial.
@@ -2794,6 +2800,8 @@ export function CombineBoard({
     setClearMode(false);
     setPluckMode(false);
     setHistoryOpen(false);
+    setMoreOpen(false);
+    setBookOpen(false);
     setInfoTile(null);
     setSelectedSlot(null);
     setReachableActiveId(null);
@@ -2854,6 +2862,7 @@ export function CombineBoard({
           }
           onTheme={() => setThemeOpen(true)}
           moreOpen={moreOpen}
+          moreGuide={onRails && currentStep(tut)?.spot === "book"}
           soundOn={sound.music !== "off" || sound.sfxPack !== "off"}
           signedIn={signedIn}
           isAdmin={admin}
@@ -3603,8 +3612,9 @@ export function CombineBoard({
           paused={
             // Pause only for blocking modals that own the player's full
             // attention. The picker, history and info card are part of
-            // the lessons, so the coach stays up over them.
-            bookOpen ||
+            // the lessons, so the coach stays up over them (and the
+            // collection, in the lesson that opens it).
+            (bookOpen && !(onRails && LESSONS[tut.lesson].id === "collection")) ||
             soundOpen ||
             experimentsOpen ||
             helpOpen ||

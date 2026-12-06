@@ -93,7 +93,7 @@ export function TutorialOverlay({
   if (!mounted || paused || !pos || !step) return null;
 
   const lesson = LESSONS[pos.lesson];
-  const atBottom = spot === "score" || spot === "shelf";
+  const atBottom = spot === "score" || spot === "shelf" || spot === "more";
   const pad = 6;
 
   return createPortal(

@@ -34,7 +34,9 @@ export type TourZone =
   | "score"
   | "helpers"
   | "recipes"
-  | "pull";
+  | "pull"
+  | "more"
+  | "book";
 
 /** UI events the board reports to the tutorial. */
 export type TutorialSignal =
@@ -43,6 +45,8 @@ export type TutorialSignal =
   | "shore-mode"
   | "history-open"
   | "recipe-chip"
+  | "more-open"
+  | "book-open"
   /** An item's detail card opened; carries the item id. */
   | "card-open";
 
@@ -83,6 +87,8 @@ export interface LessonSetup {
   helpers?: { mv?: number; shore?: number; pulls?: number };
   /** Slugs already in the history. */
   history?: string[];
+  /** Slugs already found this run (so the collection has something in it). */
+  found?: string[];
 }
 
 export interface Lesson {
@@ -192,6 +198,35 @@ export const LESSONS: readonly Lesson[] = [
       },
       {
         tip: "Every tile in a recipe has to be connected, but a chain counts: the lemon and water only connect through the sugar.",
+        next: "Next lesson",
+      },
+    ],
+  },
+  {
+    id: "collection",
+    title: "Your collection",
+    setup: { board: {}, tray: ["apple", "tomato", ""], found: ["pasta", "lemonade"] },
+    steps: [
+      {
+        tip: "Every new thing you make is saved to your collection. Open the menu up here.",
+        spot: "more",
+        signal: "more-open",
+      },
+      {
+        tip: "Tap Collection.",
+        spot: "book",
+        signal: "book-open",
+      },
+      {
+        tip: "Here's the pasta and lemonade you just made. Endless games, in any theme, all add to this one collection.",
+        next: "Next",
+      },
+      {
+        tip: "Your collection is saved to your account. Without one, it only lasts until you leave, so sign in to keep it.",
+        next: "Next",
+      },
+      {
+        tip: "The daily puzzle keeps its own collection, so everyone starts it on an even footing. Fast games are just for score and don't add to either.",
         next: "Next lesson",
       },
     ],
@@ -405,6 +440,8 @@ export function lessonState(i: number, theme: ThemeKey): GameState {
   const history = new Set<string>();
   for (const x of setup.history ?? []) history.add(T(x));
   for (const x of [...s.board, ...s.tray]) if (x) history.add(x);
+  s.found = (setup.found ?? []).map(T);
+  for (const x of s.found) history.add(x);
   s.history = [...history];
   return s;
 }

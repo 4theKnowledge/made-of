@@ -5,6 +5,7 @@ import { ThemeToggleRow } from "@/components/common/ThemeToggle";
 
 export function MoreButton({
   moreOpen,
+  guide = false,
   soundOn,
   signedIn,
   isAdmin,
@@ -19,6 +20,8 @@ export function MoreButton({
   onEndRun,
 }: {
   moreOpen: boolean;
+  /** Tutorial: only Collection is live; everything else is locked. */
+  guide?: boolean;
   soundOn: boolean;
   signedIn: boolean;
   isAdmin: boolean;
@@ -37,6 +40,7 @@ export function MoreButton({
       <button
         type="button"
         id="cbMore"
+        data-tour="more"
         className={`cbsnd${moreOpen ? " on" : ""}`}
         aria-haspopup="menu"
         aria-expanded={moreOpen}
@@ -54,7 +58,7 @@ export function MoreButton({
         open={moreOpen}
         onDismiss={onToggleMore}
         ariaLabel="More"
-        className="cbmoremenu cbhelpmenu"
+        className={`cbmoremenu cbhelpmenu${guide ? " cbmore-guided" : ""}`}
       >
         <span className="k cbhelptitle">More</span>
         <Link
@@ -72,7 +76,8 @@ export function MoreButton({
         </Link>
         <button
           type="button"
-          className="cbhm"
+          className={`cbhm${guide ? " cbguide" : ""}`}
+          data-tour="book"
           onClick={onBook}
           aria-label="Open collection"
         >

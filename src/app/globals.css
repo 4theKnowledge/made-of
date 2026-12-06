@@ -3647,8 +3647,10 @@ a.btn.primary{color:var(--bg)}
 @media (prefers-reduced-motion: reduce){.cbtray.cblock .cbp.hl:not(.sel){animation:none}}
 .cbmanifest-tile.cblocked{opacity:.35;pointer-events:none;filter:grayscale(.6)}
 .cbh.cbguide{outline:3px solid var(--accent);outline-offset:3px;animation:cbtutGlow 1.6s ease-in-out infinite}
+.cbmore-guided .cbhm:not(.cbguide){opacity:.35;pointer-events:none;filter:grayscale(.6)}
+.cbhm.cbguide{outline:3px solid var(--accent);outline-offset:-3px;animation:cbtutGlow 1.6s ease-in-out infinite}
 .cbmanifest-tile.cbguide{outline:3px solid var(--accent);outline-offset:3px;animation:cbtutPick 1.4s ease-in-out infinite}
-@media (prefers-reduced-motion: reduce){.cbmanifest-tile.cbguide,.cbh.cbguide{animation:none}}
+@media (prefers-reduced-motion: reduce){.cbmanifest-tile.cbguide,.cbh.cbguide,.cbhm.cbguide{animation:none}}
 /* Tutorial coach card (T-0400): pinned to the top (or bottom when the
    step points at something up top) so it never covers the cells the
    player needs. Shakes when the rails reject an off-script action. */

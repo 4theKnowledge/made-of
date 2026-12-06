@@ -12,6 +12,7 @@ export function TopBar({
   best,
   onTheme,
   moreOpen,
+  moreGuide,
   soundOn,
   signedIn,
   isAdmin,
@@ -30,6 +31,8 @@ export function TopBar({
   best: number;
   onTheme: () => void;
   moreOpen: boolean;
+  /** Tutorial: lock the More menu to Collection. */
+  moreGuide?: boolean;
   soundOn: boolean;
   signedIn: boolean;
   isAdmin: boolean;
@@ -147,6 +150,7 @@ export function TopBar({
       </button>
       <MoreButton
         moreOpen={moreOpen}
+        guide={moreGuide}
         soundOn={soundOn}
         signedIn={signedIn}
         isAdmin={isAdmin}
