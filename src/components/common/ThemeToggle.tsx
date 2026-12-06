@@ -9,13 +9,13 @@ import {
   type ColorTheme,
 } from "@/lib/theme";
 
-function themeLabel(theme: ColorTheme): string {
+export function themeLabel(theme: ColorTheme): string {
   if (theme === "light") return "Light";
   if (theme === "dark") return "Dark";
   return "System";
 }
 
-function ThemeIcon({ theme }: { theme: ColorTheme }) {
+export function ThemeIcon({ theme }: { theme: ColorTheme }) {
   if (theme === "light") {
     return (
       <svg viewBox="0 0 24 24" aria-hidden="true" fill="none">
@@ -90,7 +90,7 @@ export function ThemeToggleRow({
   return (
     <button
       type="button"
-      className={className ?? "cbhm"}
+      className={className ?? "menurow"}
       onClick={() => {
         cycle();
         onActivate?.();

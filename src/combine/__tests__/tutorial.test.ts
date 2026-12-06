@@ -178,8 +178,20 @@ describe("lessons", () => {
     expect(s.found).toEqual([T("pasta"), T("lemonade")]);
   });
 
-  it("collection: comes right after chains", () => {
-    expect(idx("collection")).toBe(idx("chains") + 1);
+  it("chapters: the tenth discovery opens chapter 2", () => {
+    expect(idx("chapters")).toBe(idx("chains") + 1);
+    const s = finishes(idx("chapters"), [
+      { next: true },
+      { type: "place", slot: 0, cell: 15 },
+      { next: true },
+      { next: true },
+    ]);
+    expect(s.chapter).toBe(1);
+    expect(s.found).toHaveLength(10);
+  });
+
+  it("collection: comes right after chapters", () => {
+    expect(idx("collection")).toBe(idx("chapters") + 1);
   });
 
   it("promote: milk → pick butter or cream", () => {
@@ -224,6 +236,37 @@ describe("lessons", () => {
       { next: true },
     ]);
     expect(s.found).toEqual([T("cheese"), T("lemonade")]);
+  });
+
+  it("more helpers: undo, swap, hint, clear, pluck, then wipe info", () => {
+    const L = idx("helpers");
+    expect(L).toBe(LESSONS.length - 1);
+    const s = finishes(L, [
+      { type: "place", slot: 0, cell: 0 },
+      { type: "undo" },
+      { type: "swap" },
+      { type: "hint" },
+      { type: "place", slot: 0, cell: 15 },
+      { type: "clear", cell: 21 },
+      { type: "pluck-hold", cell: 9 },
+      { next: true },
+    ]);
+    expect(s.board[0]).toBeNull();
+    expect(s.found).toEqual([T("pasta")]);
+    expect(s.board[21]).toBeNull();
+    expect(s.hold).toContain(T("lemon"));
+    expect(s.mv + s.swaps + s.clears + s.hints + s.pluck + s.undos).toBe(0);
+  });
+
+  it("more helpers: rails only accept the helper the step names", () => {
+    const L = idx("helpers");
+    const s0 = lessonState(L, "everything");
+    const placed = reduce(s0, bundle, { type: "place", slot: 0, cell: 0 }).state;
+    const at = advanceStep({ lesson: L, step: 0 }, placed);
+    expect(at.step).toBe(1);
+    expect(tutorialAllows(at, { type: "swap" }, placed)).toBe(false);
+    expect(tutorialAllows(at, { type: "clear", cell: 21 }, placed)).toBe(false);
+    expect(tutorialAllows(at, { type: "undo" }, placed)).toBe(true);
   });
 
   it("history: only the flour's card advances the guide", () => {

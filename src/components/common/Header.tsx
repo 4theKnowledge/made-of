@@ -115,13 +115,14 @@ export function Header({
             <Link
               key={l.key}
               href={l.href}
-              className={current === l.key ? "on" : ""}
+              className={`menurow${current === l.key ? " on" : ""}`}
+              aria-current={current === l.key ? "page" : undefined}
             >
               {l.label}
             </Link>
           ))}
-          <AuthNavLink />
-          <ThemeToggle className="navDrawerTheme" showLabel />
+          <AuthNavLink className="menurow" />
+          <ThemeToggle className="menurow" showLabel />
         </nav>
       </div>
       {open && (

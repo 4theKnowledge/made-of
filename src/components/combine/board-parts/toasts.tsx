@@ -77,7 +77,7 @@ export function ChapterToast({
       <div className="cbagebody">
         <span className="k">New chapter · tap to close</span>
         <b>Chapter {toast.chapter + 1}</b>
-        <p>Fresh partners are joining the deal. Keep discovering.</p>
+        <p>New tiles will start turning up in your tray. Keep discovering.</p>
         {grantBits.length > 0 && (
           <p className="cbagegrants">Replenished: +{grantBits.join(", +")}.</p>
         )}

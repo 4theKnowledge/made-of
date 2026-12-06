@@ -116,6 +116,7 @@ import { ShoredTileSheet } from "@/components/combine/board-parts/overlays/Shore
 import { StaleDailyPromptSheet } from "@/components/combine/board-parts/overlays/StaleDailyPromptSheet";
 import { GameOverCard } from "@/components/combine/board-parts/overlays/GameOverCard";
 import { DebugPanel } from "@/components/combine/board-parts/overlays/DebugPanel";
+
 import { SoundMenu } from "@/components/combine/board-parts/overlays/SoundMenu";
 import { ModeThemePicker } from "@/components/combine/board-parts/overlays/ModeThemePicker";
 import {
@@ -136,6 +137,8 @@ import { Hold } from "@/components/combine/board-parts/board/Hold";
 import { TipLine } from "@/components/combine/board-parts/board/TipLine";
 import { TopBar } from "@/components/combine/board-parts/board/TopBar";
 import { Tray } from "@/components/combine/board-parts/board/Tray";
+
+const DEBUG_TOOLS_KEY = "madeof:cbdebugtools";
 
 interface Props {
   /** Endless/classic bundles keyed by theme code. Server ships only the
@@ -746,6 +749,22 @@ export function CombineBoard({
   // button below the board, which itself only renders when the server
   // said this session is admin.
   const [debugOpen, setDebugOpen] = useState(false);
+  // Admin: hide the debug FAB entirely (More → Debug → Show debug tools). Persisted
+  // per browser; defaults on. Hydrated in an effect so SSR markup matches.
+  const [debugToolsOn, setDebugToolsOn] = useState(true);
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(DEBUG_TOOLS_KEY) === "0") setDebugToolsOn(false);
+    } catch {}
+  }, []);
+  const toggleDebugTools = () => {
+    const next = !debugToolsOn;
+    setDebugToolsOn(next);
+    if (!next) setDebugOpen(false);
+    try {
+      localStorage.setItem(DEBUG_TOOLS_KEY, next ? "1" : "0");
+    } catch {}
+  };
   // Feedback sheet (summoned from "Report this recipe" on DiscoveryToast).
   const [feedback, setFeedback] = useState<FeedbackPrefill | null>(null);
   // Admin-only forced "last chance" state. Session-only; when true, the
@@ -1392,6 +1411,8 @@ export function CombineBoard({
       if (onRails) {
         const next = advanceStep(tut, r.state);
         if (next !== tut) setTut(next);
+        // A hint is read by the next move; don't leave it over the board.
+        setHintToast(null);
       }
       // Mirror the action to the server if a run is active. The server
       // runs the same reducer on its side at checkpoint time and
@@ -2745,6 +2766,13 @@ export function CombineBoard({
 
   /* ---- Tutorial controller (T-0400) ---- */
   const onRails = tut != null && state.mode === "tutorial";
+  const [tutDock, setTutDock] = useState<HTMLDivElement | null>(null);
+  // Sheets size themselves to stop below the docked coach (globals.css).
+  useEffect(() => {
+    if (!onRails) return;
+    document.body.classList.add("cbtut-active");
+    return () => document.body.classList.remove("cbtut-active");
+  }, [onRails]);
   // UI events a step can wait on.
   const tutSignal = useCallback((sig: TutorialSignal, item?: string | null) => {
     setTut((p) => (p ? signalStep(p, sig, item) : p));
@@ -2806,6 +2834,8 @@ export function CombineBoard({
     setSelectedSlot(null);
     setReachableActiveId(null);
     setDiscovery(null);
+    setHintToast(null);
+    setChapterToast(null);
     setTutNudge(0);
   }, []);
   const endTutorial = useCallback(
@@ -2852,7 +2882,7 @@ export function CombineBoard({
   );
 
   return (
-    <div className="cbwrap">
+    <div className={`cbwrap${onRails ? " cbtut-on" : ""}`}>
       <div id="cb" className={state.over ? "cbdone" : undefined}>
         <TopBar
           state={state}
@@ -2913,11 +2943,17 @@ export function CombineBoard({
           shoreMode={shoreMode}
           pluckMode={pluckMode}
         />
-        <ChapterBar
-          state={state}
-          bundle={bundle}
-          onAges={() => setAgesOpen(true)}
-        />
+        {onRails ? (
+          // The coach card docks here for the whole tutorial (T-0405), in
+          // place of the chapter bar, so it never moves or covers a target.
+          <div className="cbtut-dock" ref={setTutDock} />
+        ) : (
+          <ChapterBar
+            state={state}
+            bundle={bundle}
+            onAges={() => setAgesOpen(true)}
+          />
+        )}
         <HistoryRow
           state={state}
           bundle={bundle}
@@ -3020,6 +3056,7 @@ export function CombineBoard({
             setHelpersOpen((o) => !o);
           }}
           onHelper={onHelper}
+          helperGuide={onRails ? currentStep(tut)?.menu ?? null : null}
           highlight={tutHl ? tutHl.hold : reachableHighlight?.hold ?? null}
           lock={tutHl != null}
           trailing={
@@ -3205,7 +3242,7 @@ export function CombineBoard({
             ended (fit in ~15 min) so the chapter-up celebration + the
             mount-time "has emerged" banner are both noise for a daily
             player. Fast is also suppressed since fast has no bands. */}
-        {chapterToast && state.mode === "endless" && !state.daily && (
+        {chapterToast && (state.mode === "endless" || state.mode === "tutorial") && !state.daily && (
           <ChapterToast
             toast={chapterToast}
             bundle={bundle}
@@ -3485,7 +3522,11 @@ export function CombineBoard({
           />
         )}
         {experimentsOpen && (
-          <DebugPanel onDismiss={() => setExperimentsOpen(false)} />
+          <DebugPanel
+            onDismiss={() => setExperimentsOpen(false)}
+            debugToolsOn={debugToolsOn}
+            onToggleDebugTools={toggleDebugTools}
+          />
         )}
         <HowToPlay
           open={helpOpen}
@@ -3607,6 +3648,7 @@ export function CombineBoard({
         )}
         <TutorialOverlay
           pos={onRails ? tut : null}
+          dock={tutDock}
           state={state}
           nudge={tutNudge}
           paused={
@@ -3746,7 +3788,7 @@ export function CombineBoard({
             }
           />
         )}
-      {admin && (
+      {admin && debugToolsOn && (
         <>
           <button
             type="button"

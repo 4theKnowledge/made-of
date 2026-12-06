@@ -555,14 +555,10 @@ a.btn.primary{color:var(--bg)}
   .brand h1{font-size:24px}
   .tabs{display:none}
   .navToggle{display:inline-flex}
-  .navDrawer{display:block;position:absolute;top:calc(100% + 8px);right:0;left:0;z-index:40;background:var(--surface);border:1.5px solid var(--ink);border-radius:4px;box-shadow:4px 4px 0 var(--ink);padding:8px;transform-origin:top right;animation:navDrawerIn .14s ease-out}
+  .navDrawer{display:block;position:absolute;top:calc(100% + 8px);right:0;left:0;z-index:40;background:var(--bg);border:2.5px solid var(--ink);border-radius:4px;box-shadow:5px 5px 0 var(--ink);padding:10px;transform-origin:top right;animation:navDrawerIn .14s ease-out}
   .navDrawer[hidden]{display:none}
-  .navDrawerList{display:flex;flex-direction:column;gap:2px}
-  .navDrawerList a{display:block;padding:12px 14px;border-radius:3px;font-weight:500;color:var(--ink);text-decoration:none;font-size:16px}
-  .navDrawerList a:hover{background:var(--soft)}
-  .navDrawerList a.on{background:var(--ink);color:var(--bg);font-weight:600}
-  .navDrawerTheme{display:block;width:100%;text-align:left;padding:12px 14px;border-radius:3px;font-weight:500;color:var(--ink);background:transparent;border:none;font-size:16px;cursor:pointer}
-  .navDrawerTheme:hover{background:var(--soft)}
+  .navDrawerList{display:flex;flex-direction:column;gap:6px}
+  .navDrawerList .menurow{font-size:16px}
   .navBackdrop{display:block;position:fixed;inset:0;z-index:30;background:transparent}
 }
 @keyframes navDrawerIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
@@ -1646,32 +1642,58 @@ a.btn.primary{color:var(--bg)}
 .cbhelpmenu{position:fixed;left:50%;right:auto;top:50%;transform:translate(-50%,-50%);z-index:81;width:min(360px, calc(100vw - 28px));max-height:calc(100dvh - 28px);overflow:auto;display:flex;flex-direction:column;padding:10px 12px 10px;border:2.5px solid var(--ink);border-radius:4px;background:var(--bg);box-shadow:5px 5px 0 var(--ink);animation:cbovin .25s ease-out}
 .cbhelpscrim{display:block}
 .cbhelptitle{display:block;align-self:center;margin:2px 0 6px;font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:var(--ink)}
-.cbhm{display:flex;align-items:center;gap:10px;width:100%;padding:9px 8px;border:0;border-radius:3px;background:transparent;color:var(--ink);font:inherit;text-align:left;text-decoration:none;cursor:pointer;box-sizing:border-box}
-.cbhm + .cbhm{border-top:1px solid var(--line)}
-.cbhm:hover:not(:disabled){background:var(--soft)}
-.cbhm:disabled{opacity:.4;cursor:default}
-.cbhm svg{flex:none;width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
-.cbhm .nm{flex:1;display:flex;flex-direction:column;gap:1px;min-width:0}
-.cbhm .nm .t{font-size:14px}
-.cbhm .nm em{font-style:normal;font-size:12px;color:var(--muted);line-height:1.25}
-.cbhm .c{flex:none;font-family:var(--mono);font-size:15px;min-width:22px;text-align:right}
-/* More menu (T-0399): icon + title only, so give rows room to breathe. The
-   doubled class beats the compact phone rules below. */
-.cbmoremenu .cbhm.cbhm{min-height:50px;gap:12px;padding:8px 6px}
-.cbmoremenu .cbhm.cbhm svg{width:18px;height:18px;padding:7px;box-sizing:content-box;border-radius:8px;background:var(--soft)}
-.cbmoremenu .cbhm.cbhm .nm .t{font-size:15px;line-height:1.2}
+/* Shared menu rows (T-0407): one card-style row for every menu (site nav
+   drawer, Combine More, Combine Helpers). Slots: optional svg icon chip,
+   .nm with .t title and optional em description, optional .c trailing count.
+   .on = current page; .menurow--caution = destructive action.
+   .menugroup stacks rows; --compact is the tighter variant for long lists;
+   .menusection adds a divider above a group. */
+.menugroup{align-self:stretch;display:flex;flex-direction:column;gap:6px}
+.menusection{padding:8px 0;border-top:1.5px solid var(--line)}
+.menurow{display:flex;align-items:center;gap:12px;width:100%;min-height:50px;padding:8px 10px 8px 6px;border:1.5px solid var(--line);border-radius:8px;background:var(--soft);color:var(--ink);font:inherit;font-size:15px;font-weight:500;text-align:left;text-decoration:none;cursor:pointer;box-sizing:border-box}
+.menurow:not(:has(svg)){padding-left:14px}
+.menurow:hover:not(:disabled){border-color:var(--ink)}
+.menurow:active:not(:disabled){transform:translateY(1px)}
+.menurow:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.menurow:disabled{opacity:.4;cursor:default}
+.menurow svg{flex:none;width:18px;height:18px;padding:7px;box-sizing:content-box;border-radius:6px;background:var(--bg);fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.menurow .nm{flex:1;display:flex;flex-direction:column;gap:1px;min-width:0}
+.menurow .nm .t{font-size:15px;line-height:1.2}
+.menurow .nm em{font-style:normal;font-size:12px;font-weight:400;color:var(--muted);line-height:1.25}
+.menurow .c{flex:none;font-family:var(--mono);font-size:15px;min-width:24px;text-align:right}
+.menurow.on{background:var(--ink);border-color:var(--ink);color:var(--bg);font-weight:600}
+.menurow--caution:not(:disabled){color:var(--bad)}
+/* Switch pill for role="switch" rows; state comes from aria-checked. */
+.menuswitch{flex:none;position:relative;width:34px;height:20px;border:1.5px solid var(--ink);border-radius:10px;background:var(--bg);box-sizing:border-box;transition:background .15s ease}
+.menuswitch::after{content:"";position:absolute;top:2px;left:2px;width:13px;height:13px;border-radius:50%;background:var(--ink);transition:transform .15s ease}
+.menurow[aria-checked="true"] .menuswitch{background:var(--accent);border-color:var(--accent)}
+.menurow[aria-checked="true"] .menuswitch::after{transform:translateX(14px);background:var(--bg)}
+.menugroup--compact{gap:4px}
+.menugroup--compact .menurow{min-height:0;gap:10px;padding:6px 10px 6px 6px}
+.menugroup--compact .menurow svg{padding:5px}
+.menugroup--compact .menurow .nm .t{font-size:14px}
+/* Quick tiles: a row of square-ish actions above a menu (More: Home/Sound/Theme). */
+.menutiles{align-self:stretch;display:grid;grid-template-columns:repeat(3,1fr);gap:6px;margin-bottom:8px}
+.menutile{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:4px;min-height:58px;padding:8px 4px;border:1.5px solid var(--line);border-radius:8px;background:var(--soft);color:var(--ink);font:inherit;font-size:12px;text-decoration:none;cursor:pointer;box-sizing:border-box}
+.menutile:hover{border-color:var(--ink)}
+.menutile:active{transform:translateY(1px)}
+.menutile:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.menutile svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.cbmoremenu.rsheet{gap:0}
 @media (max-height: 640px){
-  .cbmoremenu .cbhm.cbhm{min-height:40px;padding:4px 6px}
-  .cbmoremenu .cbhm.cbhm svg{padding:5px}
+  .menurow{min-height:40px;padding:4px 8px 4px 4px}
+  .menurow svg{padding:5px}
+  .menutile{min-height:46px;padding:5px 4px;font-size:11px}
+  .menutile svg{width:18px;height:18px}
 }
+.cbmore-guided .menutile{opacity:.35;pointer-events:none;filter:grayscale(.6)}
 @media (max-width: 600px){
   .cbhelpmenu{padding:6px 10px 8px}
   .cbhelptitle{margin:0 0 4px;font-size:10px}
-  .cbhm{gap:8px;padding:5px 6px}
-  .cbhm svg{width:16px;height:16px}
-  .cbhm .nm .t{font-size:12.5px;line-height:1.15}
-  .cbhm .nm em{font-size:11px;line-height:1.2}
-  .cbhm .c{font-size:13px;min-width:18px}
+  .menugroup--compact .menurow svg{width:16px;height:16px}
+  .menugroup--compact .menurow .nm .t{font-size:13px;line-height:1.15}
+  .menugroup--compact .menurow .nm em{font-size:11px;line-height:1.2}
+  .menugroup--compact .menurow .c{font-size:13px}
 }
 
 /* Discovery toast. */
@@ -3647,10 +3669,10 @@ a.btn.primary{color:var(--bg)}
 @media (prefers-reduced-motion: reduce){.cbtray.cblock .cbp.hl:not(.sel){animation:none}}
 .cbmanifest-tile.cblocked{opacity:.35;pointer-events:none;filter:grayscale(.6)}
 .cbh.cbguide{outline:3px solid var(--accent);outline-offset:3px;animation:cbtutGlow 1.6s ease-in-out infinite}
-.cbmore-guided .cbhm:not(.cbguide){opacity:.35;pointer-events:none;filter:grayscale(.6)}
-.cbhm.cbguide{outline:3px solid var(--accent);outline-offset:-3px;animation:cbtutGlow 1.6s ease-in-out infinite}
+.cbmore-guided .menurow:not(.cbguide),.menurow.cblocked{opacity:.35;pointer-events:none;filter:grayscale(.6)}
+.menurow.cbguide{outline:3px solid var(--accent);outline-offset:-3px;animation:cbtutGlow 1.6s ease-in-out infinite}
 .cbmanifest-tile.cbguide{outline:3px solid var(--accent);outline-offset:3px;animation:cbtutPick 1.4s ease-in-out infinite}
-@media (prefers-reduced-motion: reduce){.cbmanifest-tile.cbguide,.cbh.cbguide,.cbhm.cbguide{animation:none}}
+@media (prefers-reduced-motion: reduce){.cbmanifest-tile.cbguide,.cbh.cbguide,.menurow.cbguide{animation:none}}
 /* Tutorial coach card (T-0400): pinned to the top (or bottom when the
    step points at something up top) so it never covers the cells the
    player needs. Shakes when the rails reject an off-script action. */
@@ -3693,6 +3715,37 @@ a.btn.primary{color:var(--bg)}
 .cbtut-coach .cbtut-overlay-close{position:static;flex:none;margin-right:-4px}
 .cbtut-coach .cbtut-overlay-body{font-size:14.5px;line-height:1.4}
 .cbtut-coach-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+/* Docked coach (T-0405): a fixed-height slot under the top bar, in place of
+   the chapter bar. Fixed height so the board never shifts between steps;
+   stacked above sheets (.rsheet is 301) so it stays readable over the
+   history, collection and detail card. Tips are written to fit three
+   lines; the lesson list grows downward over the board. */
+.cbtut-dock{position:relative;z-index:311;flex:none;height:105px}
+.cbtut-dock .cbtut-coach{position:absolute;left:0;right:0;top:0;width:auto;min-height:100%;transform:none;padding:6px 10px 8px;box-shadow:3px 3px 0 var(--ink)}
+.cbtut-dock .cbtut-coach-head{margin-bottom:2px}
+.cbtut-coach-main{height:calc(3 * 1.36 * 14px)}
+.cbtut-coach-main .cbtut-overlay-body,.cbtut-coach .cbtut-coach-main .cbtut-overlay-body{font-size:14px;line-height:1.36}
+.cbtut-coach-spacer{float:right;width:0;height:calc(100% - 30px)}
+.cbtut-coach-main .cbtut-coach-actions{float:right;clear:right;margin:0 0 0 10px;padding:0;gap:6px}
+.cbtut-coach-main .cbtut-coach-actions .cbh{min-height:30px;height:30px;padding:0 12px;font-size:13px}
+.cbtut-coach-main .cbtut-replay{width:30px;padding:0;justify-content:center}
+.cbtut-coach .cbh.cbtut-replay svg{width:16px;height:16px;min-width:16px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.cbtut-dock .cbtut-coach.nudge{animation:cbtutNudgeDock .38s ease-in-out}
+/* The board gives up the dock's extra height while the tutorial runs. */
+@media (max-width: 600px){.cbwrap.cbtut-on .cbboardrow > .cbboard{max-width:max(220px, calc(100dvh - 366px))}}
+@media (max-width: 600px) and (max-height: 640px){.cbwrap.cbtut-on .cbboardrow > .cbboard{max-width:max(200px, calc(100dvh - 346px))}}
+/* Sheets stop below the docked coach so it never hides their top. */
+body.cbtut-active .rsheet.rsheet{max-height:calc(100dvh - 200px);top:calc(50% + 86px)}
+@media (max-width: 600px){
+  body.cbtut-active .rsheet.rsheet{max-height:calc(100dvh - 172px);top:auto}
+  body.cbtut-active .cbbook.cbbook{height:calc(100dvh - 172px)}
+}
+/* The coach is the tutorial's voice: accent-tinted so it never reads as
+   part of the game UI, in light or dark. */
+.cbtut-coach.cbtut-coach{background:color-mix(in srgb, var(--accent) 13%, var(--bg));border-color:var(--accent);box-shadow:3px 3px 0 var(--accent)}
+.cbtut-coach .cbtut-coach-lesson{color:var(--accent)}
+.cbtut-coach .cbtut-coach-lessons{background:transparent;border-color:var(--accent)}
+@keyframes cbtutNudgeDock{0%,100%{transform:none}20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(2px)}}
 @keyframes cbtutNudge {
   0%,100% {transform:translateX(-50%)}
   20% {transform:translateX(calc(-50% - 7px))}

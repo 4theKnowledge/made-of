@@ -25,6 +25,7 @@ export function Hold({
   pluckMode,
   onToggleHelpers,
   onHelper,
+  helperGuide = null,
   trailing,
   highlight,
   lock = false,
@@ -58,6 +59,8 @@ export function Hold({
   pluckMode: boolean;
   onToggleHelpers: () => void;
   onHelper: (which: HelperKey) => void;
+  /** Tutorial: the one helper the current step wants (others locked). */
+  helperGuide?: HelperKey | null;
   /** Rendered between the hold zone and Helpers (the phone recipes
    *  button, T-0397). */
   trailing?: React.ReactNode;
@@ -165,6 +168,7 @@ export function Hold({
         pluckMode={pluckMode}
         onToggleHelpers={onToggleHelpers}
         onHelper={onHelper}
+        guide={helperGuide}
       />
     </div>
   );

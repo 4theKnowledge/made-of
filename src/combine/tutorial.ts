@@ -70,6 +70,8 @@ export interface LessonStep {
   signal?: TutorialSignal;
   /** With `signal`: only this item (slug) counts. */
   item?: string;
+  /** The helper this step wants: marked in the Helpers menu, rest locked. */
+  menu?: "hint" | "swap" | "clear" | "move" | "shore" | "pluck" | "pull" | "wipe" | "undo";
   /** Info step: dismissed with a button carrying this label. */
   next?: string;
 }
@@ -84,7 +86,16 @@ export interface LessonSetup {
   /** cell index → turns left before that tile crumbles. */
   crumbling?: Record<number, number>;
   /** Helper charges; every helper not listed is zero. */
-  helpers?: { mv?: number; shore?: number; pulls?: number };
+  helpers?: {
+    mv?: number;
+    shore?: number;
+    pulls?: number;
+    hints?: number;
+    swaps?: number;
+    clears?: number;
+    pluck?: number;
+    undos?: number;
+  };
   /** Slugs already in the history. */
   history?: string[];
   /** Slugs already found this run (so the collection has something in it). */
@@ -161,7 +172,7 @@ export const LESSONS: readonly Lesson[] = [
     setup: { board: {}, tray: ["egg", "flour", "apple"] },
     steps: [
       {
-        tip: "Drag the egg from your tray onto the board.",
+        tip: "Drag the egg from your tray onto the board, or tap the egg and then tap a square.",
         spot: "tray",
         hl: (s) => ({ tray: traySlot(s, "egg") }),
         allow: placeOnly("egg", () => "any"),
@@ -179,7 +190,7 @@ export const LESSONS: readonly Lesson[] = [
         next: "Next",
       },
       {
-        tip: "Things that don't go into anything else leave the board. Everything you make or use is kept in your history, up here.",
+        tip: "Finished tiles leave the board, but everything you make or use is kept in your history, up here.",
         spot: "shelf",
         next: "Next lesson",
       },
@@ -197,7 +208,39 @@ export const LESSONS: readonly Lesson[] = [
         done: found("lemonade"),
       },
       {
-        tip: "Every tile in a recipe has to be connected, but a chain counts: the lemon and water only connect through the sugar.",
+        tip: "Recipe tiles must all connect, but a chain counts: the sugar links the lemon and the water.",
+        next: "Next lesson",
+      },
+    ],
+  },
+  {
+    id: "chapters",
+    title: "Chapters",
+    // Nine discoveries already made, so the pasta is the tenth: the
+    // chapter-up (toast, helper top-up, fresh tray) is the real one.
+    setup: {
+      board: { 14: "egg" },
+      tray: ["flour", "apple", "tomato"],
+      script: ["apple", "tomato", "apple"],
+      found: ["lemonade", "latte", "cheese", "butter", "cream", "lemon", "sugar", "water", "milk"],
+    },
+    steps: [
+      {
+        tip: "Some modes, like Endless, are split into chapters. You move up a chapter by discovering new things.",
+        next: "Next",
+      },
+      {
+        tip: "You've made nine new things so far. Put the flour next to the egg for your tenth.",
+        hl: (s) => ({ tray: traySlot(s, "flour"), board: emptyAround(s, "egg") }),
+        allow: placeOnly("flour", (s) => emptyAround(s, "egg")),
+        done: (s) => s.chapter >= 1,
+      },
+      {
+        tip: "Ten discoveries opened chapter 2: new tiles start turning up in your tray, and your helpers are topped up.",
+        next: "Next",
+      },
+      {
+        tip: "Each chapter needs more discoveries than the last. In a game, a bar shows your progress.",
         next: "Next lesson",
       },
     ],
@@ -226,7 +269,7 @@ export const LESSONS: readonly Lesson[] = [
         next: "Next",
       },
       {
-        tip: "The daily puzzle keeps its own collection, so everyone starts it on an even footing. Fast games are just for score and don't add to either.",
+        tip: "The daily has its own collection, so everyone starts even. Fast games add to neither.",
         next: "Next lesson",
       },
     ],
@@ -246,7 +289,7 @@ export const LESSONS: readonly Lesson[] = [
         done: (s) => s.found.includes(T("butter")) || s.found.includes(T("cream")),
       },
       {
-        tip: "Watch for that arrow in a run: one tap turns the tile into something new, and it counts as a discovery.",
+        tip: "Watch for that arrow: one tap turns a tile into something new, and it counts as a discovery.",
         next: "Next lesson",
       },
     ],
@@ -269,6 +312,7 @@ export const LESSONS: readonly Lesson[] = [
         tip: "Choose Move.",
         spot: "helpers",
         signal: "move-mode",
+        menu: "move",
       },
       {
         tip: "Now drag the milk next to the coffee.",
@@ -303,6 +347,7 @@ export const LESSONS: readonly Lesson[] = [
         tip: "Save the lemon. Open Helpers and choose Shore.",
         spot: "helpers",
         signal: "shore-mode",
+        menu: "shore",
       },
       {
         tip: "Tap the lemon to shore it up.",
@@ -401,7 +446,75 @@ export const LESSONS: readonly Lesson[] = [
         done: found("pasta"),
       },
       {
-        tip: "Pulls are limited and each one takes a turn. That's everything: the daily and endless games work just like this.",
+        tip: "Pulls are limited and each one takes a turn, so save them for the tile you really need.",
+        next: "Next lesson",
+      },
+    ],
+  },
+  {
+    id: "helpers",
+    title: "More helpers",
+    // Board: an egg to hint at, an apple to clear, a lemon to pluck. The
+    // tray is all dead ends, so Swap has a reason; the script deals the
+    // swapped tray (flour goes with the egg, for Hint).
+    setup: {
+      board: { 14: "egg", 21: "apple", 9: "lemon" },
+      tray: ["tomato", "apple", "tomato"],
+      script: ["flour", "sugar", "tomato"],
+      helpers: { undos: 1, swaps: 1, hints: 1, clears: 1, pluck: 1 },
+    },
+    steps: [
+      {
+        tip: "Place the tomato anywhere.",
+        hl: (s) => ({ tray: [s.tray.indexOf(T("tomato"))] }),
+        allow: (a, s) => a.type === "place" && (a.source ?? "tray") === "tray" && s.tray[a.slot] === T("tomato") && s.board[a.cell] == null,
+        done: (s) => cellOf(s, "tomato") >= 0,
+      },
+      {
+        tip: "Changed your mind? Open Helpers and tap Undo to take your last tile back.",
+        spot: "helpers",
+        menu: "undo",
+        allow: (a) => a.type === "undo",
+        done: (s) => s.undos === 0,
+      },
+      {
+        tip: "Nothing in your tray fits? Open Helpers and tap Swap for three new tiles.",
+        spot: "helpers",
+        menu: "swap",
+        allow: (a) => a.type === "swap",
+        done: (s) => s.swaps === 0,
+      },
+      {
+        tip: "Not sure what to make? Open Helpers and tap Hint.",
+        spot: "helpers",
+        menu: "hint",
+        allow: (a) => a.type === "hint",
+        done: (s) => s.hints === 0,
+      },
+      {
+        tip: "Try it: put the flour next to the egg.",
+        hl: (s) => ({ tray: traySlot(s, "flour"), board: emptyAround(s, "egg") }),
+        allow: placeOnly("flour", (s) => emptyAround(s, "egg")),
+        done: found("pasta"),
+      },
+      {
+        tip: "Clear removes one tile from the board. Open Helpers, choose Clear, then tap the apple.",
+        spot: "helpers",
+        menu: "clear",
+        hl: (s) => ({ board: [cellOf(s, "apple")] }),
+        allow: (a, s) => a.type === "clear" && a.cell === cellOf(s, "apple"),
+        done: (s) => cellOf(s, "apple") < 0,
+      },
+      {
+        tip: "Pluck lifts a tile into your hold without using a turn. Choose Pluck, then tap the lemon.",
+        spot: "helpers",
+        menu: "pluck",
+        hl: (s) => ({ board: [cellOf(s, "lemon")] }),
+        allow: (a, s) => a.type === "pluck-hold" && a.cell === cellOf(s, "lemon"),
+        done: (s) => s.hold.includes(T("lemon")),
+      },
+      {
+        tip: "Last, Wipe: it clears the board and hold but costs a chapter. It unlocks at chapter 3.",
         next: "Start playing",
       },
     ],
@@ -432,11 +545,11 @@ export function lessonState(i: number, theme: ThemeKey): GameState {
   s.mv = setup.helpers?.mv ?? 0;
   s.shore = setup.helpers?.shore ?? 0;
   s.pulls = setup.helpers?.pulls ?? 0;
-  s.swaps = 0;
-  s.clears = 0;
-  s.hints = 0;
-  s.pluck = 0;
-  s.undos = 0;
+  s.swaps = setup.helpers?.swaps ?? 0;
+  s.clears = setup.helpers?.clears ?? 0;
+  s.hints = setup.helpers?.hints ?? 0;
+  s.pluck = setup.helpers?.pluck ?? 0;
+  s.undos = setup.helpers?.undos ?? 0;
   const history = new Set<string>();
   for (const x of setup.history ?? []) history.add(T(x));
   for (const x of [...s.board, ...s.tray]) if (x) history.add(x);
