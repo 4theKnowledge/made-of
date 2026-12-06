@@ -91,11 +91,13 @@ export function softPool(bundle: ThemeBundle, found: string[]): SoftPool {
 /**
  * Recipes the player can fire *right now* given current on-board inventory.
  *
- * Strictly stricter than `softPool().reachableRecipes`, which only requires
- * that each ingredient is known. This additionally requires that the
- * ingredients actually sit on the board / tray / hold in sufficient count —
- * i.e., no further placement or discovery needed; the player could, in
- * principle, trigger the combine by moving pieces around.
+ * Gated only on the tiles physically present: every ingredient has to sit
+ * on the board / tray / hold in sufficient count, so the player could
+ * trigger the combine by moving pieces around. Deliberately *not* gated on
+ * `softPool().known`: the dealer serves one-hop ingredients the player
+ * hasn't discovered yet, and recipes using them are just as fireable
+ * (T-0401). Undiscovered outputs render as "?" chips, so this doesn't
+ * spoil anything the board isn't already showing.
  *
  * Multiset-aware: a recipe needing `wood+wood` requires two wood tiles
  * in the inventory.
@@ -111,10 +113,7 @@ export function reachableNow(
   board: ReadonlyArray<string | null>,
   tray: ReadonlyArray<string | null>,
   hold: ReadonlyArray<string | null>,
-  found: ReadonlyArray<string>,
 ): CombineRecipe[] {
-  const sp = softPool(bundle, [...found]);
-
   const inv = new Map<string, number>();
   const bump = (id: string | null) => {
     if (!id) return;
@@ -127,26 +126,31 @@ export function reachableNow(
   const onBoard = new Set<string>();
   for (const v of board) if (v) onBoard.add(v);
 
-  const out: CombineRecipe[] = [];
-  for (const r of sp.reachableRecipes) {
-    // 1-input recipes only fire through `promote` on a board tile, so a copy
-    // sitting in the tray or hold can't make them yet (T-0397).
-    if (r.all.length === 1) {
-      if (onBoard.has(r.all[0])) out.push(r);
-      continue;
-    }
-    const need = new Map<string, number>();
-    for (const ing of r.all) need.set(ing, (need.get(ing) ?? 0) + 1);
-    let ok = true;
-    for (const [ing, n] of need) {
-      if ((inv.get(ing) ?? 0) < n) {
-        ok = false;
-        break;
+  // Only recipes touching a tile in play can qualify.
+  const hits = new Set<CombineRecipe>();
+  for (const id of inv.keys()) {
+    for (const r of bundle.byIngredient.get(id) ?? []) {
+      if (hits.has(r)) continue;
+      // 1-input recipes only fire through `promote` on a board tile, so a
+      // copy sitting in the tray or hold can't make them yet (T-0397).
+      if (r.all.length === 1) {
+        if (onBoard.has(r.all[0])) hits.add(r);
+        continue;
       }
+      const need = new Map<string, number>();
+      for (const ing of r.all) need.set(ing, (need.get(ing) ?? 0) + 1);
+      let ok = true;
+      for (const [ing, n] of need) {
+        if ((inv.get(ing) ?? 0) < n) {
+          ok = false;
+          break;
+        }
+      }
+      if (ok) hits.add(r);
     }
-    if (ok) out.push(r);
   }
-  return out;
+  if (hits.size === 0) return [];
+  return bundle.recipes.filter((r) => hits.has(r));
 }
 
 /**
