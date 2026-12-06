@@ -10,12 +10,22 @@
  * rendered before the script ran). Lazy per-name fetches only fill in when
  * the bundle never loaded.
  *
- * Because this module has no `"use client"` directive, Next bundles it once
- * per environment; the two copies never share memory.
+ * The maps are pinned to `globalThis`. On the server, Next bundles this
+ * module separately for server components (where `live.ts` fills the
+ * maps) and for the SSR pass of client components (where `Pictogram`
+ * reads them). Module-level maps were two different objects, so SSR
+ * rendered every pictogram blank (T-0396). The browser has its own
+ * globalThis, filled from the bundle script.
  */
 
-export const itemOverrides = new Map<string, string>();
-export const kindOverrides = new Map<string, string>();
+type Globals = typeof globalThis & {
+  __madeOfPictos?: { items: Map<string, string>; kinds: Map<string, string> };
+};
+const g = globalThis as Globals;
+g.__madeOfPictos ??= { items: new Map(), kinds: new Map() };
+
+export const itemOverrides = g.__madeOfPictos.items;
+export const kindOverrides = g.__madeOfPictos.kinds;
 
 type Bundle = { i: Record<string, string>; k: Record<string, string> };
 
