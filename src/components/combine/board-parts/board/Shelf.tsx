@@ -136,8 +136,9 @@ export function Shelf({
             <path d="M4 4h16v6H4zM8 10v4h8v-4M12 14v6M9 17l3 3 3-3" />
           </svg>
           <em>
-            {madeN} made · {state.pulls} pull{state.pulls === 1 ? "" : "s"}
+            {state.pulls} pull{state.pulls === 1 ? "" : "s"}
           </em>
+          <span className="cbshelf-open" aria-hidden="true">›</span>
         </span>
       ) : (
         <span className="cbshelf-empty cbshelf-tally" aria-hidden="true">

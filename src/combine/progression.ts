@@ -124,8 +124,17 @@ export function reachableNow(
   for (const v of tray) bump(v);
   for (const v of hold) bump(v);
 
+  const onBoard = new Set<string>();
+  for (const v of board) if (v) onBoard.add(v);
+
   const out: CombineRecipe[] = [];
   for (const r of sp.reachableRecipes) {
+    // 1-input recipes only fire through `promote` on a board tile, so a copy
+    // sitting in the tray or hold can't make them yet (T-0397).
+    if (r.all.length === 1) {
+      if (onBoard.has(r.all[0])) out.push(r);
+      continue;
+    }
     const need = new Map<string, number>();
     for (const ing of r.all) need.set(ing, (need.get(ing) ?? 0) + 1);
     let ok = true;

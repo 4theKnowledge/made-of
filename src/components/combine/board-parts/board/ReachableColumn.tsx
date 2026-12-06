@@ -51,39 +51,67 @@ export function ReachableColumn({
       aria-label={`${recipes.length} recipes you can make with current tiles`}
     >
       <div className="cbreach-col-inner">
-        {recipes.map((r) => {
-          const it = bundle.items.get(r.out);
-          const isFound = found.has(r.out);
-          const isActive = activeRecipeId === r.id;
-          const label = isFound && it
-            ? `${cap(it.name)} — ${r.all.length} ingredients ready`
-            : `Unknown recipe — ${r.all.length} ingredients ready`;
-          return (
-            <button
-              key={r.id}
-              type="button"
-              className={`cbreach-chip${isActive ? " on" : ""}${isFound ? "" : " unknown"}`}
-              style={isFound && it ? fillVar(it) : undefined}
-              aria-label={label}
-              aria-pressed={isActive}
-              onClick={() => onChipTap(r)}
-            >
-              {isFound && it ? (
-                <Pictogram
-                  name={it.name}
-                  tier={it.tier}
-                  kind={it.kind}
-                  symbol={it.symbol}
-                />
-              ) : (
-                <span className="cbreach-q" aria-hidden="true">
-                  ?
-                </span>
-              )}
-            </button>
-          );
-        })}
+        <RecipeChips
+          bundle={bundle}
+          recipes={recipes}
+          found={found}
+          activeRecipeId={activeRecipeId}
+          onChipTap={onChipTap}
+        />
       </div>
     </div>
+  );
+}
+
+/** The recipe chips themselves, shared by the desktop column and the
+ *  phone popover (`RecipesButton`, T-0397). */
+export function RecipeChips({
+  bundle,
+  recipes,
+  found,
+  activeRecipeId,
+  onChipTap,
+}: {
+  bundle: ThemeBundle;
+  recipes: CombineRecipe[];
+  found: ReadonlySet<string>;
+  activeRecipeId: string | null;
+  onChipTap: (recipe: CombineRecipe) => void;
+}) {
+  return (
+    <>
+      {recipes.map((r) => {
+        const it = bundle.items.get(r.out);
+        const isFound = found.has(r.out);
+        const isActive = activeRecipeId === r.id;
+        const label = isFound && it
+          ? `${cap(it.name)} — ${r.all.length} ingredients ready`
+          : `Unknown recipe — ${r.all.length} ingredients ready`;
+        return (
+          <button
+            key={r.id}
+            type="button"
+            className={`cbreach-chip${isActive ? " on" : ""}${isFound ? "" : " unknown"}`}
+            style={isFound && it ? fillVar(it) : undefined}
+            aria-label={label}
+            aria-pressed={isActive}
+            onClick={() => onChipTap(r)}
+          >
+            {isFound && it ? (
+              <Pictogram
+                name={it.name}
+                tier={it.tier}
+                kind={it.kind}
+                symbol={it.symbol}
+              />
+            ) : (
+              <span className="cbreach-q" aria-hidden="true">
+                ?
+              </span>
+            )}
+          </button>
+        );
+      })}
+    </>
   );
 }

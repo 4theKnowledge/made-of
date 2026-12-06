@@ -959,6 +959,16 @@ a.btn.primary{color:var(--bg)}
 .cbshelf-slots{display:inline-flex;align-items:center;gap:5px;flex-wrap:nowrap;min-width:0;flex:1 1 auto}
 .cbshelf-tally{position:sticky;right:0;flex:0 0 auto;display:flex;align-items:center;gap:7px;white-space:nowrap;padding:0 4px 0 18px;margin-left:auto;background:linear-gradient(to right, transparent, var(--bg) 14px);pointer-events:none;transition:opacity 120ms ease}
 .cbhold.dragging .cbshelf-tally{opacity:0}
+/* Pantry strip (T-0397): the tally is a solid end cap beside the tiles, not
+   an overlay on top of them. Tiles are newest first, so the ones clipped at
+   the right edge are the oldest; the whole row opens the pantry. */
+.cbshelf.cbshelf-pantry{overflow:visible;-webkit-mask-image:none;mask-image:none}
+/* Clip sideways only, and pad the row's box (cancelled by negative margins,
+   so nothing moves) so the corner star badges sit inside it: neither the
+   clip nor the edge-fade mask cuts them off. */
+.cbshelf-pantry .cbshelf-slots{overflow-x:clip;overflow-y:visible;padding:7px 0 7px 7px;margin:-7px 0 -7px -7px;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 16px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 16px),transparent)}
+.cbshelf-pantry .cbshelf-tally{position:static;background:none;margin-left:0;padding:0 0 0 8px;gap:5px;border-left:1.5px solid color-mix(in srgb, var(--ink) 15%, transparent)}
+.cbshelf-open{font-family:var(--mono);font-size:15px;line-height:1;color:var(--muted)}
 .cbshelf-tally em{font-style:normal}
 .cbslot{position:relative;flex:none;width:30px;height:30px;box-sizing:border-box;border:1.5px solid var(--pk);border-radius:3px;background:var(--fill);box-shadow:1.5px 1.5px 0 var(--pk);display:grid;place-items:center;color:#111417;cursor:pointer;padding:0;font:inherit;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
 .cbslot .ic{width:22px;height:22px;border:0;background:transparent}
@@ -1008,7 +1018,38 @@ a.btn.primary{color:var(--bg)}
 
 /* Hold row: wraps the scrolling shelf + the sticky Helpers trigger so the
  * button lives in thumb reach beside Hold rather than up in the TopBar. */
-.cbholdrow{display:flex;align-items:stretch;gap:6px;min-width:0}
+.cbholdrow{position:relative;display:flex;align-items:stretch;gap:6px;min-width:0}
+/* Phone recipes button + floating chip strip (T-0397). The strip is
+   positioned against .cbholdrow so it spans the row, above it. */
+.cbrecipes{display:none;flex:0 0 auto;align-items:stretch}
+.cbholdrow .cbh.cbrecipes-btn{height:auto;align-self:stretch;min-height:28px;padding:0 8px;gap:5px}
+.cbrecipes-btn b{min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:var(--ink);color:var(--bg);font-size:11px;line-height:18px;text-align:center}
+.cbh.cbrecipes-btn.on b{background:var(--bg);color:var(--ink)}
+.cbrecipes-btn.none b{background:color-mix(in srgb, var(--ink) 25%, transparent)}
+/* Open: the chips take the hold zone's place in the row (no overlay on the
+   board, no layout shift). */
+.cbholdrow:has(.cbrecipes.open) > .cbhold{display:none}
+.cbrecipes.open{flex:1 1 auto;min-width:0;gap:6px}
+.cbholdrow .cbrecipes-pop{order:-1;flex:1 1 auto;min-width:0}
+.cbrecipes-pop .cbreach-chip{width:30px;height:30px;box-sizing:border-box}
+/* Hold and recipes strips: the tiles keep their full width so extra ones
+   overflow the strip and scroll out from under the label. When the tile
+   row could shrink, tiles hid under the label with nothing to scroll. */
+.cbhold .cbshelf-slots,.cbrecipes-pop .cbshelf-slots{flex:0 0 auto}
+@media (max-width: 600px){
+  .cbrecipes{display:flex}
+  .cbboardrow > .cbreach-col{display:none}
+  /* Keep the whole game in view (T-0397): the board is square and sized by
+     width, so on short screens cap it by the height left after the other
+     rows (~286px: top bar, chapter, strip, hold row, tray, gaps). */
+  .cbboardrow{justify-content:center}
+  .cbboardrow > .cbboard{max-width:max(240px, calc(100dvh - 286px))}
+}
+@media (max-width: 600px) and (max-height: 640px){
+  /* Short phones: smaller tray tiles buy the board ~20px. */
+  .cbtray .cbp.cbp{max-width:min(64px, var(--cbtile, 64px))}
+  .cbboardrow > .cbboard{max-width:max(240px, calc(100dvh - 266px))}
+}
 .cbholdrow > .cbhold{flex:1 1 auto;min-width:0}
 .cbholdrow > .cbhelpwrap{flex:0 0 auto;display:flex;align-items:stretch}
 .cbholdrow > .cbmorewrap{flex:0 0 auto;display:flex;align-items:stretch;margin-left:auto}
@@ -1031,7 +1072,7 @@ a.btn.primary{color:var(--bg)}
  * list lives in an absolutely positioned inner wrapper that fills the
  * column, so the board stays the sole height anchor and excess chips
  * scroll in place. */
-.cbboardrow{display:flex;gap:6px;align-items:stretch;min-width:0}
+.cbboardrow{position:relative;display:flex;gap:6px;align-items:stretch;min-width:0}
 .cbboardrow > .cbboard{flex:1 1 auto;min-width:0}
 .cbboardrow > .cbreach-col{flex:0 0 44px;position:relative;border:1.5px solid color-mix(in srgb, var(--ink) 20%, transparent);border-radius:4px;background:var(--surface);overflow:hidden}
 .cbreach-col-inner{position:absolute;inset:0;display:flex;flex-direction:column;align-items:stretch;gap:4px;padding:4px;overflow-y:auto;overflow-x:hidden;scrollbar-width:none}
@@ -1056,6 +1097,8 @@ a.btn.primary{color:var(--bg)}
  * (clearable/movable/etc) — this is pure visual emphasis. */
 .cbboard-hl .cbc:not(.hl){opacity:.35;transition:opacity 160ms ease}
 .cbboard-hl .cbc.hl{outline:2px solid var(--accent);outline-offset:-2px;z-index:1}
+/* Ingredients waiting in the tray or hold (T-0397). */
+.cbtray .cbp.hl,.cbhold .cbslot.hl{outline:2.5px solid var(--accent);outline-offset:2px}
 @media (max-width: 600px){
   .cbboardrow{gap:4px}
   .cbboardrow > .cbreach-col{flex:0 0 40px;padding:3px}
@@ -1612,6 +1655,15 @@ a.btn.primary{color:var(--bg)}
 .cbhm .nm .t{font-size:14px}
 .cbhm .nm em{font-style:normal;font-size:12px;color:var(--muted);line-height:1.25}
 .cbhm .c{flex:none;font-family:var(--mono);font-size:15px;min-width:22px;text-align:right}
+/* More menu (T-0399): icon + title only, so give rows room to breathe. The
+   doubled class beats the compact phone rules below. */
+.cbmoremenu .cbhm.cbhm{min-height:50px;gap:12px;padding:8px 6px}
+.cbmoremenu .cbhm.cbhm svg{width:18px;height:18px;padding:7px;box-sizing:content-box;border-radius:8px;background:var(--soft)}
+.cbmoremenu .cbhm.cbhm .nm .t{font-size:15px;line-height:1.2}
+@media (max-height: 640px){
+  .cbmoremenu .cbhm.cbhm{min-height:40px;padding:4px 6px}
+  .cbmoremenu .cbhm.cbhm svg{padding:5px}
+}
 @media (max-width: 600px){
   .cbhelpmenu{padding:6px 10px 8px}
   .cbhelptitle{margin:0 0 4px;font-size:10px}
@@ -3514,6 +3566,7 @@ a.btn.primary{color:var(--bg)}
    so the guided tutorial feels continuous with the rest of the Combine
    chrome — no third-party "wizard" look. */
 .cbtut-nudge{position:fixed;left:50%;bottom:16px;transform:translateX(-50%);z-index:70;max-width:min(420px, calc(100vw - 20px));padding:10px 12px;border:2.5px solid var(--ink);border-radius:6px;background:var(--bg);box-shadow:4px 4px 0 var(--ink);animation:mdin .18s ease-out}
+.cbtut-nudge-top{top:calc(10px + env(safe-area-inset-top, 0px));bottom:auto}
 .cbtut-nudge-inner{display:flex;flex-direction:column;gap:8px;align-items:stretch}
 .cbtut-nudge-body{font-size:13.5px;line-height:1.4;color:var(--fg)}
 .cbtut-nudge-actions{display:flex;gap:6px;justify-content:flex-end}

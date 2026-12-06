@@ -95,4 +95,14 @@ describe("reachableNow", () => {
     );
     expect(got).toHaveLength(0);
   });
+
+  it("only suggests a 1-input recipe when its ingredient is on the board (promote)", () => {
+    const bundle = fakeBundle([R("ultrapure water", ["water"])], ["water"]);
+    const inTray = reachableNow(bundle, [null, null], ["water", null, null], [null, null], []);
+    expect(inTray).toEqual([]);
+    const inHold = reachableNow(bundle, [null, null], [null, null, null], ["water", null], []);
+    expect(inHold).toEqual([]);
+    const onBoard = reachableNow(bundle, ["water", null], [null, null, null], [null, null], []);
+    expect(onBoard.map((r) => r.out)).toEqual(["ultrapure water"]);
+  });
 });

@@ -25,6 +25,8 @@ export function Hold({
   pluckMode,
   onToggleHelpers,
   onHelper,
+  trailing,
+  highlight,
 }: {
   state: GameState;
   bundle: ThemeBundle;
@@ -55,6 +57,11 @@ export function Hold({
   pluckMode: boolean;
   onToggleHelpers: () => void;
   onHelper: (which: HelperKey) => void;
+  /** Rendered between the hold zone and Helpers (the phone recipes
+   *  button, T-0397). */
+  trailing?: React.ReactNode;
+  /** Hold slots holding the active recipe chip's ingredients (T-0397). */
+  highlight?: ReadonlySet<number> | null;
 }) {
   const empty = state.hold.every((v) => v == null);
   const heldCount = state.hold.reduce((n, v) => n + (v == null ? 0 : 1), 0);
@@ -121,7 +128,7 @@ export function Hold({
           const item = bundle.items.get(id);
           if (!item) return null;
           const sel = isSel(slot);
-          const extra = sel ? "cbheld sel" : "cbheld";
+          const extra = `cbheld${sel ? " sel" : ""}${highlight?.has(slot) ? " hl" : ""}`;
           return (
             <CombineTile
               key={slot}
@@ -144,6 +151,7 @@ export function Hold({
         {empty ? <em>Hold</em> : <em>{heldCount} held</em>}
       </span>
       </div>
+      {trailing}
       <HelpersButton
         state={state}
         helpersOpen={helpersOpen}
