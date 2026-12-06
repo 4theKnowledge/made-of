@@ -29,10 +29,14 @@ export interface PickerTheme {
 
 type PickerMode = "endless" | "fast" | "daily" | "tutorial";
 
-const MODE_META: Array<{
-  k: PickerMode;
+export const MODE_META: Array<{
+  k: Exclude<PickerMode, "tutorial">;
   name: string;
+  /** Short summary, used for screen readers in the picker. */
   tag: string;
+  /** What the mode is about, shown the first time a player lands in it
+   *  (ModeIntro, T-0402). */
+  about: string[];
   tier: Tier;
   picto: string;
 }> = [
@@ -40,6 +44,11 @@ const MODE_META: Array<{
     k: "endless",
     name: "Endless",
     tag: "Long run, collect, unlock",
+    about: [
+      "A long run with no finish line. Keep combining for as long as you can.",
+      "Everything new you make joins your collection, and each chapter unlocks more tiles and helpers.",
+      "Your best score is kept.",
+    ],
     tier: "N",
     // Infinity loop
     picto: `<path class="l" d="M6 16c0-4 3-6 6-6s4 2 6 4 4 4 6 4 4-2 4-4-1-4-4-4-5 2-6 4-4 4-6 4-6-2-6-6"/>`,
@@ -48,6 +57,11 @@ const MODE_META: Array<{
     k: "fast",
     name: "Fast",
     tag: "Score-only, 2-part recipes",
+    about: [
+      "A quick game that's all about the score.",
+      "Only short recipes are in play, and there are no chapters or collection to worry about.",
+      "Chain combines and beat your best.",
+    ],
     tier: "P",
     // Lightning bolt
     picto: `<path class="k" d="M18 3l-11 15h7l-2 11 11-15h-7z"/>`,
@@ -56,6 +70,11 @@ const MODE_META: Array<{
     k: "daily",
     name: "Daily",
     tag: "Same for everyone · one go",
+    about: [
+      "One puzzle a day, the same for everyone.",
+      "Make everything on today's list in as few turns as you can. Fewer turns ranks higher.",
+      "Bonus items are optional. They only break ties.",
+    ],
     tier: "C",
     // Calendar
     picto: `<rect class="b" x="5" y="7" width="22" height="22" rx="2"/><path class="l" d="M5 13h22M10 4v6M22 4v6"/><rect class="k" x="10" y="17" width="4" height="4"/>`,
@@ -175,81 +194,85 @@ export function ModeThemePicker({
       className="cbmtp"
     >
       <style>{`
-        .cbmtp .cbmtpRow {
-          display: flex;
-          gap: 10px;
-          overflow-x: auto;
-          padding: 2px 2px 8px;
-          scroll-snap-type: x proximity;
-          -webkit-overflow-scrolling: touch;
-        }
-        .cbmtp .cbmtpRow::-webkit-scrollbar { height: 6px; }
-        .cbmtp .cbmtpRow::-webkit-scrollbar-thumb {
-          background: var(--line);
-          border-radius: 3px;
-        }
-        /* Mode row: fit all tiles across the available width without
-           horizontal scroll. Each tile takes an equal share. */
-        .cbmtp .cbmtpModeRow {
-          display: grid;
-          grid-template-columns: repeat(var(--cbmtpModeCount, 3), minmax(0, 1fr));
-          gap: 8px;
-          padding: 2px 2px 8px;
-        }
-        .cbmtp .cbmtpTile {
-          flex: 0 0 auto;
-          min-width: 120px;
-          max-width: 160px;
-          scroll-snap-align: start;
+        /* T-0402: modes and themes are a single column of rows (icon,
+           title, one-line description, radio dot), like the More menu. */
+        .cbmtp .cbmtpList {
           display: flex;
           flex-direction: column;
+          gap: 6px;
+          width: 100%;
+          padding: 2px;
+          box-sizing: border-box;
+        }
+        .cbmtp .cbmtpTile {
+          position: relative;
+          display: grid;
+          grid-template-columns: auto minmax(0, 1fr) auto;
           align-items: center;
-          gap: 4px;
-          padding: 10px 8px 8px;
+          column-gap: 12px;
+          width: 100%;
+          min-height: 54px;
+          padding: 7px 12px 7px 9px;
+          box-sizing: border-box;
           border: 2px solid var(--ink);
-          border-radius: 4px;
+          border-radius: 6px;
           background: var(--surface);
           color: var(--ink);
           font: inherit;
+          text-align: left;
           cursor: pointer;
-          box-shadow: 3px 3px 0 var(--ink);
-          transition: transform .1s;
-          text-align: center;
+          box-shadow: 2px 2px 0 var(--ink);
+          transition: transform .1s, box-shadow .1s;
         }
-        /* Mode-row tiles: no fixed width — shrink to fit the grid cell. */
-        .cbmtp .cbmtpTileFit {
-          min-width: 0;
-          max-width: none;
-          padding: 8px 4px 6px;
-        }
-        .cbmtp .cbmtpTileFit b { font-size: 12px; }
-        .cbmtp .cbmtpTileFit .t { font-size: 10px; }
-        .cbmtp .cbmtpTile:hover {
+        .cbmtp .cbmtpTile .ic { width: 34px; height: 34px; }
+        .cbmtp .cbmtpList[aria-label="Mode"] .cbmtpTile { min-height: 48px; }
+        .cbmtp .cbmtpTile:hover:not(:disabled) {
           transform: translate(-1px,-1px);
-          box-shadow: 4px 4px 0 var(--ink);
+          box-shadow: 3px 3px 0 var(--ink);
+        }
+        .cbmtp .cbmtpTxt { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+        .cbmtp .cbmtpTile b { font-size: 15px; line-height: 1.2; }
+        .cbmtp .cbmtpTile .t {
+          font-size: 12.5px;
+          line-height: 1.3;
+          color: var(--muted);
+          display: -webkit-box;
+          -webkit-line-clamp: 2;
+          -webkit-box-orient: vertical;
+          overflow: hidden;
+        }
+        .cbmtp .cbmtpNow {
+          margin-left: 6px;
+          padding: 1px 5px;
+          border-radius: 3px;
+          background: var(--soft);
+          color: var(--muted);
+          font-family: var(--mono);
+          font-size: 9.5px;
+          font-weight: 400;
+          letter-spacing: .06em;
+          text-transform: uppercase;
+          vertical-align: 2px;
+        }
+        .cbmtp .cbmtpDot {
+          width: 18px;
+          height: 18px;
+          box-sizing: border-box;
+          border: 2px solid var(--ink);
+          border-radius: 50%;
+          opacity: .45;
         }
         .cbmtp .cbmtpTile.on {
-          background: var(--ink);
-          color: var(--bg);
-        }
-        .cbmtp .cbmtpTile.on .t { color: inherit; opacity: .75; }
-        /* Actively-running mode/theme. Purple fill matches the "Restart
-           current run" button below — one visual language for "what's
-           playing right now". Wins over .on when both apply (user hasn't
-           changed their selection yet), so the current tile stays purple
-           by default and only flips to ink when another tile gets picked. */
-        .cbmtp .cbmtpTile.current {
-          background: var(--accent);
-          color: #fff;
           border-color: var(--accent);
+          background: color-mix(in srgb, var(--accent) 12%, var(--surface));
+          box-shadow: 2px 2px 0 var(--accent);
         }
-        .cbmtp .cbmtpTile.current .t { color: inherit; opacity: .85; }
-        .cbmtp .cbmtpTile:disabled {
-          opacity: .4;
-          cursor: not-allowed;
+        .cbmtp .cbmtpTile.on .cbmtpDot {
+          opacity: 1;
+          border-color: var(--accent);
+          background: radial-gradient(circle, var(--accent) 0 4px, transparent 4.5px);
         }
-        .cbmtp .cbmtpTile b { font-size: 13px; line-height: 1.1; }
-        .cbmtp .cbmtpTile .t { font-size: 11px; color: var(--muted); line-height: 1.2; }
+        .cbmtp .cbmtpTile:disabled { opacity: .4; cursor: not-allowed; }
         .cbmtp .k {
           display: block;
           font-size: 11px;
@@ -262,10 +285,7 @@ export function ModeThemePicker({
           margin-top: 14px;
           width: 100%;
         }
-        /* T-0217 slice 3: completion mark on themes the signed-in user has
-           finished at the current collection_version. Corner chip, ink pill,
-           quiet so it doesn't steal from the selected state. */
-        .cbmtp .cbmtpTile.done { position: relative; }
+        /* T-0217 slice 3: completion mark on finished themes. */
         .cbmtp .cbmtpTileDone {
           position: absolute;
           top: -6px;
@@ -282,79 +302,74 @@ export function ModeThemePicker({
           pointer-events: none;
           border: 1.5px solid var(--bg);
         }
-        .cbmtp .cbmtpTile.on .cbmtpTileDone {
-          background: var(--bg);
-          color: var(--ink);
-          border-color: var(--ink);
+        /* The tutorial isn't a mode you confirm; it starts at once. */
+        .cbmtp .cbmtpTutLink {
+          display: inline-flex;
+          align-items: center;
+          gap: 6px;
+          align-self: center;
+          margin-top: 10px;
+          padding: 6px 10px;
+          border: 0;
+          border-radius: 4px;
+          background: none;
+          color: var(--fg);
+          font: inherit;
+          font-size: 13.5px;
+          font-weight: 600;
+          text-decoration: underline;
+          text-underline-offset: 3px;
+          cursor: pointer;
         }
-        .cbmtp .cbmtpTile.current .cbmtpTileDone {
-          background: #fff;
-          color: var(--accent);
-          border-color: #fff;
+        .cbmtp .cbmtpTutLink:hover { background: var(--soft); }
+        .cbmtp .cbmtpTutLink svg {
+          width: 16px;
+          height: 16px;
+          fill: none;
+          stroke: currentColor;
+          stroke-width: 1.8;
+          stroke-linejoin: round;
         }
-        /* Tutorial card accent: matches the amber glow used by the live
-           tutorial overlay (see .cbtut-overlay-spotlight in globals.css),
-           so the "Learn" surface reads as the same visual language. */
-        .cbmtp .cbmtpTutorial {
-          border-color: var(--accent, #ffb800);
-          box-shadow: 3px 3px 0 var(--accent, #ffb800);
-        }
-        .cbmtp .cbmtpTutorial:hover {
-          box-shadow: 4px 4px 0 var(--accent, #ffb800);
+        @media (max-height: 640px) {
+          .cbmtp .cbmtpTile { min-height: 46px; padding: 4px 12px 4px 8px; }
+          .cbmtp .cbmtpTile .ic { width: 30px; height: 30px; }
+          .cbmtp .cbmtpTile .t { -webkit-line-clamp: 1; }
+          .cbmtp .k { margin: 6px 2px 4px; }
+          .cbmtp .cbmtpConfirm { margin-top: 10px; }
+          .cbmtp .cbmtpTutLink { margin-top: 4px; padding: 4px 10px; }
         }
       `}</style>
 
       <span className="k">Mode</span>
-      <div
-        className="cbmtpModeRow"
-        aria-label="Mode"
-        style={{ ["--cbmtpModeCount" as string]: visibleModes.length + (onStartTutorial ? 1 : 0) }}
-      >
+      <div className="cbmtpList" role="radiogroup" aria-label="Mode">
         {visibleModes.map((m) => {
           const on = mode === m.k;
           const isCurrent = currentPickerMode === m.k;
           const dailyUnavailable = m.k === "daily" && dailyManifestEmpty;
-          const tag = dailyUnavailable ? "Check back tomorrow" : m.tag;
+          const tag = "Check back tomorrow";
           return (
             <button
               key={m.k}
               type="button"
               role="radio"
               aria-checked={on}
-              aria-label={`Mode: ${m.name}${isCurrent ? ", currently playing" : ""}${dailyUnavailable ? ", unavailable today" : ""}`}
-              className={`cbmtpTile cbmtpTileFit${isCurrent ? " current" : on ? " on" : ""}`}
+              aria-label={`Mode: ${m.name}, ${m.tag}${isCurrent ? ", currently playing" : ""}${dailyUnavailable ? ", unavailable today" : ""}`}
+              className={`cbmtpTile${on ? " on" : ""}`}
               onClick={() => setMode(m.k)}
               disabled={dailyUnavailable}
             >
               <Pictogram name={`mode:${m.k}`} tier={m.tier} kind="object" pictogram={m.picto} />
-              <b>{m.name}</b>
-              <span className="t">{tag}</span>
+              <span className="cbmtpTxt">
+                <b>
+                  {m.name}
+                  {isCurrent && <span className="cbmtpNow">Playing</span>}
+                </b>
+                {dailyUnavailable && <span className="t">{tag}</span>}
+              </span>
+              <span className="cbmtpDot" aria-hidden="true" />
             </button>
           );
         })}
-        {onStartTutorial && (
-          <button
-            type="button"
-            className={`cbmtpTile cbmtpTileFit cbmtpTutorial${currentPickerMode === "tutorial" ? " current" : ""}`}
-            onClick={() => {
-              onStartTutorial();
-              onDismiss();
-            }}
-            aria-label={`${tutorialSeen ? "Replay tutorial" : "Start tutorial"}${currentPickerMode === "tutorial" ? ", currently playing" : ""}`}
-          >
-            <Pictogram
-              name="mode:tutorial"
-              tier="M"
-              kind="object"
-              // Open book pictogram.
-              pictogram={`<path class="b" d="M4 7v18l12-3 12 3V7l-12 3z"/><path class="l" d="M16 10v18"/>`}
-            />
-            <b>Tutorial</b>
-            <span className="t">
-              {tutorialSeen ? "Replay the tutorial." : "New? Learn the basics."}
-            </span>
-          </button>
-        )}
       </div>
 
       <span className="k">
@@ -365,7 +380,7 @@ export function ModeThemePicker({
           </span>
         )}
       </span>
-      <div className="cbmtpRow" role="radiogroup" aria-label="Theme">
+      <div className="cbmtpList" role="radiogroup" aria-label="Theme">
         {themes.length === 0 && (
           <span style={{ padding: 10, fontSize: 13, color: "var(--muted)" }}>
             No themes published yet.
@@ -389,7 +404,7 @@ export function ModeThemePicker({
               type="button"
               role="radio"
               aria-checked={on}
-              className={`cbmtpTile${isCurrent ? " current" : on ? " on" : ""}${done ? " done" : ""}`}
+              className={`cbmtpTile${on ? " on" : ""}`}
               onClick={() => setTheme(t.code)}
               disabled={dim}
               aria-label={`${done ? `${t.label}, completed` : t.label}${isCurrent ? ", currently playing" : ""}`}
@@ -403,8 +418,14 @@ export function ModeThemePicker({
                 kind="object"
                 pictogram={t.pictogram ?? DEFAULT_THEME_PICTO}
               />
-              <b>{t.label}</b>
-              <span className="t">{t.description ?? ""}</span>
+              <span className="cbmtpTxt">
+                <b>
+                  {t.label}
+                  {isCurrent && <span className="cbmtpNow">Playing</span>}
+                </b>
+                {t.description && <span className="t">{t.description}</span>}
+              </span>
+              <span className="cbmtpDot" aria-hidden="true" />
             </button>
           );
         })}
@@ -471,6 +492,21 @@ export function ModeThemePicker({
         </button>
       )}
 
+      {onStartTutorial && currentPickerMode !== "tutorial" && (
+        <button
+          type="button"
+          className="cbmtpTutLink"
+          onClick={() => {
+            onStartTutorial();
+            onDismiss();
+          }}
+        >
+          <svg viewBox="0 0 16 16" aria-hidden="true">
+            <path d="M2 3.5v9.5l6-1.5 6 1.5V3.5L8 5zM8 5v6.5" />
+          </svg>
+          {tutorialSeen ? "Replay the tutorial" : "New here? Play the tutorial"}
+        </button>
+      )}
       <button
         type="button"
         className="cbh cbback"

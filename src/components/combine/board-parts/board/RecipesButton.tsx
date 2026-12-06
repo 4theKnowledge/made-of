@@ -83,7 +83,7 @@ export function RecipesButton({
   }, [n, open]);
 
   return (
-    <div className={`cbrecipes${open && n > 0 ? " open" : ""}`} ref={wrapRef}>
+    <div className={`cbrecipes${open && n > 0 ? " open" : ""}`} ref={wrapRef} data-tour="recipes">
       <button
         type="button"
         className={`cbh cbrecipes-btn${open ? " on" : ""}${n === 0 ? " none" : ""}`}

@@ -32,6 +32,7 @@ export function ReachableColumn({
     return (
       <div
         className="cbreach-col cbreach-col-empty"
+        data-tour="recipes"
         aria-label="No recipes ready to combine with current tiles"
       >
         <div className="cbreach-col-inner">
@@ -48,6 +49,7 @@ export function ReachableColumn({
   return (
     <div
       className="cbreach-col"
+      data-tour="recipes"
       aria-label={`${recipes.length} recipes you can make with current tiles`}
     >
       <div className="cbreach-col-inner">

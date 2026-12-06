@@ -27,6 +27,7 @@ export function Hold({
   onHelper,
   trailing,
   highlight,
+  lock = false,
 }: {
   state: GameState;
   bundle: ThemeBundle;
@@ -62,6 +63,8 @@ export function Hold({
   trailing?: React.ReactNode;
   /** Hold slots holding the active recipe chip's ingredients (T-0397). */
   highlight?: ReadonlySet<number> | null;
+  /** Tutorial rails (T-0400): only highlighted held tiles can be used. */
+  lock?: boolean;
 }) {
   const empty = state.hold.every((v) => v == null);
   const heldCount = state.hold.reduce((n, v) => n + (v == null ? 0 : 1), 0);
@@ -100,6 +103,7 @@ export function Hold({
   if (dragging) classes.push("dragging");
   if (overflow.left) classes.push("ov-l");
   if (overflow.right) classes.push("ov-r");
+  if (lock) classes.push("cblock");
   return (
     <div className="cbholdrow">
       <div

@@ -645,7 +645,9 @@ function dealTrayInner(view: DealerView): Array<string | null> {
   if (view.scripted && view.scripted.length > 0) {
     for (let i = 0; i < view.tray.length; i++) {
       if (view.scripted.length > 0) {
-        view.tray[i] = view.scripted.shift() ?? null;
+        // An empty string scripts an empty slot (T-0400 lessons deal
+        // partial trays).
+        view.tray[i] = view.scripted.shift() || null;
       } else {
         view.tray[i] = pickOne(view);
       }

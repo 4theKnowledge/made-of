@@ -1,5 +1,5 @@
 import React from "react";
-import { WIPE_UNLOCK_CHAPTER, hasPantry, type GameState } from "@/combine/engine";
+import { WIPE_UNLOCK_CHAPTER, hasHistory, type GameState } from "@/combine/engine";
 import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
 
 export type HelperKey =
@@ -36,7 +36,7 @@ export function HelpersButton({
   const wipeUnlocked = state.chapter >= WIPE_UNLOCK_CHAPTER;
   const holdFull = !state.hold.some((v) => v == null);
   const boardEmpty = !state.board.some((v) => v != null);
-  const pantryOn = hasPantry(state.mode);
+  const historyOn = hasHistory(state.mode);
   const helpersLeft =
     state.swaps +
     state.clears +
@@ -44,12 +44,12 @@ export function HelpersButton({
     state.mv +
     state.shore +
     state.pluck +
-    (pantryOn ? state.pulls : 0) +
+    (historyOn ? state.pulls : 0) +
     (wipeUnlocked ? 1 : 0) +
     (canUndo ? 1 : 0);
   const modeActive = clearMode || moveMode || shoreMode || pluckMode;
   return (
-    <div className="cbhelpwrap">
+    <div className="cbhelpwrap" data-tour="helpers">
       <button
         className={`cbh cbhelpbtn${modeActive ? " on" : ""}${helpersOpen ? " open" : ""}`}
         id="cbHelp"
@@ -194,12 +194,12 @@ export function HelpersButton({
           </span>
           <b className="c">{state.pluck}</b>
         </button>
-        {pantryOn && (
+        {historyOn && (
           <button
             type="button"
             className="cbhm"
             onClick={() => onHelper("pull")}
-            disabled={state.pulls === 0 || holdFull || state.pantry.length === 0}
+            disabled={state.pulls === 0 || holdFull || state.history.length === 0}
             aria-label={
               state.pulls === 0
                 ? "Pull used"

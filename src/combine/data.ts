@@ -18,6 +18,7 @@ import type {
   Mode,
   ThemeBundle,
   ThemeKey,
+  ThemeMeta,
 } from "./types";
 
 /** Collect the parts for one of a node's recipes. All four recipe-scoped
@@ -420,6 +421,39 @@ export function buildThemeBundle(
     meta = { ...base_meta, ages: pool.slice(0, effectiveNumAges) };
   }
 
+  const items = new Map<string, CombineItem>();
+  // Adding an item may surface lore parts (e.g. water's hydrogen+oxygen)
+  // that aren't ingredients in this theme; they still need an item view
+  // so the detail card can render them.
+  const queue: string[] = [
+    ...new Set(recipes.map((r) => r.out)),
+    ...new Set(recipes.flatMap((r) => r.all)),
+  ];
+  while (queue.length) {
+    const id = queue.shift()!;
+    if (items.has(id)) continue;
+    const node = snapshot.nodes.get(id);
+    if (!node) continue;
+    const view = makeItemView(node);
+    items.set(id, view);
+    if (view.lore) {
+      for (const p of view.lore) if (!items.has(p)) queue.push(p);
+    }
+  }
+
+  return assembleBundle(meta, recipes, items, dailyConfig);
+}
+
+/** Derive every index Combine needs (outputs, base/mid/terminal, the
+ *  ingredient index, outBand, …) from a recipe list and its item views.
+ *  Shared by the live theme bundles and the fixed tutorial bundle
+ *  (T-0400), so both behave identically on the board. */
+export function assembleBundle(
+  meta: ThemeMeta,
+  recipes: CombineRecipe[],
+  items: Map<string, CombineItem>,
+  dailyConfig: DailyConfig | null = null,
+): ThemeBundle {
   const outputs = new Set<string>(recipes.map((r) => r.out));
   const ingredients = new Set<string>(recipes.flatMap((r) => r.all));
   const tools = new Set<string>(recipes.flatMap((r) => r.with));
@@ -455,23 +489,6 @@ export function buildThemeBundle(
       sameIngredients.set(k, list);
     }
     if (!list.some((q) => q.out === r.out)) list.push(r);
-  }
-
-  const items = new Map<string, CombineItem>();
-  // Adding an item may surface lore parts (e.g. water's hydrogen+oxygen)
-  // that aren't ingredients in this theme; they still need an item view
-  // so the detail card can render them.
-  const queue: string[] = [...outputs, ...ingredients];
-  while (queue.length) {
-    const id = queue.shift()!;
-    if (items.has(id)) continue;
-    const node = snapshot.nodes.get(id);
-    if (!node) continue;
-    const view = makeItemView(node);
-    items.set(id, view);
-    if (view.lore) {
-      for (const p of view.lore) if (!items.has(p)) queue.push(p);
-    }
   }
 
   const outBand = new Map<string, number>();

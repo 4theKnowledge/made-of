@@ -112,8 +112,10 @@ export interface StoredGame {
   mv: number;
   shore: number;
   pluck: number;
-  /** T-0393: pantry pulls + pantry. Optional for older saves. */
+  /** T-0393: pull charges + run history. Optional for older saves. */
   pulls?: number;
+  history?: string[];
+  /** Legacy name for `history`; read-only, never written. */
   pantry?: string[];
   over: boolean;
   newBest: boolean;
@@ -197,7 +199,7 @@ function toStored(state: GameState): StoredGame {
     shore: state.shore,
     pluck: state.pluck,
     pulls: state.pulls,
-    pantry: state.pantry.slice(),
+    history: state.history.slice(),
     over: state.over,
     newBest: state.newBest,
     moves: state.moves,
@@ -430,7 +432,8 @@ export function hydrateGame(s: StoredGame): GameState {
     shore: s.shore,
     pluck: s.pluck ?? 0,
     pulls: s.pulls ?? 0,
-    pantry: s.pantry ? s.pantry.slice() : [],
+    // Saves from before the pantry → history rename carry `pantry`.
+    history: (s.history ?? s.pantry ?? []).slice(),
     over: s.over,
     newBest: s.newBest,
     moves: s.moves,

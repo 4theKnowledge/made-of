@@ -1,154 +1,186 @@
 "use client";
 
-import React, { useEffect, useLayoutEffect, useRef, useState } from "react";
+import React, { useEffect, useLayoutEffect, useState } from "react";
 import { createPortal } from "react-dom";
+import type { GameState } from "@/combine/engine";
 import {
-  TUTORIAL_STEPS,
+  LESSONS,
+  currentStep,
   resolveTip,
-  type TutorialStepId,
+  type TourZone,
+  type TutorialPos,
 } from "@/combine/tutorial";
 
 /**
- * Native tutorial overlay: a glowing outline around the current step's
- * target zone plus an anchored popover with the step copy. No dim scrim —
- * uses the app's warm-accent drop-shadow glow (same vocabulary as the
- * landing hero's attention cue) to pull the player's eye, so the rest of
- * the board stays fully interactive underneath. The whole overlay is
- * `pointer-events: none` except the popover's close button.
+ * Tutorial coach card (T-0400): the current lesson and step, a glow around
+ * the step's target zone, and a button for info steps. Pinned to the top of
+ * the screen (or the bottom when the target is up top) so it never sits on
+ * the cells the player has to use. Tiles and cells for the step are
+ * outlined by the board itself (`highlight` props).
  *
- * Why native instead of a library:
- *  - The player must be able to drag tiles onto the spotlighted zone
- *    during a step. Every off-the-shelf tour library catches clicks on
- *    its scrim for dismissal; for us that was swallowing drops.
- *  - Match the app's visual vocabulary (ink border, hard shadow, Chivo)
- *    without fighting a vendor's chrome.
+ * No scrim: the board stays fully interactive. The rails live in
+ * CombineBoard's `act`; when they reject an action, `nudge` ticks and the
+ * card shakes to pull the eye back to the instruction.
  */
 export function TutorialOverlay({
-  tutorialStep,
-  lastOutName = null,
+  pos,
+  state,
+  nudge,
   paused = false,
+  onNext,
+  onJump,
+  completed,
   onExit,
 }: {
-  tutorialStep: TutorialStepId | null;
-  /** Display name of the most recent combine output in the active
-   *  tutorial run. Dynamic step copy (step 3) interpolates this so the
-   *  popover speaks honestly when the player resolves a multi-output
-   *  recipe (e.g. hydrogen + helium → sun vs star). */
-  lastOutName?: string | null;
-  /** True when a blocking modal is open — the overlay hides so its
-   *  popover doesn't float over the modal. Resumes when paused flips
-   *  back to false. */
+  pos: TutorialPos | null;
+  state: GameState;
+  /** Bumped every time the rails reject an action. */
+  nudge: number;
+  /** True while a blocking modal is open. */
   paused?: boolean;
+  onNext: () => void;
+  /** Start lesson `i` from the top (also used to replay the current one). */
+  onJump: (i: number) => void;
+  /** Lessons the player has finished, for ticks in the lesson list. */
+  completed: ReadonlySet<number>;
   onExit: () => void;
 }) {
   const [rect, setRect] = useState<DOMRect | null>(null);
+  const [listOpen, setListOpen] = useState(false);
+  // Close the lesson list whenever the lesson or step moves on.
+  useEffect(() => {
+    setListOpen(false);
+  }, [pos?.lesson, pos?.step]);
   const [mounted, setMounted] = useState(false);
-  const popoverRef = useRef<HTMLDivElement | null>(null);
 
   useEffect(() => {
     setMounted(true);
   }, []);
 
-  const highlight = tutorialStep ? TUTORIAL_STEPS[tutorialStep].highlight : null;
-  const tip = tutorialStep
-    ? resolveTip(TUTORIAL_STEPS[tutorialStep], { lastOutName })
-    : null;
+  const step = pos ? currentStep(pos) : null;
+  const spot: TourZone | null = step?.spot ?? null;
 
-  // Recompute the target rect on step change, scroll, and resize. Also
-  // observe the target's own size (board + tray shift as the player
-  // interacts). Falls back to a centered popover with no spotlight when
-  // the target isn't found.
   useLayoutEffect(() => {
-    if (!highlight || paused || !tutorialStep) {
+    if (!spot || paused || !pos) {
       setRect(null);
       return;
     }
-    const sel = `[data-tour="${highlight}"]`;
-    const target = document.querySelector<HTMLElement>(sel);
+    // Some zones exist twice (the Recipes column on wide screens, the
+    // Recipes button on phones); use whichever one is showing.
+    const target = [
+      ...document.querySelectorAll<HTMLElement>(`[data-tour="${spot}"]`),
+    ].find((el) => el.getClientRects().length > 0);
     if (!target) {
       setRect(null);
       return;
     }
     const measure = () => setRect(target.getBoundingClientRect());
     measure();
+    // Sheets and cards slide in; measure again once they've settled.
+    const settle = [150, 350].map((ms) => window.setTimeout(measure, ms));
     const ro = new ResizeObserver(measure);
     ro.observe(target);
     window.addEventListener("scroll", measure, true);
     window.addEventListener("resize", measure);
     return () => {
+      settle.forEach((t) => window.clearTimeout(t));
       ro.disconnect();
       window.removeEventListener("scroll", measure, true);
       window.removeEventListener("resize", measure);
     };
-  }, [highlight, tutorialStep, paused]);
+  }, [spot, pos, paused]);
 
-  if (!mounted || paused || !tutorialStep || tutorialStep === "done") return null;
+  if (!mounted || paused || !pos || !step) return null;
 
-  // Spotlight geometry. When there's no rect (no highlight target or
-  // target missing), the popover is bottom-anchored so it's never
-  // off-screen. Otherwise, position the popover below the target by
-  // default, flipping above if there isn't room.
+  const lesson = LESSONS[pos.lesson];
+  const atBottom = spot === "score" || spot === "shelf";
   const pad = 6;
-  let popoverStyle: React.CSSProperties = {
-    position: "fixed",
-    left: "50%",
-    bottom: 16,
-    transform: "translateX(-50%)",
-  };
-  let spotlightStyle: React.CSSProperties | null = null;
-  if (rect) {
-    const vw = window.innerWidth;
-    const vh = window.innerHeight;
-    const popoverEstHeight = 120; // conservative; actual height may differ
-    const spaceBelow = vh - rect.bottom;
-    const placeBelow = spaceBelow > popoverEstHeight + 24 || rect.top < popoverEstHeight + 24;
-    const top = placeBelow ? rect.bottom + 12 : undefined;
-    const bottom = placeBelow ? undefined : vh - rect.top + 12;
-    // Clamp horizontal to viewport.
-    const cx = Math.max(12, Math.min(vw - 12, rect.left + rect.width / 2));
-    popoverStyle = {
-      position: "fixed",
-      left: cx,
-      ...(top != null ? { top } : {}),
-      ...(bottom != null ? { bottom } : {}),
-      transform: "translateX(-50%)",
-    };
-    spotlightStyle = {
-      position: "fixed",
-      left: rect.left - pad,
-      top: rect.top - pad,
-      width: rect.width + pad * 2,
-      height: rect.height + pad * 2,
-      pointerEvents: "none",
-    };
-  }
 
   return createPortal(
-    <div
-      className="cbtut-overlay"
-      aria-live="polite"
-      // Container doesn't catch events — only the close button does.
-      style={{ pointerEvents: "none" }}
-    >
-      {spotlightStyle && (
-        <div className="cbtut-overlay-spotlight" style={spotlightStyle} />
+    <div className="cbtut-overlay" aria-live="polite" style={{ pointerEvents: "none" }}>
+      {rect && (
+        <div
+          className="cbtut-overlay-spotlight"
+          style={{
+            position: "fixed",
+            left: rect.left - pad,
+            top: rect.top - pad,
+            width: rect.width + pad * 2,
+            height: rect.height + pad * 2,
+            pointerEvents: "none",
+          }}
+        />
       )}
       <div
-        ref={popoverRef}
-        className="cbtut-overlay-popover"
+        key={nudge}
+        className={`cbtut-coach${atBottom ? " bottom" : ""}${nudge > 0 ? " nudge" : ""}`}
         role="dialog"
-        aria-label="Tutorial step"
-        style={popoverStyle}
+        aria-label={`Tutorial: ${lesson.title}`}
       >
-        <button
-          type="button"
-          className="cbtut-overlay-close"
-          onClick={onExit}
-          aria-label="Exit tutorial"
-        >
-          ×
-        </button>
-        <p className="cbtut-overlay-body">{tip}</p>
+        <div className="cbtut-coach-head">
+          <span className="cbtut-coach-lesson">
+            {pos.lesson + 1}/{LESSONS.length} · {lesson.title}
+          </span>
+          <span className="cbtut-coach-dots" aria-hidden="true">
+            {lesson.steps.map((_, i) => (
+              <i key={i} className={i < pos.step ? "done" : i === pos.step ? "on" : undefined} />
+            ))}
+          </span>
+          <button
+            type="button"
+            className={`cbtut-coach-lessons${listOpen ? " on" : ""}`}
+            aria-expanded={listOpen}
+            aria-label="Choose a lesson"
+            onClick={() => setListOpen((o) => !o)}
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h0M2.5 8h0M2.5 12h0" />
+            </svg>
+            Lessons
+          </button>
+          <button
+            type="button"
+            className="cbtut-overlay-close"
+            onClick={onExit}
+            aria-label="Exit tutorial"
+          >
+            ×
+          </button>
+        </div>
+        {listOpen ? (
+          <ol className="cbtut-coach-list" aria-label="Lessons">
+            {LESSONS.map((l, i) => (
+              <li key={l.id}>
+                <button
+                  type="button"
+                  className={i === pos.lesson ? "on" : undefined}
+                  aria-current={i === pos.lesson ? "step" : undefined}
+                  onClick={() => onJump(i)}
+                >
+                  <span className="n">{completed.has(i) ? "✓" : i + 1}</span>
+                  {l.title}
+                  {i === pos.lesson && <em>restart</em>}
+                </button>
+              </li>
+            ))}
+          </ol>
+        ) : (
+          <>
+            <p className="cbtut-overlay-body">{resolveTip(step, state)}</p>
+            {step.next && (
+              <div className="cbtut-coach-actions">
+                {pos.step === lesson.steps.length - 1 && (
+                  <button type="button" className="cbh" onClick={() => onJump(pos.lesson)}>
+                    Replay lesson
+                  </button>
+                )}
+                <button type="button" className="cbh cbh-primary" onClick={onNext}>
+                  {step.next}
+                </button>
+              </div>
+            )}
+          </>
+        )}
       </div>
     </div>,
     document.body,

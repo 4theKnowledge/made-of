@@ -312,9 +312,9 @@ export function GlyphShelf() {
   );
 }
 
-/** How-to-play glyph for the pantry (T-0395): a tile you've had, pulled
+/** How-to-play glyph for the history (T-0395): a tile you've had, pulled
  *  into the hold. */
-export function GlyphPantry() {
+export function GlyphHistory() {
   return (
     <span aria-hidden="true" style={{ display: "flex", alignItems: "center", gap: 6 }}>
       <span className="mt sm M">

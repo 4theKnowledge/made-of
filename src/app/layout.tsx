@@ -26,7 +26,10 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   const phKey = process.env.NEXT_PUBLIC_POSTHOG_KEY;
   const phHost = process.env.NEXT_PUBLIC_POSTHOG_HOST;
   return (
-    <html lang="en">
+    // THEME_INIT_SCRIPT sets data-theme on <html> before hydration, so the
+    // attribute legitimately differs from the server render. Suppressing
+    // only affects this element's own attributes, not its children.
+    <html lang="en" suppressHydrationWarning>
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
         <PictogramScript />

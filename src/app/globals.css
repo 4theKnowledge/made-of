@@ -959,15 +959,15 @@ a.btn.primary{color:var(--bg)}
 .cbshelf-slots{display:inline-flex;align-items:center;gap:5px;flex-wrap:nowrap;min-width:0;flex:1 1 auto}
 .cbshelf-tally{position:sticky;right:0;flex:0 0 auto;display:flex;align-items:center;gap:7px;white-space:nowrap;padding:0 4px 0 18px;margin-left:auto;background:linear-gradient(to right, transparent, var(--bg) 14px);pointer-events:none;transition:opacity 120ms ease}
 .cbhold.dragging .cbshelf-tally{opacity:0}
-/* Pantry strip (T-0397): the tally is a solid end cap beside the tiles, not
+/* History strip (T-0397): the tally is a solid end cap beside the tiles, not
    an overlay on top of them. Tiles are newest first, so the ones clipped at
-   the right edge are the oldest; the whole row opens the pantry. */
-.cbshelf.cbshelf-pantry{overflow:visible;-webkit-mask-image:none;mask-image:none}
+   the right edge are the oldest; the whole row opens the history. */
+.cbshelf.cbshelf-history{overflow:visible;-webkit-mask-image:none;mask-image:none}
 /* Clip sideways only, and pad the row's box (cancelled by negative margins,
    so nothing moves) so the corner star badges sit inside it: neither the
    clip nor the edge-fade mask cuts them off. */
-.cbshelf-pantry .cbshelf-slots{overflow-x:clip;overflow-y:visible;padding:7px 0 7px 7px;margin:-7px 0 -7px -7px;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 16px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 16px),transparent)}
-.cbshelf-pantry .cbshelf-tally{position:static;background:none;margin-left:0;padding:0 0 0 8px;gap:5px;border-left:1.5px solid color-mix(in srgb, var(--ink) 15%, transparent)}
+.cbshelf-history .cbshelf-slots{overflow-x:clip;overflow-y:visible;padding:7px 0 7px 7px;margin:-7px 0 -7px -7px;-webkit-mask-image:linear-gradient(to right,#000 calc(100% - 16px),transparent);mask-image:linear-gradient(to right,#000 calc(100% - 16px),transparent)}
+.cbshelf-history .cbshelf-tally{position:static;background:none;margin-left:0;padding:0 0 0 8px;gap:5px;border-left:1.5px solid color-mix(in srgb, var(--ink) 15%, transparent)}
 .cbshelf-open{font-family:var(--mono);font-size:15px;line-height:1;color:var(--muted)}
 .cbshelf-tally em{font-style:normal}
 .cbslot{position:relative;flex:none;width:30px;height:30px;box-sizing:border-box;border:1.5px solid var(--pk);border-radius:3px;background:var(--fill);box-shadow:1.5px 1.5px 0 var(--pk);display:grid;place-items:center;color:#111417;cursor:pointer;padding:0;font:inherit;-webkit-tap-highlight-color:transparent;-webkit-touch-callout:none;-webkit-user-select:none;user-select:none}
@@ -983,10 +983,10 @@ a.btn.primary{color:var(--bg)}
  * the shelf directly at full width. T-0334. */
 .cbhistrow{display:flex;gap:6px;align-items:stretch}
 .cbhistrow > *{flex:1 1 0;min-width:0}
-.cbshelf-pantry{cursor:pointer;-webkit-tap-highlight-color:transparent}
-.cbshelf-pantry:hover{border-color:color-mix(in srgb, var(--ink) 45%, transparent)}
-.cbshelf-pantry:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
-.cbshelf-pantry .cbslot{cursor:pointer}
+.cbshelf-history{cursor:pointer;-webkit-tap-highlight-color:transparent}
+.cbshelf-history:hover{border-color:color-mix(in srgb, var(--ink) 45%, transparent)}
+.cbshelf-history:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cbshelf-history .cbslot{cursor:pointer}
 .cbshelf .cbslot.had{opacity:.55;filter:saturate(.5)}
 .cbhistrow-finds{position:relative;display:flex;align-items:center;gap:5px;min-height:34px;padding:4px 6px;border:1.5px solid color-mix(in srgb, var(--ink) 20%, transparent);border-radius:4px;background:var(--surface);overflow-x:auto;overflow-y:hidden;scrollbar-width:thin;cursor:pointer;-webkit-tap-highlight-color:transparent;font:inherit;color:inherit;text-align:left;-webkit-mask-image:linear-gradient(to right, #000, #000 18px, #000 calc(100% - 18px), #000);mask-image:linear-gradient(to right, #000, #000 18px, #000 calc(100% - 18px), #000)}
 .cbhistrow-finds:hover{background:color-mix(in srgb, var(--ink) 6%, var(--surface))}
@@ -1770,7 +1770,7 @@ a.btn.primary{color:var(--bg)}
 @keyframes rsheet-fade{from{opacity:0}to{opacity:1}}
 @media (max-width: 600px){
   /* Every dialog (sheets, centred cards, the choice picker) uses the same
-     phone cap, including ones (journey, pantry) that set their own desktop
+     phone cap, including ones (journey, history) that set their own desktop
      max-height. */
   .rsheet.rsheet,.cbover.cbover,.cbchoose.cbchoose{max-height:88dvh}
   .rsheet{
@@ -1913,14 +1913,17 @@ a.btn.primary{color:var(--bg)}
 .cbmanifest-tile-found .ic{opacity:.7}
 .cbmanifest-tile-found .cbmanifest-name{color:color-mix(in srgb, #111417 70%, transparent)}
 .cbmanifest-tile-missed{opacity:.45;filter:saturate(.3)}
+.cbmanifest-tile.unlock{outline:2px solid var(--accent);outline-offset:2px}
+.cbmanifest-tile .cbunlock-star{position:absolute;top:-6px;left:-6px;min-width:15px;height:15px;padding:0 3px;box-sizing:border-box;border-radius:8px;background:var(--accent);color:#fff;font-size:10px;font-weight:700;line-height:15px;text-align:center;pointer-events:none;z-index:2}
+.cbmanifest-count{position:absolute;top:4px;right:4px;min-width:17px;height:17px;padding:0 4px;box-sizing:border-box;border-radius:9px;background:#111417;color:#fff;font-family:var(--mono);font-size:10.5px;font-weight:700;line-height:17px;text-align:center;white-space:nowrap}
 .cbmanifest-check,.cbmanifest-cross{position:absolute;top:-6px;right:-6px;min-width:18px;height:18px;padding:0 4px;box-sizing:border-box;border-radius:9px;background:#111417;color:#fff;font-family:var(--mono);font-size:11px;font-weight:700;line-height:18px;text-align:center;box-shadow:0 0 0 1.5px var(--bg)}
 .cbmanifest-cross{background:#6a6f74}
-.cbpantry-tools{display:flex;align-items:stretch;justify-content:flex-end;gap:8px}
-.cbpantry-sort{flex:none;display:inline-flex;border:1.5px solid var(--ink);border-radius:4px;overflow:hidden}
-.cbpantry-sort button{padding:4px 10px;border:0;background:var(--surface);color:var(--ink);font:inherit;font-family:var(--mono);font-size:11px;letter-spacing:.04em;text-transform:uppercase;cursor:pointer}
-.cbpantry-sort button + button{border-left:1.5px solid var(--ink)}
-.cbpantry-sort button.on{background:var(--ink);color:var(--bg)}
-.cbpantry-search{flex:1 1 auto;min-width:0;width:auto;box-sizing:border-box;padding:8px 10px;font:inherit;font-size:14px;border:1.5px solid var(--ink);border-radius:4px;background:var(--surface);color:var(--ink)}
+.cbhistory-tools{display:flex;align-items:stretch;justify-content:flex-end;gap:8px}
+.cbhistory-sort{flex:none;display:inline-flex;border:1.5px solid var(--ink);border-radius:4px;overflow:hidden}
+.cbhistory-sort button{padding:4px 10px;border:0;background:var(--surface);color:var(--ink);font:inherit;font-family:var(--mono);font-size:11px;letter-spacing:.04em;text-transform:uppercase;cursor:pointer}
+.cbhistory-sort button + button{border-left:1.5px solid var(--ink)}
+.cbhistory-sort button.on{background:var(--ink);color:var(--bg)}
+.cbhistory-search{flex:1 1 auto;min-width:0;width:auto;box-sizing:border-box;padding:8px 10px;font:inherit;font-size:14px;border:1.5px solid var(--ink);border-radius:4px;background:var(--surface);color:var(--ink)}
 .cbmanifest-star{background:var(--surface);color:var(--ink);box-shadow:0 0 0 1.5px var(--ink)}
 .cbmanifest-label{margin:8px 0 0;font-family:var(--mono);font-size:11px;letter-spacing:.04em;text-transform:uppercase;color:var(--muted)}
 @media (max-width:420px){
@@ -1994,7 +1997,7 @@ a.btn.primary{color:var(--bg)}
 .cbchip .ic.el b{font-size:calc(var(--chip-ic) * 0.55);line-height:1}
 .cbchip i{font-style:normal;font-weight:800}
 .cbchip em{font-style:normal;line-height:1}
-.cbchip .q{border-style:dashed;color:var(--muted);padding:var(--chip-pad-y) var(--chip-pad-x)}
+.cbchip .q{border-style:dashed;color:var(--muted);background:transparent;justify-content:center;box-sizing:border-box;height:calc(var(--chip-ic) + 2 * var(--chip-pad-y) + 3px);min-width:calc(var(--chip-ic) + 2 * var(--chip-pad-y) + 3px);padding:0 5px;font-family:var(--mono);font-weight:600}
 /* Size variants */
 .cbchip-sm{--chip-ic:18px;--chip-pad-x:6px;--chip-pad-l:3px;--chip-font:12px;--chip-gap:4px 6px}
 .cbchip-xs{--chip-ic:16px;--chip-pad-x:6px;--chip-pad-l:3px;--chip-font:12px;--chip-gap:4px 6px;--chip-chipgap:4px}
@@ -3579,7 +3582,9 @@ a.btn.primary{color:var(--bg)}
    and interactive during a step while pulling the eye to the active
    zone. Container is pointer-events: none so only the close button
    catches events. */
-.cbtut-overlay{position:fixed;inset:0;z-index:95}
+/* Above sheets (.rsheet is 301): lessons run over the history and the
+   detail card (T-0400). Blocking modals pause the overlay instead. */
+.cbtut-overlay{position:fixed;inset:0;z-index:310}
 .cbtut-overlay-spotlight{
   border:2.5px solid var(--accent, #ffb800);
   border-radius:8px;
@@ -3624,6 +3629,75 @@ a.btn.primary{color:var(--bg)}
 }
 .cbtut-overlay-close:hover,
 .cbtut-overlay-close:focus-visible{color:var(--fg)}
+/* First-visit mode intro (T-0402). */
+.cbmodeintro-in{display:flex;flex-direction:column;gap:14px;width:100%;text-align:left}
+.cbmodeintro-head{display:flex;align-items:center;gap:12px}
+.cbmodeintro-head .ic{width:44px;height:44px;flex:none}
+.cbmodeintro-k{display:block;font-family:var(--mono);font-size:10.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.cbmodeintro-head h3{margin:2px 0 0;font-size:22px;line-height:1.1}
+.cbmodeintro-in ul{margin:0;padding:0 0 0 18px;display:flex;flex-direction:column;gap:8px}
+.cbmodeintro-in li{font-size:15px;line-height:1.45;color:var(--fg)}
+.cbmodeintro-in .cbh-primary{align-self:stretch;min-height:44px}
+/* Tutorial rails (T-0400): tray / hold tiles the current step doesn't
+   name are dimmed and can't be picked up. */
+.cbtray.cblock .cbp:not(.hl):not(.empty),
+.cbhold.cblock .cbslot:not(.hl):not(.cbslot-ph){opacity:.35;pointer-events:none;filter:grayscale(.6)}
+.cbtray.cblock .cbp.hl:not(.sel){animation:cbtutPick 1.4s ease-in-out infinite}
+@keyframes cbtutPick{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+@media (prefers-reduced-motion: reduce){.cbtray.cblock .cbp.hl:not(.sel){animation:none}}
+.cbmanifest-tile.cblocked{opacity:.35;pointer-events:none;filter:grayscale(.6)}
+.cbh.cbguide{outline:3px solid var(--accent);outline-offset:3px;animation:cbtutGlow 1.6s ease-in-out infinite}
+.cbmanifest-tile.cbguide{outline:3px solid var(--accent);outline-offset:3px;animation:cbtutPick 1.4s ease-in-out infinite}
+@media (prefers-reduced-motion: reduce){.cbmanifest-tile.cbguide,.cbh.cbguide{animation:none}}
+/* Tutorial coach card (T-0400): pinned to the top (or bottom when the
+   step points at something up top) so it never covers the cells the
+   player needs. Shakes when the rails reject an off-script action. */
+.cbtut-coach{
+  position:fixed;
+  left:50%;
+  top:calc(8px + env(safe-area-inset-top, 0px));
+  transform:translateX(-50%);
+  z-index:311;
+  width:min(420px, calc(100vw - 20px));
+  box-sizing:border-box;
+  padding:8px 12px 10px;
+  border:2.5px solid var(--ink);
+  border-radius:6px;
+  background:var(--bg);
+  box-shadow:4px 4px 0 var(--ink);
+  font-family:var(--body);
+  pointer-events:auto;
+  animation:mdin .18s ease-out;
+}
+.cbtut-coach.bottom{top:auto;bottom:calc(10px + env(safe-area-inset-bottom, 0px))}
+.cbtut-coach.nudge{animation:cbtutNudge .38s ease-in-out}
+.cbtut-coach-head{display:flex;align-items:center;gap:8px;min-height:22px;margin-bottom:4px}
+.cbtut-coach-lesson{min-width:0;font-family:var(--mono);font-size:10.5px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cbtut-coach-lessons{display:inline-flex;align-items:center;gap:5px;flex:none;height:28px;padding:0 9px;border:1.5px solid var(--ink);border-radius:999px;background:var(--bg);color:var(--fg);font:inherit;font-size:12.5px;font-weight:700;cursor:pointer}
+.cbtut-coach-lessons:hover,.cbtut-coach-lessons.on{background:var(--ink);color:var(--bg)}
+.cbtut-coach-lessons svg{width:13px;height:13px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round}
+.cbtut-coach-list{list-style:none;margin:4px 0 0;padding:0;display:flex;flex-direction:column;gap:2px}
+.cbtut-coach-list button{display:flex;align-items:center;gap:10px;width:100%;min-height:36px;padding:4px 6px;border:0;border-radius:6px;background:none;color:var(--fg);font:inherit;font-size:14px;text-align:left;cursor:pointer}
+.cbtut-coach-list button:hover{background:var(--soft)}
+.cbtut-coach-list button.on{background:var(--soft);font-weight:700}
+.cbtut-coach-list .n{display:inline-grid;place-items:center;width:22px;height:22px;flex:none;border:1.5px solid var(--ink);border-radius:50%;font-family:var(--mono);font-size:11px;font-weight:400}
+.cbtut-coach-list button.on .n{background:var(--accent);border-color:var(--accent);color:var(--bg)}
+.cbtut-coach-list em{margin-left:auto;font-style:normal;font-family:var(--mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
+.cbtut-coach-dots{display:flex;gap:4px;margin-left:auto;flex:none}
+@media (max-width:360px){.cbtut-coach-dots{display:none}.cbtut-coach-lessons{margin-left:auto}}
+.cbtut-coach-dots i{width:6px;height:6px;border-radius:50%;border:1.5px solid var(--ink);box-sizing:border-box;opacity:.35}
+.cbtut-coach-dots i.done{background:var(--ink);opacity:.35}
+.cbtut-coach-dots i.on{background:var(--accent);opacity:1}
+.cbtut-coach .cbtut-overlay-close{position:static;flex:none;margin-right:-4px}
+.cbtut-coach .cbtut-overlay-body{font-size:14.5px;line-height:1.4}
+.cbtut-coach-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}
+@keyframes cbtutNudge {
+  0%,100% {transform:translateX(-50%)}
+  20% {transform:translateX(calc(-50% - 7px))}
+  40% {transform:translateX(calc(-50% + 6px))}
+  60% {transform:translateX(calc(-50% - 4px))}
+  80% {transform:translateX(calc(-50% + 2px))}
+}
 @keyframes cbtutGlow {
   0%,100% {
     box-shadow:
@@ -3641,4 +3715,5 @@ a.btn.primary{color:var(--bg)}
 @media (prefers-reduced-motion: reduce){
   .cbtut-overlay-spotlight{animation:none}
   .cbtut-overlay-popover{animation:none}
+  .cbtut-coach,.cbtut-coach.nudge{animation:none}
 }

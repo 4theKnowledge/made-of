@@ -10,7 +10,7 @@ import React, {
 import {
   hasHelperMove,
   hasOrganicFinishingMove,
-  hasPantry,
+  hasHistory,
   newGame,
   reduce,
   WIPE_UNLOCK_CHAPTER,
@@ -48,13 +48,18 @@ import { useCollection } from "@/combine/useCollection";
 import { useCombineRun, type ReconcileEvent } from "@/combine/useCombineRun";
 import { useReactions } from "@/combine/useReactions";
 import {
-  type TutorialStepId,
+  LESSONS,
+  type TutorialPos,
+  type TutorialSignal,
+  advanceStep,
+  currentStep,
   hasSeenTutorialLocal,
+  lessonState,
   markTutorialSeenLocal,
-  nextStep as tutorialNextStep,
-  resolveTutorialDeck,
-  tutorialPlayableOn,
+  signalStep,
+  tutorialAllows,
 } from "@/combine/tutorial";
+import { tutorialBundle } from "@/combine/tutorial-bundle";
 import { TutorialOverlay } from "@/components/combine/TutorialOverlay";
 import {
   dailyShareQuery,
@@ -86,7 +91,7 @@ import {
   GlyphCrumble,
   GlyphDrag,
   GlyphGlow,
-  GlyphPantry,
+  GlyphHistory,
   GlyphShelf,
   OnboardingDemo,
 } from "@/components/combine/board-parts/onboarding";
@@ -98,7 +103,7 @@ import {
   HintToast,
 } from "@/components/combine/board-parts/toasts";
 import { cap } from "@/lib/taxonomy";
-import { PantrySheet } from "@/components/combine/board-parts/overlays/PantrySheet";
+import { HistorySheet } from "@/components/combine/board-parts/overlays/HistorySheet";
 import {
   FeedbackSheet,
   type FeedbackPrefill,
@@ -113,6 +118,11 @@ import { GameOverCard } from "@/components/combine/board-parts/overlays/GameOver
 import { DebugPanel } from "@/components/combine/board-parts/overlays/DebugPanel";
 import { SoundMenu } from "@/components/combine/board-parts/overlays/SoundMenu";
 import { ModeThemePicker } from "@/components/combine/board-parts/overlays/ModeThemePicker";
+import {
+  ModeIntro,
+  markModeIntroSeen,
+  modeIntroSeen,
+} from "@/components/combine/board-parts/overlays/ModeIntro";
 import { ChapterBar } from "@/components/combine/board-parts/board/ChapterBar";
 import { HistoryRow } from "@/components/combine/board-parts/board/HistoryRow";
 import { Board } from "@/components/combine/board-parts/board/Board";
@@ -278,6 +288,8 @@ export function CombineBoard({
   const pickBundle = useCallback(
     (theme: ThemeKey, mode: Mode, daily: string | null): ThemeBundle => {
       if (mode === "fast") return fastBundles[theme];
+      // The tutorial runs on its own fixed bundle (T-0400).
+      if (mode === "tutorial") return tutorialBundle();
       if (daily) return dailyBundles[theme];
       return bundles[theme];
     },
@@ -483,24 +495,13 @@ export function CombineBoard({
       return;
     }
     if (initialMode === "tutorial") {
-      // Deep-link into the tutorial. Spawns a fresh scripted run on the
-      // endless bundle and primes the step FSM at "welcome". Never
-      // resumed — tutorial saves aren't persisted.
-      const b = bundles[activeTheme];
-      const deck = b ? resolveTutorialDeck(b) : [];
-      if (b && tutorialPlayableOn(b) && deck.length > 0) {
-        setState(
-          newGame(activeTheme, b, {
-            mode: "tutorial",
-            size: 6,
-            scripted: deck,
-          }).state,
-        );
-        setTutorialStep("welcome");
-        setTutorialNudgeOpen(false);
-        return;
-      }
-      // Data drift: fall through to the normal resume path.
+      // Deep-link into the tutorial: lesson 1 on the fixed tutorial
+      // bundle. Never resumed (tutorial runs aren't persisted). Exiting
+      // starts a fresh endless run since there's nothing to go back to.
+      setState(lessonState(0, activeTheme));
+      setTut({ lesson: 0, step: 0 });
+      setTutorialNudgeOpen(false);
+      return;
     }
     const today = todayKey();
     if (themeFromUrl) {
@@ -720,8 +721,8 @@ export function CombineBoard({
   const [shoreMode, setShoreMode] = useState(false);
   // Pluck-mode: next tap on a board tile lifts it into hold.
   const [pluckMode, setPluckMode] = useState(false);
-  // Pantry picker (T-0393): pull something you've had into hold.
-  const [pantryOpen, setPantryOpen] = useState(false);
+  // History picker (T-0393): pull something you've had into hold.
+  const [historyOpen, setHistoryOpen] = useState(false);
   // Wipe-board confirmation dialog.
   const [wipeConfirm, setWipeConfirm] = useState(false);
   // End-run confirmation dialog — endless/fast only, see engine `finish`.
@@ -917,12 +918,15 @@ export function CombineBoard({
   // `tutorialNudgeOpen` flag controls the dismissible landing chip shown
   // to first-time players (signed-in: gated by server-read flag; anon:
   // localStorage fallback).
-  const [tutorialStep, setTutorialStep] = useState<TutorialStepId | null>(null);
+  const [tut, setTut] = useState<TutorialPos | null>(null);
   const [tutorialNudgeOpen, setTutorialNudgeOpen] = useState(false);
-  // Display name of the most recent combine output — threaded into
-  // tutorial step 3's copy so it reads truthfully even when the picker
-  // resolves hydrogen+helium to sun instead of star.
-  const [tutorialLastOutName, setTutorialLastOutName] = useState<string | null>(null);
+  // Bumped when the rails reject an action; shakes the coach card.
+  const [tutNudge, setTutNudge] = useState(0);
+  // The run the player was in when they started the tutorial, restored
+  // when they finish or exit it. Null when there's nothing to go back to.
+  const preTutorial = useRef<GameState | null>(null);
+  // Lessons finished this session, ticked in the coach's lesson list.
+  const [tutDone, setTutDone] = useState<ReadonlySet<number>>(() => new Set());
   useEffect(() => {
     // Suppress on server-first paint; also suppress if a run is already
     // scripted (e.g. deep-linked ?m=tutorial — handled separately below).
@@ -1001,11 +1005,11 @@ export function CombineBoard({
   }, [state.daily, state.over, serverStartedAt]);
   const prevOverRef = useRef(false);
   useEffect(() => {
-    if (state.over && !prevOverRef.current && !state.debug) {
+    if (state.over && !prevOverRef.current && !state.debug && state.mode !== "tutorial") {
       setOverCardOpen(true);
     }
     prevOverRef.current = state.over;
-  }, [state.over, state.debug]);
+  }, [state.over, state.debug, state.mode]);
   // Pending clears so overlapping actions don't orphan timers.
   const timers = useRef<number[]>([]);
   useEffect(() => () => {
@@ -1346,37 +1350,16 @@ export function CombineBoard({
   );
 
   // Apply an action: run reduce once, update state, and route events.
-  // Kick off a guided tutorial run: swap state for a fresh tutorial-mode
-  // GameState on the current endless bundle, armed with the scripted deck.
-  // The tutorial never touches save slots or the server run endpoints — it
-  // behaves like a debug session in that regard. Can be triggered from
-  // the landing nudge or the More menu.
+  // Kick off the guided tutorial (T-0400): lesson 1 on the fixed
+  // tutorial bundle. The current run is parked and restored on exit; the
+  // tutorial never touches save slots or the server run endpoints.
   const startTutorial = useCallback(() => {
-    // Tutorial always runs on the default "everything" bundle so the
-    // scripted hydrogen+helium→star chain is guaranteed to exist,
-    // regardless of which theme the player currently has selected.
-    // If "everything" isn't loaded (admin disabled it), fall back to
-    // the active bundle.
-    const b = bundles["everything"] ?? bundles[activeTheme] ?? bundle;
-    const theme = bundles["everything"] ? "everything" : activeTheme;
-    const deck = b ? resolveTutorialDeck(b) : [];
-    if (!b || !tutorialPlayableOn(b) || deck.length === 0) {
-      // Data drift killed the tutorial deck's required tiles — fall
-      // through to the old onboarding demo instead of trapping the
-      // player in a broken tutorial.
-      setOnboardOpen(true);
-      setTutorialNudgeOpen(false);
-      return;
-    }
-    const r = newGame(theme, b, {
-      mode: "tutorial",
-      size: 6,
-      scripted: deck,
-    });
-    setState(r.state);
-    setTutorialStep("welcome");
+    if (state.mode !== "tutorial") preTutorial.current = state;
+    setState(lessonState(0, state.theme));
+    setTut({ lesson: 0, step: 0 });
+    setTutNudge(0);
     setTutorialNudgeOpen(false);
-  }, [bundles, activeTheme, bundle]);
+  }, [state]);
 
   // Dismiss the landing nudge and record the "seen" flag so it doesn't
   // reappear on refresh / future visits. Anon → localStorage; signed-in
@@ -1394,29 +1377,21 @@ export function CombineBoard({
 
   const act = useCallback(
     (action: Action) => {
+      // Tutorial rails (T-0400): each step accepts only the action it
+      // teaches. Anything else is a no-op plus a nudge on the coach card.
+      const onRails = tut != null && state.mode === "tutorial";
+      if (onRails && !tutorialAllows(tut, action, state)) {
+        setTutNudge((n) => n + 1);
+        setSelectedSlot(null);
+        return;
+      }
       const r = reduce(state, bundle, action);
       setState(r.state);
       applyEvents(r.events);
       setSelectedSlot(null);
-      // Tutorial progression — advance the step FSM on real events, and
-      // record the seen flag when we reach `done`. Skip when we aren't in
-      // a tutorial run (`tutorialStep === null`).
-      if (tutorialStep && r.state.mode === "tutorial") {
-        // Capture the latest combine's output name so dynamic step copy
-        // can reference what the player actually made (not what we
-        // assumed they'd make). Walks the batch so a single rapid drop
-        // that both places and combines still updates the name.
-        for (const e of r.events) {
-          if (e.type === "combine") {
-            const name = bundle.items.get(e.out)?.name ?? null;
-            if (name) setTutorialLastOutName(name);
-          }
-        }
-        const next = tutorialNextStep(tutorialStep, r.events, r.state);
-        if (next !== tutorialStep) {
-          setTutorialStep(next);
-          if (next === "done") dismissTutorialNudge();
-        }
+      if (onRails) {
+        const next = advanceStep(tut, r.state);
+        if (next !== tut) setTut(next);
       }
       // Mirror the action to the server if a run is active. The server
       // runs the same reducer on its side at checkpoint time and
@@ -1537,7 +1512,7 @@ export function CombineBoard({
         if (records.length) recordDiscoveries(records);
       }
     },
-    [state, bundle, applyEvents, best, fastBest, bundles, recordDiscoveries, run, tutorialStep, dismissTutorialNudge],
+    [state, bundle, applyEvents, best, fastBest, recordDiscoveries, run, tut],
   );
 
   // Save after every settled state transition. Skip while a choice is open
@@ -2495,7 +2470,7 @@ export function CombineBoard({
         setShoreMode(false);
         setPluckMode(false);
         setSelectedSlot(null);
-        setPantryOpen(true);
+        setHistoryOpen(true);
         return;
       }
       // Undo rewinds the last placement/drop/move. Blocked by the
@@ -2629,6 +2604,8 @@ export function CombineBoard({
   // internally so passing fresh arrays each render is cheap.
   const reactionRecipeIds = useMemo(() => {
     const ids = new Set<string>();
+    // Tutorial tiles are local-only (T-0400): nothing to vote on.
+    if (state.mode === "tutorial") return [];
     if (discovery?.recipeId) ids.add(discovery.recipeId);
     if (infoTile) {
       for (const r of bundle.recipes) {
@@ -2636,10 +2613,10 @@ export function CombineBoard({
       }
     }
     return [...ids];
-  }, [discovery, infoTile, bundle.recipes]);
+  }, [discovery, infoTile, bundle.recipes, state.mode]);
   const reactionItemIds = useMemo(
-    () => (infoTile ? [infoTile] : []),
-    [infoTile],
+    () => (infoTile && state.mode !== "tutorial" ? [infoTile] : []),
+    [infoTile, state.mode],
   );
   const {
     recipeReactions,
@@ -2745,6 +2722,127 @@ export function CombineBoard({
   }, [reachable, reachableActiveId, state.board, state.tray, state.hold]);
   const reachableHighlightCells = reachableHighlight?.board ?? null;
 
+  // First time a player lands in a mode, explain it (T-0402). Waits for
+  // the board to load and for the tutorial and other sheets to be gone.
+  const [modeIntro, setModeIntro] = useState<"endless" | "fast" | "daily" | null>(null);
+  const sheetOpen =
+    themeOpen || bookOpen || soundOpen || helpOpen || agesOpen || overCardOpen ||
+    historyOpen || infoTile != null || feedback !== null || tutorialNudgeOpen;
+  useEffect(() => {
+    // The daily's start sheet comes first; the intro follows Start.
+    if (!loaded || dailyStartPending || tut || modeIntro || sheetOpen) return;
+    // New players get the tutorial offer first; the intro waits until
+    // they've played or dismissed it.
+    if (!userHasSeenTutorial && !hasSeenTutorialLocal()) return;
+    const m = state.mode;
+    if (m !== "endless" && m !== "fast" && m !== "daily") return;
+    if (modeIntroSeen(m)) return;
+    // Mount-time resume can pass through other modes; only explain the
+    // one the player settles in.
+    const t = window.setTimeout(() => setModeIntro(m), 700);
+    return () => window.clearTimeout(t);
+  }, [loaded, dailyStartPending, tut, modeIntro, sheetOpen, state.mode, userHasSeenTutorial]);
+
+  /* ---- Tutorial controller (T-0400) ---- */
+  const onRails = tut != null && state.mode === "tutorial";
+  // UI events a step can wait on.
+  const tutSignal = useCallback((sig: TutorialSignal, item?: string | null) => {
+    setTut((p) => (p ? signalStep(p, sig, item) : p));
+  }, []);
+  useEffect(() => {
+    if (infoTile) tutSignal("card-open", infoTile);
+  }, [infoTile, tutSignal]);
+  useEffect(() => {
+    if (helpersOpen) tutSignal("helpers-open");
+  }, [helpersOpen, tutSignal]);
+  useEffect(() => {
+    if (moveMode) tutSignal("move-mode");
+  }, [moveMode, tutSignal]);
+  useEffect(() => {
+    if (shoreMode) tutSignal("shore-mode");
+  }, [shoreMode, tutSignal]);
+  useEffect(() => {
+    if (historyOpen) tutSignal("history-open");
+  }, [historyOpen, tutSignal]);
+  useEffect(() => {
+    if (reachableActiveId) tutSignal("recipe-chip");
+  }, [reachableActiveId, tutSignal]);
+  // Leaving tutorial mode any other way (mode picker) ends the tutorial.
+  useEffect(() => {
+    if (tut && state.mode !== "tutorial") {
+      setTut(null);
+      preTutorial.current = null;
+    }
+  }, [tut, state.mode]);
+  // The current step's tiles and cells, outlined on the board.
+  const tutHl = useMemo(() => {
+    if (!onRails) return null;
+    // On rails, tray and hold tiles a step doesn't name stay locked, so
+    // an info or signal step (no `hl`) locks them all.
+    const h = currentStep(tut)?.hl?.(state) ?? {};
+    return {
+      board: new Set(h.board ?? []),
+      tray: new Set(h.tray ?? []),
+      hold: new Set(h.hold ?? []),
+      history: h.history?.[0] ?? null,
+    };
+  }, [onRails, tut, state]);
+  const resetTutUi = useCallback(() => {
+    setHelpersOpen(false);
+    setMoveMode(null);
+    setShoreMode(false);
+    setClearMode(false);
+    setPluckMode(false);
+    setHistoryOpen(false);
+    setInfoTile(null);
+    setSelectedSlot(null);
+    setReachableActiveId(null);
+    setDiscovery(null);
+    setTutNudge(0);
+  }, []);
+  const endTutorial = useCallback(
+    (openPicker: boolean) => {
+      resetTutUi();
+      setTut(null);
+      const prev = preTutorial.current;
+      preTutorial.current = null;
+      setState(
+        prev ?? newGame(activeTheme, bundles[activeTheme], { size: 6 }).state,
+      );
+      dismissTutorialNudge();
+      if (openPicker || !prev) setThemeOpen(true);
+    },
+    [resetTutUi, activeTheme, bundles, dismissTutorialNudge],
+  );
+  const tutNext = useCallback(() => {
+    if (!tut) return;
+    const lesson = LESSONS[tut.lesson];
+    if (tut.step + 1 < lesson.steps.length) {
+      setTut(advanceStep({ lesson: tut.lesson, step: tut.step + 1 }, state));
+      return;
+    }
+    setTutDone((d) => new Set(d).add(tut.lesson));
+    if (tut.lesson + 1 < LESSONS.length) {
+      resetTutUi();
+      setState(lessonState(tut.lesson + 1, state.theme));
+      setTut({ lesson: tut.lesson + 1, step: 0 });
+      return;
+    }
+    endTutorial(true);
+  }, [tut, state, resetTutUi, endTutorial]);
+  const tutJump = useCallback(
+    (i: number) => {
+      // Replaying from a lesson's last step counts it as finished.
+      if (tut && tut.step === LESSONS[tut.lesson].steps.length - 1) {
+        setTutDone((d) => new Set(d).add(tut.lesson));
+      }
+      resetTutUi();
+      setState(lessonState(i, state.theme));
+      setTut({ lesson: i, step: 0 });
+    },
+    [tut, state.theme, resetTutUi],
+  );
+
   return (
     <div className="cbwrap">
       <div id="cb" className={state.over ? "cbdone" : undefined}>
@@ -2817,13 +2915,13 @@ export function CombineBoard({
           fx={fx}
           newUnlocks={newUnlocks}
           onInfo={(id) => setInfoTile(id)}
-          onOpenPantry={() => {
+          onOpenHistory={() => {
             setClearMode(false);
             setMoveMode(null);
             setShoreMode(false);
             setPluckMode(false);
             setSelectedSlot(null);
-            setPantryOpen(true);
+            setHistoryOpen(true);
           }}
         />
         {(!loaded || dailyStartPending) && (
@@ -2854,7 +2952,7 @@ export function CombineBoard({
             shoreMode={shoreMode}
             pluckMode={pluckMode}
             lastChance={lastChance}
-            highlightCells={reachableHighlightCells}
+            highlightCells={tutHl ? tutHl.board : reachableHighlightCells}
             onCellTap={onCellTap}
             onCellPointerDown={onCellPointerDown}
           />
@@ -2913,7 +3011,8 @@ export function CombineBoard({
             setHelpersOpen((o) => !o);
           }}
           onHelper={onHelper}
-          highlight={reachableHighlight?.hold ?? null}
+          highlight={tutHl ? tutHl.hold : reachableHighlight?.hold ?? null}
+          lock={tutHl != null}
           trailing={
             <RecipesButton
               bundle={bundle}
@@ -2942,7 +3041,8 @@ export function CombineBoard({
         <Tray
           state={state}
           bundle={bundle}
-          highlight={reachableHighlight?.tray ?? null}
+          highlight={tutHl ? tutHl.tray : reachableHighlight?.tray ?? null}
+          lock={tutHl != null}
           selected={selectedSlot}
           onSlotTap={onSlotTap}
           onSlotPointerDown={onSlotPointerDown}
@@ -3123,12 +3223,13 @@ export function CombineBoard({
                 : undefined
             }
             onReact={
-              discovery.recipeId
+              // Tutorial recipes are local-only (T-0400): no votes/reports.
+              discovery.recipeId && state.mode !== "tutorial"
                 ? (value) => voteReaction("recipe", discovery.recipeId!, value)
                 : undefined
             }
             authed={reactionsAuthed}
-            onReport={() => {
+            onReport={state.mode === "tutorial" ? undefined : () => {
               const inputs = discovery.recipe
                 .map((id) => bundle.items.get(id)?.name)
                 .filter((n): n is string => Boolean(n));
@@ -3149,15 +3250,17 @@ export function CombineBoard({
         {dailyNotice && !discovery && (
           <DailyNoticeToast notice={dailyNotice} onDismiss={() => setDailyNotice(null)} />
         )}
-        {pantryOpen && !state.over && (
-          <PantrySheet
+        {historyOpen && !state.over && (
+          <HistorySheet
             state={state}
             bundle={bundle}
             onSelect={(id) => {
-              setPantryOpen(false);
+              setHistoryOpen(false);
               setInfoTile(id);
             }}
-            onDismiss={() => setPantryOpen(false)}
+            onDismiss={() => setHistoryOpen(false)}
+            guide={tutHl?.history ?? null}
+            newUnlocks={newUnlocks}
           />
         )}
         {hintToast && (
@@ -3289,12 +3392,12 @@ export function CombineBoard({
             madeSignatures={collectionSignatures.get(infoTile) ?? EMPTY_SIG_SET}
             mastery={mastery.get(infoTile)}
             itemReactions={itemReactions}
-            onVoteReaction={voteReaction}
+            onVoteReaction={state.mode === "tutorial" ? undefined : voteReaction}
             reactionsAuthed={reactionsAuthed}
             pull={
-              hasPantry(state.mode) &&
+              hasHistory(state.mode) &&
               !state.over &&
-              state.pantry.includes(infoTile) &&
+              state.history.includes(infoTile) &&
               !bundle.terminal.has(infoTile)
                 ? {
                     left: state.pulls,
@@ -3307,6 +3410,7 @@ export function CombineBoard({
                               [...state.board, ...state.tray, ...state.hold].includes(infoTile)
                             ? "This tool is already in play."
                             : null,
+                    guide: onRails && currentStep(tut)?.spot === "pull",
                     onPull: () => {
                       const id = infoTile;
                       setInfoTile(null);
@@ -3320,7 +3424,7 @@ export function CombineBoard({
               setInfoTile(null);
               setInfoCell(null);
             }}
-            onReport={() => {
+            onReport={state.mode === "tutorial" ? undefined : () => {
               const id = infoTile;
               setInfoTile(null);
               setInfoCell(null);
@@ -3334,7 +3438,7 @@ export function CombineBoard({
                 },
               });
             }}
-            onReportRecipe={(ingredients) => {
+            onReportRecipe={state.mode === "tutorial" ? undefined : (ingredients) => {
               const id = infoTile;
               setInfoTile(null);
               setInfoCell(null);
@@ -3401,9 +3505,9 @@ export function CombineBoard({
               body: "Every combine scores. Bigger, later-tier results score more, and shipping a finished item pays a bonus. The run's total is what the leaderboard tracks.",
             },
             {
-              glyph: <GlyphPantry />,
-              title: "Pull from your pantry",
-              body: "Know how to make something but missing a part? Tap the history strip to open your pantry: everything you've had this run. Pick an item and pull a copy into your hold. Each pull uses a charge and a turn. (Not in fast mode.)",
+              glyph: <GlyphHistory />,
+              title: "Pull from your history",
+              body: "Know how to make something but missing a part? Tap the history strip to open it: everything you've had this run. Pick an item and pull a copy into your hold. Each pull uses a charge and a turn. (Not in fast mode.)",
             },
             {
               glyph: <GlyphGlow />,
@@ -3457,7 +3561,7 @@ export function CombineBoard({
         )}
         {/* Pinned to the top so it never covers the tray, and hidden once
             the player starts placing tiles (T-0397). */}
-        {tutorialNudgeOpen && !tutorialStep && (state.moves === 0 || state.over) && (
+        {tutorialNudgeOpen && !tut && (state.moves === 0 || state.over) && (
           <div className="cbtut-nudge cbtut-nudge-top" role="status">
             <div className="cbtut-nudge-inner">
               <span className="cbtut-nudge-body">
@@ -3483,17 +3587,23 @@ export function CombineBoard({
             </div>
           </div>
         )}
+        {modeIntro && (
+          <ModeIntro
+            mode={modeIntro}
+            onDismiss={() => {
+              markModeIntroSeen(modeIntro);
+              setModeIntro(null);
+            }}
+          />
+        )}
         <TutorialOverlay
-          tutorialStep={tutorialStep}
-          lastOutName={tutorialLastOutName}
+          pos={onRails ? tut : null}
+          state={state}
+          nudge={tutNudge}
           paused={
-            // Pause only for genuinely blocking / high-z modals that
-            // own the player's full attention. Lightweight overlays
-            // like the ChoicePicker (state.choosing) and DetailCard
-            // (infoTile) are part of normal gameplay — keeping the
-            // tutorial visible underneath so the player sees step 2 /
-            // step 3 copy as they resolve the picker is the whole
-            // point of the tour.
+            // Pause only for blocking modals that own the player's full
+            // attention. The picker, history and info card are part of
+            // the lessons, so the coach stays up over them.
             bookOpen ||
             soundOpen ||
             experimentsOpen ||
@@ -3502,12 +3612,13 @@ export function CombineBoard({
             onboardOpen ||
             wipeConfirm ||
             overCardOpen ||
+            themeOpen ||
             feedback !== null
           }
-          onExit={() => {
-            setTutorialStep(null);
-            dismissTutorialNudge();
-          }}
+          onNext={tutNext}
+          onJump={tutJump}
+          completed={tutDone}
+          onExit={() => endTutorial(false)}
         />
         <FeedbackSheet
           open={feedback !== null}

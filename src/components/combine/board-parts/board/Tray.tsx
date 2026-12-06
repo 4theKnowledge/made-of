@@ -8,6 +8,7 @@ export function Tray({
   state,
   bundle,
   highlight,
+  lock = false,
   selected,
   onSlotTap,
   onSlotPointerDown,
@@ -16,6 +17,8 @@ export function Tray({
   bundle: ThemeBundle;
   /** Slots holding the active recipe chip's ingredients (T-0397). */
   highlight?: ReadonlySet<number> | null;
+  /** Tutorial rails (T-0400): only highlighted tiles can be picked up. */
+  lock?: boolean;
   selected: { source: "tray" | "hold"; slot: number } | null;
   onSlotTap: (source: "tray" | "hold", slot: number) => void;
   onSlotPointerDown: (
@@ -27,7 +30,7 @@ export function Tray({
   const isSel = (slot: number) =>
     selected?.source === "tray" && selected.slot === slot;
   return (
-    <div className="cbtray" aria-label="Tray" data-tour="tray">
+    <div className={`cbtray${lock ? " cblock" : ""}`} aria-label="Tray" data-tour="tray">
       {state.tray.map((id, slot) => {
         if (id == null) {
           return (
