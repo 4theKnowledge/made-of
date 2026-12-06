@@ -3637,7 +3637,7 @@ a.btn.primary{color:var(--bg)}
 .cbmodeintro-head h3{margin:2px 0 0;font-size:22px;line-height:1.1}
 .cbmodeintro-in ul{margin:0;padding:0 0 0 18px;display:flex;flex-direction:column;gap:8px}
 .cbmodeintro-in li{font-size:15px;line-height:1.45;color:var(--fg)}
-.cbmodeintro-in .cbh-primary{align-self:stretch;min-height:44px}
+.cbmodeintro-in .cbh-primary{align-self:stretch;justify-content:center;text-align:center;min-height:44px}
 /* Tutorial rails (T-0400): tray / hold tiles the current step doesn't
    name are dimmed and can't be picked up. */
 .cbtray.cblock .cbp:not(.hl):not(.empty),
