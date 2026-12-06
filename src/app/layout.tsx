@@ -6,6 +6,7 @@ import { PostHogProvider } from "@/components/analytics/PostHogProvider";
 import { SiteBanner } from "@/components/common/SiteBanner";
 import { VersionWatcher } from "@/components/common/VersionWatcher";
 import { resolveEnv } from "@/lib/analytics/env";
+import { PictogramScript } from "@/pictograms/PictogramScript";
 
 export const metadata: Metadata = {
   title: "Made Of",
@@ -28,6 +29,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en">
       <head>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
+        <PictogramScript />
       </head>
       <body>
         <Suspense fallback={null}>

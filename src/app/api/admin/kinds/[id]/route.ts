@@ -3,6 +3,7 @@ import { count, eq } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import { requireAdminApi } from "@/lib/admin";
 import { sanitisePictogram } from "@/pictograms/sanitise";
+import { reloadSnapshot } from "@/graph/live";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -69,7 +70,10 @@ export async function PATCH(
     .returning();
   if (!updated) return NextResponse.json({ error: "not_found" }, { status: 404 });
   // Kind PATCH only accepts cosmetic fields (label, description, position,
-  // pictogram) — none affect which items are playable. No invalidation.
+  // pictogram) — none affect which items are playable, so no Combine
+  // invalidation. A pictogram edit does need a snapshot reload: kind
+  // pictograms live in the snapshot and the client pictogram bundle (T-0396).
+  if ("pictogram" in patch) await reloadSnapshot();
   return NextResponse.json({ kind: updated });
 }
 
