@@ -6,17 +6,16 @@
  * Lookup order (highest priority first):
  *   - Caller supplies `pictogram` prop (from the DB)             → use it.
  *   - Element with a `symbol`                                    → letter tile.
- *   - `itemOverrides` map (hydrated from the live snapshot)      → use it.
- *   - `kindOverrides` map (hydrated from the live snapshot)      → use it.
- *   - Client-side fetch of /api/pictograms/item/<name>, then
- *     /api/pictograms/kind/<kind>                                → populate the
- *     maps and re-render. Edge-cached by name/kind so the second
- *     tile that needs the same pictogram is free.
+ *   - `itemOverrides` map                                        → use it.
+ *   - `kindOverrides` map                                        → use it.
  *
- * Server-side: the maps are hydrated by `applyPictogramOverrides()` which
- * `src/graph/live.ts` calls at boot. Any tile the server renders therefore
- * resolves synchronously — the client-side fetch is only for tiles that
- * first appear on the client (e.g. a Combine tile crumbling in).
+ * Server-side the maps are hydrated from the live snapshot at boot. In the
+ * browser they're seeded from the pictogram bundle script the root layout
+ * loads in <head> before hydration (T-0396), so the first client render
+ * matches the server HTML and client-only tiles paint immediately. Only if
+ * that bundle never loaded does a tile fall back to fetching
+ * /api/pictograms/item/<name> and /api/pictograms/kind/<kind> (deduped,
+ * with "has none" answers remembered).
  *
  * The tile's fill colour is tier-pastel (`--fF`..`--fS`) exactly as the
  * prototype does. We never use colour tokens inline; the parent sets a
@@ -26,12 +25,15 @@
 
 import { useEffect, useSyncExternalStore } from "react";
 import type { ItemKind, Tier } from "@/db/schema";
-import { itemOverrides, kindOverrides } from "./overrides";
+import { bundleLoaded, itemOverrides, kindOverrides, seedFromBundle } from "./overrides";
 
 // Dedupe in-flight fetches so N concurrent renders of the same name
 // trigger exactly one network request.
 const itemInFlight = new Map<string, Promise<string | null>>();
 const kindInFlight = new Map<string, Promise<string | null>>();
+// Names/kinds the server said have no pictogram, so we don't ask again.
+const itemMissing = new Set<string>();
+const kindMissing = new Set<string>();
 
 // Simple pub-sub: when a fetch resolves, re-render every mounted Pictogram
 // that was waiting on it. Keyed by item name or kind code.
@@ -62,6 +64,27 @@ function notify(bucket: Map<string, Set<Subscriber>>, key: string) {
   for (const cb of set) cb();
 }
 
+// If a tile rendered before the bundle script ran, re-render everything
+// once it does.
+if (typeof window !== "undefined") {
+  window.addEventListener("pictos", () => {
+    seedFromBundle();
+    for (const bucket of [itemSubs, kindSubs]) {
+      for (const set of bucket.values()) for (const cb of set) cb();
+    }
+  });
+}
+
+function itemSvgFor(name: string): string | undefined {
+  seedFromBundle();
+  return itemOverrides.get(name);
+}
+
+function kindSvgFor(code: string): string | undefined {
+  seedFromBundle();
+  return kindOverrides.get(code);
+}
+
 async function fetchItemPictogram(name: string): Promise<string | null> {
   let p = itemInFlight.get(name);
   if (p) return p;
@@ -72,6 +95,7 @@ async function fetchItemPictogram(name: string): Promise<string | null> {
     .then((j) => {
       const svg = j?.svg ?? null;
       if (svg) itemOverrides.set(name, svg);
+      else if (j) itemMissing.add(name);
       notify(itemSubs, name);
       return svg;
     })
@@ -93,6 +117,7 @@ async function fetchKindPictogram(code: string): Promise<string | null> {
     .then((j) => {
       const svg = j?.svg ?? null;
       if (svg) kindOverrides.set(code, svg);
+      else if (j) kindMissing.add(code);
       notify(kindSubs, code);
       return svg;
     })
@@ -150,22 +175,22 @@ export function Pictogram({
   // re-renders when the map changes for THIS name/kind.
   const itemSvg = useSyncExternalStore(
     (cb) => subscribe(itemSubs, name, cb),
-    () => itemOverrides.get(name),
-    () => itemOverrides.get(name),
+    () => itemSvgFor(name),
+    () => itemSvgFor(name),
   );
   const kindSvg = useSyncExternalStore(
     (cb) => subscribe(kindSubs, kind, cb),
-    () => kindOverrides.get(kind),
-    () => kindOverrides.get(kind),
+    () => kindSvgFor(kind),
+    () => kindSvgFor(kind),
   );
 
   useEffect(() => {
-    // Short-circuit if the symbol path will be taken or a prop is passed.
-    if (symbol || pictogram) return;
-    if (!itemOverrides.has(name)) {
-      void fetchItemPictogram(name);
-    }
-    if (!kindOverrides.has(kind)) {
+    // Nothing to fetch for letter tiles, explicit SVGs, or once the full
+    // bundle is loaded (a missing entry then means "has none").
+    if (symbol || pictogram || bundleLoaded()) return;
+    const hasItem = itemOverrides.has(name);
+    if (!hasItem && !itemMissing.has(name)) void fetchItemPictogram(name);
+    if (!hasItem && !kindOverrides.has(kind) && !kindMissing.has(kind)) {
       void fetchKindPictogram(kind);
     }
   }, [name, kind, symbol, pictogram]);
