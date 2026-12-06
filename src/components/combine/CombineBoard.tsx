@@ -2707,8 +2707,8 @@ export function CombineBoard({
   // ambient "what can I do right now" signal surfaced by ReachableColumn.
   // Pure read of state; nothing here feeds back into the engine.
   const reachable = useMemo(
-    () => reachableNow(bundle, state.board, state.tray, state.hold, state.found),
-    [bundle, state.board, state.tray, state.hold, state.found],
+    () => reachableNow(bundle, state.board, state.tray, state.hold),
+    [bundle, state.board, state.tray, state.hold],
   );
   const [reachableActiveId, setReachableActiveId] = useState<string | null>(null);
   const foundSet = useMemo(() => new Set(state.found), [state.found]);
