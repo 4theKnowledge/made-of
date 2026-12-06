@@ -117,6 +117,7 @@ import { ChapterBar } from "@/components/combine/board-parts/board/ChapterBar";
 import { HistoryRow } from "@/components/combine/board-parts/board/HistoryRow";
 import { Board } from "@/components/combine/board-parts/board/Board";
 import { ReachableColumn } from "@/components/combine/board-parts/board/ReachableColumn";
+import { RecipesButton } from "@/components/combine/board-parts/board/RecipesButton";
 import { reachableNow } from "@/combine/progression";
 import { BoardErrorBoundary } from "@/components/combine/board-parts/board/BoardErrorBoundary";
 import { BoardPlaceholder } from "@/components/combine/board-parts/board/BoardPlaceholder";
@@ -2589,6 +2590,7 @@ export function CombineBoard({
       state.hints,
       state.shore,
       state.pluck,
+      state.pulls,
       state.chapter,
       state.hold,
       state.board,
@@ -2709,6 +2711,7 @@ export function CombineBoard({
     [bundle, state.board, state.tray, state.hold, state.found],
   );
   const [reachableActiveId, setReachableActiveId] = useState<string | null>(null);
+  const foundSet = useMemo(() => new Set(state.found), [state.found]);
   // Any time the reachable set changes, the previously active recipe may no
   // longer be reachable — clear the highlight so it doesn't lie about the
   // board.
@@ -2717,26 +2720,30 @@ export function CombineBoard({
       setReachableActiveId(null);
     }
   }, [reachable, reachableActiveId]);
-  const reachableHighlightCells = useMemo(() => {
+  // Where the active recipe's ingredients are: board cells first, then
+  // tray and hold slots (T-0397: a recipe whose ingredients sat only in the
+  // tray or hold used to highlight nothing, so tapping it seemed dead).
+  const reachableHighlight = useMemo(() => {
     if (!reachableActiveId) return null;
     const r = reachable.find((x) => x.id === reachableActiveId);
     if (!r) return null;
     const need = new Map<string, number>();
     for (const ing of r.all) need.set(ing, (need.get(ing) ?? 0) + 1);
-    // Walk board cells in order, consuming the multiset need. Only board
-    // tiles are highlighted — tray/hold affordances already live elsewhere.
-    const cells = new Set<number>();
-    for (let i = 0; i < state.board.length; i++) {
-      const v = state.board[i];
-      if (!v) continue;
-      const n = need.get(v) ?? 0;
-      if (n > 0) {
-        cells.add(i);
-        need.set(v, n - 1);
-      }
-    }
-    return cells;
-  }, [reachable, reachableActiveId, state.board]);
+    const take = (list: ReadonlyArray<string | null>) => {
+      const hit = new Set<number>();
+      list.forEach((v, i) => {
+        if (!v) return;
+        const n = need.get(v) ?? 0;
+        if (n > 0) {
+          hit.add(i);
+          need.set(v, n - 1);
+        }
+      });
+      return hit;
+    };
+    return { board: take(state.board), tray: take(state.tray), hold: take(state.hold) };
+  }, [reachable, reachableActiveId, state.board, state.tray, state.hold]);
+  const reachableHighlightCells = reachableHighlight?.board ?? null;
 
   return (
     <div className="cbwrap">
@@ -2855,7 +2862,7 @@ export function CombineBoard({
         <ReachableColumn
           bundle={bundle}
           recipes={reachable}
-          found={new Set(state.found)}
+          found={foundSet}
           activeRecipeId={reachableActiveId}
           onChipTap={(r) =>
             setReachableActiveId((cur) => (cur === r.id ? null : r.id))
@@ -2906,6 +2913,19 @@ export function CombineBoard({
             setHelpersOpen((o) => !o);
           }}
           onHelper={onHelper}
+          highlight={reachableHighlight?.hold ?? null}
+          trailing={
+            <RecipesButton
+              bundle={bundle}
+              recipes={reachable}
+              found={foundSet}
+              activeRecipeId={reachableActiveId}
+              onChipTap={(r) =>
+                setReachableActiveId((cur) => (cur === r.id ? null : r.id))
+              }
+              onClose={() => setReachableActiveId(null)}
+            />
+          }
           onHoldTap={() => {
             // A trailing click from a completed drag (drop onto hold)
             // must not re-fire the hold action.
@@ -2922,6 +2942,7 @@ export function CombineBoard({
         <Tray
           state={state}
           bundle={bundle}
+          highlight={reachableHighlight?.tray ?? null}
           selected={selectedSlot}
           onSlotTap={onSlotTap}
           onSlotPointerDown={onSlotPointerDown}
@@ -3434,8 +3455,10 @@ export function CombineBoard({
             </div>
           </div>
         )}
-        {tutorialNudgeOpen && !tutorialStep && (
-          <div className="cbtut-nudge" role="status">
+        {/* Pinned to the top so it never covers the tray, and hidden once
+            the player starts placing tiles (T-0397). */}
+        {tutorialNudgeOpen && !tutorialStep && (state.moves === 0 || state.over) && (
+          <div className="cbtut-nudge cbtut-nudge-top" role="status">
             <div className="cbtut-nudge-inner">
               <span className="cbtut-nudge-body">
                 New to Combine? Play a short guided tutorial.

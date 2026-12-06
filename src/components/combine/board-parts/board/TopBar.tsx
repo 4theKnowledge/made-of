@@ -56,10 +56,31 @@ export function TopBar({
   const bestDisplay = Math.max(best, state.over ? state.score : 0);
   return (
     <div className={`cbtop${state.daily ? " cbtop-daily" : ""}`}>
-      <div className="cbscore">
-        <b>{state.score.toLocaleString("en")}</b>
-        <span>best {bestDisplay.toLocaleString("en")}</span>
-      </div>
+      {state.mode === "daily" ? (
+        // The daily ranks on turns, not score (T-0385/T-0397): show the
+        // number that matters. Once the core is done the ranked count is
+        // frozen at coreTurns while the run carries on for bonus items.
+        <div
+          className="cbscore"
+          aria-label={
+            state.coreTurns != null
+              ? `Core found in ${state.coreTurns} turns`
+              : `${state.moves} turns so far, fewer ranks higher`
+          }
+        >
+          <b>{(state.coreTurns ?? state.moves).toLocaleString("en")}</b>
+          <span>
+            {state.coreTurns != null
+              ? "turns · core done"
+              : `turn${state.moves === 1 ? "" : "s"} · fewer wins`}
+          </span>
+        </div>
+      ) : (
+        <div className="cbscore">
+          <b>{state.score.toLocaleString("en")}</b>
+          <span>best {bestDisplay.toLocaleString("en")}</span>
+        </div>
+      )}
       {fx.chain && fx.chain > 1 ? (
         <span className="cbchain" aria-live="polite">
           ×{fx.chain} chain

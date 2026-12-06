@@ -190,7 +190,11 @@ describeDb("invalidateRuns* helpers (db)", () => {
     expect(n).toBe(0);
   });
 
-  it("invalidateAllActiveRuns transitions every active row in the test themes", async () => {
+  // invalidateAllActiveRuns() is global by design: it would also end every
+  // real active run in whatever DB DATABASE_URL points at (e.g. the dev DB
+  // when `npm test` runs in the app container). Opt in explicitly (T-0398).
+  const destructive = process.env.COMBINE_DB_DESTRUCTIVE_TESTS === "1";
+  it.skipIf(!destructive)("invalidateAllActiveRuns transitions every active row in the test themes", async () => {
     await insertRun({ ownerSuffix: "t9a", mode: "endless", theme: themeA });
     await insertRun({ ownerSuffix: "t9b", mode: "endless", theme: themeB });
     // An already-ended row should not be included in the count.

@@ -7,12 +7,15 @@ import { CombineTile } from "@/components/combine/board-parts/CombineTile";
 export function Tray({
   state,
   bundle,
+  highlight,
   selected,
   onSlotTap,
   onSlotPointerDown,
 }: {
   state: GameState;
   bundle: ThemeBundle;
+  /** Slots holding the active recipe chip's ingredients (T-0397). */
+  highlight?: ReadonlySet<number> | null;
   selected: { source: "tray" | "hold"; slot: number } | null;
   onSlotTap: (source: "tray" | "hold", slot: number) => void;
   onSlotPointerDown: (
@@ -41,7 +44,7 @@ export function Tray({
             variant="tray"
             item={item}
             label
-            className={sel ? "sel" : undefined}
+            className={[sel ? "sel" : "", highlight?.has(slot) ? "hl" : ""].filter(Boolean).join(" ") || undefined}
             data-cbp={slot}
             onPointerDown={(e) => onSlotPointerDown(slot, "tray", e)}
             onClick={() => onSlotTap("tray", slot)}
