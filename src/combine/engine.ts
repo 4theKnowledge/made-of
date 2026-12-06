@@ -201,15 +201,16 @@ export interface GameState {
    *  first empty hold slot. Scales like the other helpers via
    *  `helperGrants`. */
   pluck: number;
-  /** Pantry-pull charges (T-0393). Each use copies one pantry item into
+  /** History-pull charges (T-0393). Each use copies one history item into
    *  the first empty hold slot and counts as a turn. Granted like swap. */
   pulls: number;
   /** Everything this run has had (T-0393): starters, every tile dealt or
    *  on the board, and every item made, in first-seen order. Doubles as
    *  the run's history strip (T-0394). Terminal items are listed (they're
-   *  history) but can't be pulled. Run-local; empty in fast and tutorial
-   *  runs, which have no pantry. */
-  pantry: string[];
+   *  history) but can't be pulled. Run-local; empty in fast runs, which
+   *  have no history. Was `pantry` before the rename; states saved
+   *  under the old key are read through `upgradeState`. */
+  history: string[];
   over: boolean;
   newBest: boolean;
   moves: number;
@@ -351,7 +352,7 @@ export type Action =
   | { type: "unshore"; cell: number }
   | { type: "hold"; slot: number }
   | { type: "pluck-hold"; cell: number }
-  /** Copy a pantry item into the first empty hold slot (T-0393). */
+  /** Copy a history item into the first empty hold slot (T-0393). */
   | { type: "pull"; item: string }
   | { type: "wipe-board" }
   | { type: "finish" }
@@ -391,7 +392,21 @@ function compactHold(hold: Array<string | null>): void {
   const kept = hold.filter((v) => v != null);
   for (let i = 0; i < hold.length; i++) hold[i] = i < kept.length ? kept[i] : null;
 }
-function cloneState(s: GameState): GameState {
+/** Bring a state saved by an older build up to the current shape.
+ *  Today that's only the `pantry` → `history` rename: runs stored in
+ *  Postgres or localStorage before it carry the old key. Safe to call on
+ *  a current state (returns it unchanged). */
+export function upgradeState<T extends GameState | null | undefined>(s: T): T {
+  if (!s || typeof s !== "object") return s;
+  const legacy = (s as unknown as { pantry?: unknown }).pantry;
+  if (Array.isArray(s.history) || !Array.isArray(legacy)) return s;
+  const { pantry: _drop, ...rest } = s as unknown as Record<string, unknown>;
+  void _drop;
+  return { ...rest, history: legacy as string[] } as unknown as T;
+}
+
+function cloneState(prev: GameState): GameState {
+  const s = upgradeState(prev);
   return {
     ...s,
     rng: { ...s.rng },
@@ -404,7 +419,7 @@ function cloneState(s: GameState): GameState {
     howMade: { ...s.howMade },
     discoveredAtChapter: { ...s.discoveredAtChapter },
     shelf: [...s.shelf],
-    pantry: s.pantry ? [...s.pantry] : [],
+    history: s.history ? [...s.history] : [],
     pulls: s.pulls ?? 0,
     hold: s.hold.slice(),
     crumb: cloneCrumb(s.crumb),
@@ -503,25 +518,26 @@ function applyHelperGrants(state: GameState, g: HelperGrants): void {
   state.hints += g.hint;
   state.shore += g.shore;
   state.pluck += g.pluck;
-  if (hasPantry(state.mode)) state.pulls += g.pull;
+  if (hasHistory(state.mode)) state.pulls += g.pull;
 }
 
-/** Modes with a pantry (T-0393). Fast is a short-recipe sprint and the
- *  tutorial is scripted, so neither has one. */
-export function hasPantry(mode: Mode): boolean {
-  return mode === "daily" || mode === "endless";
+/** Modes that keep the full run history and allow pulls (T-0393). Fast
+ *  is a short-recipe sprint, so it has neither. The tutorial has one so it can teach it (T-0400); tutorial runs
+ *  are local-only, so this never touches a scored run. */
+export function hasHistory(mode: Mode): boolean {
+  return mode === "daily" || mode === "endless" || mode === "tutorial";
 }
 
 /** Add every tile currently in play (tray, hold, board) plus everything
- *  found to the pantry, keeping first-seen order. Called after every
+ *  found to the history, keeping first-seen order. Called after every
  *  state-changing reduce. */
-function notePantry(state: GameState, bundle: ThemeBundle): void {
-  if (!hasPantry(state.mode)) return;
-  const have = new Set(state.pantry);
+function noteHistory(state: GameState, bundle: ThemeBundle): void {
+  if (!hasHistory(state.mode)) return;
+  const have = new Set(state.history);
   const add = (x: string | null | undefined) => {
     if (!x || have.has(x) || !bundle.items.has(x)) return;
     have.add(x);
-    state.pantry.push(x);
+    state.history.push(x);
   };
   for (const x of state.starters) add(x);
   for (const x of state.tray) add(x);
@@ -1105,7 +1121,7 @@ export function newGame(
     shore: 0,
     pluck: 0,
     pulls: 0,
-    pantry: [],
+    history: [],
     over: false,
     newBest: false,
     moves: 0,
@@ -1241,7 +1257,7 @@ export function newGame(
 
   dealTray(dealerViewFromState(state, bundle));
   events.push({ type: "dealt" });
-  notePantry(state, bundle);
+  noteHistory(state, bundle);
 
   return { state, events };
 }
@@ -1254,8 +1270,8 @@ export function reduce(
   action: Action,
 ): ReduceResult {
   const result = reduceInner(prev, bundle, action);
-  // Pantry bookkeeping (T-0393) for any action that produced a new state.
-  if (result.state !== prev) notePantry(result.state, bundle);
+  // History bookkeeping (T-0393) for any action that produced a new state.
+  if (result.state !== prev) noteHistory(result.state, bundle);
   return result;
 }
 
@@ -1617,12 +1633,12 @@ function reduceInner(
     }
 
     case "pull": {
-      // Pantry pull (T-0393): copy something you've already had this run
+      // History pull (T-0393): copy something you've already had this run
       // into the first empty hold slot. Costs a charge and a turn (crumble
       // ticks, afterMove runs), so it's a deliberate trade, never free.
-      if (!hasPantry(state.mode)) return { state: prev, events: [] };
+      if (!hasHistory(state.mode)) return { state: prev, events: [] };
       if (!state.debug && state.pulls <= 0) return { state: prev, events: [] };
-      if (!state.pantry.includes(action.item)) return { state: prev, events: [] };
+      if (!state.history.includes(action.item)) return { state: prev, events: [] };
       // Terminal items combine into nothing; they're history, not stock.
       if (bundle.terminal.has(action.item)) return { state: prev, events: [] };
       const target = state.hold.findIndex((v) => v == null);

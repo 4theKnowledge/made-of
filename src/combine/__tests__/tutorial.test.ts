@@ -4,30 +4,28 @@ import { toRows } from "../../data/rows";
 import { buildSnapshot } from "../../graph/snapshot";
 import { buildThemeBundle } from "../data";
 import { dealTray, type DealerView } from "../deal";
-import { type Board } from "../match";
+import { reduce, type Action, type GameState } from "../engine";
 import { makeRng } from "../rng";
 import {
-  TUTORIAL_DECK_SLUGS,
-  TUTORIAL_STEPS,
-  nextStep,
+  LESSONS,
+  advanceStep,
+  currentStep,
+  lessonState,
   resolveTip,
-  resolveTutorialDeck,
-  tutorialPlayableOn,
+  signalStep,
+  tutorialAllows,
+  type TutorialPos,
+  type TutorialSignal,
 } from "../tutorial";
-import { newGame, reduce } from "../engine";
+import { TUTORIAL_ITEMS, TUTORIAL_RECIPES, tutId, tutorialBundle } from "../tutorial-bundle";
 
-const snap = buildSnapshot(toRows(loadKnowledgeBase()));
-const everything = buildThemeBundle(snap, "everything");
-const TUTORIAL_DECK = resolveTutorialDeck(everything);
-
-function emptyBoard(size: number): Board {
-  return Array(size * size).fill(null);
-}
+const bundle = tutorialBundle();
+const T = tutId;
 
 function scriptedView(script: string[]): DealerView {
   return {
-    bundle: everything,
-    board: emptyBoard(6),
+    bundle,
+    board: Array(36).fill(null),
     tray: [null, null, null],
     size: 6,
     rng: makeRng(1),
@@ -38,236 +36,193 @@ function scriptedView(script: string[]): DealerView {
 
 describe("scripted dealer", () => {
   it("consumes scripted tiles from the front of the queue in order", () => {
-    const script = TUTORIAL_DECK.slice(0, 3);
-    const view = scriptedView([...script]);
-    const tray = dealTray(view);
-    expect(tray).toEqual(script);
-    // The caller's script array is consumed in place.
-    expect(view.scripted).toEqual([]);
+    const view = scriptedView([T("egg"), T("flour"), T("apple"), T("milk")]);
+    expect(dealTray(view)).toEqual([T("egg"), T("flour"), T("apple")]);
+    expect(view.scripted).toEqual([T("milk")]);
+  });
+
+  it("deals an empty slot for an empty string", () => {
+    expect(dealTray(scriptedView([T("egg"), "", ""]))).toEqual([T("egg"), null, null]);
   });
 
   it("falls back to normal picks once the script runs out", () => {
-    const first = TUTORIAL_DECK[0];
-    const view = scriptedView([first]);
-    const tray = dealTray(view);
-    expect(tray[0]).toBe(first);
-    // Remaining slots should be populated by the normal dealer, not null.
+    const tray = dealTray(scriptedView([T("egg")]));
+    expect(tray[0]).toBe(T("egg"));
     expect(tray[1]).not.toBeNull();
     expect(tray[2]).not.toBeNull();
   });
-
-  it("is deterministic across identical scripts", () => {
-    const script = () => TUTORIAL_DECK.slice(0, 3);
-    const a = dealTray(scriptedView(script()));
-    const b = dealTray(scriptedView(script()));
-    expect(a).toEqual(b);
-  });
 });
 
-describe("tutorial deck validity", () => {
-  it("every scripted slug resolves to an id in the everything bundle", () => {
-    expect(tutorialPlayableOn(everything)).toBe(true);
-    expect(TUTORIAL_DECK.length).toBe(TUTORIAL_DECK_SLUGS.length);
-    for (const id of TUTORIAL_DECK) {
-      expect(everything.items.has(id)).toBe(true);
-    }
-  });
-});
-
-describe("tutorial step FSM", () => {
-  it("stays on welcome until a combine happens", () => {
-    const state = newGame("everything", everything, {
-      mode: "tutorial",
-      size: 6,
-      scripted: [...TUTORIAL_DECK],
-    }).state;
-    // Placing a tile without combining doesn't advance — the player
-    // should keep placing until something combines.
-    const next = nextStep(
-      "welcome",
-      [{ type: "placed", at: 0, tile: TUTORIAL_DECK[0] }],
-      state,
-    );
-    expect(next).toBe("welcome");
-  });
-
-  it("advances welcome → firstCombine on a `dealt` event (tray refilled after emptying)", () => {
-    const state = newGame("everything", everything, {
-      mode: "tutorial",
-      size: 6,
-      scripted: [...TUTORIAL_DECK],
-    }).state;
-    const next = nextStep("welcome", [{ type: "dealt" }], state);
-    expect(next).toBe("firstCombine");
-  });
-
-  it("stays on welcome while the tray still has tiles", () => {
-    const state = newGame("everything", everything, {
-      mode: "tutorial",
-      size: 6,
-      scripted: [...TUTORIAL_DECK],
-    }).state;
-    // Even if a combine event fires, don't leave welcome until the tray
-    // is actually empty — step 1 copy says "drag all three".
-    const next = nextStep(
-      "welcome",
-      [
-        {
-          type: "combine",
-          cells: [0, 1],
-          inputs: [TUTORIAL_DECK[0], TUTORIAL_DECK[1]],
-          inputSignature: "sig",
-          at: 1,
-          out: "x",
-          pts: 1,
-          mult: 1,
-          close: 0,
-        },
-      ],
-      state,
-    );
-    expect(next).toBe("welcome");
-  });
-
-  it("goes to done when the game is over", () => {
-    const state = {
-      ...newGame("everything", everything, { mode: "tutorial", size: 6 }).state,
-      over: true,
-    };
-    const next = nextStep("firstCombine", [], state);
-    expect(next).toBe("done");
-  });
-
-  it("every step has copy", () => {
-    for (const id of ["welcome", "firstCombine", "secondCombine", "done"] as const) {
-      const resolved = resolveTip(TUTORIAL_STEPS[id], { lastOutName: "star" });
-      expect(resolved.length).toBeGreaterThan(0);
+describe("tutorial bundle", () => {
+  it("is a closed world: only the tutorial recipes exist", () => {
+    expect(bundle.recipes).toHaveLength(TUTORIAL_RECIPES.length);
+    for (const r of bundle.recipes) {
+      for (const id of [r.out, ...r.all]) expect(bundle.items.has(id)).toBe(true);
     }
   });
 
-  it("firstCombine tip interpolates the output name", () => {
-    const withName = resolveTip(TUTORIAL_STEPS.firstCombine, { lastOutName: "sun" });
-    expect(withName).toContain("sun");
-    const withoutName = resolveTip(TUTORIAL_STEPS.firstCombine, { lastOutName: null });
-    expect(withoutName).not.toContain("null");
-    expect(withoutName.length).toBeGreaterThan(0);
+  // Drift check: the tutorial never depends on the KB at runtime, but it
+  // must not teach a recipe the real game doesn't have. If this fails, the
+  // KB changed: update TUTORIAL_RECIPES (and the lessons) to match.
+  it("every tutorial recipe still exists in the knowledge base", () => {
+    const snap = buildSnapshot(toRows(loadKnowledgeBase()));
+    const live = buildThemeBundle(snap, "everything");
+    const slug = (id: string) => live.items.get(id)?.slug ?? id;
+    const liveKeys = new Set(
+      live.recipes.map((r) => `${slug(r.out)}=${r.all.map(slug).sort().join("+")}`),
+    );
+    for (const [out, ...ins] of TUTORIAL_RECIPES) {
+      expect(liveKeys, `${out} = ${ins.join(" + ")}`).toContain(`${out}=${[...ins].sort().join("+")}`);
+    }
+    const liveSlugs = new Set([...live.items.values()].map((i) => i.slug));
+    for (const it of TUTORIAL_ITEMS) expect(liveSlugs, it.slug).toContain(it.slug);
   });
+});
 
-  it("full tutorial flow via real engine actions: welcome → firstCombine", () => {
-    // Boot a tutorial run exactly like startTutorial does.
-    let { state } = newGame("everything", everything, {
-      mode: "tutorial",
-      size: 6,
-      scripted: [...TUTORIAL_DECK],
-    });
-    let step = "welcome" as ReturnType<typeof nextStep>;
-    expect(state.tray).toEqual(TUTORIAL_DECK.slice(0, 3));
+/* ---------- lessons, played on rails ---------- */
 
-    // Helper: find an empty cell (non-combining placement).
-    const findEmpty = (): number => {
-      for (let i = 0; i < 36; i++) if (state.board[i] == null) return i;
-      throw new Error("no empty cell");
-    };
+type Move = Action | { signal: TutorialSignal; item?: string } | { next: true };
 
-    // Place all three tray tiles on empty, spread-out cells. Picker may
-    // open along the way — resolve it to let the combine fire. Step
-    // advances only when the tray is empty.
-    for (let slot = 0; slot < 3; slot++) {
-      const cell = findEmpty();
-      const r = reduce(state, everything, { type: "place", slot, cell, source: "tray" });
-      step = nextStep(step, r.events, r.state);
-      state = r.state;
-      if (state.choosing) {
-        const rc = reduce(state, everything, { type: "choose", outputIndex: 0 });
-        step = nextStep(step, rc.events, rc.state);
-        state = rc.state;
+/** Play a lesson the way the board does: every action must pass the
+ *  rails, then the step advances. Returns the final position + state. */
+function play(lesson: number, moves: Move[]) {
+  let s: GameState = lessonState(lesson, "everything");
+  let pos: TutorialPos = { lesson, step: 0 };
+  for (const m of moves) {
+    if ("signal" in m) {
+      const next = signalStep(pos, m.signal, m.item);
+      expect(next, `signal ${m.signal} at step ${pos.step}`).not.toBe(pos);
+      pos = next;
+    } else if ("next" in m) {
+      expect(currentStep(pos)?.next, `step ${pos.step} is an info step`).toBeTruthy();
+      pos = advanceStep({ lesson, step: pos.step + 1 }, s);
+    } else {
+      expect(tutorialAllows(pos, m, s), `${JSON.stringify(m)} allowed at step ${pos.step}`).toBe(true);
+      s = reduce(s, bundle, m).state;
+      pos = advanceStep(pos, s);
+    }
+  }
+  return { pos, s };
+}
+
+function finishes(lesson: number, moves: Move[]) {
+  const { pos, s } = play(lesson, moves);
+  expect(pos.step).toBe(LESSONS[lesson].steps.length);
+  expect(s.over).toBe(false);
+  return s;
+}
+
+const idx = (id: string) => LESSONS.findIndex((l) => l.id === id);
+
+describe("lessons", () => {
+  it("every step has copy and exactly one way to finish", () => {
+    for (const l of LESSONS) {
+      const s = lessonState(LESSONS.indexOf(l), "everything");
+      for (const step of l.steps) {
+        expect(resolveTip(step, s).length).toBeGreaterThan(0);
+        const ways = [step.done, step.signal, step.next].filter(Boolean).length;
+        expect(ways).toBe(1);
       }
-      // While any tile remains in the tray we must still be on welcome.
-      if (slot < 2) expect(step).toBe("welcome");
+      expect(l.steps[l.steps.length - 1].next).toBeTruthy();
     }
-    // Tray emptied — a fresh deal fired in afterMove, so we should now
-    // be past firstCombine too (combine in the batch + empty tray).
-    // The FSM at minimum must have left welcome.
-    expect(step).not.toBe("welcome");
   });
 
-  it("a single `dealt` event only advances one step — doesn't skip firstCombine", () => {
-    // Important: welcome → firstCombine is triggered by `dealt`. If we
-    // also used `dealt` to advance firstCombine → done, a single event
-    // would skip firstCombine's "You made a {X}" copy entirely. The FSM
-    // consumes each event by at most one transition.
-    const state = newGame("everything", everything, {
-      mode: "tutorial",
-      size: 6,
-      scripted: [...TUTORIAL_DECK],
-    }).state;
-    const next = nextStep("welcome", [{ type: "dealt" }], state);
-    expect(next).toBe("firstCombine");
+  it("starts each lesson from its preset board, tray and helpers", () => {
+    const s = lessonState(idx("crumble"), "everything");
+    expect(s.board[14]).toBe(T("lemon"));
+    expect(s.crumb[16]).toMatchObject({ id: T("apple"), warn: 1 });
+    expect(s.tray).toEqual([T("tomato"), T("apple"), null]);
+    expect(s.shore).toBe(1);
+    expect(s.mv + s.swaps + s.clears + s.hints + s.pluck + s.pulls + s.undos).toBe(0);
   });
 
-  it("second `dealt` advances firstCombine → secondCombine", () => {
-    const state = newGame("everything", everything, {
-      mode: "tutorial",
-      size: 6,
-      scripted: [...TUTORIAL_DECK],
-    }).state;
-    const next = nextStep("firstCombine", [{ type: "dealt" }], state);
-    expect(next).toBe("secondCombine");
+  it("first dish: egg + flour → pasta", () => {
+    const s = finishes(idx("first"), [
+      { type: "place", slot: 0, cell: 14 },
+      { type: "place", slot: 1, cell: 15 },
+      { next: true },
+      { next: true },
+    ]);
+    expect(s.found).toEqual([T("pasta")]);
   });
 
-  it("third `dealt` advances secondCombine → done", () => {
-    const state = newGame("everything", everything, {
-      mode: "tutorial",
-      size: 6,
-      scripted: [...TUTORIAL_DECK],
-    }).state;
-    const next = nextStep("secondCombine", [{ type: "dealt" }], state);
-    expect(next).toBe("done");
+  it("first dish: rails reject the filler and a non-adjacent flour", () => {
+    const s = lessonState(idx("first"), "everything");
+    const pos = { lesson: idx("first"), step: 0 };
+    expect(tutorialAllows(pos, { type: "place", slot: 2, cell: 14 }, s)).toBe(false);
+    expect(tutorialAllows(pos, { type: "swap" }, s)).toBe(false);
+    const placed = reduce(s, bundle, { type: "place", slot: 0, cell: 14 }).state;
+    const at = advanceStep(pos, placed);
+    expect(at.step).toBe(1);
+    expect(tutorialAllows(at, { type: "place", slot: 1, cell: 30 }, placed)).toBe(false);
+    expect(tutorialAllows(at, { type: "drop-on", slot: 1, cell: 14 }, placed)).toBe(false);
   });
 
-  it("three `dealt` events in one batch cascade welcome → firstCombine → secondCombine → done", () => {
-    // Pathological case — three trays emptied in one reducer call is
-    // nearly impossible in practice, but the FSM should handle it
-    // without skipping any step's copy visibly.
-    const state = newGame("everything", everything, {
-      mode: "tutorial",
-      size: 6,
-      scripted: [...TUTORIAL_DECK],
-    }).state;
-    const next = nextStep(
-      "welcome",
-      [{ type: "dealt" }, { type: "dealt" }, { type: "dealt" }],
-      state,
-    );
-    expect(next).toBe("done");
-  });
-});
-
-describe("tutorial engine integration", () => {
-  it("newGame with mode='tutorial' preserves the scripted queue on state", () => {
-    const r = newGame("everything", everything, {
-      mode: "tutorial",
-      size: 6,
-      scripted: [...TUTORIAL_DECK],
-    });
-    expect(r.state.mode).toBe("tutorial");
-    // After the initial dealTray in newGame, the first three script entries
-    // were consumed into the opening tray. The remainder is still queued.
-    expect(r.state.scripted?.length).toBe(TUTORIAL_DECK.length - 3);
-    // Opening tray should be exactly the first three scripted tiles.
-    expect(r.state.tray).toEqual(TUTORIAL_DECK.slice(0, 3));
+  it("chains: sugar in the bend → lemonade", () => {
+    for (const cell of [15, 20]) {
+      const s = finishes(idx("chains"), [{ type: "place", slot: 0, cell }, { next: true }]);
+      expect(s.found).toEqual([T("lemonade")]);
+    }
   });
 
-  it("subsequent deals (via swap) continue consuming the script", () => {
-    const start = newGame("everything", everything, {
-      mode: "tutorial",
-      size: 6,
-      scripted: [...TUTORIAL_DECK],
-      // Debug flag lets us swap without the helper check.
-    }).state;
-    // Force a swap via the reducer: set swaps to 1 first.
-    const primed = { ...start, swaps: 1 };
-    const r = reduce(primed, everything, { type: "swap" });
-    expect(r.state.tray).toEqual(TUTORIAL_DECK.slice(3, 6));
+  it("promote: milk → pick butter or cream", () => {
+    const s = finishes(idx("promote"), [
+      { type: "promote", cell: 14 },
+      { type: "choose", outputIndex: 0 },
+      { next: true },
+    ]);
+    expect(s.found.length).toBe(1);
+    expect([T("butter"), T("cream")]).toContain(s.found[0]);
+  });
+
+  it("move: slide milk next to coffee → latte", () => {
+    const s = finishes(idx("move"), [
+      { signal: "helpers-open" },
+      { signal: "move-mode" },
+      { type: "move", from: 27, to: 9 },
+      { next: true },
+    ]);
+    expect(s.found).toEqual([T("latte")]);
+  });
+
+  it("crumble: shored lemon survives, apple crumbles", () => {
+    const s = finishes(idx("crumble"), [
+      { next: true },
+      { signal: "shore-mode" },
+      { type: "shore", cell: 14 },
+      { type: "place", slot: 0, cell: 0 },
+      { next: true },
+    ]);
+    expect(s.board[14]).toBe(T("lemon"));
+    expect(s.board[16]).toBeNull();
+  });
+
+  it("hold: cheese, park sugar, finish lemonade from the hold", () => {
+    const s = finishes(idx("hold"), [
+      { signal: "recipe-chip" },
+      { type: "place", slot: 0, cell: 15 },
+      { type: "hold", slot: 1 },
+      { type: "place", slot: 2, cell: 22 },
+      { type: "place", slot: 0, cell: 21, source: "hold" },
+      { next: true },
+    ]);
+    expect(s.found).toEqual([T("cheese"), T("lemonade")]);
+  });
+
+  it("history: only the flour's card advances the guide", () => {
+    const pos = { lesson: idx("history"), step: 1 };
+    expect(signalStep(pos, "card-open", T("milk"))).toBe(pos);
+    expect(signalStep(pos, "card-open", T("flour")).step).toBe(2);
+  });
+
+  it("history: pull flour → pasta", () => {
+    const s = finishes(idx("history"), [
+      { signal: "history-open" },
+      { signal: "card-open", item: T("flour") },
+      { type: "pull", item: T("flour") },
+      { type: "place", slot: 0, cell: 15, source: "hold" },
+      { next: true },
+    ]);
+    expect(s.found).toEqual([T("pasta")]);
   });
 });

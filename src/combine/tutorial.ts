@@ -1,193 +1,448 @@
 /**
- * Guided tutorial for Combine: a scripted deck + a tiny step FSM.
+ * Guided tutorial for Combine (T-0400): a series of short lessons, each
+ * revealing one mechanic on a preset board.
  *
- * The tutorial is a real playable run — same reducer, same board, same
- * scoring — with the dealer handing out a pre-chosen sequence of tiles so
- * the player encounters each mechanic in order. Steps advance on real
- * game events (first place, first combine, first chain, first crumble…).
+ * Each lesson is a real run on the real reducer, but on the tutorial's own
+ * fixed recipe bundle (`tutorial-bundle.ts`), so it never depends on the
+ * knowledge base. Lessons are on rails: every step says which actions it
+ * accepts (`allow`), and the board rejects everything else with a nudge,
+ * so the player can't wander off the script or soft-lock a lesson.
  *
- * The run is purely local: it bypasses the server run endpoints, never
- * persists to a save slot (see `saveGame` short-circuit on mode ===
- * "tutorial"), and never writes to the lifetime collection. On completion
- * we flip the per-user `hasSeenCombineTutorial` flag — anon players fall
- * back to a localStorage key.
+ * A step finishes in one of three ways:
+ *  - `done(state)`: a state test, checked after every accepted action;
+ *  - `signal`: a UI event the board reports (helpers menu opened, Move
+ *    mode armed, history opened, a recipe chip tapped);
+ *  - `next`: an info step the player reads and dismisses with a button.
+ *
+ * The run is purely local: it never persists to a save slot, never talks
+ * to the server and never writes to the collection. Finishing or exiting
+ * flips the per-user `hasSeenCombineTutorial` flag (anon players use a
+ * localStorage key).
  */
 
-import type { GameState, Event } from "./engine";
-import type { ThemeBundle } from "./types";
+import { newGame, type Action, type GameState } from "./engine";
+import { edgeNeighbours } from "./match";
+import { tutId, tutorialBundle } from "./tutorial-bundle";
+import type { ThemeKey } from "./types";
 
-/** Scripted deck for the tutorial, expressed as slugs. Slugs are stable
- *  across DB reseeds; the ids in `bundle.items` are UUIDs that rotate on
- *  every reseed, so the deck must resolve at startup via
- *  `resolveTutorialDeck`.
- *
- *  Chosen: rock + water. Universally understood inputs. Multiple valid
- *  outputs (clay, soil, hot spring pool) means the ChoicePicker opens —
- *  which is intentional, because the picker is a real mechanic we need
- *  to teach anyway. The player gets to pick what they want to make. */
-export const TUTORIAL_DECK_SLUGS: readonly string[] = [
-  // First tray: rock + water → the player picks their first output.
-  "rock",
-  "water",
-  "rock",
-  // Second tray: water + rock → second combine, reinforcing the loop.
-  "water",
-  "rock",
-  "water",
-  // After that, the deck empties and the dealer falls back to normal
-  // picks — the tutorial exits at that point too, so the player keeps
-  // playing a real run instead of hanging in a scripted void.
+/** Elements a step can spotlight, matched against `[data-tour=<zone>]`. */
+export type TourZone =
+  | "tray"
+  | "board"
+  | "hold"
+  | "shelf"
+  | "score"
+  | "helpers"
+  | "recipes"
+  | "pull";
+
+/** UI events the board reports to the tutorial. */
+export type TutorialSignal =
+  | "helpers-open"
+  | "move-mode"
+  | "shore-mode"
+  | "history-open"
+  | "recipe-chip"
+  /** An item's detail card opened; carries the item id. */
+  | "card-open";
+
+export interface StepHighlight {
+  board?: number[];
+  tray?: number[];
+  hold?: number[];
+  /** Item ids to mark in the history sheet (the rest are locked). */
+  history?: string[];
+}
+
+export interface LessonStep {
+  tip: string | ((s: GameState) => string);
+  spot?: TourZone;
+  /** Tiles / cells to outline for this step. */
+  hl?: (s: GameState) => StepHighlight;
+  /** Reducer actions the step accepts. Omitted = none. `choose` /
+   *  `cancel-choice` are always allowed while a picker is open. */
+  allow?: (a: Action, s: GameState) => boolean;
+  done?: (s: GameState) => boolean;
+  signal?: TutorialSignal;
+  /** With `signal`: only this item (slug) counts. */
+  item?: string;
+  /** Info step: dismissed with a button carrying this label. */
+  next?: string;
+}
+
+export interface LessonSetup {
+  /** cell index → item slug. */
+  board: Record<number, string>;
+  /** The opening tray (three slugs; "" for an empty slot). */
+  tray: [string, string, string];
+  /** Later trays, three slugs at a time. */
+  script?: string[];
+  /** cell index → turns left before that tile crumbles. */
+  crumbling?: Record<number, number>;
+  /** Helper charges; every helper not listed is zero. */
+  helpers?: { mv?: number; shore?: number; pulls?: number };
+  /** Slugs already in the history. */
+  history?: string[];
+}
+
+export interface Lesson {
+  id: string;
+  title: string;
+  setup: LessonSetup;
+  steps: LessonStep[];
+}
+
+/* ---------- helpers for writing rails ---------- */
+
+const T = tutId;
+const N = 6;
+
+/** The tile a place / drop-on action would put down, if any. */
+function tileOf(a: Action, s: GameState): string | null {
+  if (a.type !== "place" && a.type !== "drop-on" && a.type !== "hold") return null;
+  const src = a.type === "hold" ? "tray" : a.source ?? "tray";
+  return (src === "hold" ? s.hold[a.slot] : s.tray[a.slot]) ?? null;
+}
+
+function cellOf(s: GameState, slug: string): number {
+  return s.board.indexOf(T(slug));
+}
+
+/** Empty cells edge-adjacent to wherever `slug` sits on the board. */
+function emptyAround(s: GameState, ...slugs: string[]): number[] {
+  const out = new Set<number>();
+  for (const slug of slugs) {
+    const at = cellOf(s, slug);
+    if (at < 0) continue;
+    for (const c of edgeNeighbours(at, N)) if (s.board[c] == null) out.add(c);
+  }
+  return [...out];
+}
+
+function traySlot(s: GameState, slug: string): number[] {
+  const i = s.tray.indexOf(T(slug));
+  return i < 0 ? [] : [i];
+}
+
+function holdSlot(s: GameState, slug: string): number[] {
+  const i = s.hold.indexOf(T(slug));
+  return i < 0 ? [] : [i];
+}
+
+/** Accept placing `slug` (from `source`) on one of `cells(s)`. */
+function placeOnly(
+  slug: string,
+  cells: (s: GameState) => number[] | "any",
+  source: "tray" | "hold" = "tray",
+) {
+  return (a: Action, s: GameState) => {
+    if (a.type !== "place") return false;
+    if ((a.source ?? "tray") !== source) return false;
+    if (tileOf(a, s) !== T(slug)) return false;
+    const ok = cells(s);
+    return ok === "any" ? s.board[a.cell] == null : ok.includes(a.cell);
+  };
+}
+
+const found = (slug: string) => (s: GameState) => s.found.includes(T(slug));
+
+/* ---------- the lessons ---------- */
+
+export const LESSONS: readonly Lesson[] = [
+  {
+    id: "first",
+    title: "Your first combine",
+    setup: { board: {}, tray: ["egg", "flour", "apple"] },
+    steps: [
+      {
+        tip: "Drag the egg from your tray onto the board.",
+        spot: "tray",
+        hl: (s) => ({ tray: traySlot(s, "egg") }),
+        allow: placeOnly("egg", () => "any"),
+        done: (s) => cellOf(s, "egg") >= 0,
+      },
+      {
+        tip: "Now put the flour right next to it. Tiles that go together combine when they touch.",
+        hl: (s) => ({ tray: traySlot(s, "flour"), board: emptyAround(s, "egg") }),
+        allow: placeOnly("flour", (s) => emptyAround(s, "egg")),
+        done: found("pasta"),
+      },
+      {
+        tip: "Egg and flour made pasta. Every combine scores points.",
+        spot: "score",
+        next: "Next",
+      },
+      {
+        tip: "Things that don't go into anything else leave the board. Everything you make or use is kept in your history, up here.",
+        spot: "shelf",
+        next: "Next lesson",
+      },
+    ],
+  },
+  {
+    id: "chains",
+    title: "Chains",
+    setup: { board: { 14: "lemon", 21: "water" }, tray: ["sugar", "apple", "tomato"] },
+    steps: [
+      {
+        tip: "Some recipes need three or more tiles. Lemonade is lemon, sugar and water. Put the sugar where it touches both.",
+        hl: (s) => ({ tray: traySlot(s, "sugar"), board: [15, 20] }),
+        allow: placeOnly("sugar", () => [15, 20]),
+        done: found("lemonade"),
+      },
+      {
+        tip: "Every tile in a recipe has to be connected, but a chain counts: the lemon and water only connect through the sugar.",
+        next: "Next lesson",
+      },
+    ],
+  },
+  {
+    id: "promote",
+    title: "Promote",
+    setup: { board: { 14: "milk" }, tray: ["apple", "tomato", ""] },
+    steps: [
+      {
+        tip: (s) =>
+          s.choosing
+            ? "Milk can become more than one thing. Pick one to find out what."
+            : "See the arrow on the milk? Some tiles can turn into something new on their own. Tap the milk.",
+        hl: (s) => (s.choosing ? {} : { board: [14] }),
+        allow: (a) => a.type === "promote" && a.cell === 14,
+        done: (s) => s.found.includes(T("butter")) || s.found.includes(T("cream")),
+      },
+      {
+        tip: "Watch for that arrow in a run: one tap turns the tile into something new, and it counts as a discovery.",
+        next: "Next lesson",
+      },
+    ],
+  },
+  {
+    id: "move",
+    title: "Helpers",
+    setup: {
+      board: { 8: "coffee", 27: "milk" },
+      tray: ["apple", "tomato", ""],
+      helpers: { mv: 1 },
+    },
+    steps: [
+      {
+        tip: "Coffee and milk make a latte, but they're too far apart. Open Helpers.",
+        spot: "helpers",
+        signal: "helpers-open",
+      },
+      {
+        tip: "Choose Move.",
+        spot: "helpers",
+        signal: "move-mode",
+      },
+      {
+        tip: "Now drag the milk next to the coffee.",
+        hl: (s) => ({ board: [cellOf(s, "milk"), ...emptyAround(s, "coffee")].filter((c) => c >= 0) }),
+        allow: (a, s) =>
+          a.type === "move" && a.from === cellOf(s, "milk") && emptyAround(s, "coffee").includes(a.to),
+        done: found("latte"),
+      },
+      {
+        tip: "Helpers are limited. You earn more as you make new discoveries.",
+        next: "Next lesson",
+      },
+    ],
+  },
+  {
+    id: "crumble",
+    title: "Crumbling",
+    setup: {
+      board: { 14: "lemon", 16: "apple" },
+      tray: ["tomato", "apple", ""],
+      crumbling: { 14: 2, 16: 1 },
+      helpers: { shore: 1 },
+    },
+    steps: [
+      {
+        tip: "Tiles that sit unused too long crumble away. The number shows how many turns they have left.",
+        spot: "board",
+        hl: () => ({ board: [14, 16] }),
+        next: "Next",
+      },
+      {
+        tip: "Save the lemon. Open Helpers and choose Shore.",
+        spot: "helpers",
+        signal: "shore-mode",
+      },
+      {
+        tip: "Tap the lemon to shore it up.",
+        hl: () => ({ board: [14] }),
+        allow: (a) => a.type === "shore" && a.cell === 14,
+        done: (s) => s.shored[14] === true,
+      },
+      {
+        tip: "Now place the tomato anywhere and watch what happens.",
+        hl: (s) => ({ tray: traySlot(s, "tomato") }),
+        allow: placeOnly("tomato", () => "any"),
+        done: (s) => s.board[16] == null,
+      },
+      {
+        tip: "The apple crumbled. The shored lemon stays safe for as long as it stays put.",
+        next: "Next lesson",
+      },
+    ],
+  },
+  {
+    id: "hold",
+    title: "Recipes and the hold",
+    setup: {
+      board: { 14: "milk", 23: "water" },
+      tray: ["salt", "sugar", "lemon"],
+      script: ["apple", "tomato", ""],
+    },
+    steps: [
+      {
+        tip: "Recipes shows what you can make with the tiles you have. Open it and tap a ? to see what it needs.",
+        spot: "recipes",
+        signal: "recipe-chip",
+      },
+      {
+        tip: "Put the salt next to the milk.",
+        hl: (s) => ({ tray: traySlot(s, "salt"), board: emptyAround(s, "milk") }),
+        allow: placeOnly("salt", (s) => emptyAround(s, "milk")),
+        done: found("cheese"),
+      },
+      {
+        tip: "You don't need the sugar yet. Drag it into the hold to keep it for later.",
+        spot: "hold",
+        hl: (s) => ({ tray: traySlot(s, "sugar") }),
+        allow: (a, s) => a.type === "hold" && tileOf(a, s) === T("sugar"),
+        done: (s) => s.hold.includes(T("sugar")),
+      },
+      {
+        tip: "Put the lemon next to the water.",
+        hl: (s) => ({ tray: traySlot(s, "lemon"), board: emptyAround(s, "water") }),
+        allow: placeOnly("lemon", (s) => emptyAround(s, "water")),
+        done: (s) => cellOf(s, "lemon") >= 0,
+      },
+      {
+        tip: "Now finish the lemonade with the sugar from your hold.",
+        hl: (s) => ({ hold: holdSlot(s, "sugar"), board: emptyAround(s, "lemon", "water") }),
+        allow: placeOnly("sugar", (s) => emptyAround(s, "lemon", "water"), "hold"),
+        done: found("lemonade"),
+      },
+      {
+        tip: "Held tiles wait safely until you need them, and the hold grows as you progress.",
+        next: "Next lesson",
+      },
+    ],
+  },
+  {
+    id: "history",
+    title: "Your history",
+    setup: {
+      board: { 14: "egg" },
+      tray: ["apple", "tomato", ""],
+      helpers: { pulls: 1 },
+      history: ["flour", "lemon", "sugar", "water", "milk", "coffee", "salt"],
+    },
+    steps: [
+      {
+        tip: "No flour in sight? Your history remembers everything you've had this run. Tap it.",
+        spot: "shelf",
+        signal: "history-open",
+      },
+      {
+        tip: "Here's the flour from earlier. Tap it.",
+        hl: () => ({ history: [T("flour")] }),
+        signal: "card-open",
+        item: "flour",
+      },
+      {
+        tip: "Tap Pull into hold to take a copy.",
+        spot: "pull",
+        allow: (a) => a.type === "pull" && a.item === T("flour"),
+        done: (s) => s.hold.includes(T("flour")),
+      },
+      {
+        tip: "Now place the flour next to the egg.",
+        hl: (s) => ({ hold: holdSlot(s, "flour"), board: emptyAround(s, "egg") }),
+        allow: placeOnly("flour", (s) => emptyAround(s, "egg"), "hold"),
+        done: found("pasta"),
+      },
+      {
+        tip: "Pulls are limited and each one takes a turn. That's everything: the daily and endless games work just like this.",
+        next: "Start playing",
+      },
+    ],
+  },
 ];
 
-/** Resolve the tutorial deck's slugs to bundle item ids. Returns an empty
- *  array when any slug can't be resolved — the caller should treat that
- *  as "tutorial not playable on this bundle" and fall back. */
-export function resolveTutorialDeck(bundle: ThemeBundle): string[] {
-  const bySlug = new Map<string, string>();
-  for (const [id, item] of bundle.items) {
-    bySlug.set(item.slug, id);
+/* ---------- running a lesson ---------- */
+
+export interface TutorialPos {
+  lesson: number;
+  step: number;
+}
+
+/** Fresh state for lesson `i`, on the tutorial bundle. */
+export function lessonState(i: number, theme: ThemeKey): GameState {
+  const lesson = LESSONS[i];
+  const bundle = tutorialBundle();
+  const { setup } = lesson;
+  const script = [...setup.tray, ...(setup.script ?? [])].map((x) => (x ? T(x) : ""));
+  const s = newGame(theme, bundle, { mode: "tutorial", size: N, seed: 1, scripted: script }).state;
+  for (const [cell, slug] of Object.entries(setup.board)) s.board[Number(cell)] = T(slug);
+  for (const [cell, left] of Object.entries(setup.crumbling ?? {})) {
+    const c = Number(cell);
+    // `n` is only used before the warning window; once `warn` is set the
+    // countdown is locked, so any n works.
+    s.crumb[c] = { id: s.board[c]!, n: 0, warn: left };
   }
-  const out: string[] = [];
-  for (const slug of TUTORIAL_DECK_SLUGS) {
-    const id = bySlug.get(slug);
-    if (!id) return [];
-    out.push(id);
-  }
-  return out;
+  s.mv = setup.helpers?.mv ?? 0;
+  s.shore = setup.helpers?.shore ?? 0;
+  s.pulls = setup.helpers?.pulls ?? 0;
+  s.swaps = 0;
+  s.clears = 0;
+  s.hints = 0;
+  s.pluck = 0;
+  s.undos = 0;
+  const history = new Set<string>();
+  for (const x of setup.history ?? []) history.add(T(x));
+  for (const x of [...s.board, ...s.tray]) if (x) history.add(x);
+  s.history = [...history];
+  return s;
 }
 
-/** Tutorial step id. Advances in response to real game events. */
-export type TutorialStepId =
-  | "welcome"
-  | "firstCombine"
-  | "secondCombine"
-  | "done";
-
-/** Ordered list of step ids. Kept as the single source of truth so the
- *  overlay can reason about step progress numerically if needed. */
-export const TUTORIAL_STEP_ORDER: readonly TutorialStepId[] = [
-  "welcome",
-  "firstCombine",
-  "secondCombine",
-  "done",
-];
-
-/** Index lookup for `TUTORIAL_STEP_ORDER`. */
-export function tutorialStepIndex(id: TutorialStepId): number {
-  return TUTORIAL_STEP_ORDER.indexOf(id);
+export function currentStep(pos: TutorialPos): LessonStep | null {
+  return LESSONS[pos.lesson]?.steps[pos.step] ?? null;
 }
 
-/** Runtime context passed to dynamic tip templates. Lets step copy
- *  reference live game state — e.g. the output name from the player's
- *  most recent combine — so a recipe graph with multiple matching
- *  outputs (hydrogen + helium → star OR sun) doesn't produce a lying
- *  tip. */
-export interface TutorialTipContext {
-  /** The display name of the last output the player made this run, or
-   *  null if no combine has happened yet. */
-  lastOutName: string | null;
+export function resolveTip(step: LessonStep, s: GameState): string {
+  return typeof step.tip === "function" ? step.tip(s) : step.tip;
 }
 
-export interface TutorialStep {
-  id: TutorialStepId;
-  /** Short line shown in the overlay popover. May be a plain string or
-   *  a function receiving live context — use the function form when the
-   *  copy depends on what the player actually just did. */
-  tip: string | ((ctx: TutorialTipContext) => string);
-  /** Optional zone to visually emphasise. The overlay reads this and
-   *  spotlights the matching `[data-tour=<zone>]` element. */
-  highlight?: "tray" | "board" | "shelf" | "hold" | "chapter";
+/** Does the current step accept this action? */
+export function tutorialAllows(pos: TutorialPos, a: Action, s: GameState): boolean {
+  if (s.choosing && (a.type === "choose" || a.type === "cancel-choice")) return true;
+  const step = currentStep(pos);
+  return !!step?.allow?.(a, s);
 }
 
-export const TUTORIAL_STEPS: Record<TutorialStepId, TutorialStep> = {
-  welcome: {
-    id: "welcome",
-    tip: "Drag all three tray tiles onto the board. Place touching tiles to combine them.",
-    highlight: "tray",
-  },
-  firstCombine: {
-    id: "firstCombine",
-    // Dynamic — rock + water has multiple outputs (clay, soil, hot spring
-    // pool). The player picked one; the copy references what they made.
-    tip: ({ lastOutName }) =>
-      lastOutName
-        ? `You made ${lastOutName}. Every combine scores and lands in your collection.`
-        : "You made something new. Every combine scores and lands in your collection.",
-    highlight: "chapter",
-  },
-  secondCombine: {
-    id: "secondCombine",
-    tip: "The dealer handed you more tiles. Combine them the same way — try making something new.",
-    highlight: "tray",
-  },
-  done: {
-    id: "done",
-    tip: "You're playing a real run now. Have fun.",
-  },
-};
-
-/** Resolve a step's tip to a plain string, applying the context when the
- *  tip is a function. Safe for both static and dynamic tips. */
-export function resolveTip(step: TutorialStep, ctx: TutorialTipContext): string {
-  return typeof step.tip === "function" ? step.tip(ctx) : step.tip;
+/** Step index after `s`: moves past every `done` step whose test passes.
+ *  Signal and info steps only move on their own triggers. */
+export function advanceStep(pos: TutorialPos, s: GameState): TutorialPos {
+  const steps = LESSONS[pos.lesson]?.steps ?? [];
+  let step = pos.step;
+  while (step < steps.length && steps[step].done?.(s)) step++;
+  return step === pos.step ? pos : { lesson: pos.lesson, step };
 }
 
-/** Advance the tutorial step based on an event batch returned by the
- *  reducer. Pure — returns the next step id (which may be the same).
- *
- *  Each event is consumed by at most one transition, so a single batch
- *  can advance the FSM by at most one step per matching event. This
- *  prevents the "welcome → firstCombine → done" cascade on a single
- *  `dealt` event, which would skip firstCombine's copy entirely. */
-export function nextStep(
-  current: TutorialStepId,
-  events: Event[],
-  state: GameState,
-): TutorialStepId {
-  if (state.over) return "done";
-  let step = current;
-  for (const e of events) {
-    // Each `dealt` event advances exactly one step. `dealt` fires every
-    // time `afterMove` refills an empty tray, which is our observable
-    // "the player emptied the tray" signal — we can't check
-    // `state.tray.every(null)` because by the time nextStep runs, the
-    // tray has already been re-dealt (see engine.ts:661).
-    //
-    // welcome → firstCombine: first tray emptied.
-    if (step === "welcome" && e.type === "dealt") {
-      step = "firstCombine";
-      continue;
-    }
-    // firstCombine → secondCombine: second tray emptied. Nudges the
-    // player to make another combine with the fresh tiles.
-    if (step === "firstCombine" && e.type === "dealt") {
-      step = "secondCombine";
-      continue;
-    }
-    // secondCombine → done: third tray emptied. The player has the
-    // full loop now (combine, score, re-deal, combine again). Overlay
-    // closes.
-    if (step === "secondCombine" && e.type === "dealt") {
-      step = "done";
-    }
-  }
-  return step;
-}
-
-/** Is the given bundle a plausible host for the tutorial? Checks every
- *  slug in `TUTORIAL_DECK_SLUGS` resolves to a bundle item. We no longer
- *  require a specific output ("star") to exist — step 3 copy is dynamic
- *  and reads the actual combine output, so any recipe that resolves from
- *  the scripted inputs will do. Called by CombineBoard before kicking
- *  off a tutorial run so we don't trap the player in a tutorial the
- *  data can't support. */
-export function tutorialPlayableOn(bundle: ThemeBundle): boolean {
-  const slugs = new Set<string>();
-  for (const [, item] of bundle.items) slugs.add(item.slug);
-  for (const slug of TUTORIAL_DECK_SLUGS) {
-    if (!slugs.has(slug)) return false;
-  }
-  return true;
+/** Position after the board reports `signal`. */
+export function signalStep(
+  pos: TutorialPos,
+  signal: TutorialSignal,
+  item?: string | null,
+): TutorialPos {
+  const step = currentStep(pos);
+  if (!step || step.signal !== signal) return pos;
+  if (step.item && item !== T(step.item)) return pos;
+  return { lesson: pos.lesson, step: pos.step + 1 };
 }
 
 /** localStorage key for anon users' "seen tutorial" flag. Signed-in users

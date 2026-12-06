@@ -26,3 +26,9 @@ export function formatDailyLabel(dayKey: string): string {
   const date = new Date(y, m - 1, d);
   return date.toLocaleDateString(undefined, { month: "short", day: "numeric" });
 }
+
+/** Text for a tile's made-count badge: caps at "9+" so the badge stays
+ *  one size. Screen-reader labels carry the exact count. */
+export function countBadge(n: number): string {
+  return n > 9 ? "9+" : String(n);
+}

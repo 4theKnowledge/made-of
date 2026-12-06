@@ -19,7 +19,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { Action, GameState } from "./engine";
+import { upgradeState, type Action, type GameState } from "./engine";
 import type { Mode } from "./types";
 
 type ServerMode = "endless" | "fast" | "daily";
@@ -84,6 +84,9 @@ async function postJSON<T>(url: string, body: unknown): Promise<T | null> {
     });
     if (res.status === 404) return null; // feature off
     const json = await res.json();
+    // Runs stored before the pantry → history rename come back with the
+    // old key; upgrade any embedded state before callers see it.
+    if (json && typeof json === "object" && json.state) json.state = upgradeState(json.state);
     if (!res.ok) {
       return { __error: true, status: res.status, ...json } as unknown as T;
     }

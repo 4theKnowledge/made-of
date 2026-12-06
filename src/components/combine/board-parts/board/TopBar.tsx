@@ -76,9 +76,9 @@ export function TopBar({
           </span>
         </div>
       ) : (
-        <div className="cbscore">
+        <div className="cbscore" data-tour="score">
           <b>{state.score.toLocaleString("en")}</b>
-          <span>best {bestDisplay.toLocaleString("en")}</span>
+          <span>{tutorial ? "points" : `best ${bestDisplay.toLocaleString("en")}`}</span>
         </div>
       )}
       {fx.chain && fx.chain > 1 ? (
