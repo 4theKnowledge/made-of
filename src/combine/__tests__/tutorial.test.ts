@@ -196,7 +196,7 @@ describe("lessons", () => {
   });
 
   it("chapters: the tenth discovery opens chapter 2", () => {
-    expect(idx("chapters")).toBe(idx("chains") + 1);
+    expect(idx("chapters")).toBe(idx("spotting") + 1);
     const s = finishes(idx("chapters"), [
       { next: true },
       { type: "place", slot: 0, cell: 15 },
@@ -205,6 +205,14 @@ describe("lessons", () => {
     ]);
     expect(s.chapter).toBe(1);
     expect(s.found).toHaveLength(10);
+  });
+
+  it("glowing squares: right after chains; flour by either egg makes pasta", () => {
+    expect(idx("spotting")).toBe(idx("chains") + 1);
+    for (const cell of [15, 33]) {
+      const s = finishes(idx("spotting"), [{ type: "place", slot: 0, cell }, { next: true }]);
+      expect(s.found).toEqual([T("pasta")]);
+    }
   });
 
   it("collection: comes right after chapters", () => {

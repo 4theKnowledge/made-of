@@ -257,3 +257,4 @@
 {"id": "C-0257", "ts": "2026-12-07T22:04:25Z", "kind": "feature", "summary": "Main menu grouped under Play / Explore / Made Of headings on mobile, with dividers between groups on desktop", "refs": {"task": "T-0416"}}
 {"id": "C-0258", "ts": "2026-12-07T22:06:51Z", "kind": "feature", "summary": "Combine tutorial: teaches the discovery card (recipe preview) and adds a six-ingredient cake snake to the Chains lesson.", "refs": {}}
 {"id": "C-0259", "ts": "2026-12-07T22:07:51Z", "kind": "feature", "summary": "Phone main menu restyled to match the Combine More menu: quick tiles for Home, Theme and Account, icon rows under Play / Explore / Made Of", "refs": {"task": "T-0417"}}
+{"id": "C-0260", "ts": "2026-12-07T22:15:32Z", "kind": "feature", "summary": "Combine tutorial: new Glowing squares lesson showing that the board marks drop spots for recipes you already know.", "refs": {}}

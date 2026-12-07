@@ -130,13 +130,14 @@ function cellOf(s: GameState, slug: string): number {
   return s.board.indexOf(T(slug));
 }
 
-/** Empty cells edge-adjacent to wherever `slug` sits on the board. */
+/** Empty cells edge-adjacent to every copy of `slug` on the board. */
 function emptyAround(s: GameState, ...slugs: string[]): number[] {
   const out = new Set<number>();
   for (const slug of slugs) {
-    const at = cellOf(s, slug);
-    if (at < 0) continue;
-    for (const c of edgeNeighbours(at, N)) if (s.board[c] == null) out.add(c);
+    s.board.forEach((v, at) => {
+      if (v !== T(slug)) return;
+      for (const c of edgeNeighbours(at, N)) if (s.board[c] == null) out.add(c);
+    });
   }
   return [...out];
 }
@@ -236,6 +237,30 @@ export const LESSONS: readonly Lesson[] = [
       },
       {
         tip: "Big recipes are worth more. Look for chains you can join, not just pairs.",
+        next: "Next lesson",
+      },
+    ],
+  },
+  {
+    id: "spotting",
+    title: "Glowing squares",
+    // Pasta is already known, so picking up the flour lights the squares
+    // around both eggs (the board's own drop preview, not a tutorial
+    // outline: no board `hl`, so nothing else is dimmed).
+    setup: {
+      board: { 14: "egg", 27: "egg" },
+      tray: ["flour", "apple", "tomato"],
+      found: ["pasta"],
+    },
+    steps: [
+      {
+        tip: "You've made pasta, so now the board helps. Pick up the flour: squares that light up make pasta. Drop it on one.",
+        hl: (s) => ({ tray: traySlot(s, "flour") }),
+        allow: placeOnly("flour", (s) => emptyAround(s, "egg")),
+        done: (s) => s.board.filter((x) => x === T("egg")).length < 2,
+      },
+      {
+        tip: "Squares only light up for things you've already made. New recipes are still yours to find.",
         next: "Next lesson",
       },
     ],
