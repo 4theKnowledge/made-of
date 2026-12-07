@@ -16,6 +16,7 @@ import {
   WIPE_UNLOCK_CHAPTER,
 } from "@/combine/engine";
 import type { Action, Event, GameState } from "@/combine/engine";
+import { runStateDiverged } from "@/combine/state-compare";
 import { matchOn } from "@/combine/match";
 import { findHint as pureFindHint, type HintResult } from "@/combine/hint";
 import { ensureContext, suspend as suspendAudio, hasContext } from "@/combine/audio/core";
@@ -700,11 +701,28 @@ export function CombineBoard({
     const slot = `${mode}|${state.theme}|${state.daily ?? ""}`;
     if (serverSlotRef.current === slot) return;
     serverSlotRef.current = slot;
-    void run.start({ mode, theme: state.theme, dailyKey: state.daily });
-    // We don't adopt the server's returned state here — the local state
-    // is already what the player sees, and start() returns the server's
-    // view (which may be an empty resume on a fresh slot). If the server
-    // has drift, /checkpoint returns 409 and the hook reconciles.
+    void run.start({ mode, theme: state.theme, dailyKey: state.daily }).then((res) => {
+      // Daily resume (T-0411): the local state was hydrated from
+      // localStorage, but `start()` has just rebased the hook's event
+      // count onto the server's stored run. If the two states differ (a
+      // local save ahead of the last flushed checkpoint, say), every later
+      // action would replay on a different board with matching counts, so
+      // no 409 would ever fire: the player sees one game, the leaderboard
+      // records another. Server truth wins, same as the T-0181 reconcile.
+      //
+      // Daily only: endless/fast fresh starts still use a client-minted
+      // seed (T-0199), so adopting there would swap every endless board on
+      // reload. Fresh (non-resumed) dailies share `dailySeed` and match.
+      if (!res?.resumed || mode !== "daily" || res.state?.over) return;
+      const cur = stateRef.current;
+      if (cur.mode !== "daily" || cur.daily !== state.daily) return;
+      if (!runStateDiverged(cur, res.state)) return;
+      setState(res.state);
+      resetTransient();
+    });
+    // On a fresh slot the local state is already what the player sees;
+    // start() returns the server's view. If the server drifts later,
+    // /checkpoint returns 409 and the hook reconciles.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [state.mode, state.theme, state.daily, state.over]);
   const [selectedSlot, setSelectedSlot] = useState<{
@@ -1448,6 +1466,36 @@ export function CombineBoard({
           sealedDurationMs = Math.max(0, Date.now() - dailyStartRef.current);
           setDailyDurationMs(sealedDurationMs);
         }
+        // Local end-of-run snapshot, kept for comparison with the server's
+        // recorded state once /finish answers (T-0411).
+        const local = r.state;
+        const dailyResultFrom = (s: GameState): DailyResult => {
+          const bestShelfId =
+            [...s.shelf].sort((a, b) => {
+              const ta = bundle.items.get(a)?.tier ?? "M";
+              const tb = bundle.items.get(b)?.tier ?? "M";
+              const tv: Record<string, number> = {
+                F: 1,
+                N: 1,
+                M: 2,
+                C: 3,
+                P: 4,
+                S: 5,
+              };
+              return (tv[tb] ?? 2) - (tv[ta] ?? 2);
+            })[0] ?? null;
+          return {
+            key: s.daily ?? "",
+            score: s.score,
+            chapter: s.chapter,
+            chapterName: bundle.theme.ages[s.chapter] ?? "",
+            made: s.made,
+            top: bestShelfId ? bundle.items.get(bestShelfId)?.name ?? null : null,
+            found: s.found.length,
+            longest: s.longest,
+            shelf: s.shelf.length,
+          };
+        };
         // /finish writes the progress row server-side using the
         // replay-validated event log. Anon runs (no server-backed
         // context) just end locally — a signed-out player's best is
@@ -1464,34 +1512,31 @@ export function CombineBoard({
             if (result?.durationMs != null) {
               setDailyDurationMs(result.durationMs);
             }
+            // T-0411: the progress row is written from the server's replay.
+            // If that disagrees with what the player saw, show the recorded
+            // run so the end card matches the leaderboard instead of
+            // promising a result that was never banked. Daily only, for the
+            // same T-0199 reason as the resume check.
+            const recorded = result?.state;
+            if (
+              local.mode === "daily" &&
+              recorded?.over &&
+              runStateDiverged(local, recorded)
+            ) {
+              setState({
+                ...recorded,
+                newBest: local.newBest && recorded.score >= local.score,
+              });
+              if (recorded.daily) {
+                const dr = dailyResultFrom(recorded);
+                saveDailyDone(dr);
+                setDailyDone(dr);
+              }
+            }
           })();
         }
         if (r.state.daily) {
-          const bestShelfId =
-            [...r.state.shelf].sort((a, b) => {
-              const ta = bundle.items.get(a)?.tier ?? "M";
-              const tb = bundle.items.get(b)?.tier ?? "M";
-              const tv: Record<string, number> = {
-                F: 1,
-                N: 1,
-                M: 2,
-                C: 3,
-                P: 4,
-                S: 5,
-              };
-              return (tv[tb] ?? 2) - (tv[ta] ?? 2);
-            })[0] ?? null;
-          const dr: DailyResult = {
-            key: r.state.daily,
-            score: r.state.score,
-            chapter: r.state.chapter,
-            chapterName: bundle.theme.ages[r.state.chapter] ?? "",
-            made: r.state.made,
-            top: bestShelfId ? bundle.items.get(bestShelfId)?.name ?? null : null,
-            found: r.state.found.length,
-            longest: r.state.longest,
-            shelf: r.state.shelf.length,
-          };
+          const dr = dailyResultFrom(r.state);
           saveDailyDone(dr);
           setDailyDone(dr);
         }

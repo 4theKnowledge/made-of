@@ -250,3 +250,4 @@
 {"id": "C-0250", "ts": "2026-12-06T22:03:06Z", "kind": "feature", "summary": "Combine tutorial: coach card is docked under the top bar at a fixed size instead of jumping between top and bottom.", "refs": {}}
 {"id": "C-0251", "ts": "2026-12-06T22:07:09Z", "kind": "feature", "summary": "One menu style across the app: site nav drawer, Combine More and Combine Helpers now share card-style rows (.menurow). Admins get a \"Show debug tools\" switch in More to hide the debug button.", "refs": {"task": "T-0407"}}
 {"id": "C-0252", "ts": "2026-12-06T22:17:43Z", "kind": "feature", "summary": "Combine tutorial: new Chapters lesson and a final More helpers lesson (undo, swap, hint, clear, pluck, wipe); guided Helpers menu; tinted coach card; clearer chapter-up copy.", "refs": {}}
+{"id": "C-0253", "ts": "2026-12-07T12:53:10Z", "kind": "feature", "summary": "Daily end card no longer shows the Most made strip", "refs": {"task": "T-0410"}}

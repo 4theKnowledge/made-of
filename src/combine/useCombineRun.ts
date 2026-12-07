@@ -562,11 +562,17 @@ export function useCombineRun(opts: UseCombineRunOpts = {}): UseCombineRunApi {
         // ignore
       }
     };
+    // `pagehide` as well as `beforeunload` (T-0411): mobile browsers often
+    // skip `beforeunload` on reload or tab discard, and actions lost here
+    // are exactly what makes a later resume diverge from the server. The
+    // handler clears the buffer after beaconing, so firing twice is safe.
     document.addEventListener("visibilitychange", onVis);
     window.addEventListener("beforeunload", onBeforeUnload);
+    window.addEventListener("pagehide", onBeforeUnload);
     return () => {
       document.removeEventListener("visibilitychange", onVis);
       window.removeEventListener("beforeunload", onBeforeUnload);
+      window.removeEventListener("pagehide", onBeforeUnload);
     };
   }, [flush]);
 

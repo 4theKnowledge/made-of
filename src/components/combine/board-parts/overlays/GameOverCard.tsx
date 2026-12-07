@@ -322,7 +322,7 @@ export function GameOverCard({
             </>
           )}
         </div>
-        {topMade.length > 0 && (
+        {!isDailyTargetRun && topMade.length > 0 && (
           <>
             <p className="sub" style={{ marginTop: 4 }}>
               Most made
