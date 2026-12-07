@@ -194,6 +194,7 @@ export function DiscoveryToast({
     <div
       className={`cbdisc${discovery.firstLifetime ? " cbfirst" : ""}`}
       role="status"
+      data-tour="discovery"
       onClick={onDismiss}
       style={fillVar(item)}
     >

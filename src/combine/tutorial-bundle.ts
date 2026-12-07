@@ -43,6 +43,8 @@ export const TUTORIAL_ITEMS: readonly TutItem[] = [
   { slug: "latte", tier: "P", kind: "food", fact: "Latte just means milk in Italian." },
   { slug: "salt", tier: "M", kind: "food", fact: "People were making salt at least 8,000 years ago." },
   { slug: "cheese", tier: "P", kind: "food", fact: "About 10 litres of milk go into each kilogram of hard cheese." },
+  { slug: "oven", tier: "P", kind: "tool", fact: "Ovens bake by surrounding food with hot air and radiating heat." },
+  { slug: "cake", tier: "P", kind: "food", fact: "Baking powder, invented in the 1840s, replaced hours of beating air into the batter." },
   // Fillers: real items with no recipe in this bundle. Lessons use them to
   // keep the tray from emptying (which would re-deal or end the run).
   { slug: "apple", tier: "M", kind: "food", fact: "An apple floats because about a quarter of it is air." },
@@ -58,6 +60,8 @@ export const TUTORIAL_RECIPES: readonly (readonly string[])[] = [
   ["cream", "milk"],
   ["latte", "coffee", "milk"],
   ["cheese", "milk", "salt"],
+  // The big one (Chains lesson): six ingredients in a winding chain.
+  ["cake", "flour", "sugar", "egg", "butter", "milk", "oven"],
 ];
 
 /** Bundle id for a tutorial slug. Prefixed so a tutorial tile can never be

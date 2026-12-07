@@ -116,7 +116,16 @@ export function TutorialOverlay({
   const lesson = LESSONS[pos.lesson];
   const atBottom =
     !dock && (spot === "score" || spot === "shelf" || spot === "more");
-  const pad = 6;
+  // Ring sits 4px outside the target, clamped so it (and its 7px ripple)
+  // always stays on screen, even around controls flush to an edge.
+  const pad = 4;
+  const edge = 2;
+  const box = rect && {
+    left: Math.max(edge, rect.left - pad),
+    top: Math.max(edge, rect.top - pad),
+    right: Math.min(window.innerWidth - edge, rect.right + pad),
+    bottom: Math.min(window.innerHeight - edge, rect.bottom + pad),
+  };
 
   const coach = (
     <div
@@ -221,24 +230,129 @@ export function TutorialOverlay({
           aria-live="polite"
           style={{ pointerEvents: "none" }}
         >
-          {rect && (
+          {box && (
             <div
               className="cbtut-overlay-spotlight"
               style={{
                 position: "fixed",
-                left: rect.left - pad,
-                top: rect.top - pad,
-                width: rect.width + pad * 2,
-                height: rect.height + pad * 2,
+                left: box.left,
+                top: box.top,
+                width: box.right - box.left,
+                height: box.bottom - box.top,
                 pointerEvents: "none",
               }}
             />
           )}
+          {step.demo && <GestureHand key={`${pos.lesson}:${pos.step}`} />}
           {!dock && coach}
         </div>,
         document.body,
       )}
       {dock && createPortal(coach, dock)}
     </>
+  );
+}
+
+/* ---------- gesture hand (T-0413) ---------- */
+
+/** Fingertip position inside the 40px hand graphic. */
+const TIP = { x: 19, y: 7 };
+
+/**
+ * A ghost hand that drags the step's tray tile onto the board, every few
+ * seconds, so the gesture is shown rather than described. It aims at the
+ * outlined tray tile and the first outlined cell (or the middle of the
+ * board when any cell will do), and bows out for the rest of the step as
+ * soon as the player touches anything.
+ */
+function GestureHand() {
+  const ref = React.useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const hand = ref.current;
+    if (!hand || window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    let stopped = false;
+    let anim: Animation | null = null;
+    let ghost: HTMLElement | null = null;
+    const dropGhost = () => {
+      ghost?.remove();
+      ghost = null;
+    };
+    const centre = (el: Element) => {
+      const r = el.getBoundingClientRect();
+      return { x: r.left + r.width / 2 - TIP.x, y: r.top + r.height / 2 - TIP.y };
+    };
+    const play = () => {
+      if (stopped || document.querySelector(".cbtray .cbp.sel")) return;
+      const from = document.querySelector(".cbtray .cbp.hl");
+      const to =
+        document.querySelector(".cbboard .cbc.hl") ??
+        document.querySelector('.cbboard [data-cb="14"]');
+      if (!from || !to) return;
+      const a = centre(from);
+      const b = centre(to);
+      const at = (p: { x: number; y: number }, s: number) => `translate(${p.x}px, ${p.y}px) scale(${s})`;
+      anim?.cancel();
+      dropGhost();
+      // A faded copy of the tile rides under the finger, so it reads as a
+      // drag rather than a tap.
+      const fr = from.getBoundingClientRect();
+      const tr = to.getBoundingClientRect();
+      const g = from.cloneNode(true) as HTMLElement;
+      g.removeAttribute("id");
+      g.classList.add("cbtut-ghost");
+      g.setAttribute("aria-hidden", "true");
+      Object.assign(g.style, { width: `${fr.width}px`, height: `${fr.height}px` });
+      hand.before(g);
+      ghost = g;
+      const s = Math.min(1, tr.width / fr.width);
+      const gAt = (r: DOMRect, k: number) =>
+        `translate(${r.left + r.width / 2 - fr.width / 2}px, ${r.top + r.height / 2 - fr.height / 2}px) scale(${k})`;
+      g.animate(
+        [
+          { offset: 0, transform: gAt(fr, 1), opacity: 0 },
+          { offset: 0.22, transform: gAt(fr, 1), opacity: 0 },
+          { offset: 0.3, transform: gAt(fr, 1), opacity: 0.6 },
+          { offset: 0.62, transform: gAt(tr, s), opacity: 0.6, easing: "ease-out" },
+          { offset: 0.86, transform: gAt(tr, s), opacity: 0.6 },
+          { offset: 1, transform: gAt(tr, s), opacity: 0 },
+        ],
+        { duration: 2200, easing: "ease-in-out", fill: "both" },
+      );
+      anim = hand.animate(
+        [
+          { offset: 0, transform: at(a, 1), opacity: 0 },
+          { offset: 0.12, transform: at(a, 1), opacity: 1 },
+          { offset: 0.22, transform: at(a, 0.85), opacity: 1 },
+          { offset: 0.62, transform: at(b, 0.85), opacity: 1, easing: "ease-out" },
+          { offset: 0.72, transform: at(b, 1), opacity: 1 },
+          { offset: 0.86, transform: at(b, 1), opacity: 1 },
+          { offset: 1, transform: at(b, 1), opacity: 0 },
+        ],
+        { duration: 2200, easing: "ease-in-out", fill: "both" },
+      );
+    };
+    const stop = () => {
+      stopped = true;
+      anim?.cancel();
+      dropGhost();
+      hand.style.opacity = "0";
+    };
+    const first = window.setTimeout(play, 700);
+    const loop = window.setInterval(play, 3400);
+    document.addEventListener("pointerdown", stop, true);
+    return () => {
+      window.clearTimeout(first);
+      window.clearInterval(loop);
+      document.removeEventListener("pointerdown", stop, true);
+      anim?.cancel();
+      dropGhost();
+    };
+  }, []);
+  return (
+    <div ref={ref} className="cbtut-hand" aria-hidden="true">
+      <svg viewBox="0 0 24 24" width="44" height="44">
+        <path d="M9 11V5.5a1.5 1.5 0 0 1 3 0V10h.5V8.5a1.5 1.5 0 0 1 3 0V10h.5v-.5a1.5 1.5 0 0 1 3 0V15a6 6 0 0 1-6 6h-1a6 6 0 0 1-4.8-2.4L4.6 14.4a1.5 1.5 0 0 1 2.3-1.9L9 14.5z" />
+      </svg>
+    </div>
   );
 }

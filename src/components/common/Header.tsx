@@ -2,8 +2,9 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useId, useState } from "react";
+import { Fragment, useEffect, useId, useState } from "react";
 import { AuthNavLink } from "./AuthNavLink";
+import { NavDrawerMenu } from "./NavDrawerMenu";
 import { ThemeToggle } from "./ThemeToggle";
 
 type Current =
@@ -18,17 +19,36 @@ type Current =
   | "about"
   | "account";
 
-function buildLinks(
-  exploreHref: string,
-): Array<{ href: string; label: string; key: Current }> {
+type NavLink = { href: string; label: string; key: Current };
+type NavGroup = { label?: string; links: NavLink[] };
+
+/** Nav grouped by what each item is. The drawer shows the group labels
+ *  as headings; the desktop tabs show a divider between groups (T-0416).
+ *  Link and Craft stay out of the public nav (T-0107). */
+function buildGroups(exploreHref: string): NavGroup[] {
   return [
-    { href: "/", label: "Home", key: "home" },
-    { href: "/combine", label: "Combine", key: "combine" },
-    { href: "/leaderboard", label: "Leaderboard", key: "leaderboard" },
-    { href: exploreHref, label: "Explore", key: "explore" },
-    { href: "/directory", label: "Directory", key: "directory" },
-    { href: "/pricing", label: "Pricing", key: "pricing" },
-    { href: "/about", label: "About", key: "about" },
+    { links: [{ href: "/", label: "Home", key: "home" }] },
+    {
+      label: "Play",
+      links: [
+        { href: "/combine", label: "Combine", key: "combine" },
+        { href: "/leaderboard", label: "Leaderboard", key: "leaderboard" },
+      ],
+    },
+    {
+      label: "Explore",
+      links: [
+        { href: exploreHref, label: "Explore", key: "explore" },
+        { href: "/directory", label: "Directory", key: "directory" },
+      ],
+    },
+    {
+      label: "Made Of",
+      links: [
+        { href: "/pricing", label: "Pricing", key: "pricing" },
+        { href: "/about", label: "About", key: "about" },
+      ],
+    },
   ];
 }
 
@@ -44,7 +64,7 @@ export function Header({
    *  viewport. Nav remains intact. */
   compact?: boolean;
 }) {
-  const links = buildLinks(exploreHref);
+  const groups = buildGroups(exploreHref);
   const [open, setOpen] = useState(false);
   const pathname = usePathname();
   const drawerId = useId();
@@ -76,15 +96,21 @@ export function Header({
         {!compact && <span>Everything is made of something.</span>}
       </div>
       <nav className="tabs" aria-label="Modes">
-        {links.map((l) => (
-          <Link
-            key={l.key}
-            href={l.href}
-            className={current === l.key ? "on" : ""}
-          >
-            {l.label}
-          </Link>
+        {groups.map((g, gi) => (
+          <Fragment key={g.label ?? gi}>
+            {gi > 0 && <span className="tabsep" aria-hidden="true" />}
+            {g.links.map((l) => (
+              <Link
+                key={l.key}
+                href={l.href}
+                className={current === l.key ? "on" : ""}
+              >
+                {l.label}
+              </Link>
+            ))}
+          </Fragment>
         ))}
+        <span className="tabsep" aria-hidden="true" />
         <AuthNavLink />
         <ThemeToggle />
       </nav>
@@ -111,18 +137,12 @@ export function Header({
         hidden={!open}
       >
         <nav className="navDrawerList" aria-label="Modes">
-          {links.map((l) => (
-            <Link
-              key={l.key}
-              href={l.href}
-              className={`menurow${current === l.key ? " on" : ""}`}
-              aria-current={current === l.key ? "page" : undefined}
-            >
-              {l.label}
-            </Link>
-          ))}
-          <AuthNavLink className="menurow" />
-          <ThemeToggle className="menurow" showLabel />
+          <NavDrawerMenu
+            groups={groups.flatMap((g) =>
+              g.label ? [{ label: g.label, links: g.links }] : [],
+            )}
+            current={current}
+          />
         </nav>
       </div>
       {open && (

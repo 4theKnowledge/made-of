@@ -140,6 +140,7 @@ describe("lessons", () => {
     const s = finishes(idx("first"), [
       { type: "place", slot: 0, cell: 14 },
       { type: "place", slot: 1, cell: 15 },
+      { signal: "discovery-closed" },
       { next: true },
       { next: true },
     ]);
@@ -158,11 +159,27 @@ describe("lessons", () => {
     expect(tutorialAllows(at, { type: "drop-on", slot: 1, cell: 14 }, placed)).toBe(false);
   });
 
-  it("chains: sugar in the bend → lemonade", () => {
-    for (const cell of [15, 20]) {
-      const s = finishes(idx("chains"), [{ type: "place", slot: 0, cell }, { next: true }]);
-      expect(s.found).toEqual([T("lemonade")]);
+  it("chains: sugar in the bend → lemonade, then butter joins the cake snake", () => {
+    for (const cell of [5, 10]) {
+      const s = finishes(idx("chains"), [
+        { type: "place", slot: 0, cell },
+        { next: true },
+        { type: "place", slot: 1, cell: 31 },
+        { next: true },
+      ]);
+      expect(s.found).toEqual([T("lemonade"), T("cake")]);
+      // All six cake tiles left the board together.
+      for (const c of [18, 19, 25, 31, 32, 33]) expect(s.board[c]).toBeNull();
     }
+  });
+
+  it("chains: the snake's halves never match on their own", () => {
+    const s = lessonState(idx("chains"), "everything");
+    // No pasta from the egg and flour already on the board.
+    const placed = reduce(s, bundle, { type: "place", slot: 0, cell: 5 }).state;
+    expect(placed.found).toEqual([T("lemonade")]);
+    expect(placed.board[18]).toBe(T("egg"));
+    expect(placed.board[25]).toBe(T("flour"));
   });
 
   it("collection: open More → Collection, with this run's finds in it", () => {

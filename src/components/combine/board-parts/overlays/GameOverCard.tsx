@@ -12,6 +12,9 @@ import { formatDuration } from "@/lib/duration";
 import { NextDailyCountdown } from "@/components/combine/board-parts/NextDailyCountdown";
 import { DailyLeaderboardModal } from "@/components/combine/board-parts/overlays/DailyLeaderboardModal";
 
+/** Max new-discovery chips on the end card before collapsing to "+N". */
+const FOUND_CHIP_CAP = 5;
+
 /** T-0217 Slice 1b: the newest completion row for the active theme, or
  *  null if the player has never completed it (or isn't signed in). */
 export interface ThemeCompletion {
@@ -104,6 +107,13 @@ export function GameOverCard({
   const [lbOpen, setLbOpen] = useState(false);
   const rankClickable =
     isDailyTargetRun && !!state.daily && !!currentUserHandle && !finishing;
+  // New discoveries: newest first, capped so a big run doesn't overflow
+  // the card; the remainder collapses into a "+N" chip (T-0412).
+  const { shownFound, hiddenFound } = useMemo(() => {
+    const known = state.found.filter((id) => bundle.items.has(id));
+    const shown = known.slice(-FOUND_CHIP_CAP).reverse();
+    return { shownFound: shown, hiddenFound: known.length - shown.length };
+  }, [state.found, bundle.items]);
   // Top-3 most-made outputs this run. Metric is `state.madeCounts`
   // (outputs produced, incremented in finishResolve). Ties broken by
   // tier then id so the row is deterministic across clients.
@@ -383,8 +393,8 @@ export function GameOverCard({
               <p className="sub" style={{ marginTop: 4 }}>
                 New discoveries
               </p>
-              <div className="cbchip cbfound row">
-                {state.found.map((id) => {
+              <div className="cbchip cbfound">
+                {shownFound.map((id) => {
                   const it = bundle.items.get(id);
                   if (!it) return null;
                   return (
@@ -399,12 +409,14 @@ export function GameOverCard({
                     </span>
                   );
                 })}
-                <span className="cbshelf-empty cbshelf-tally" aria-hidden="true">
-                  <svg viewBox="0 0 24 24" aria-hidden="true">
-                    <path d="M12 2l2.6 6.3 6.8.5-5.2 4.5 1.6 6.7L12 16.8 6.2 20l1.6-6.7L2.6 8.8l6.8-.5z" />
-                  </svg>
-                  <em>{state.found.length} found</em>
-                </span>
+                {hiddenFound > 0 && (
+                  <span
+                    className="q"
+                    title={`${hiddenFound} more new ${hiddenFound === 1 ? "discovery" : "discoveries"}`}
+                  >
+                    +{hiddenFound}
+                  </span>
+                )}
               </div>
             </>
           )

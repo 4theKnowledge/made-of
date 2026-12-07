@@ -35,6 +35,7 @@ export type TourZone =
   | "helpers"
   | "recipes"
   | "pull"
+  | "discovery"
   | "more"
   | "book";
 
@@ -46,6 +47,8 @@ export type TutorialSignal =
   | "history-open"
   | "recipe-chip"
   | "more-open"
+  /** The discovery card (recipe preview) was closed. */
+  | "discovery-closed"
   | "book-open"
   /** An item's detail card opened; carries the item id. */
   | "card-open";
@@ -74,6 +77,8 @@ export interface LessonStep {
   menu?: "hint" | "swap" | "clear" | "move" | "shore" | "pluck" | "pull" | "wipe" | "undo";
   /** Info step: dismissed with a button carrying this label. */
   next?: string;
+  /** Show the gesture hand dragging the outlined tray tile to the board. */
+  demo?: boolean;
 }
 
 export interface LessonSetup {
@@ -173,16 +178,22 @@ export const LESSONS: readonly Lesson[] = [
     steps: [
       {
         tip: "Drag the egg from your tray onto the board, or tap the egg and then tap a square.",
-        spot: "tray",
         hl: (s) => ({ tray: traySlot(s, "egg") }),
+        demo: true,
         allow: placeOnly("egg", () => "any"),
         done: (s) => cellOf(s, "egg") >= 0,
       },
       {
         tip: "Now put the flour right next to it. Tiles that go together combine when they touch.",
+        demo: true,
         hl: (s) => ({ tray: traySlot(s, "flour"), board: emptyAround(s, "egg") }),
         allow: placeOnly("flour", (s) => emptyAround(s, "egg")),
         done: found("pasta"),
+      },
+      {
+        tip: "Something new! This card shows the recipe you just found. Tap it to close.",
+        spot: "discovery",
+        signal: "discovery-closed",
       },
       {
         tip: "Egg and flour made pasta. Every combine scores points.",
@@ -199,16 +210,32 @@ export const LESSONS: readonly Lesson[] = [
   {
     id: "chains",
     title: "Chains",
-    setup: { board: { 14: "lemon", 21: "water" }, tray: ["sugar", "apple", "tomato"] },
+    // Lemonade in the top-right corner; cake as a snake in the bottom-left
+    // (egg-sugar-flour, a gap, milk-oven). Egg and flour never touch, so
+    // pasta can't fire; butter in the gap joins the halves.
+    setup: {
+      board: { 4: "lemon", 11: "water", 18: "egg", 19: "sugar", 25: "flour", 32: "milk", 33: "oven" },
+      tray: ["sugar", "butter", "apple"],
+    },
     steps: [
       {
         tip: "Some recipes need three or more tiles. Lemonade is lemon, sugar and water. Put the sugar where it touches both.",
-        hl: (s) => ({ tray: traySlot(s, "sugar"), board: [15, 20] }),
-        allow: placeOnly("sugar", () => [15, 20]),
+        hl: (s) => ({ tray: traySlot(s, "sugar"), board: [5, 10] }),
+        allow: placeOnly("sugar", () => [5, 10]),
         done: found("lemonade"),
       },
       {
         tip: "Recipe tiles must all connect, but a chain counts: the sugar links the lemon and the water.",
+        next: "Next",
+      },
+      {
+        tip: "Chains can be long. Cake takes six things, in two halves down there. Put the butter in the gap to join them.",
+        hl: (s) => ({ tray: traySlot(s, "butter"), board: [31] }),
+        allow: placeOnly("butter", () => [31]),
+        done: found("cake"),
+      },
+      {
+        tip: "Big recipes are worth more. Look for chains you can join, not just pairs.",
         next: "Next lesson",
       },
     ],

@@ -73,6 +73,7 @@ header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;position:rel
 .tabs a{padding:8px 13px;border-radius:3px;font-weight:500;color:var(--ink);text-decoration:none;font-size:14px;white-space:nowrap}
 .tabs a:hover{background:var(--soft)}
 .tabs a.on{background:var(--ink);color:var(--bg);font-weight:600}
+.tabs .tabsep{flex:none;width:1.5px;align-self:stretch;margin:7px 5px;background:var(--line)}
 .themeToggle{display:inline-flex;align-items:center;justify-content:center;width:34px;height:34px;padding:0;border:none;background:transparent;color:var(--ink);border-radius:3px;cursor:pointer;flex:none;margin-left:4px}
 .themeToggle:hover{background:var(--soft)}
 .themeToggle svg{width:18px;height:18px;stroke:currentColor;stroke-width:1.75;stroke-linecap:round;stroke-linejoin:round}
@@ -558,7 +559,10 @@ a.btn.primary{color:var(--bg)}
   .navDrawer{display:block;position:absolute;top:calc(100% + 8px);right:0;left:0;z-index:40;background:var(--bg);border:2.5px solid var(--ink);border-radius:4px;box-shadow:5px 5px 0 var(--ink);padding:10px;transform-origin:top right;animation:navDrawerIn .14s ease-out}
   .navDrawer[hidden]{display:none}
   .navDrawerList{display:flex;flex-direction:column;gap:6px}
-  .navDrawerList .menurow{font-size:16px}
+  /* Drawer reuses the Combine More menu primitives (.menutiles, .menugroup.menusection, .menurow) — T-0417. */
+  .navDrawerList{gap:0}
+  .navDrawerList .menutiles{margin-bottom:8px}
+  .navGroupH{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:var(--muted);padding:0 2px}
   .navBackdrop{display:block;position:fixed;inset:0;z-index:30;background:transparent}
 }
 @keyframes navDrawerIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
@@ -916,6 +920,8 @@ a.btn.primary{color:var(--bg)}
 .rsheet.cbagesheet > *{flex:none}
 .rsheet.cbagesheet > .cbagelist{overflow:auto;flex:1 1 auto;min-height:0;scrollbar-width:thin;-webkit-mask-image:linear-gradient(to bottom, #000 0, #000 calc(100% - 24px), transparent 100%);mask-image:linear-gradient(to bottom, #000 0, #000 calc(100% - 24px), transparent 100%);padding-bottom:6px}
 .rsheet.cbagesheet > .cbh.cbback{margin-top:4px}
+/* Tile badges (.cbunlock-star) hang 6px off the top-left corner; inset the grid so the scroller doesn't clip them (T-0414). */
+.cbagesheet > .cbagelist > .cbmanifest{box-sizing:border-box;padding:0 6px;margin-top:8px}
 .cbscrim.cbagescrim{z-index:77}
 .cbrestart{color:var(--bad);border-color:color-mix(in srgb, var(--bad) 55%, var(--ink))}
 .cbrestartconfirm{display:flex;flex-direction:column;gap:8px;width:100%;padding:12px;border:1.5px solid color-mix(in srgb, var(--bad) 55%, var(--ink));border-radius:4px;background:color-mix(in srgb, var(--bad) 6%, var(--surface));box-sizing:border-box}
@@ -2048,9 +2054,6 @@ a.btn.primary{color:var(--bg)}
 /* Single-row scrolling variant for the game-over discoveries list — keeps
  * the modal a fixed height regardless of discovery count. The "+N more"
  * tagline stays below the scroller as a sibling block. */
-.cbfound.row{flex-wrap:nowrap;justify-content:flex-start;overflow-x:auto;overflow-y:hidden;scrollbar-width:none;-webkit-mask-image:linear-gradient(to right, transparent, #000 18px, #000 calc(100% - 18px), transparent);mask-image:linear-gradient(to right, transparent, #000 18px, #000 calc(100% - 18px), transparent);padding:2px 8px}
-.cbfound.row::-webkit-scrollbar{display:none}
-.cbfound.row > span{flex:none}
 .cbfound-more{display:block;text-align:center;font-size:11px;color:var(--muted);font-weight:600;padding:4px 0 0}
 
 /* Latent cell states — port the CSS now so the Move/Clear/Hint helpers
@@ -3607,15 +3610,25 @@ a.btn.primary{color:var(--bg)}
 /* Above sheets (.rsheet is 301): lessons run over the history and the
    detail card (T-0400). Blocking modals pause the overlay instead. */
 .cbtut-overlay{position:fixed;inset:0;z-index:310}
+/* Tutorial focus (T-0413): one language everywhere. A 2px accent ring a
+   few px outside the target; the floating spotlight adds a short ripple.
+   No glow, so nothing bleeds past the screen edge (the spotlight rect is
+   also clamped to the viewport in TutorialOverlay). */
 .cbtut-overlay-spotlight{
-  border:2.5px solid var(--accent, #ffb800);
-  border-radius:8px;
-  box-shadow:
-    0 0 0 2px color-mix(in srgb, var(--accent, #ffb800) 35%, transparent),
-    0 0 24px 6px color-mix(in srgb, var(--accent, #ffb800) 55%, transparent),
-    0 0 48px 16px color-mix(in srgb, var(--accent, #ffb800) 20%, transparent);
-  animation:cbtutGlow 1.6s ease-in-out infinite;
+  box-sizing:border-box;
+  border:2px solid var(--accent);
+  border-radius:10px;
 }
+.cbtut-overlay-spotlight::after{
+  content:"";position:absolute;inset:-2px;border:2px solid var(--accent);border-radius:12px;
+  animation:cbtutRipple 1.8s ease-out infinite;
+}
+/* Gesture hand: fixed at the origin, moved by the Web Animations API. */
+.cbtut-hand{position:fixed;left:0;top:0;width:44px;height:44px;opacity:0;pointer-events:none;transform-origin:19px 7px;filter:drop-shadow(2px 2px 0 var(--ink))}
+.cbtut-hand svg{display:block;fill:var(--bg);stroke:var(--ink);stroke-width:1.5;stroke-linejoin:round}
+.cbtut-ghost.cbtut-ghost{position:fixed;left:0;top:0;margin:0;opacity:0;pointer-events:none;outline:none;animation:none;transform-origin:center}
+@keyframes cbtutRipple{0%{inset:-2px;opacity:.7}70%,100%{inset:-7px;opacity:0}}
+@keyframes cbtutBreathe{0%,100%{outline-offset:2px}50%{outline-offset:4px}}
 .cbtut-overlay-popover{
   z-index:96;
   max-width:min(320px, calc(100vw - 24px));
@@ -3664,14 +3677,13 @@ a.btn.primary{color:var(--bg)}
    name are dimmed and can't be picked up. */
 .cbtray.cblock .cbp:not(.hl):not(.empty),
 .cbhold.cblock .cbslot:not(.hl):not(.cbslot-ph){opacity:.35;pointer-events:none;filter:grayscale(.6)}
-.cbtray.cblock .cbp.hl:not(.sel){animation:cbtutPick 1.4s ease-in-out infinite}
-@keyframes cbtutPick{0%,100%{transform:translateY(0)}50%{transform:translateY(-3px)}}
+.cbtray.cblock .cbp.hl:not(.sel){outline:2px solid var(--accent);outline-offset:2px;animation:cbtutBreathe 1.8s ease-in-out infinite}
 @media (prefers-reduced-motion: reduce){.cbtray.cblock .cbp.hl:not(.sel){animation:none}}
 .cbmanifest-tile.cblocked{opacity:.35;pointer-events:none;filter:grayscale(.6)}
-.cbh.cbguide{outline:3px solid var(--accent);outline-offset:3px;animation:cbtutGlow 1.6s ease-in-out infinite}
+.cbh.cbguide,.cbmanifest-tile.cbguide{outline:2px solid var(--accent);outline-offset:2px;animation:cbtutBreathe 1.8s ease-in-out infinite}
 .cbmore-guided .menurow:not(.cbguide),.menurow.cblocked{opacity:.35;pointer-events:none;filter:grayscale(.6)}
-.menurow.cbguide{outline:3px solid var(--accent);outline-offset:-3px;animation:cbtutGlow 1.6s ease-in-out infinite}
-.cbmanifest-tile.cbguide{outline:3px solid var(--accent);outline-offset:3px;animation:cbtutPick 1.4s ease-in-out infinite}
+/* Menu rows sit flush in a scrolling sheet: ring drawn inside. */
+.menurow.cbguide{outline:2px solid var(--accent);outline-offset:-2px;border-color:var(--accent);background:color-mix(in srgb, var(--accent) 10%, var(--soft))}
 @media (prefers-reduced-motion: reduce){.cbmanifest-tile.cbguide,.cbh.cbguide,.menurow.cbguide{animation:none}}
 /* Tutorial coach card (T-0400): pinned to the top (or bottom when the
    step points at something up top) so it never covers the cells the
@@ -3753,22 +3765,8 @@ body.cbtut-active .rsheet.rsheet{max-height:calc(100dvh - 200px);top:calc(50% + 
   60% {transform:translateX(calc(-50% - 4px))}
   80% {transform:translateX(calc(-50% + 2px))}
 }
-@keyframes cbtutGlow {
-  0%,100% {
-    box-shadow:
-      0 0 0 2px color-mix(in srgb, var(--accent, #ffb800) 35%, transparent),
-      0 0 18px 4px color-mix(in srgb, var(--accent, #ffb800) 40%, transparent),
-      0 0 40px 12px color-mix(in srgb, var(--accent, #ffb800) 15%, transparent);
-  }
-  50% {
-    box-shadow:
-      0 0 0 2px color-mix(in srgb, var(--accent, #ffb800) 50%, transparent),
-      0 0 28px 8px color-mix(in srgb, var(--accent, #ffb800) 65%, transparent),
-      0 0 56px 20px color-mix(in srgb, var(--accent, #ffb800) 25%, transparent);
-  }
-}
 @media (prefers-reduced-motion: reduce){
-  .cbtut-overlay-spotlight{animation:none}
+  .cbtut-overlay-spotlight::after,.cbtut-hand{display:none}
   .cbtut-overlay-popover{animation:none}
   .cbtut-coach,.cbtut-coach.nudge{animation:none}
 }

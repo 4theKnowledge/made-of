@@ -1336,8 +1336,12 @@ export function CombineBoard({
       // when it was just "you made this again in this run".
       if (latestDiscovery && latestDiscovery.firstLifetime) {
         setDiscovery(latestDiscovery);
-        const id = window.setTimeout(() => setDiscovery(null), 4600);
-        timers.current.push(id);
+        // The tutorial teaches the card, so it stays up until the player
+        // closes it or moves on (cleared in `act` / `tutNext`).
+        if (state.mode !== "tutorial") {
+          const id = window.setTimeout(() => setDiscovery(null), 4600);
+          timers.current.push(id);
+        }
         // Persist a ★-new badge for this item (cleared when the player
         // opens its DetailCard). Fast mode skips — its scope has no
         // lifetime collection.
@@ -1422,6 +1426,12 @@ export function CombineBoard({
         setSelectedSlot(null);
         return;
       }
+      if (onRails) {
+        // Cards from the last move are read by now; don't leave them
+        // over the board.
+        setDiscovery(null);
+        setHintToast(null);
+      }
       const r = reduce(state, bundle, action);
       setState(r.state);
       applyEvents(r.events);
@@ -1429,8 +1439,6 @@ export function CombineBoard({
       if (onRails) {
         const next = advanceStep(tut, r.state);
         if (next !== tut) setTut(next);
-        // A hint is read by the next move; don't leave it over the board.
-        setHintToast(null);
       }
       // Mirror the action to the server if a run is active. The server
       // runs the same reducer on its side at checkpoint time and
@@ -2837,6 +2845,11 @@ export function CombineBoard({
   useEffect(() => {
     if (historyOpen) tutSignal("history-open");
   }, [historyOpen, tutSignal]);
+  // Fires on close, and straight away if the card is already gone (or never
+  // showed) when the step starts, so the step can't wait forever.
+  useEffect(() => {
+    if (!discovery) tutSignal("discovery-closed");
+  }, [discovery, tut, tutSignal]);
   useEffect(() => {
     if (moreOpen) tutSignal("more-open");
   }, [moreOpen, tutSignal]);
@@ -2901,6 +2914,7 @@ export function CombineBoard({
     if (!tut) return;
     const lesson = LESSONS[tut.lesson];
     if (tut.step + 1 < lesson.steps.length) {
+      setDiscovery(null);
       setTut(advanceStep({ lesson: tut.lesson, step: tut.step + 1 }, state));
       return;
     }
