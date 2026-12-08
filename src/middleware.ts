@@ -13,6 +13,10 @@ import { NextResponse, type NextRequest } from "next/server";
 
 const HEADER = "x-origin-lock";
 
+// Logged once per process so a forgotten ORIGIN_LOCK_DISABLED=1 is visible in
+// the Railway logs (security audit L5).
+let warnedOriginLockDisabled = false;
+
 // Routes reachable without a session when STEALTH_MODE=1. Everything else
 // is bounced to /sign-in. Auth endpoints must stay open so the magic link
 // round-trip works; terms/privacy stay open because the sign-in form links
@@ -38,8 +42,52 @@ function isStealthPublic(pathname: string): boolean {
   );
 }
 
+const SAFE_METHODS = new Set(["GET", "HEAD", "OPTIONS"]);
+
+/**
+ * CSRF defence-in-depth for state-changing API calls (security audit L3).
+ * SameSite=Lax session cookies already stop cross-site POSTs carrying the
+ * session; this also rejects any browser request whose `Origin` names a
+ * different host, so a future CORS or SameSite regression can't open a hole.
+ * Requests with no Origin (server-to-server, curl, cron) pass: browsers
+ * always send Origin on cross-origin non-GET requests. Better Auth runs its
+ * own origin check on /api/auth.
+ */
+function isCrossOriginWrite(req: NextRequest): boolean {
+  if (SAFE_METHODS.has(req.method)) return false;
+  const { pathname } = req.nextUrl;
+  if (!pathname.startsWith("/api/") || pathname.startsWith("/api/auth/")) {
+    return false;
+  }
+  const origin = req.headers.get("origin");
+  if (!origin) return false;
+  let originHost: string;
+  try {
+    originHost = new URL(origin).host;
+  } catch {
+    return true; // "null" or garbage Origin: opaque, reject.
+  }
+  const allowed = new Set<string>();
+  for (const h of [req.headers.get("host"), req.headers.get("x-forwarded-host")]) {
+    if (h) allowed.add(h.split(",")[0].trim());
+  }
+  const site = process.env.NEXT_PUBLIC_SITE_URL;
+  if (site) {
+    try {
+      allowed.add(new URL(site).host);
+    } catch {
+      // ignore malformed config
+    }
+  }
+  return !allowed.has(originHost);
+}
+
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
+
+  if (isCrossOriginWrite(req)) {
+    return NextResponse.json({ error: "cross_origin" }, { status: 403 });
+  }
 
   // Stealth gate: when STEALTH_MODE=1, require a session cookie for every
   // route except the sign-in flow and a short allowlist. We only check the
@@ -62,7 +110,17 @@ export function middleware(req: NextRequest) {
   // Railway domain. Without this, the service is unreachable from a browser
   // because every request lacks the Cloudflare-injected header. Remove the
   // env var once Cloudflare is live.
-  if (process.env.ORIGIN_LOCK_DISABLED === "1") return NextResponse.next();
+  // Pre-cutover only: while it's set, the Railway origin is reachable directly
+  // and `cf-connecting-ip` (used by visitorKey) is client-forgeable.
+  if (process.env.ORIGIN_LOCK_DISABLED === "1") {
+    if (!warnedOriginLockDisabled) {
+      warnedOriginLockDisabled = true;
+      console.warn(
+        "[security] ORIGIN_LOCK_DISABLED=1: origin lock is OFF. The origin is reachable without Cloudflare and CF-Connecting-IP is forgeable. Unset it once Cloudflare is in front.",
+      );
+    }
+    return NextResponse.next();
+  }
 
   const expected = process.env.ORIGIN_LOCK_SECRET;
   if (!expected) {

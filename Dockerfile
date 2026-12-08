@@ -23,6 +23,16 @@ ENV NEXT_TELEMETRY_DISABLED=1
 # time — the stub just satisfies the module-load guard.
 ENV DATABASE_URL=postgres://stub:stub@localhost:5432/stub
 # NEXT_PUBLIC_* vars inlined into the client bundle at build time go here.
+# Next inlines them into server bundles too, so Railway must pass them as
+# build args (it does for any service var a Dockerfile declares as ARG).
+# Unset ARGs become empty strings; the code treats "" as unset (`||`).
+# NEXT_PUBLIC_DEV_ADMIN_EMAIL is deliberately absent: dev-only.
+ARG NEXT_PUBLIC_POSTHOG_KEY
+ARG NEXT_PUBLIC_POSTHOG_HOST
+ARG NEXT_PUBLIC_SITE_URL
+ENV NEXT_PUBLIC_POSTHOG_KEY=${NEXT_PUBLIC_POSTHOG_KEY} \
+    NEXT_PUBLIC_POSTHOG_HOST=${NEXT_PUBLIC_POSTHOG_HOST} \
+    NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL}
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build \

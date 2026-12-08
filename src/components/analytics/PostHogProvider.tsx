@@ -14,7 +14,7 @@ type Props = {
 export function PostHogProvider({ phKey, phHost, env }: Props) {
   useEffect(() => {
     if (!phKey) return;
-    initPostHog({ key: phKey, host: phHost ?? "https://us.i.posthog.com", env });
+    initPostHog({ key: phKey, host: phHost || "https://us.i.posthog.com", env });
   }, [phKey, phHost, env]);
 
   return (

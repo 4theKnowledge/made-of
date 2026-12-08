@@ -211,8 +211,10 @@ function buildAuth() {
             return;
           }
           if (!process.env.RESEND_API_KEY) {
-            console.log(`[auth] magic link for ${email}: ${url}`);
-            return;
+            // Fail closed: the URL is a one-time credential, so never log it
+            // in production. The sign-in POST errors instead.
+            console.error("[auth] RESEND_API_KEY is not set; refusing to send magic link");
+            throw new Error("Magic-link email is not configured");
           }
           const { error } = await getResend().emails.send({
             from,

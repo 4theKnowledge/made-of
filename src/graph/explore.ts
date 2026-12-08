@@ -23,6 +23,8 @@ export async function getExploreView(
   const node = live.snapshot.bySlug.get(slug);
   if (!node) return null;
   const includeCanary = opts.includeCanary ?? false;
+  // Canary items are honeypots: API-only, never rendered as explore pages.
+  if (node.isCanary && !includeCanary) return null;
 
   const toItem = (id: string): ExploreItem | null => {
     const n = live.snapshot.nodes.get(id);

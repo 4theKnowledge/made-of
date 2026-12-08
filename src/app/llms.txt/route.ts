@@ -6,7 +6,7 @@ export const dynamic = "force-dynamic";
 export const revalidate = 3600;
 
 const BASE_URL =
-  process.env.NEXT_PUBLIC_SITE_URL ?? "http://localhost:3000";
+  process.env.NEXT_PUBLIC_SITE_URL || "http://localhost:3000";
 
 /**
  * /llms.txt — a plain list of item page URLs for AI search/citation
@@ -33,6 +33,7 @@ export async function GET() {
   ].join("\n");
 
   const items = [...live.snapshot.nodes.values()]
+    .filter((n) => !n.isCanary)
     .sort((a, b) => a.name.localeCompare(b.name))
     .map((n) => `- [${n.name}](${BASE_URL}/i/${n.id})`)
     .join("\n");

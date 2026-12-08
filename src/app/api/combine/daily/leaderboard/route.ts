@@ -1,6 +1,7 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
+import { limiters, visitorKey, withRateLimit } from "@/api/rate-limit";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -22,9 +23,19 @@ const THEMES = new Set(["everything"] as const);
  * `INNER JOIN "user"` below makes that guarantee structural — any orphaned
  * row (shouldn't exist but belt-and-suspenders) is silently dropped.
  *
+ * Rate-limited per visitor (security audit M4). Not edge-cached: the
+ * game-over card fetches this right after `/finish`, and a shared cache
+ * would hide the player's own fresh row.
+ *
  * GET /api/combine/daily/leaderboard?day=YYYY-MM-DD&theme=everything
  */
-export async function GET(req: Request) {
+export async function GET(req: NextRequest) {
+  return withRateLimit(req, limiters.search, visitorKey(req), () =>
+    leaderboard(req),
+  ) as Promise<Response>;
+}
+
+async function leaderboard(req: NextRequest): Promise<Response> {
   const url = new URL(req.url);
   const day = url.searchParams.get("day") ?? "";
   const theme = url.searchParams.get("theme") ?? "everything";

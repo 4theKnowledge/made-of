@@ -55,10 +55,12 @@ export async function getItemPage(
   const node = live.snapshot.bySlug.get(slug);
   if (!node) return null;
 
+  const includeCanary = opts.includeCanary ?? false;
+  // Canary items are honeypots: API-only, never rendered as item pages.
+  if (node.isCanary && !includeCanary) return null;
+
   const code = live.itemCodes.toCode(node.slug);
   if (!code) return null;
-
-  const includeCanary = opts.includeCanary ?? false;
 
   const toPageEdge = (e: GraphEdge): PageEdge | null => {
     if (!includeCanary && e.isCanary) return null;

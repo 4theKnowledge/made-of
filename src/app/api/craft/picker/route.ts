@@ -38,6 +38,8 @@ export async function GET(req: NextRequest) {
     }> = [];
 
     for (const n of live.snapshot.nodes.values()) {
+      // Canaries stay API-only; never list them in the picker.
+      if (n.isCanary) continue;
       // Must have at least one real recipe (not just item-level n/s links).
       if (n.recipes.length === 0) continue;
       // Fundamentals aren't picker targets (they're the origin).

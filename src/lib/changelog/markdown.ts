@@ -30,6 +30,8 @@ function renderInline(text: string): string {
   out = out.replace(
     /\[([^\]]+)\]\(([^)]+)\)/g,
     (_, label: string, href: string) => {
+      // `href` was already run through escapeHtml() with the whole line, so
+      // quotes are entities and can't break out of the attribute.
       const safe = /^(https?:\/\/|\/|#)/i.test(href) ? href : "#";
       const external = /^https?:\/\//i.test(safe);
       const attrs = external
