@@ -24,7 +24,7 @@ export function ErrorFallback({
   homeLabel?: string;
 }) {
   useEffect(() => {
-    // Analytics: wire into the typed track() helper once PostHog lands (see docs/POSTHOG.md).
+    // Analytics: wire into the typed track() helper once an error event exists.
     // For now log to console so dev sees it and prod ships it to the browser console only.
     console.error("[error-boundary]", {
       variant,

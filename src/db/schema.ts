@@ -148,8 +148,7 @@ export const kinds = pgTable(
     // Fallback SVG inner-markup for this kind, used by items that don't have
     // their own `pictogram`. 32×32 viewBox, admin-authored. Nullable so a
     // newly-added kind can render with the generic frame until an admin
-    // supplies one. See src/pictograms/data.ts for the original set and
-    // docs/PICTOGRAM-STYLE.md for the authoring rules.
+    // supplies one. See src/pictograms/data.ts for the original set.
     pictogram: text("pictogram"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
@@ -191,7 +190,7 @@ export const items = pgTable(
     fact: text("fact").notNull().default(""),
     // Item-specific SVG inner-markup. When null, Pictogram.tsx falls back
     // to the kind's pictogram (and, for elements, the symbol tile). 32×32
-    // viewBox, admin-authored. See docs/PICTOGRAM-STYLE.md.
+    // viewBox, admin-authored.
     pictogram: text("pictogram"),
     status: itemStatusEnum("status").notNull().default("live"),
     isCanary: boolean("is_canary").notNull().default(false),
@@ -729,7 +728,7 @@ export const combineDiscoveries = pgTable(
  * locally for optimistic UX, but this table is the source of truth: the
  * server mints seeds, validates events on checkpoint, and computes final
  * scores at finish. See `src/combine/server-engine.ts` for the replay
- * logic and `docs/COMBINE-RUNS.md` for the wire protocol.
+ * logic and wire protocol.
  *
  * `ownerKind` + `ownerId` identify the player: either a Better Auth user
  * id or an HMAC-signed anonymous cookie id (see `src/lib/anon-session.ts`).

@@ -83,8 +83,7 @@ export class RateLimiter {
 }
 
 /* ========================================================================
- * Pre-configured limiters, matching the API design table in
- * docs/IMPLEMENTATION.md.
+ * Pre-configured limiters, one per API surface.
  *
  * These are module-level singletons so the counters survive across requests
  * within one Node process.

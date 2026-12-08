@@ -7,7 +7,7 @@
  * `strategies` is a comma-separated list; default `baseline` runs today's
  * dealer. Available: `baseline`, `creatability`, `aggressive-unfound`.
  * Each strategy runs on identical seeds so attempts/new-find comparisons
- * are apples-to-apples. See `docs/FIELD_NOTES_REVIEW.md` §2a / T-0279.
+ * are apples-to-apples. See T-0279.
  *
  * Reports (per strategy):
  *   - per-game discovery distribution

@@ -99,6 +99,9 @@ export function DailyLeaderboard({
   // for "Manifest" once player UI copy stabilises.
   const manifestSize = targetByDay[selectedDay] ?? null;
   const shown = maxRows != null ? rows.slice(0, maxRows) : rows;
+  // Bonus column only when the day had a bonus row (T-0383); pre-bonus
+  // days keep the original column set.
+  const hasBonus = shown.some((r) => (r.bonusSize ?? 0) > 0);
   const Wrapper = variant === "page" ? "section" : "div";
 
   return (
@@ -163,6 +166,11 @@ export function DailyLeaderboard({
                   <th className="lb-rank-h">#</th>
                   <th>Player</th>
                   <th className="lb-num-h">Found</th>
+                  {hasBonus && (
+                    <th className="lb-num-h" title="Bonus items found (tiebreak after turns)">
+                      Bonus
+                    </th>
+                  )}
                   <th className="lb-num-h">Turns</th>
                   <th className="lb-num-h">Time</th>
                   <th className="lb-num-h">Score</th>
@@ -188,12 +196,12 @@ export function DailyLeaderboard({
                         {manifestSize != null && (
                           <span className="lb-muted"> / {manifestSize}</span>
                         )}
-                        {(r.bonusSize ?? 0) > 0 && (
-                          <span className="lb-muted" title="Bonus items found">
-                            {" "}+{r.bonusFound ?? 0}★
-                          </span>
-                        )}
                       </td>
+                      {hasBonus && (
+                        <td className="lb-num">
+                          <BonusStat row={r} />
+                        </td>
+                      )}
                       <td className="lb-num">{r.turns}</td>
                       <td className="lb-num">
                         {r.durationMs != null ? (
@@ -244,6 +252,16 @@ export function DailyLeaderboard({
                       )}{" "}
                       found
                     </span>
+                    {(r.bonusSize ?? 0) > 0 && (
+                      <>
+                        <span className="lb-card-sep" aria-hidden="true">
+                          ·
+                        </span>
+                        <span>
+                          <BonusStat row={r} compact />
+                        </span>
+                      </>
+                    )}
                     <span className="lb-card-sep" aria-hidden="true">
                       ·
                     </span>
@@ -268,6 +286,26 @@ export function DailyLeaderboard({
         </>
       )}
     </Wrapper>
+  );
+}
+
+/** Bonus items found as `found/size ★`. Shown at 0 too, so players can see
+ *  the bonus row exists. A full sweep gets the ink colour on the whole
+ *  stat; `—` for rows without a bonus row (legacy saves). */
+function BonusStat({ row, compact = false }: { row: Row; compact?: boolean }) {
+  const size = row.bonusSize ?? 0;
+  const found = row.bonusFound ?? 0;
+  if (size <= 0) return <span className="lb-muted">—</span>;
+  const all = found >= size;
+  return (
+    <span
+      className={`lb-bonus${all ? " all" : ""}`}
+      aria-label={`${found} of ${size} bonus items found`}
+    >
+      <b>{found}</b>
+      <span className="lb-muted">{compact ? "/" : " / "}{size}</span>
+      <span className="lb-bonus-star" aria-hidden="true"> ★</span>
+    </span>
   );
 }
 

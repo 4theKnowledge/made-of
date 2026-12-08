@@ -1,8 +1,7 @@
 /**
  * Canary links: plausible but invented links seeded into the graph.
  *
- * They appear in API responses (as bait, see docs/IMPLEMENTATION.md
- * anti-scraping) but item-page renderers filter them, and the sitemap and
+ * They appear in API responses (as anti-scraping bait) but item-page renderers filter them, and the sitemap and
  * llms.txt never surface them. If a scraper republishes a canary link
  * elsewhere, that is proof of copying.
  *

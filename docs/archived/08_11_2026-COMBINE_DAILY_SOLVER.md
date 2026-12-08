@@ -232,4 +232,4 @@ discussing if C doesn't pan out or takes too long.
   (`PoolHealth` component)
 - Engine actions used by the sim: `src/combine/engine.ts`
   (`place`, `promote`, `swap`, `clear`, `choose`)
-- Daily manifest design (upstream): `docs/COMBINE_DAILY_MANIFEST.md`
+- Daily manifest design (upstream): `docs/archived/08_11_2026-COMBINE_DAILY_MANIFEST.md`

@@ -14,7 +14,7 @@ Made Of is a web app that shows what anything is made of, traced all the way bac
 - Finished-run records go to `progress` with `kind='combine'`, `ref=<theme>`, and `result.daily=<day key>` for daily runs. Future daily leaderboards filter on `result.daily`.
 - **The daily has a core list and an optional bonus row** (T-0383). Finding every core item wins. The leaderboard ranks on turns at core completion; bonus items (harder, drawn from the top of the difficulty range) score nothing and only break ties after turns (T-0385), so the run can carry on after the core at no cost until the player banks it. Lists are built by `src/combine/manifest-solver.ts` from per-item solve rates that are cached in `combine_difficulty`. Predeploy measures them for the active daily theme (`scripts/compute-daily-difficulty.ts`: time-budgeted, never fails the deploy); KB edits between deploys re-measure only items whose recipe chain changed, in the background. Admin lives at `/admin/combine/daily`; the nightly cron fills missing days.
 - **Theme membership is in Postgres** (`combine_themes` + `item_combine_themes`). Admins curate it from `/admin/combine/themes`. The `combine-exclude` tag still trumps membership as a safety net.
-- **Progression is chapter-based** (log-scaled thresholds against cumulative unique discoveries) with a reachability-driven dealer (tiles unlock as the player discovers their partners), dealer temperature (discovered tiles down-weighted 0.2× so fresh tiles get airtime), and occupancy-scaled crumble (idle tiles die faster as the board fills). See `docs/PROGRESSION.html` for the spec.
+- **Progression is chapter-based** (log-scaled thresholds against cumulative unique discoveries) with a reachability-driven dealer (tiles unlock as the player discovers their partners), dealer temperature (discovered tiles down-weighted 0.2× so fresh tiles get airtime), and occupancy-scaled crumble (idle tiles die faster as the board fills). See `docs/07_11_2026-PROGRESSION.html` for the spec.
 
 ## Current state
 
@@ -24,7 +24,8 @@ Made Of is a web app that shows what anything is made of, traced all the way bac
   - `/admin/kinds` — manage the vocabulary of what an item *is*.
   - `/admin/combine/themes` — manage Combine themes with a reachability validator.
   - `/admin/items/[id]` — dedicated per-item editor (full form) still available alongside the modal.
-- `docs/IMPLEMENTATION.md` is historical: it was the original build plan. Treat it as context, not as a to-do list.
+- `docs/29_10_2026-IMPLEMENTATION.md` is historical: it was the original build plan. Treat it as context, not as a to-do list.
+- **Docs layout.** Every file under `docs/` is named `DD_MM_YYYY-<NAME>.<ext>`, dated by when it was created. Live specs and references sit in `docs/`; finished or superseded docs move to `docs/archived/`; operational how-tos (setup, revive, deploy steps) go in `docs/runbooks/`, and retired runbooks in `docs/runbooks/archive/`. Update in-repo references when you move one.
 
 ## READ FIRST: How to handle requests
 
@@ -86,7 +87,7 @@ Recipe-scoped: `f`, `w`, `e` (and `n` optionally). Item-level: `n`, `s`. The UI 
 
 ## Target stack
 
-One Next.js service (App Router, TypeScript), built as a standalone server from a Dockerfile and deployed on Railway. Beside it in the same Railway project: Railway Postgres and a private Railway Storage Bucket. Cloudflare sits in front for caching, bot protection and an origin lock. In the app: Drizzle ORM, Better Auth (users and sessions in Postgres), an in-memory rate limiter and an in-process job scheduler. External APIs: Stripe, PostHog, Resend and Buffer. Remotion videos render outside the web service. There is no Supabase, Upstash or Vercel. Details are in `docs/IMPLEMENTATION.md`.
+One Next.js service (App Router, TypeScript), built as a standalone server from a Dockerfile and deployed on Railway. Beside it in the same Railway project: Railway Postgres and a private Railway Storage Bucket. Cloudflare sits in front for caching, bot protection and an origin lock. In the app: Drizzle ORM, Better Auth (users and sessions in Postgres), an in-memory rate limiter and an in-process job scheduler. External APIs: Stripe, PostHog, Resend and Buffer. Remotion videos render outside the web service. There is no Supabase, Upstash or Vercel. Details are in `docs/29_10_2026-IMPLEMENTATION.md`.
 
 - **No volume on the web service.** All state lives in Postgres or the bucket, so deploys have no downtime and replicas stay possible.
 - **Single instance for now.** The graph snapshot and rate-limit counters live in memory. If you add replicas, move the counters to Postgres and reload snapshots through `LISTEN/NOTIFY`.
@@ -122,7 +123,7 @@ On Ubuntu 24.04+ or macOS, `sudo apt install just` / `brew install just` also wo
 - `npm run db:seed` — load `src/data/*.data.ts` into the DB (idempotent on a fresh DB; destructive otherwise)
 - `npm run db:studio` — open Drizzle Studio
 
-Service and account setup (Railway, Cloudflare, Stripe, PostHog, etc.) lives in `docs/SERVICES.md`.
+Service and account setup (Railway, Cloudflare, Stripe, PostHog, etc.) lives in `docs/runbooks/29_10_2026-SERVICES.md`.
 
 ## Dev login for agents
 

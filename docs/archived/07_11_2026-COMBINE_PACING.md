@@ -1,6 +1,6 @@
 # Combine pacing — investigation history (2026-11-07)
 
-Historical record of the pacing investigation. **Status: chapter progression (née soft bands) is now the sole Combine mechanic** (refactor landed as T-0187). This document is kept for context on why the mechanic exists; the live spec lives in `docs/PROGRESSION.html`. Legacy content below is preserved for the decision trail.
+Historical record of the pacing investigation. **Status: chapter progression (née soft bands) is now the sole Combine mechanic** (refactor landed as T-0187). This document is kept for context on why the mechanic exists; the live spec lives in `docs/07_11_2026-PROGRESSION.html`. Legacy content below is preserved for the decision trail.
 
 > **Reader note (T-0208):** everything below references the gp-overrides
 > system (`?gp_override=mode=soft,tray=4`), the Playtest UI, and

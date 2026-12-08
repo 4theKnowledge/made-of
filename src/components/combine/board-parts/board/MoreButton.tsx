@@ -234,6 +234,10 @@ export function MoreButton({
             </span>
           </Link>
         </div>
+        {/* Thumb-reachable close instead of the scrim strip up top (T-0422). */}
+        <button type="button" className="cbh cbback" onClick={onToggleMore}>
+          Close
+        </button>
       </ResponsiveSheet>
     </div>
   );

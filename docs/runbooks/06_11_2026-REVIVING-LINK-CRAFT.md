@@ -44,7 +44,7 @@ Reverse each item above. A good order:
 
 ## Worth checking at revive time
 
-- **Analytics taxonomy** in `docs/POSTHOG.md` includes `link_puzzle_*` and `craft_*` events. If the typed `track()` helper landed while these were hidden, those events need to be wired at the right call sites in `LinkBoard.tsx` and `CraftBoard.tsx`.
+- **Analytics taxonomy** in `docs/06_11_2026-POSTHOG.md` includes `link_puzzle_*` and `craft_*` events. If the typed `track()` helper landed while these were hidden, those events need to be wired at the right call sites in `LinkBoard.tsx` and `CraftBoard.tsx`.
 - **Progress table.** `progress` table stores Link/Craft completions under their respective `kind` values. Historical rows are still there — reviving shows them in `/account/stats` automatically.
 - **Daily link puzzle is deterministic per UTC day** (seeded by `todayKeyUtc()`) so there's no "missed day" catch-up needed.
 - **LinkBoard copy.** `src/components/link/LinkBoard.tsx:475-477` has a post-game nudge that currently says "Like Made Of? See what's free and what's coming" pointing at `/pricing`. If reviving changes the pitch, revisit that line.

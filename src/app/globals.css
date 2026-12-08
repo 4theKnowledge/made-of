@@ -87,8 +87,6 @@ header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 18px;position:rel
 .navToggleBars.open span:nth-child(1){top:6px;transform:rotate(45deg)}
 .navToggleBars.open span:nth-child(2){opacity:0}
 .navToggleBars.open span:nth-child(3){top:6px;transform:rotate(-45deg)}
-.navDrawer{display:none}
-.navBackdrop{display:none}
 .tools{display:flex;flex-wrap:wrap;gap:8px;align-items:center;min-width:0}
 .search{position:relative}
 .search input{width:240px;max-width:100%;padding:9px 12px 9px 34px;border:1.5px solid var(--ink);background:var(--surface);border-radius:3px}
@@ -556,16 +554,7 @@ a.btn.primary{color:var(--bg)}
   .brand h1{font-size:24px}
   .tabs{display:none}
   .navToggle{display:inline-flex}
-  .navDrawer{display:block;position:absolute;top:calc(100% + 8px);right:0;left:0;z-index:40;background:var(--bg);border:2.5px solid var(--ink);border-radius:4px;box-shadow:5px 5px 0 var(--ink);padding:10px;transform-origin:top right;animation:navDrawerIn .14s ease-out}
-  .navDrawer[hidden]{display:none}
-  .navDrawerList{display:flex;flex-direction:column;gap:6px}
-  /* Drawer reuses the Combine More menu primitives (.menutiles, .menugroup.menusection, .menurow) — T-0417. */
-  .navDrawerList{gap:0}
-  .navDrawerList .menutiles{margin-bottom:8px}
-  .navGroupH{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:var(--muted);padding:0 2px}
-  .navBackdrop{display:block;position:fixed;inset:0;z-index:30;background:transparent}
 }
-@keyframes navDrawerIn{from{opacity:0;transform:translateY(-6px)}to{opacity:1;transform:none}}
 
 /* Phone footer: brand on top, support pill, then a 2-col grid of links */
 /* Mobile touch targets: all tappable controls meet the 44px thumb-friendly
@@ -736,6 +725,10 @@ a.btn.primary{color:var(--bg)}
 .lb-card-stats{display:flex;align-items:center;gap:8px;padding-left:calc(2em + 8px);font-family:var(--mono);font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
 .lb-card-stats b{color:var(--ink);font-weight:700}
 .lb-card-sep{color:var(--line)}
+.lb-table .lb-bonus b{font-weight:400}
+.lb-bonus-star{color:var(--muted)}
+.lb-bonus.all .lb-bonus-star,.lb-bonus.all .lb-muted{color:var(--ink)}
+.lb-bonus.all b{font-weight:700}
 
 @media (max-width: 600px){
   .lb-table-wrap{display:none}
@@ -1686,6 +1679,7 @@ a.btn.primary{color:var(--bg)}
 .menutile:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
 .menutile svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
 .cbmoremenu.rsheet{gap:0}
+.cbmoremenu.rsheet > .cbh.cbback{margin-top:8px}
 @media (max-height: 640px){
   .menurow{min-height:40px;padding:4px 8px 4px 4px}
   .menurow svg{padding:5px}
@@ -1817,6 +1811,15 @@ a.btn.primary{color:var(--bg)}
   }
 }
 @keyframes rsheet-up{from{transform:translateY(100%)}to{transform:translateY(0)}}
+/* Phone nav sheet (T-0419): the Combine More menu primitives (.menutiles,
+   .menugroup.menusection, .menurow — T-0417) in a ResponsiveSheet. The
+   header swaps to the hamburger at 760px but .rsheet only becomes a bottom
+   sheet at 600px, so repeat the bottom-sheet rules across the gap. */
+.navDrawerList{align-self:stretch;display:flex;flex-direction:column;gap:0;text-align:left}
+.navGroupH{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:var(--muted);padding:0 2px}
+@media (min-width: 601px) and (max-width: 760px){
+  .rsheet.navsheet{left:0;right:0;bottom:0;top:auto;transform:none;width:100%;max-width:none;max-height:88dvh;background:var(--surface);border:0;border-top:1.5px solid var(--ink);border-radius:12px 12px 0 0;box-shadow:0 -4px 16px rgba(0,0,0,.15);padding:12px 20px calc(16px + env(safe-area-inset-bottom, 0px));animation:rsheet-up .18s ease-out}
+}
 
 /* Age-row icon buttons (book, sound) — prototype lines 1042–1044 */
 .cbsnd{flex:none;width:38px;height:38px;display:grid;place-items:center;border:1.5px solid var(--ink);border-radius:6px;background:var(--surface);color:var(--ink);cursor:pointer;padding:0;box-sizing:border-box;line-height:1}

@@ -31,7 +31,7 @@ const DEFAULT_TARGET_SLUG = "pencil";
 const ORIGIN_SLUG = "big-bang";
 
 // Craft mode is paused — route 404s publicly while the code stays intact.
-// See docs/REVIVING-LINK-CRAFT.md to bring it back.
+// Flip PAUSED to bring it back (nav, sitemap and robots also need re-adding).
 const PAUSED = true;
 
 export default async function CraftPage() {

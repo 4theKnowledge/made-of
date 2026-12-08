@@ -15,7 +15,7 @@ Notes are ordered oldest → newest in the source, so later entries sometimes re
 
 The thinking here evolves significantly across the notes. Earlier entries treat Daily as "combine X things, in reasonable time." Later entries converge on a **manifest-based** design with bounded hop depth, and open the door to **levelled dailies** (easy/med/hard 1–10 cycling through the KB). Treat the last block as the current position.
 
-> **Shipped from §1 (2026-11-10):** manifest direction committed (spec T-0276); `DailyFindsStrip` docked above shelf (T-0278); next-daily countdown in Ready + Game-End (T-0277). Levelled-dailies deferred; sampling-heuristic folded into `docs/COMBINE_DAILY_MANIFEST.md#appendix-a`; leaderboard kept pending playtest. Start-Daily dialog was already built.
+> **Shipped from §1 (2026-11-10):** manifest direction committed (spec T-0276); `DailyFindsStrip` docked above shelf (T-0278); next-daily countdown in Ready + Game-End (T-0277). Levelled-dailies deferred; sampling-heuristic folded into `docs/archived/08_11_2026-COMBINE_DAILY_MANIFEST.md#appendix-a`; leaderboard kept pending playtest. Start-Daily dialog was already built.
 
 ### 1a. Design direction (current thinking)
 

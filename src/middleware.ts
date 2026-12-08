@@ -9,8 +9,6 @@ import { NextResponse, type NextRequest } from "next/server";
  *
  * The lock is bypassed when NODE_ENV !== "production" so local development
  * works without configuring the secret.
- *
- * See docs/SERVICES.md → Cloudflare → Transform Rule for the setup.
  */
 
 const HEADER = "x-origin-lock";
@@ -63,7 +61,7 @@ export function middleware(req: NextRequest) {
   // Explicit kill switch: used while Cloudflare isn't yet in front of the
   // Railway domain. Without this, the service is unreachable from a browser
   // because every request lacks the Cloudflare-injected header. Remove the
-  // env var once Cloudflare is live. See docs/SERVICES.md → Cloudflare.
+  // env var once Cloudflare is live.
   if (process.env.ORIGIN_LOCK_DISABLED === "1") return NextResponse.next();
 
   const expected = process.env.ORIGIN_LOCK_SECRET;

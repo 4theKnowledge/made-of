@@ -8,8 +8,7 @@ const nextConfig: NextConfig = {
   // links painful; the extra safety isn't worth it at this phase.
   experimental: {},
   // PostHog uses a reverse-proxy under /ingest so ad-blockers don't swallow
-  // analytics and the host isn't baked into the client bundle. The hop is
-  // documented in docs/POSTHOG.md.
+  // analytics and the host isn't baked into the client bundle.
   skipTrailingSlashRedirect: true,
   async rewrites() {
     const host = process.env.NEXT_PUBLIC_POSTHOG_HOST ?? "https://us.i.posthog.com";

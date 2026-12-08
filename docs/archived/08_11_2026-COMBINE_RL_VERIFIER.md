@@ -244,7 +244,7 @@ rethinks. If PPO plateaus and we move to MuZero: **+1 week**.
 - T-0250 (greedy sim improvements, difficulty precompute, admin
   diagnostics)
 - T-0251 (cluster-sampled manifests)
-- `docs/COMBINE_DAILY_SOLVER.md` — current state of the greedy sim
+- `docs/archived/08_11_2026-COMBINE_DAILY_SOLVER.md` — current state of the greedy sim
 - `src/combine/manifest-solver.ts` — what this replaces for admin-time
   validation
 - `src/combine/engine.ts` — the reducer the Python port must mirror

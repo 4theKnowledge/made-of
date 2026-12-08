@@ -56,7 +56,7 @@ export const TIER_VALUE: Record<string, number> = {
  * verified on every `/checkpoint` / `/finish` replay. A mismatch means
  * the stored run was created under a different reducer than the one
  * running now, and replaying would silently re-score the player's run —
- * see T-0195 / `docs/SECURITY_AUDIT.md` H3c.
+ * see T-0195.
  *
  * **Bump this whenever you change** any file under `src/combine/` that
  * affects state transitions or scoring: this file, `deal.ts`,

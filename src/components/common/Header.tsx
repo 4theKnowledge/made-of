@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Fragment, useEffect, useId, useState } from "react";
 import { AuthNavLink } from "./AuthNavLink";
 import { NavDrawerMenu } from "./NavDrawerMenu";
+import { ResponsiveSheet } from "./ResponsiveSheet";
 import { ThemeToggle } from "./ThemeToggle";
 
 type Current =
@@ -73,16 +74,13 @@ export function Header({
     setOpen(false);
   }, [pathname]);
 
+  // Escape and scrim taps are handled by ResponsiveSheet; lock the page
+  // behind the sheet so a drag on the scrim doesn't scroll it.
   useEffect(() => {
     if (!open) return;
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") setOpen(false);
-    };
-    document.addEventListener("keydown", onKey);
     const prev = document.body.style.overflow;
     document.body.style.overflow = "hidden";
     return () => {
-      document.removeEventListener("keydown", onKey);
       document.body.style.overflow = prev;
     };
   }, [open]);
@@ -128,15 +126,15 @@ export function Header({
           <span />
         </span>
       </button>
-      <div
-        className={`navDrawer ${open ? "open" : ""}`}
-        id={drawerId}
-        role="dialog"
-        aria-modal="true"
-        aria-label="Site navigation"
-        hidden={!open}
+      {/* Phone nav: bottom sheet like the Combine More menu (T-0419). */}
+      <ResponsiveSheet
+        open={open}
+        onDismiss={() => setOpen(false)}
+        ariaLabel="Site navigation"
+        className="cbmoremenu navsheet"
       >
-        <nav className="navDrawerList" aria-label="Modes">
+        <span className="k cbhelptitle">Menu</span>
+        <nav className="navDrawerList" id={drawerId} aria-label="Modes">
           <NavDrawerMenu
             groups={groups.flatMap((g) =>
               g.label ? [{ label: g.label, links: g.links }] : [],
@@ -144,14 +142,11 @@ export function Header({
             current={current}
           />
         </nav>
-      </div>
-      {open && (
-        <div
-          className="navBackdrop"
-          onClick={() => setOpen(false)}
-          aria-hidden="true"
-        />
-      )}
+        {/* Thumb-reachable close; the header X sits under the scrim (T-0422). */}
+        <button type="button" className="cbh cbback" onClick={() => setOpen(false)}>
+          Close
+        </button>
+      </ResponsiveSheet>
     </header>
   );
 }

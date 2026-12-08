@@ -1,8 +1,8 @@
 import Link from "next/link";
 import type { AccountStats } from "@/lib/stats/load";
 
-// Hide From scratch stats while the Craft mode is paused (see
-// docs/REVIVING-LINK-CRAFT.md). Historical rows stay in the DB; this
+// Hide From scratch stats while the Craft mode is paused (PAUSED in
+// src/app/craft/page.tsx). Historical rows stay in the DB; this
 // only hides the account-page panel so the public app doesn't reference
 // a paused mode.
 const CRAFT_PAUSED = true;
