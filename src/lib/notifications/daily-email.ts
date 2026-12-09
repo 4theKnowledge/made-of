@@ -69,6 +69,24 @@ export function combineSection(c: {
   };
 }
 
+/** The Link daily's box (T-0477). Start and goal are on the puzzle page
+ *  for anyone to see; the route between them never leaves the server. */
+export function linkSection(c: {
+  start: string;
+  goal: string;
+  par: number;
+  playUrl: string;
+}): DailyGameSection {
+  const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+  return {
+    key: "link",
+    title: "Daily Link",
+    lead: `${cap(c.start)} to ${c.goal}, one link at a time. Par is ${c.par}. Fewest moves wins.`,
+    playUrl: c.playUrl,
+    cta: "Play Daily Link",
+  };
+}
+
 export function renderDailyReminder(c: DailyReminderContent): RenderedEmail {
   if (c.games.length === 0) throw new Error("renderDailyReminder: no games");
   const left = hoursPhrase(c.hoursLeft);

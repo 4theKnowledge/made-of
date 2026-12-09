@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from "vitest";
 
 vi.mock("server-only", () => ({}));
 
-import { combineSection, renderDailyReminder, type DailyGameSection } from "./daily-email";
+import { combineSection, linkSection, renderDailyReminder, type DailyGameSection } from "./daily-email";
 
 const combine = combineSection({
   coreCount: 2,
@@ -32,6 +32,15 @@ describe("combineSection", () => {
     expect(combineSection({ ...combine, coreCount: 5, bonusCount: 0, imageUrl: "x", playUrl: "y" }).lead).toBe(
       "5 things to make. Fewest turns wins.",
     );
+  });
+});
+
+describe("linkSection (T-0477)", () => {
+  it("names start, goal and par, never the route", () => {
+    const l = linkSection({ start: "flax fibre", goal: "molybdenite", par: 7, playUrl: "https://madeof.app/link?src=email" });
+    expect(l.lead).toBe("Flax fibre to molybdenite, one link at a time. Par is 7. Fewest moves wins.");
+    expect(l.cta).toBe("Play Daily Link");
+    expect(l.imageUrl).toBeUndefined();
   });
 });
 

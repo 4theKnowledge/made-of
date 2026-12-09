@@ -4,6 +4,7 @@ import { Footer } from "@/components/common/Footer";
 import { Header } from "@/components/common/Header";
 import { getLiveSnapshot } from "@/graph/live";
 import { dailyPuzzleFor } from "@/graph/link-puzzle";
+import { LINK_PAUSED } from "@/graph/link-live";
 import { getExploreView } from "@/graph/explore";
 import { openDays } from "@/combine/daily-window";
 import { LinkDaily, type LinkDayPayload } from "@/components/link/LinkDaily";
@@ -21,8 +22,8 @@ export const metadata: Metadata = {
 };
 
 // Link mode is paused — route 404s publicly while the code stays intact.
-// Flip PAUSED to bring it back (nav, sitemap and robots also need re-adding).
-const PAUSED = true;
+// See LINK_PAUSED in src/graph/link-live.ts to bring it back.
+const PAUSED = LINK_PAUSED;
 
 export default async function LinkPage({
   searchParams,

@@ -6,6 +6,7 @@ import { Fragment, useEffect, useId, useState } from "react";
 import { AuthNavLink } from "./AuthNavLink";
 import { NavDrawerMenu } from "./NavDrawerMenu";
 import { useDailyPending } from "@/components/combine/useDailyPending";
+import { useLinkDailyPending } from "@/components/link/useLinkDailyPending";
 import { ResponsiveSheet } from "./ResponsiveSheet";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -71,6 +72,9 @@ export function Header({
   // Dot on Combine while today's daily isn't done (T-0428). Hidden on
   // /combine itself, where the in-game mode button carries it instead.
   const dailyPending = useDailyPending() && current !== "combine";
+  // Same for Link's daily (T-0477), once Link is in the nav.
+  const hasLink = groups.some((g) => g.links.some((l) => l.key === "link"));
+  const linkPending = useLinkDailyPending() && hasLink && current !== "link";
   const pathname = usePathname();
   const drawerId = useId();
 
@@ -108,7 +112,8 @@ export function Header({
                 className={current === l.key ? "on" : ""}
               >
                 {l.label}
-                {l.key === "combine" && dailyPending && (
+                {((l.key === "combine" && dailyPending) ||
+                  (l.key === "link" && linkPending)) && (
                   <>
                     <span className="dailydot" aria-hidden="true" />
                     <span className="vh">, today&rsquo;s daily not played yet</span>
@@ -135,7 +140,9 @@ export function Header({
           <span />
           <span />
         </span>
-        {dailyPending && !open && <span className="dailydot" aria-hidden="true" />}
+        {(dailyPending || linkPending) && !open && (
+          <span className="dailydot" aria-hidden="true" />
+        )}
       </button>
       {/* Phone nav: bottom sheet like the Combine More menu (T-0419). */}
       <ResponsiveSheet
@@ -152,6 +159,7 @@ export function Header({
             )}
             current={current}
             dailyPending={dailyPending}
+            linkPending={linkPending}
           />
         </nav>
         {/* Thumb-reachable close; the header X sits under the scrim (T-0422). */}

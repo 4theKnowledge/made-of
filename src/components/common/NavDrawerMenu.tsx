@@ -92,11 +92,14 @@ export function NavDrawerMenu({
   groups,
   current,
   dailyPending = false,
+  linkPending = false,
 }: {
   groups: DrawerGroup[];
   current?: string;
   /** Today's daily not finished on this device (T-0428). */
   dailyPending?: boolean;
+  /** Same for Link's daily (T-0477); already false off-nav and on /link. */
+  linkPending?: boolean;
 }) {
   const { theme, cycle } = useThemeToggle();
   const { data: session, isPending } = useSession();
@@ -160,7 +163,10 @@ export function NavDrawerMenu({
               label={l.label}
               icon={ICONS[l.key as NavIconKey]}
               on={current === l.key}
-              dot={dailyPending && l.key === "combine" && current !== "combine"}
+              dot={
+                (dailyPending && l.key === "combine" && current !== "combine") ||
+                (linkPending && l.key === "link")
+              }
             />
           ))}
         </div>

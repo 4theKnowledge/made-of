@@ -9,7 +9,16 @@ import { defaultEnabled } from "./prefs";
 import { hoursLeftToday, reminderDue, type SkipReason } from "./timing";
 import { unsubscribeQuery } from "./token";
 import { emailAssetBase, siteBase } from "./urls";
-import { combineSection, renderDailyReminder, sendDailyReminder } from "./daily-email";
+import {
+  combineSection,
+  linkSection,
+  renderDailyReminder,
+  sendDailyReminder,
+  type DailyGameSection,
+} from "./daily-email";
+import { LINK_PAUSED } from "@/graph/link-live";
+import { getLiveSnapshot } from "@/graph/live";
+import { dailyPuzzleFor } from "@/graph/link-puzzle";
 
 /**
  * Hourly daily-reminder run (T-0432; local days since T-0440). See
@@ -20,8 +29,11 @@ import { combineSection, renderDailyReminder, sendDailyReminder } from "./daily-
  *
  * Who gets one: verified email, reminders on (stored choice or the D1
  * default), in the current audience, 10:00–12:59 in their zone, and for
- * their day: a daily exists, no send logged, and no sign of play (a
- * combine_runs row or a finished progress row).
+ * their day: no send logged and at least one daily waiting. One email
+ * covers both dailies (T-0477), with a box for each the player hasn't
+ * opened: Combine (a daily exists, no combine_runs row or finished
+ * progress row) and, unless LINK_PAUSED, Link (no link_runs row and no
+ * stored result).
  *
  * Safety:
  *   - Sends only when DAILY_REMINDER_EMAIL_ENABLED=1; otherwise it's a
@@ -73,9 +85,10 @@ export async function runDailyReminders(opts: { now?: Date; dryRun?: boolean } =
     alreadySent: 0,
   };
 
-  if (process.env.COMBINE_DAILY_ENABLED === "0") return { ...result, skipped: "daily_disabled" };
-  const active = await getActiveDaily();
-  if (!active) return { ...result, skipped: "no_daily" };
+  const linkOn = !LINK_PAUSED;
+  const combineOff = process.env.COMBINE_DAILY_ENABLED === "0";
+  const active = combineOff ? null : await getActiveDaily();
+  if (!active && !linkOn) return { ...result, skipped: combineOff ? "daily_disabled" : "no_daily" };
   if (sending && !unsubscribeQuery("probe", KIND, CHANNEL)) {
     return { ...result, skipped: "no_unsubscribe_secret" };
   }
@@ -85,7 +98,15 @@ export async function runDailyReminders(opts: { now?: Date; dryRun?: boolean } =
     const [{ locked }] = await conn<{ locked: boolean }[]>`select pg_try_advisory_lock(${LOCK_KEY}) as locked`;
     if (!locked) return { ...result, skipped: "locked" };
     try {
-      return await runLocked({ now, days, sending, audience, themeCode: active.themeCode, result });
+      return await runLocked({
+        now,
+        days,
+        sending,
+        audience,
+        themeCode: active?.themeCode ?? null,
+        linkOn,
+        result,
+      });
     } finally {
       await conn`select pg_advisory_unlock(${LOCK_KEY})`;
     }
@@ -99,10 +120,12 @@ async function runLocked(ctx: {
   days: string[];
   sending: boolean;
   audience: "admins" | "all";
-  themeCode: string;
+  /** Null when the Combine daily is off; Link may still be waiting. */
+  themeCode: string | null;
+  linkOn: boolean;
   result: ReminderRunResult;
 }): Promise<ReminderRunResult> {
-  const { now, days, sending, audience, themeCode, result } = ctx;
+  const { now, days, sending, audience, themeCode, linkOn, result } = ctx;
   const db = getDb();
   const u = schema.authUser;
   const p = schema.notificationPrefs;
@@ -142,7 +165,8 @@ async function runLocked(ctx: {
   // Sends, runs and finishes for these players on any open day, matched to
   // each player's own day below.
   const ids = inWindow.map((c) => c.id);
-  const [sentRows, runRows, doneRows] = await Promise.all([
+  const lr = schema.linkRuns;
+  const [sentRows, runRows, doneRows, linkRunRows, linkDoneRows] = await Promise.all([
     db
       .select({ userId: s.userId, day: s.dayKey })
       .from(s)
@@ -161,28 +185,72 @@ async function runLocked(ctx: {
           inArray(sql`${pr.result}->>'daily'`, days),
         ),
       ),
+    linkOn
+      ? db
+          .select({ userId: lr.userId, day: lr.day })
+          .from(lr)
+          .where(and(inArray(lr.userId, ids), inArray(lr.day, days)))
+      : Promise.resolve([]),
+    linkOn
+      ? db
+          .select({ userId: pr.userId, day: pr.ref })
+          .from(pr)
+          .where(and(inArray(pr.userId, ids), eq(pr.kind, "link"), inArray(pr.ref, days)))
+      : Promise.resolve([]),
   ]);
   const key = (userId: string | null, day: string | null) => `${userId}|${day}`;
   const sent = new Set(sentRows.map((x) => key(x.userId, x.day)));
   const played = new Set([...runRows, ...doneRows].map((x) => key(x.userId, x.day)));
+  const linkPlayed = new Set([...linkRunRows, ...linkDoneRows].map((x) => key(x.userId, x.day)));
 
+  const playerDays = [...new Set(inWindow.map((c) => c.day))];
   const payloads = new Map<string, { manifest: string[]; bonus?: string[] } | null>();
-  for (const day of new Set(inWindow.map((c) => c.day))) {
-    payloads.set(day, await getDailyPayload(themeCode, day));
+  if (themeCode) {
+    for (const day of playerDays) payloads.set(day, await getDailyPayload(themeCode, day));
   }
+  // Each day's Link start and goal, only when someone is due for it.
+  const linkPuzzles = new Map<string, { start: string; goal: string; par: number }>();
+  if (linkOn && inWindow.some((c) => !linkPlayed.has(key(c.id, c.day)))) {
+    const live = await getLiveSnapshot();
+    for (const day of playerDays) {
+      const pz = await dailyPuzzleFor(live, day);
+      const start = live.snapshot.nodes.get(pz.startId)?.name;
+      const goal = live.snapshot.nodes.get(pz.goalId)?.name;
+      if (start && goal) linkPuzzles.set(day, { start, goal, par: pz.par });
+    }
+  }
+
+  const base = siteBase();
+  // The boxes each player's email would carry; empty means nothing waits.
+  const gamesFor = (c: { id: string; day: string }): DailyGameSection[] => {
+    const out: DailyGameSection[] = [];
+    const payload = payloads.get(c.day);
+    if (payload && payload.manifest.length > 0 && !played.has(key(c.id, c.day))) {
+      out.push(
+        combineSection({
+          coreCount: payload.manifest.length,
+          bonusCount: payload.bonus?.length ?? 0,
+          imageUrl: `${emailAssetBase()}/combine/daily-card/${c.day}.png`,
+          playUrl: `${base}/combine?m=daily&src=email`,
+        }),
+      );
+    }
+    const lp = linkPuzzles.get(c.day);
+    if (lp && !linkPlayed.has(key(c.id, c.day))) {
+      out.push(linkSection({ ...lp, playUrl: `${base}/link?src=email` }));
+    }
+    return out;
+  };
 
   const due = inWindow.filter((c) => {
     if (sent.has(key(c.id, c.day))) {
       result.alreadySent++;
       return false;
     }
-    if (played.has(key(c.id, c.day))) {
-      bump("played");
-      return false;
-    }
-    const payload = payloads.get(c.day);
-    if (!payload || payload.manifest.length === 0) {
-      bump("no_daily");
+    if (gamesFor(c).length === 0) {
+      // Played whatever was on offer, or there was nothing to offer.
+      const anyOffered = (payloads.get(c.day)?.manifest.length ?? 0) > 0 || linkPuzzles.has(c.day);
+      bump(anyOffered ? "played" : "no_daily");
       return false;
     }
     return true;
@@ -190,11 +258,9 @@ async function runLocked(ctx: {
   result.due = due.length;
   if (!sending || due.length === 0) return result;
 
-  const base = siteBase();
   for (const c of due) {
     const q = unsubscribeQuery(c.id, KIND, CHANNEL);
     if (!q) break;
-    const payload = payloads.get(c.day)!;
     const inserted = await db
       .insert(s)
       .values({ userId: c.id, kind: KIND, channel: CHANNEL, dayKey: c.day })
@@ -207,14 +273,7 @@ async function runLocked(ctx: {
     const email = renderDailyReminder({
       day: c.day,
       hoursLeft: hoursLeftToday(now, c.timezone),
-      games: [
-        combineSection({
-          coreCount: payload.manifest.length,
-          bonusCount: payload.bonus?.length ?? 0,
-          imageUrl: `${emailAssetBase()}/combine/daily-card/${c.day}.png`,
-          playUrl: `${base}/combine?m=daily&src=email`,
-        }),
-      ],
+      games: gamesFor(c),
       settingsUrl: `${base}/account#notifications`,
       unsubscribeUrl: `${base}/notifications/unsubscribe?${q}`,
     });

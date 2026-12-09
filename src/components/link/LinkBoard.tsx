@@ -20,6 +20,7 @@ import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { ButtonGroup } from "@/components/common/ButtonGroup";
 import { shareText } from "@/combine/share";
 import { LinkResultSheet } from "./LinkResultSheet";
+import { LINK_DONE_EVENT, linkDailyStorageKey } from "./useLinkDailyPending";
 import { NextDailyCountdown } from "@/components/combine/board-parts/NextDailyCountdown";
 import {
   type LinkShareCard,
@@ -50,7 +51,7 @@ export function LinkBoard({
   const isFree = puzzle.ref.kind === "free";
   const storageKey =
     puzzle.ref.kind === "daily"
-      ? `madeof:daily:${puzzle.ref.date}`
+      ? linkDailyStorageKey(puzzle.ref.date)
       : `madeof:link:free:${puzzle.ref.start}:${puzzle.ref.goal}`;
 
   // Server-side puzzle-ref body that every /api/link/* call includes.
@@ -127,10 +128,12 @@ export function LinkBoard({
   useEffect(() => {
     try {
       localStorage.setItem(storageKey, JSON.stringify(game));
+      // Clears the "daily not played" dot in the header (T-0477).
+      if (game.done && !isFree) window.dispatchEvent(new Event(LINK_DONE_EVENT));
     } catch {
       /* storage full or blocked: the game still plays */
     }
-  }, [game, storageKey]);
+  }, [game, storageKey, isFree]);
 
   const loadView = useCallback(async (code: string) => {
     const res = await fetch(`/api/view/${code}`);
