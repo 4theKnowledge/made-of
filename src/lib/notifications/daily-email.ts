@@ -10,13 +10,30 @@ import { Resend } from "resend";
  * the body shows the day's find list as one PNG and never the recipe path.
  */
 
+/**
+ * One game's box in the reminder (T-0482). The email carries one box per
+ * daily that's waiting: Combine today, Daily Link later. Build these with
+ * the per-game helpers below so each game's copy lives in one place.
+ */
+export interface DailyGameSection {
+  /** Stable key, e.g. "combine". */
+  key: string;
+  /** Kicker shown at the top of the box, e.g. "Daily Combine". */
+  title: string;
+  /** One or two sentences about today's puzzle. Never names items. */
+  lead: string;
+  /** Optional PNG (SVG doesn't render in mail clients). */
+  imageUrl?: string;
+  imageAlt?: string;
+  playUrl: string;
+  /** Button label, e.g. "Play Daily Combine". */
+  cta: string;
+}
+
 export interface DailyReminderContent {
   day: string;
-  coreCount: number;
-  bonusCount: number;
   hoursLeft: number;
-  imageUrl: string;
-  playUrl: string;
+  games: DailyGameSection[];
   settingsUrl: string;
   unsubscribeUrl: string;
 }
@@ -34,10 +51,32 @@ function hoursPhrase(h: number): string {
   return h <= 1 ? "under an hour" : `${h} hours`;
 }
 
+/** The Combine daily's box. */
+export function combineSection(c: {
+  coreCount: number;
+  bonusCount: number;
+  imageUrl: string;
+  playUrl: string;
+}): DailyGameSection {
+  return {
+    key: "combine",
+    title: "Daily Combine",
+    lead: `${c.coreCount} things to make${c.bonusCount ? `, plus ${c.bonusCount} bonus` : ""}. Fewest turns wins.`,
+    imageUrl: c.imageUrl,
+    imageAlt: `Today's ${c.coreCount} items to find`,
+    playUrl: c.playUrl,
+    cta: "Play Daily Combine",
+  };
+}
+
 export function renderDailyReminder(c: DailyReminderContent): RenderedEmail {
+  if (c.games.length === 0) throw new Error("renderDailyReminder: no games");
   const left = hoursPhrase(c.hoursLeft);
-  const subject = `Today's daily is waiting · ${left} left`;
-  const lead = `${c.coreCount} things to make${c.bonusCount ? `, plus ${c.bonusCount} bonus` : ""}. Fewest turns wins, and today's puzzle ends in ${left}.`;
+  const many = c.games.length > 1;
+  const subject = `${many ? "Today's dailies are waiting" : "Today's daily is waiting"} · ${left} left`;
+  const heading = many ? "Today&rsquo;s dailies are waiting." : "Today&rsquo;s daily is waiting.";
+  const ends = many ? `Today's puzzles end in ${left}.` : `Today's puzzle ends in ${left}.`;
+  const preheader = `${c.games.map((g) => `${g.title}: ${g.lead}`).join(" ")} ${ends}`;
 
   const bg = "#F2F3EF";
   const surface = "#FFFFFF";
@@ -47,6 +86,30 @@ export function renderDailyReminder(c: DailyReminderContent): RenderedEmail {
   const display = "'Chivo', 'Helvetica Neue', Arial, system-ui, sans-serif";
   const mono = "'Chivo Mono', ui-monospace, 'SF Mono', Menlo, monospace";
 
+  const box = (g: DailyGameSection, last: boolean) => `
+                <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 ${last ? 0 : 16}px 0;">
+                  <tr>
+                    <td style="background:${bg};border:1.5px solid ${ink};border-radius:6px;padding:20px 20px 22px 20px;">
+                      <a href="${esc(g.playUrl)}" style="display:block;text-decoration:none;font-family:${mono};font-size:12px;letter-spacing:0.09em;text-transform:uppercase;color:${ink};font-weight:600;margin:0 0 8px 0;">${esc(g.title)} &rarr;</a>
+                      <p style="margin:0 0 16px 0;font-family:${display};font-size:15px;line-height:1.5;color:${ink};">${esc(g.lead)}</p>${
+                        g.imageUrl
+                          ? `
+                      <a href="${esc(g.playUrl)}" style="display:block;text-decoration:none;margin:0 0 18px 0;">
+                        <img src="${esc(g.imageUrl)}" width="440" alt="${esc(g.imageAlt ?? g.title)}" style="display:block;width:100%;max-width:440px;height:auto;border:1px solid ${line};font-family:${display};font-size:14px;color:${muted};" />
+                      </a>`
+                          : ""
+                      }
+                      <table role="presentation" cellpadding="0" cellspacing="0" border="0">
+                        <tr>
+                          <td style="background:${ink};border:1.5px solid ${ink};border-radius:4px;">
+                            <a href="${esc(g.playUrl)}" style="display:inline-block;padding:12px 22px;font-family:${display};font-weight:600;font-size:15px;color:${bg};text-decoration:none;">${esc(g.cta)}</a>
+                          </td>
+                        </tr>
+                      </table>
+                    </td>
+                  </tr>
+                </table>`;
+
   const html = `<!doctype html>
 <html lang="en">
   <head>
@@ -55,10 +118,10 @@ export function renderDailyReminder(c: DailyReminderContent): RenderedEmail {
     <meta name="color-scheme" content="light" />
     <meta name="supported-color-schemes" content="light" />
     <title>${esc(subject)}</title>
-    <link href="https://fonts.googleapis.com/css2?family=Chivo:wght@400;600;800&family=Chivo+Mono:wght@400&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Chivo:wght@400;600;800&family=Chivo+Mono:wght@400;600&display=swap" rel="stylesheet" />
   </head>
   <body style="margin:0;padding:0;background:${bg};color:${ink};font-family:${display};-webkit-font-smoothing:antialiased;">
-    <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${esc(lead)}</div>
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${esc(preheader)}</div>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${bg};">
       <tr>
         <td align="center" style="padding:40px 16px;">
@@ -71,19 +134,11 @@ export function renderDailyReminder(c: DailyReminderContent): RenderedEmail {
             </tr>
             <tr>
               <td style="background:${surface};border:1px solid ${line};padding:32px 28px;">
-                <div style="font-family:${mono};font-size:11px;letter-spacing:0.09em;text-transform:uppercase;color:${muted};margin-bottom:14px;">Daily Combine &middot; ${esc(c.day)}</div>
-                <h1 style="margin:0 0 12px 0;font-family:${display};font-weight:800;font-size:26px;letter-spacing:-0.025em;line-height:1.1;color:${ink};">Today&rsquo;s daily is waiting.</h1>
-                <p style="margin:0 0 22px 0;font-family:${display};font-size:15px;line-height:1.5;color:${ink};">${esc(lead)}</p>
-                <a href="${esc(c.playUrl)}" style="display:block;text-decoration:none;margin:0 0 24px 0;">
-                  <img src="${esc(c.imageUrl)}" width="482" alt="Today's ${c.coreCount} items to find" style="display:block;width:100%;max-width:482px;height:auto;border:1px solid ${line};" />
-                </a>
-                <table role="presentation" cellpadding="0" cellspacing="0" border="0">
-                  <tr>
-                    <td style="background:${ink};border:1.5px solid ${ink};border-radius:4px;">
-                      <a href="${esc(c.playUrl)}" style="display:inline-block;padding:12px 22px;font-family:${display};font-weight:600;font-size:15px;color:${bg};text-decoration:none;">Play today&rsquo;s daily</a>
-                    </td>
-                  </tr>
-                </table>
+                <div style="font-family:${mono};font-size:11px;letter-spacing:0.09em;text-transform:uppercase;color:${muted};margin-bottom:14px;">Dailies &middot; ${esc(c.day)}</div>
+                <h1 style="margin:0 0 8px 0;font-family:${display};font-weight:800;font-size:26px;letter-spacing:-0.025em;line-height:1.1;color:${ink};">${heading}</h1>
+                <p style="margin:0 0 22px 0;font-family:${display};font-size:15px;line-height:1.5;color:${muted};">${esc(ends)}</p>${c.games
+                  .map((g, i) => box(g, i === c.games.length - 1))
+                  .join("")}
               </td>
             </tr>
             <tr>
@@ -106,12 +161,11 @@ export function renderDailyReminder(c: DailyReminderContent): RenderedEmail {
 </html>`;
 
   const text = [
-    `Made Of · Daily Combine ${c.day}`,
+    `Made Of · Dailies ${c.day}`,
     "",
-    "Today's daily is waiting.",
-    lead,
-    "",
-    `Play: ${c.playUrl}`,
+    many ? "Today's dailies are waiting." : "Today's daily is waiting.",
+    ends,
+    ...c.games.flatMap((g) => ["", g.title.toUpperCase(), g.lead, `${g.cta}: ${g.playUrl}`]),
     "",
     "You get this because daily reminders are on for your account, and only on days you haven't opened the daily yet.",
     `Unsubscribe: ${c.unsubscribeUrl}`,

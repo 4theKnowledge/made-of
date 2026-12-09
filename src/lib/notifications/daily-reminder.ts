@@ -9,7 +9,7 @@ import { defaultEnabled } from "./prefs";
 import { hoursLeftToday, reminderDue, type SkipReason } from "./timing";
 import { unsubscribeQuery } from "./token";
 import { emailAssetBase, siteBase } from "./urls";
-import { renderDailyReminder, sendDailyReminder } from "./daily-email";
+import { combineSection, renderDailyReminder, sendDailyReminder } from "./daily-email";
 
 /**
  * Hourly daily-reminder run (T-0432; local days since T-0440). See
@@ -206,11 +206,15 @@ async function runLocked(ctx: {
     }
     const email = renderDailyReminder({
       day: c.day,
-      coreCount: payload.manifest.length,
-      bonusCount: payload.bonus?.length ?? 0,
       hoursLeft: hoursLeftToday(now, c.timezone),
-      imageUrl: `${emailAssetBase()}/combine/daily-card/${c.day}.png`,
-      playUrl: `${base}/combine?m=daily&src=email`,
+      games: [
+        combineSection({
+          coreCount: payload.manifest.length,
+          bonusCount: payload.bonus?.length ?? 0,
+          imageUrl: `${emailAssetBase()}/combine/daily-card/${c.day}.png`,
+          playUrl: `${base}/combine?m=daily&src=email`,
+        }),
+      ],
       settingsUrl: `${base}/account#notifications`,
       unsubscribeUrl: `${base}/notifications/unsubscribe?${q}`,
     });
