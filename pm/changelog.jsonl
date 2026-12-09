@@ -290,3 +290,4 @@
 {"id": "C-0290", "ts": "2026-12-09T22:00:54Z", "kind": "fix", "summary": "Admin email test now shows the real Resend error instead of a JSON.parse message.", "refs": {"task": "T-0467"}}
 {"id": "C-0291", "ts": "2026-12-09T22:02:00Z", "kind": "fix", "summary": "Combine endless: level-ups top up 2 helpers (scarcest first, max 3 each) instead of all seven; missions and the new-item score bonus are now run-relative, so a big collection no longer makes runs harder or scores lower. ENGINE_VERSION 14.", "refs": {"task": "T-0466"}}
 {"id": "C-0292", "ts": "2026-12-09T22:02:38Z", "kind": "note", "summary": "Link revival runbook: UI audit against Combine and phone sizes added; UI pass sized at 2–3 days.", "refs": {"task": "T-0468"}}
+{"id": "C-0293", "ts": "2026-12-09T22:08:52Z", "kind": "feature", "summary": "Daily reminder card drops its repeated Made Of/date header and centers the tiles.", "refs": {"task": "T-0481"}}

@@ -96,7 +96,7 @@ function Tile({ it }: { it: CardItem }) {
 
 function Grid({ items }: { items: CardItem[] }) {
   return (
-    <div style={{ display: "flex", flexWrap: "wrap", gap: GAP, rowGap: GAP }}>
+    <div style={{ display: "flex", flexWrap: "wrap", justifyContent: "center", gap: GAP, rowGap: GAP }}>
       {items.map((it) => (
         <Tile key={it.id} it={it} />
       ))}
@@ -136,11 +136,9 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ day: strin
   const bonus = (payload.bonus ?? []).map(toItem).filter((x): x is CardItem => x != null);
   if (core.length === 0) return notFound();
 
-  const headH = 64;
   const sectionLabelH = 44;
   const height =
     PAD +
-    headH +
     sectionLabelH +
     rowsFor(core.length) * ROW_H +
     (rowsFor(core.length) - 1) * GAP +
@@ -155,6 +153,7 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ day: strin
         display: "flex",
         height: sectionLabelH,
         alignItems: "flex-end",
+        justifyContent: "center",
         paddingBottom: 12,
         fontSize: 20,
         letterSpacing: 2,
@@ -180,10 +179,6 @@ export async function GET(_req: NextRequest, ctx: { params: Promise<{ day: strin
           fontFamily: "sans-serif",
         }}
       >
-        <div style={{ display: "flex", alignItems: "baseline", gap: 16, height: headH }}>
-          <div style={{ display: "flex", fontSize: 40, fontWeight: 800, letterSpacing: "-0.02em" }}>Made Of</div>
-          <div style={{ display: "flex", fontSize: 24, color: MUTED }}>Daily Combine · {day}</div>
-        </div>
         {label(`Find all ${core.length}`)}
         <Grid items={core} />
         {bonus.length > 0 && <div style={{ display: "flex", height: 28 }} />}

@@ -49,8 +49,8 @@ export function NotificationsPanel({
         <div>
           <b>Daily reminder email</b>
           <p style={{ color: "var(--muted)", fontSize: 13, margin: "4px 0 0", maxWidth: 460 }}>
-            One email on days you haven&rsquo;t opened the daily, a couple of hours after you
-            usually play (6pm if we don&rsquo;t know yet). Never between 10pm and 8am.
+            One email around 10am your time, only on days you haven&rsquo;t opened the daily
+            yet.
           </p>
         </div>
         <button

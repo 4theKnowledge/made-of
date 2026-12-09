@@ -3,7 +3,7 @@ import { Resend } from "resend";
 import { getActiveDaily } from "@/combine/daily-config-db";
 import { getDailyPayload } from "@/combine/daily-schedule-db";
 import { dayKeyInZone } from "@/combine/daily-window";
-import { renderDailyReminder, type RenderedEmail } from "@/lib/notifications/daily-email";
+import { combineSection, renderDailyReminder, type RenderedEmail } from "@/lib/notifications/daily-email";
 import { hoursLeftToday } from "@/lib/notifications/timing";
 import { emailAssetBase, siteBase } from "@/lib/notifications/urls";
 import { renderMagicLink } from "./magic-link";
@@ -54,14 +54,18 @@ async function dailyReminder(now: Date, timeZone: string | null, base: string): 
   }
   return renderDailyReminder({
     day,
-    coreCount: payload.manifest.length,
-    bonusCount: payload.bonus?.length ?? 0,
     hoursLeft: hoursLeftToday(now, timeZone),
-    imageUrl: `${emailAssetBase()}/combine/daily-card/${day}.png`,
-    playUrl: `${base}/combine?m=daily&src=email`,
+    games: [
+      combineSection({
+        coreCount: payload.manifest.length,
+        bonusCount: payload.bonus?.length ?? 0,
+        imageUrl: `${emailAssetBase()}/combine/daily-card/${day}.png`,
+        playUrl: `${base}/combine?m=daily&src=email`,
+      }),
+    ],
     settingsUrl: `${base}/account#notifications`,
     unsubscribeUrl: `${base}/account#notifications`,
-  });
+    });
 }
 
 function magicLink(base: string): RenderedEmail {
