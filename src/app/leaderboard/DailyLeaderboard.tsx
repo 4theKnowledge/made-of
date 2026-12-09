@@ -4,6 +4,17 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { formatDuration } from "@/lib/duration";
 import { localDayKey } from "@/combine/daily-window";
 
+/** A Link daily row (T-0473). */
+type LinkRow = {
+  handle: string | null;
+  moves: number;
+  par: number;
+  hints: number;
+  durationMs: number | null;
+};
+
+export type LeaderboardGame = "combine" | "link";
+
 type Row = {
   handle: string | null;
   manifestFound: number;
@@ -32,6 +43,7 @@ export function DailyLeaderboard({
   showMeta = true,
   variant = "page",
   followLocalDay = false,
+  initialGame = "combine",
 }: {
   theme: string;
   today: string;
@@ -60,7 +72,12 @@ export function DailyLeaderboard({
   /** After mount, treat the viewer's local date as today (T-0436). The
    *  server renders with its UTC date, which it can't tell apart. */
   followLocalDay?: boolean;
+  /** Which tab opens first (T-0473). Only the page shows the tabs; the
+   *  in-game sheet stays on Combine. */
+  initialGame?: LeaderboardGame;
 }) {
+  const [game, setGame] = useState<LeaderboardGame>(initialGame);
+  const [linkRows, setLinkRows] = useState<LinkRow[]>([]);
   const [selectedDay, setSelectedDay] = useState<string>(today);
   const [localToday, setLocalToday] = useState<string | null>(null);
   // Hold the first fetch until the local day is known, so a viewer whose
@@ -77,17 +94,33 @@ export function DailyLeaderboard({
   }, [followLocalDay, days, today]);
   const shownToday = localToday ?? today;
   const shownDays = days.filter((d) => d <= shownToday).slice(0, 7);
+  // Keep the selected day chip in view. When the local day adds a chip in
+  // front after hydration, scroll anchoring left the row scrolled so the
+  // selected "Today" chip sat off the left edge on phones (T-0473).
+  const chipsRef = useRef<HTMLDivElement | null>(null);
+  useEffect(() => {
+    const row = chipsRef.current;
+    const active = row?.querySelector<HTMLElement>(".lb-daychip.active");
+    if (!row || !active) return;
+    const left = active.offsetLeft - row.offsetLeft;
+    if (left < row.scrollLeft || left + active.offsetWidth > row.scrollLeft + row.clientWidth) {
+      row.scrollLeft = Math.max(0, left - 8);
+    }
+  }, [selectedDay, shownToday]);
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   // Cache responses per day so chip-flipping is instant on revisit.
-  const cacheRef = useRef<Map<string, Row[]>>(new Map());
+  const cacheRef = useRef<Map<string, Row[] | LinkRow[]>>(new Map());
 
   const fetchDay = useCallback(
-    async (day: string) => {
-      const cached = cacheRef.current.get(day);
+    async (day: string, which: LeaderboardGame) => {
+      const key = `${which}:${day}`;
+      const show = (r: Row[] | LinkRow[]) =>
+        which === "link" ? setLinkRows(r as LinkRow[]) : setRows(r as Row[]);
+      const cached = cacheRef.current.get(key);
       if (cached) {
-        setRows(cached);
+        show(cached);
         setLoading(false);
         setError(null);
         return;
@@ -95,17 +128,18 @@ export function DailyLeaderboard({
       setLoading(true);
       setError(null);
       try {
-        const res = await fetch(
-          `/api/combine/daily/leaderboard?day=${day}&theme=${theme}`,
-          { cache: "no-store" },
-        );
+        const url =
+          which === "link"
+            ? `/api/link/daily/leaderboard?day=${day}`
+            : `/api/combine/daily/leaderboard?day=${day}&theme=${theme}`;
+        const res = await fetch(url, { cache: "no-store" });
         if (!res.ok) throw new Error(`request_failed_${res.status}`);
-        const j = (await res.json()) as { rows: Row[] };
-        cacheRef.current.set(day, j.rows);
-        setRows(j.rows);
+        const j = (await res.json()) as { rows: Row[] | LinkRow[] };
+        cacheRef.current.set(key, j.rows);
+        show(j.rows);
       } catch (e) {
         setError(e instanceof Error ? e.message : String(e));
-        setRows([]);
+        show([]);
       } finally {
         setLoading(false);
       }
@@ -115,8 +149,8 @@ export function DailyLeaderboard({
 
   useEffect(() => {
     if (!dayResolved) return;
-    void fetchDay(selectedDay);
-  }, [selectedDay, fetchDay, dayResolved]);
+    void fetchDay(selectedDay, game);
+  }, [selectedDay, fetchDay, dayResolved, game]);
 
   // Manifest size per day; T-0244 will swap the "Found" column label
   // for "Manifest" once player UI copy stabilises.
@@ -131,16 +165,18 @@ export function DailyLeaderboard({
     <Wrapper className={variant === "page" ? "feat lb-wrap" : "lb-wrap lb-embed"}>
       {showGameChip && (
         <div className="lb-gamechips" role="tablist" aria-label="Pick a game">
-          <button
-            type="button"
-            role="tab"
-            aria-selected
-            className="lb-gamechip active"
-          >
-            Combine Daily
-          </button>
-          {/* Future games slot in here. Disabled ghost chip hints at it: */}
-          {/* <button className="lb-gamechip" disabled>Link (soon)</button> */}
+          {(["combine", "link"] as const).map((g) => (
+            <button
+              key={g}
+              type="button"
+              role="tab"
+              aria-selected={game === g}
+              className={`lb-gamechip${game === g ? " active" : ""}`}
+              onClick={() => setGame(g)}
+            >
+              {g === "combine" ? "Combine Daily" : "Link Daily"}
+            </button>
+          ))}
         </div>
       )}
 
@@ -148,13 +184,18 @@ export function DailyLeaderboard({
         <header className="lb-header">
           <span className="lb-sub">
             {selectedDay}
-            {manifestSize != null && <span className="lb-target"> · find {manifestSize}</span>}
+            {game === "combine" && manifestSize != null && (
+              <span className="lb-target"> · find {manifestSize}</span>
+            )}
+            {game === "link" && linkRows[0] && (
+              <span className="lb-target"> · par {linkRows[0].par}</span>
+            )}
           </span>
         </header>
       )}
 
       {showDayChips && (
-        <div className="lb-daychips" role="tablist" aria-label="Pick a day">
+        <div className="lb-daychips" role="tablist" aria-label="Pick a day" ref={chipsRef}>
           {shownDays.map((d) => {
             const isActive = d === selectedDay;
             const isToday = d === shownToday;
@@ -176,6 +217,8 @@ export function DailyLeaderboard({
 
       {loading ? (
         <p className="lb-muted">Loading…</p>
+      ) : game === "link" && !error ? (
+        <LinkTable rows={maxRows != null ? linkRows.slice(0, maxRows) : linkRows} me={currentUserHandle} />
       ) : error ? (
         <p className="lb-muted">Couldn&apos;t load leaderboard.</p>
       ) : shown.length === 0 ? (
@@ -340,3 +383,89 @@ function formatChipLabel(day: string, isToday: boolean): string {
   const dayNum = d.getUTCDate();
   return `${weekday} ${dayNum}`;
 }
+
+/** Link daily rows (T-0473): moves against par, hints, time. Same table
+ *  on wide screens and cards on phones as Combine. */
+function LinkTable({ rows, me }: { rows: LinkRow[]; me: string | null }) {
+  if (rows.length === 0) return <p className="lb-muted">No finishes yet for this day.</p>;
+  const isMe = (r: LinkRow) => me != null && r.handle != null && r.handle === me;
+  const vsPar = (r: LinkRow) => {
+    const d = r.moves - r.par;
+    return d <= 0 ? "par" : `+${d}`;
+  };
+  return (
+    <>
+      <div className="lb-table-wrap">
+        <table className="lb-table">
+          <thead>
+            <tr>
+              <th className="lb-rank-h">#</th>
+              <th>Player</th>
+              <th className="lb-num-h">Moves</th>
+              <th className="lb-num-h" title="Hints taken (tiebreak after moves)">
+                Hints
+              </th>
+              <th className="lb-num-h">Time</th>
+            </tr>
+          </thead>
+          <tbody>
+            {rows.map((r, i) => (
+              <tr key={`${i}-${r.handle ?? "anon"}`} className={isMe(r) ? "me" : undefined}>
+                <td className="lb-rank">{i + 1}</td>
+                <td className="lb-player">
+                  <span className="lb-player-name">
+                    {r.handle ?? <span className="lb-muted">—</span>}
+                  </span>
+                  {isMe(r) && <span className="lb-youbadge" aria-label="This is you">You</span>}
+                </td>
+                <td className="lb-num">
+                  {r.moves} <span className="lb-muted">({vsPar(r)})</span>
+                </td>
+                <td className="lb-num">{r.hints}</td>
+                <td className="lb-num">
+                  {r.durationMs != null ? formatDuration(r.durationMs) : <span className="lb-muted">—</span>}
+                </td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      <ol className="lb-cards" aria-label="Leaderboard">
+        {rows.map((r, i) => (
+          <li key={`card-${i}-${r.handle ?? "anon"}`} className={`lb-card${isMe(r) ? " me" : ""}`}>
+            <div className="lb-card-top">
+              <span className="lb-card-rank">#{i + 1}</span>
+              <span className="lb-card-handle">{r.handle ?? <span className="lb-muted">—</span>}</span>
+              {isMe(r) && (
+                <span className="lb-youbadge" aria-label="This is you">
+                  You
+                </span>
+              )}
+              <span className="lb-card-score">
+                {r.moves} move{r.moves === 1 ? "" : "s"}
+              </span>
+            </div>
+            <div className="lb-card-stats">
+              <span>
+                <b>{vsPar(r)}</b> <span className="lb-muted">(par {r.par})</span>
+              </span>
+              <span className="lb-card-sep" aria-hidden="true">
+                ·
+              </span>
+              <span>
+                <b>{r.hints}</b> hint{r.hints === 1 ? "" : "s"}
+              </span>
+              <span className="lb-card-sep" aria-hidden="true">
+                ·
+              </span>
+              <span>
+                {r.durationMs != null ? <b>{formatDuration(r.durationMs)}</b> : <span className="lb-muted">—</span>}
+              </span>
+            </div>
+          </li>
+        ))}
+      </ol>
+    </>
+  );
+}
+

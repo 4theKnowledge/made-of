@@ -13,23 +13,29 @@ export const dynamic = "force-dynamic";
 export const metadata: Metadata = {
   title: "Leaderboard · Made Of",
   description:
-    "Top players on today's Daily Combine. See who finished fastest and how you compare.",
+    "Top players on today's daily puzzles, Combine and Link. See who finished fastest and how you compare.",
   alternates: { canonical: "/leaderboard" },
   openGraph: {
     title: "Leaderboard · Made Of",
     description:
-      "Top players on today's Daily Combine. See who finished fastest and how you compare.",
+      "Top players on today's daily puzzles, Combine and Link. See who finished fastest and how you compare.",
     type: "website",
   },
   twitter: {
     card: "summary",
     title: "Leaderboard · Made Of",
     description:
-      "Top players on today's Daily Combine. See who finished fastest and how you compare.",
+      "Top players on today's daily puzzles, Combine and Link. See who finished fastest and how you compare.",
   },
 };
 
-export default async function LeaderboardPage() {
+export default async function LeaderboardPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  // ?game=link opens the Link tab, e.g. from Link's result sheet (T-0473).
+  const initialGame = (await searchParams).game === "link" ? "link" : "combine";
   // Local-midnight dailies (T-0436): the viewer's today may be a day ahead
   // of the server's UTC date. Load 8 days from the newest open one; the
   // client shows 7 ending at the viewer's local date.
@@ -70,7 +76,8 @@ export default async function LeaderboardPage() {
           <span className="eyebrow">Leaderboard</span>
           <h2>Who&apos;s on top.</h2>
           <p>
-            Today&apos;s best players in Daily Combine. Fewest turns to the target wins.
+            Today&apos;s best players in the daily puzzles. Combine: fewest turns to find the
+            list. Link: fewest moves from start to goal.
           </p>
         </section>
         <DailyLeaderboard
@@ -80,6 +87,7 @@ export default async function LeaderboardPage() {
           targetByDay={manifestSizeByDay}
           currentUserHandle={currentUserHandle}
           followLocalDay
+          initialGame={initialGame}
         />
       </div>
       <Footer compactOnMobile />
