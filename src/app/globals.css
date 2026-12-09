@@ -285,7 +285,37 @@ a.btn.primary{color:var(--bg)}
 .cbshare-squares{display:flex;flex-wrap:wrap;gap:8px}
 .cbshare-squares span{width:34px;height:34px;border:2px solid var(--ink);border-radius:4px;background:var(--soft)}
 .cbshare-squares span.on{background:var(--fN);box-shadow:2px 2px 0 var(--ink)}
+.cbshare-squares .star{width:34px;height:34px}
+.cbshare-squares .star:first-of-type{margin-left:8px}
+.cbshare-squares .star path{fill:var(--soft);stroke:var(--ink);stroke-width:1.6;stroke-linejoin:round}
+.cbshare-squares .star.on path{fill:var(--fM)}
 .cbshare-headline{font-family:var(--display);font-weight:800;font-size:clamp(28px,6vw,40px);letter-spacing:-.025em;line-height:1.05}
+/* Admin share previews (T-0484) */
+.shsec{display:flex;flex-direction:column;gap:16px}
+.shsec h3{margin:0;font-size:22px}
+.shnote{margin:0;color:var(--muted);font-size:14px}
+.shrow{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,420px);gap:20px;align-items:start;padding-top:16px;border-top:1px solid var(--line)}
+@media (max-width:820px){.shrow{grid-template-columns:1fr}}
+.shmeta{display:flex;flex-direction:column;gap:10px;align-items:flex-start}
+.shmeta h4{margin:0;font-size:16px}
+.shmeta p{margin:0;color:var(--muted);font-size:14px}
+.shtext{margin:0;white-space:pre-wrap;font-family:var(--mono),"Apple Color Emoji","Segoe UI Emoji","Noto Color Emoji";font-size:13px;background:var(--soft);border:1px solid var(--line);border-radius:4px;padding:10px 12px;max-width:100%}
+.shprev{border:1.5px solid var(--ink);border-radius:10px;overflow:hidden;background:var(--surface)}
+.shprev img{display:block;width:100%;height:auto;aspect-ratio:1200/630;object-fit:cover;border-bottom:1px solid var(--line)}
+.shprev-noimg{padding:28px 14px;text-align:center;color:var(--muted);font-size:13px;background:var(--soft);border-bottom:1px solid var(--line)}
+.shprev-body{display:flex;flex-direction:column;gap:3px;padding:10px 12px}
+.shprev-body span{font-size:12px;color:var(--muted)}
+.shprev-body strong{font-size:15px}
+.shprev-body p{margin:0;font-size:13px;color:var(--muted);display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.shform{display:flex;flex-wrap:wrap;gap:10px;align-items:flex-end}
+.shform label{display:flex;flex-direction:column;gap:4px;font-size:13px;color:var(--muted);flex:1;min-width:220px}
+.shform input{font:inherit;font-size:14px;padding:8px 10px;border:1.5px solid var(--ink);border-radius:4px;background:var(--surface);color:var(--ink)}
+.shcard{max-width:540px;width:100%;height:auto;border:1px solid var(--line);border-radius:6px}
+.cbshare-best{display:flex;align-items:center;gap:14px}
+.cbshare-best .ic{width:56px;height:56px;flex:none}
+.cbshare-best div{display:flex;flex-direction:column;gap:2px}
+.cbshare-best span{font-family:var(--mono);font-size:11px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
+.cbshare-best strong{font-size:18px}
 .cbshare-stats{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--muted);font-size:15px}
 .cbshare-cta{display:flex;flex-direction:column;gap:12px;max-width:60ch}
 .cbshare-cta p{margin:0;color:var(--muted);font-size:16px;line-height:1.55}
@@ -1763,7 +1793,15 @@ a.btn.primary{color:var(--bg)}
 }
 
 /* Discovery toast. */
-.cbdisc{position:absolute;left:0;right:0;top:52%;z-index:5;display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:2.5px solid var(--pk);border-radius:4px;background:var(--fM);color:#111417;box-shadow:4px 4px 0 var(--pk);cursor:pointer;animation:mdin .25s ease-out}
+/* Toast host (T-0486): every board toast stacks in one column centred on
+   screen instead of sharing one absolute slot. Host and column ignore
+   pointer events so the board stays playable; toasts take taps. Sits
+   above the board, below the onboarding scrim (80), sheets (300) and the
+   tutorial overlay (310). */
+.cbtoasts{position:fixed;inset:0;z-index:60;display:flex;align-items:center;justify-content:center;pointer-events:none}
+.cbtoasts-col{display:flex;flex-direction:column;gap:8px;width:min(460px, calc(100vw - 24px));max-height:50dvh;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:thin;padding:5px 10px 10px 5px;box-sizing:border-box;pointer-events:none}
+.cbtoasts-col > *{pointer-events:auto;flex:none}
+.cbdisc{position:relative;box-sizing:border-box;width:100%;display:flex;gap:12px;align-items:flex-start;padding:12px 14px;border:2.5px solid var(--pk);border-radius:4px;background:var(--fM);color:#111417;box-shadow:4px 4px 0 var(--pk);cursor:pointer;animation:mdin .25s ease-out}
 .cbdisc .ic{width:48px;height:48px;flex:none;border:0;background:transparent}
 .cbdisc .ic svg{width:100%;height:100%}
 /* Wrapped pictogram pulses once when the toast appears. */
@@ -1939,7 +1977,7 @@ a.btn.primary{color:var(--bg)}
 
 /* Age-up: level-up feel. Bigger frame, thicker border, a bright colour ribbon
    that sweeps across once on open, and sample tiles that pop in staggered. */
-.cbdisc.cbagebig{overflow:hidden;top:46%;padding:16px 18px 18px;border-width:3px;box-shadow:5px 5px 0 var(--pk),0 0 0 4px color-mix(in srgb, var(--pk) 30%, transparent);animation:mdin .3s ease-out, cbageheadroom .5s ease-out}
+.cbdisc.cbagebig{overflow:hidden;padding:16px 18px 18px;border-width:3px;box-shadow:5px 5px 0 var(--pk),0 0 0 4px color-mix(in srgb, var(--pk) 30%, transparent);animation:mdin .3s ease-out, cbageheadroom .5s ease-out}
 .cbdisc.cbagebig b{font-size:26px;line-height:1.05;letter-spacing:-.01em}
 .cbdisc.cbagebig p{font-size:14px}
 .cbagebody{position:relative;z-index:1;flex:1;min-width:0}

@@ -100,6 +100,7 @@ import {
   DailyNoticeToast,
   DiscoveryToast,
   HintToast,
+  ToastStack,
 } from "@/components/combine/board-parts/toasts";
 import { cap } from "@/lib/taxonomy";
 import { HistorySheet } from "@/components/combine/board-parts/overlays/HistorySheet";
@@ -2023,9 +2024,6 @@ export function CombineBoard({
         key: dr.key,
         score: dr.score,
         made: dr.made,
-        chapter: dr.chapter,
-        chapterName: dr.chapterName,
-        chapterCount: dailyBundles[dailyHostTheme].theme.ages.length,
         best: topDisplay,
         found: dr.found,
         longest: dr.longest,
@@ -3437,65 +3435,81 @@ export function CombineBoard({
             </ButtonGroup>
           </div>
         )}
-        {/* Chapter toasts are endless-only. Daily runs are target-list
-            ended (fit in ~15 min) so the chapter-up celebration + the
+        {/* All board toasts share one stacked column (T-0486), listed
+            top-first by priority: the chapter celebration leads. Chapter
+            toasts are endless-only. Daily runs are target-list ended
+            (fit in ~15 min) so the chapter-up celebration + the
             mount-time "has emerged" banner are both noise for a daily
             player. Fast is also suppressed since fast has no bands. */}
-        {chapterToast && (state.mode === "endless" || state.mode === "tutorial") && !state.daily && (
-          <ChapterToast
-            toast={chapterToast}
-            levels={state.missions != null}
-            bundle={bundle}
-            onDismiss={() => setChapterToast(null)}
-          />
-        )}
-        {!chapterToast &&
-          activeAgeBanner &&
-          state.mode === "endless" &&
-          !state.daily && (
+        <ToastStack>
+          {chapterToast && (state.mode === "endless" || state.mode === "tutorial") && !state.daily && (
+            <ChapterToast
+              key="chapter"
+              toast={chapterToast}
+              levels={state.missions != null}
+              bundle={bundle}
+              onDismiss={() => setChapterToast(null)}
+            />
+          )}
+          {discovery && (
+            <DiscoveryToast
+              key="discovery"
+              discovery={discovery}
+              bundle={bundle}
+              onDismiss={() => setDiscovery(null)}
+              reaction={
+                discovery.recipeId
+                  ? recipeReactions.get(discovery.recipeId)
+                  : undefined
+              }
+              onReact={
+                // Tutorial recipes are local-only (T-0400): no votes/reports.
+                discovery.recipeId && state.mode !== "tutorial"
+                  ? (value) => voteReaction("recipe", discovery.recipeId!, value)
+                  : undefined
+              }
+              authed={reactionsAuthed}
+              onReport={state.mode === "tutorial" ? undefined : () => {
+                const inputs = discovery.recipe
+                  .map((id) => bundle.items.get(id)?.name)
+                  .filter((n): n is string => Boolean(n));
+                const outItem = bundle.items.get(discovery.out);
+                setFeedback({
+                  type: "report",
+                  payload: {
+                    category: "recipe_wrong",
+                    itemId: discovery.out,
+                    recipeInputs: inputs,
+                    ...(outItem ? { itemName: outItem.name } : {}),
+                  },
+                });
+                setDiscovery(null);
+              }}
+            />
+          )}
+          {hintToast && (
+            <HintToast
+              key="hint"
+              hint={hintToast}
+              bundle={bundle}
+              onDismiss={() => setHintToast(null)}
+            />
+          )}
+          {dailyNotice && (
+            <DailyNoticeToast
+              key="daily-notice"
+              notice={dailyNotice}
+              onDismiss={() => setDailyNotice(null)}
+            />
+          )}
+          {activeAgeBanner && state.mode === "endless" && !state.daily && (
             <AgePromoToast
+              key="age-promo"
               ageName={activeAgeBanner}
               onDismiss={dismissAgeBanner}
             />
           )}
-        {discovery && (
-          <DiscoveryToast
-            discovery={discovery}
-            bundle={bundle}
-            onDismiss={() => setDiscovery(null)}
-            reaction={
-              discovery.recipeId
-                ? recipeReactions.get(discovery.recipeId)
-                : undefined
-            }
-            onReact={
-              // Tutorial recipes are local-only (T-0400): no votes/reports.
-              discovery.recipeId && state.mode !== "tutorial"
-                ? (value) => voteReaction("recipe", discovery.recipeId!, value)
-                : undefined
-            }
-            authed={reactionsAuthed}
-            onReport={state.mode === "tutorial" ? undefined : () => {
-              const inputs = discovery.recipe
-                .map((id) => bundle.items.get(id)?.name)
-                .filter((n): n is string => Boolean(n));
-              const outItem = bundle.items.get(discovery.out);
-              setFeedback({
-                type: "report",
-                payload: {
-                  category: "recipe_wrong",
-                  itemId: discovery.out,
-                  recipeInputs: inputs,
-                  ...(outItem ? { itemName: outItem.name } : {}),
-                },
-              });
-              setDiscovery(null);
-            }}
-          />
-        )}
-        {dailyNotice && !discovery && (
-          <DailyNoticeToast notice={dailyNotice} onDismiss={() => setDailyNotice(null)} />
-        )}
+        </ToastStack>
         {historyOpen && !state.over && (
           <HistorySheet
             state={state}
@@ -3507,13 +3521,6 @@ export function CombineBoard({
             onDismiss={() => setHistoryOpen(false)}
             guide={tutHl?.history ?? null}
             newUnlocks={newUnlocks}
-          />
-        )}
-        {hintToast && (
-          <HintToast
-            hint={hintToast}
-            bundle={bundle}
-            onDismiss={() => setHintToast(null)}
           />
         )}
         {themeOpen && (

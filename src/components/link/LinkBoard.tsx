@@ -16,6 +16,7 @@ import type {
 import { EMPTY_GAME } from "./types";
 import { HelpButton, HowToPlay } from "@/components/common/HowToPlay";
 import { LinkModeDialog } from "./LinkModeDialog";
+import { linkShareText } from "./share-text";
 
 /**
  * The daily game, rendered as the shared Bowtie plus a puzzle bar.
@@ -285,32 +286,28 @@ export function LinkBoard({
     }
   }, [refBody]);
 
-  const shareText = useMemo(() => {
-    const squaresPlain = game.deltas
-      .map((d) => (d === "closer" ? "▲" : d === "same" ? "●" : "▼"))
-      .join("");
-    const hintSuffix = game.hintCodes.length
-      ? ` · ${game.hintCodes.length} hint${game.hintCodes.length > 1 ? "s" : ""}`
-      : "";
-    const url = typeof window !== "undefined" ? window.location.origin + "/" : "";
-    return [
-      `Made Of · Daily link #${puzzle.number}`,
-      `${cap(puzzle.start.name)} → ${cap(puzzle.goal.name)}`,
-      `${moves} moves (par ${puzzle.par})`,
-      squaresPlain + hintSuffix,
-      url,
-    ]
-      .filter(Boolean)
-      .join("\n");
-  }, [
-    game.deltas,
-    game.hintCodes.length,
-    moves,
-    puzzle.goal.name,
-    puzzle.number,
-    puzzle.par,
-    puzzle.start.name,
-  ]);
+  const shareText = useMemo(
+    () =>
+      linkShareText({
+        number: puzzle.number,
+        start: puzzle.start.name,
+        goal: puzzle.goal.name,
+        moves,
+        par: puzzle.par,
+        deltas: game.deltas,
+        hints: game.hintCodes.length,
+        origin: typeof window !== "undefined" ? window.location.origin : "",
+      }),
+    [
+      game.deltas,
+      game.hintCodes.length,
+      moves,
+      puzzle.goal.name,
+      puzzle.number,
+      puzzle.par,
+      puzzle.start.name,
+    ],
+  );
 
   return (
     <>

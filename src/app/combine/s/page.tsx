@@ -3,6 +3,10 @@ import Link from "next/link";
 import { Header } from "@/components/common/Header";
 import { Footer } from "@/components/common/Footer";
 import { getSession } from "@/lib/session";
+import { getLiveSnapshot } from "@/graph/live";
+import { Pictogram } from "@/pictograms/Pictogram";
+import { cap } from "@/lib/taxonomy";
+import type { GraphNode } from "@/graph/types";
 import {
   type ShareCard,
   parseShareCard,
@@ -11,6 +15,7 @@ import {
   shareHeadline,
   shareQuery,
   shareSquares,
+  shareStars,
   shareStats,
   shareTitle,
 } from "@/combine/share-card";
@@ -103,12 +108,10 @@ export default async function CombineSharePage({
         {card ? (
           <>
             <section className="phero">
-              <span className="eyebrow">
-                {card.mode === "daily" ? `Shared result · ${card.day}` : "Shared result"}
-              </span>
-              <h2>{card.mode === "daily" ? "Daily Combine" : shareTitle(card)}</h2>
+              <span className="eyebrow">Shared result</span>
+              <h2>{shareTitle(card)}</h2>
             </section>
-            <ShareCardView card={card} />
+            <ShareCardView card={card} best={await bestNode(card.bestSlug)} />
           </>
         ) : (
           <section className="phero">
@@ -145,9 +148,21 @@ export default async function CombineSharePage({
   );
 }
 
-function ShareCardView({ card }: { card: ShareCard }) {
+/** The best item, when the card names a live one (T-0484). The live
+ *  snapshot holds published items only. */
+async function bestNode(slug: string): Promise<GraphNode | null> {
+  if (!slug) return null;
+  try {
+    return (await getLiveSnapshot()).snapshot.bySlug.get(slug) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function ShareCardView({ card, best }: { card: ShareCard; best: GraphNode | null }) {
   const squares = shareSquares(card);
-  const coreMode = card.mode === "daily" && card.coreSize > 0;
+  const stats = shareStats(card).filter((t) => !(best && t.startsWith("best: ")));
+  const stars = shareStars(card);
   return (
     <section className="cbshare-card" aria-label="Shared result">
       {squares.length ? (
@@ -155,19 +170,32 @@ function ShareCardView({ card }: { card: ShareCard }) {
           className="cbshare-squares"
           role="img"
           aria-label={
-            coreMode
-              ? `${card.coreFound} of ${card.coreSize} found`
-              : `Reached chapter ${card.chapter + 1} of ${card.chapterCount}`
+            `${card.coreFound} of ${card.coreSize} found` +
+            (stars.length ? `, ${card.bonusFound} of ${card.bonusSize} bonus` : "")
           }
         >
           {squares.map((on, k) => (
             <span key={k} className={on ? "on" : undefined} />
           ))}
+          {stars.map((on, k) => (
+            <svg key={`s${k}`} className={`star${on ? " on" : ""}`} viewBox="1 1 22 22" aria-hidden="true">
+              <path d="M12 1.8l3.1 6.6 7.2.9-5.3 5 1.4 7.1L12 17.9l-6.4 3.5 1.4-7.1-5.3-5 7.2-.9z" />
+            </svg>
+          ))}
         </div>
       ) : null}
       <div className="cbshare-headline">{shareHeadline(card)}</div>
+      {best ? (
+        <div className="cbshare-best">
+          <Pictogram name={best.name} tier={best.tier} kind={best.kind} symbol={best.symbol} pictogram={best.pictogram} />
+          <div>
+            <span>Best make</span>
+            <strong>{cap(best.name)}</strong>
+          </div>
+        </div>
+      ) : null}
       <ul className="cbshare-stats">
-        {shareStats(card).map((s) => (
+        {stats.map((s) => (
           <li key={s}>{s}</li>
         ))}
       </ul>

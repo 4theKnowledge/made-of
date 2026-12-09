@@ -2,6 +2,7 @@ import { ImageResponse } from "next/og";
 import { getItemPage } from "@/graph/queries";
 import { getLiveSnapshot } from "@/graph/live";
 import { TIER, KIND } from "@/lib/taxonomy";
+import { pictogramDataUri } from "@/pictograms/static-svg";
 
 export const runtime = "nodejs";
 export const alt = "Made Of · an item page";
@@ -141,12 +142,9 @@ export default async function OgImage({
                 {item.symbol}
               </div>
             ) : (
-              <svg
-                viewBox="0 0 32 32"
-                width="190"
-                height="190"
-                dangerouslySetInnerHTML={{ __html: svgInner }}
-              />
+              // Satori can't render raw SVG markup (dangerouslySetInnerHTML),
+              // so draw the pictogram as an <img> data URI (T-0484).
+              <img src={pictogramDataUri(svgInner, 190)} width={190} height={190} alt="" />
             )}
           </div>
 
