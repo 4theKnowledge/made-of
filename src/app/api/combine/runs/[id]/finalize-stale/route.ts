@@ -4,7 +4,7 @@ import { getSession } from "@/lib/session";
 import { limiters, visitorKey, withRateLimit } from "@/api/rate-limit";
 import { endRun, getRunForOwner } from "@/combine/run-store";
 import { finalizeFromStoredState } from "@/combine/progress-writer";
-import { todayKey } from "@/combine/rng";
+import { resolveClientDay } from "@/combine/daily-window";
 import type { GameState } from "@/combine/engine";
 
 export const dynamic = "force-dynamic";
@@ -15,11 +15,15 @@ interface FinalizeStaleBody {
    *  yesterday's leaderboard by manifestFound → turns → bonus → score → finish order);
    *  `"discard"` just endRun's with no progress written. */
   action?: unknown;
+  /** The player's local day key (T-0436). Checked to be open; falls
+   *  back to the UTC date. */
+  today?: unknown;
 }
 
 /**
  * Resolve an abandoned prior-day daily Combine run (T-0333). The run
- * must still be `active` and its `dailyKey` strictly before today —
+ * must still be `active` and its `dailyKey` strictly before the player's
+ * local today —
  * otherwise this route is wrong for the job. Today's runs go through
  * `/finish`; already-ended runs are no-op idempotent.
  *
@@ -74,7 +78,7 @@ export async function POST(
   if (run.status !== "active") {
     return NextResponse.json({ alreadyEnded: true });
   }
-  if (!run.dailyKey || run.dailyKey >= todayKey()) {
+  if (!run.dailyKey || run.dailyKey >= resolveClientDay(body.today)) {
     return NextResponse.json(
       { error: "not a prior-day run; use /finish" },
       { status: 400 },

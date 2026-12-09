@@ -22,7 +22,9 @@ import { findHint as pureFindHint, type HintResult } from "@/combine/hint";
 import { ensureContext, suspend as suspendAudio, hasContext } from "@/combine/audio/core";
 import { fadeOutMusic, startMusic } from "@/combine/audio/music";
 import { fx as playFx } from "@/combine/audio/sfx";
-import { todayKey, dailySeed, freshEndlessSeed } from "@/combine/rng";
+import { dailySeed, freshEndlessSeed } from "@/combine/rng";
+import { useRouter } from "next/navigation";
+import { dailyForDay, localDayKey, type DailyDayInfo } from "@/combine/daily-window";
 import { hydrateBundle, type SerialisedBundle } from "@/combine/serialise";
 import {
   hydrateGame,
@@ -136,6 +138,8 @@ import { BoardPlaceholder } from "@/components/combine/board-parts/board/BoardPl
 import { DragGhost } from "@/components/combine/board-parts/board/DragGhost";
 import { Hold } from "@/components/combine/board-parts/board/Hold";
 import { TipLine } from "@/components/combine/board-parts/board/TipLine";
+import { track } from "@/lib/analytics/track";
+import { useDailyPending } from "@/components/combine/useDailyPending";
 import { TopBar } from "@/components/combine/board-parts/board/TopBar";
 import { Tray } from "@/components/combine/board-parts/board/Tray";
 
@@ -159,27 +163,17 @@ interface Props {
    *  feature — in either case the engine falls back to the legacy
    *  age-progression end. */
   dailyTarget?: number | null;
-  /** Today's daily RNG seed, frozen on the payload. Compared against a
-   *  saved game's `initialSeed` so an admin reset-today mid-run drops the
-   *  stale save and starts fresh. Null if no daily payload exists. */
-  dailyPayloadSeed?: number | null;
-  /** Today's daily manifest (find list), frozen on the payload. Threaded
-   *  into `newGame` so a fresh daily run starts with `state.manifest`
-   *  populated — otherwise the Journey sheet would render the "no manifest"
-   *  fallback until the server reconcile lands. Null if no daily payload or
-   *  the payload has no manifest. */
-  dailyManifest?: string[] | null;
-  /** Dealer partner-bias (`1 + bias` multiplier for unfound manifest
-   *  partners). Frozen on the payload's `config.manifest.partnerBias`.
-   *  Null falls through to the engine's default coercion. */
-  dailyManifestPartnerBias?: number | null;
-  /** Daily bonus items (T-0383): optional, harder finds that add score.
-   *  Null when today's payload has none. */
-  dailyBonus?: string[] | null;
-  /** True iff a daily payload exists for today but its manifest is empty
-   *  (T-0329). When true the Daily entry is soft-blocked: picker tile reads
-   *  "Check back tomorrow" and `startDaily()` is a no-op. */
-  dailyManifestEmpty?: boolean;
+  /** Every daily that is "today" somewhere right now, by day key
+   *  (T-0436). The board picks the device's local date. Each entry carries
+   *  the payload seed (compared against a save's `initialSeed` so an admin
+   *  reset drops a stale save), the find list, bonus row and dealer
+   *  partner-bias. A day with an empty find list (T-0329) soft-blocks
+   *  Daily; a day missing from the map means the page is older than the
+   *  player's day, and the board refreshes once. */
+  dailies?: Record<string, DailyDayInfo>;
+  /** The server's UTC day key: the board's day until it mounts and reads
+   *  the device's local date. */
+  serverDay: string;
   /** Feature flag — when false, hide every daily entry point (deep-link
    *  resolution, auto-open on first visit, theme-menu Daily option).
    *  Server-side gate runs `env flag OR isAdmin()` before passing. */
@@ -255,11 +249,8 @@ export function CombineBoard({
   fastBundles: fastSerialised,
   dailyBundles: dailySerialised,
   dailyTarget = null,
-  dailyPayloadSeed = null,
-  dailyManifest = null,
-  dailyManifestPartnerBias = null,
-  dailyBonus = null,
-  dailyManifestEmpty = false,
+  dailies = {},
+  serverDay,
   dailyEnabled = true,
   admin = false,
   signedIn = false,
@@ -272,6 +263,31 @@ export function CombineBoard({
   currentUserHandle = null,
   hasActiveRunHint = null,
 }: Props) {
+  // Local-midnight dailies (T-0436): the board's daily is the device's
+  // local date. The server can't know it, so render with its UTC key until
+  // mount, then follow the local date (checked each minute so a tab left
+  // open over midnight moves on). Effects and callbacks that start or
+  // resume a daily read `localDayKey()` directly.
+  const [dailyDay, setDailyDay] = useState(serverDay);
+  useEffect(() => {
+    const tick = () => setDailyDay(localDayKey());
+    tick();
+    const id = window.setInterval(tick, 60_000);
+    return () => window.clearInterval(id);
+  }, []);
+  const curDaily = dailyForDay(dailies, dailyDay);
+  const dailyManifestEmpty = curDaily.empty || curDaily.missing;
+  // The page only carries days that were open when it was rendered. If the
+  // local day isn't among them (tab left open past midnight), fetch fresh
+  // page data once per day.
+  const router = useRouter();
+  const refreshedFor = useRef<string | null>(null);
+  useEffect(() => {
+    if (!dailyEnabled || !curDaily.missing || dailyDay === serverDay) return;
+    if (refreshedFor.current === dailyDay) return;
+    refreshedFor.current = dailyDay;
+    router.refresh();
+  }, [dailyEnabled, curDaily.missing, dailyDay, serverDay, router]);
   const bundles = useMemo<Record<ThemeKey, ThemeBundle>>(() => {
     const out: Record<ThemeKey, ThemeBundle> = {};
     for (const [code, s] of Object.entries(serialised)) out[code] = hydrateBundle(s);
@@ -415,6 +431,8 @@ export function CombineBoard({
   // if the server has an active run for this slot, it wins over the
   // local path. When the flag is off, `run.ready` flips true with no
   // server context and we fall through to the localStorage flow.
+  // In-app "daily not played" nudge (T-0428).
+  const dailyPendingLocal = useDailyPending();
   const didResume = useRef(false);
   useEffect(() => {
     if (didResume.current) return;
@@ -427,7 +445,10 @@ export function CombineBoard({
     setLoaded(true);
     setBest({ [activeTheme]: loadBest(activeTheme) });
     setFastBest({ [activeTheme]: loadBest(activeTheme, "fast") });
-    setDailyDone(loadDailyDone(todayKey()));
+    const localDay = localDayKey();
+    const localDaily = dailyForDay(dailies, localDay);
+    const localDailyBlocked = localDaily.empty || localDaily.missing;
+    setDailyDone(loadDailyDone(localDay));
     // Age-promotion banner: compare each theme's live numAges to what we
     // last showed on this device. On first ever visit (seen=0), skip —
     // the banner is for the moment *after* the player has already played
@@ -452,14 +473,36 @@ export function CombineBoard({
     // endless path — shared daily share URLs just land on endless.
     const sp =
       typeof window !== "undefined" ? new URLSearchParams(window.location.search) : null;
-    const deepLinkDay = sp?.get("d");
+    // ?m=daily (T-0427, reminder emails and the in-app dot) means "today's
+    // daily", the same as ?d=<today>.
+    const deepLinkDay = sp?.get("d") ?? (initialMode === "daily" ? localDay : null);
+    if (initialMode === "daily") {
+      const src = sp?.get("src");
+      track({
+        name: "combine_daily_deeplink",
+        properties: { src: src === "email" || src === "push" || src === "inapp" ? src : "other" },
+      });
+    }
     // Empty-manifest daily (T-0329): skip the deep-link daily branch and
     // fall through to the endless resume path so the player isn't dropped
     // into an unwinnable run from a shared ?d= URL.
-    if (dailyEnabled && !dailyManifestEmpty && deepLinkDay && deepLinkDay === todayKey()) {
+    const deepLinkSaved =
+      dailyEnabled && !localDailyBlocked && deepLinkDay && deepLinkDay === localDay
+        ? loadGame(dailyBundles[dailyHostTheme], { daily: deepLinkDay, expectedSeed: localDaily.seed })
+        : null;
+    // Finished today and no review save left: don't mint a replay (same
+    // rule as startDaily); fall through to the normal resume path.
+    const deepLinkDone = !admin && deepLinkDay ? loadDailyDone(deepLinkDay) : null;
+    if (
+      dailyEnabled &&
+      !localDailyBlocked &&
+      deepLinkDay &&
+      deepLinkDay === localDay &&
+      (deepLinkSaved || !deepLinkDone)
+    ) {
       const day = deepLinkDay;
       const dailyBundle = dailyBundles[dailyHostTheme];
-      const saved = loadGame(dailyBundle, { daily: day, expectedSeed: dailyPayloadSeed });
+      const saved = deepLinkSaved;
       setState(
         saved
           ? hydrateGame(saved)
@@ -467,9 +510,9 @@ export function CombineBoard({
               daily: day,
               size: 6,
               seed: dailySeed(day),
-              manifest: dailyManifest,
-              manifestPartnerBias: dailyManifestPartnerBias,
-              bonus: dailyBonus,
+              manifest: localDaily.manifest,
+              manifestPartnerBias: localDaily.partnerBias,
+              bonus: localDaily.bonus,
             }).state,
       );
       return;
@@ -507,7 +550,7 @@ export function CombineBoard({
       setTutorialNudgeOpen(false);
       return;
     }
-    const today = todayKey();
+    const today = localDay;
     if (themeFromUrl) {
       const endlessSave = loadGame(bundles[activeTheme], { daily: null });
       if (endlessSave && endlessSave.theme === activeTheme) {
@@ -528,7 +571,7 @@ export function CombineBoard({
     // behaviour (loadDailyDone truthy → skip auto-resume).
     if (lastMode === "daily" && dailyEnabled && (admin || !loadDailyDone(today))) {
       const dailyBundle = dailyBundles[dailyHostTheme];
-      const saved = loadGame(dailyBundle, { daily: today, expectedSeed: dailyPayloadSeed });
+      const saved = loadGame(dailyBundle, { daily: today, expectedSeed: localDaily.seed });
       if (saved) {
         setState(hydrateGame(saved));
         return;
@@ -558,9 +601,9 @@ export function CombineBoard({
       setState(hydrateGame(endlessSave));
       return;
     }
-    if (dailyEnabled && !dailyManifestEmpty && (admin || !loadDailyDone(today))) {
+    if (dailyEnabled && !localDailyBlocked && (admin || !loadDailyDone(today))) {
       const dailyBundle = dailyBundles[dailyHostTheme];
-      const saved = loadGame(dailyBundle, { daily: today, expectedSeed: dailyPayloadSeed });
+      const saved = loadGame(dailyBundle, { daily: today, expectedSeed: localDaily.seed });
       setState(
         saved
           ? hydrateGame(saved)
@@ -568,13 +611,13 @@ export function CombineBoard({
               daily: today,
               size: 6,
               seed: dailySeed(today),
-              manifest: dailyManifest,
-              manifestPartnerBias: dailyManifestPartnerBias,
-              bonus: dailyBonus,
+              manifest: localDaily.manifest,
+              manifestPartnerBias: localDaily.partnerBias,
+              bonus: localDaily.bonus,
             }).state,
       );
     }
-  }, [activeTheme, initialMode, themeFromUrl, dailyHostTheme, bundles, dailyBundles, fastBundles, dailyPayloadSeed, dailyManifest, dailyManifestPartnerBias, dailyBonus, dailyManifestEmpty, dailyEnabled, run.ready, admin]);
+  }, [activeTheme, initialMode, themeFromUrl, dailyHostTheme, bundles, dailyBundles, fastBundles, dailies, dailyEnabled, run.ready, admin]);
 
   // T-0333: prior-day daily run recovery. A one-shot probe asks the
   // server for an owner's most-recent abandoned daily (dailyKey < today).
@@ -600,7 +643,7 @@ export function CombineBoard({
     staleDailyChecked.current = true;
     (async () => {
       try {
-        const res = await fetch("/api/combine/runs/stale-daily", {
+        const res = await fetch(`/api/combine/runs/stale-daily?today=${localDayKey()}`, {
           method: "GET",
           cache: "no-store",
         });
@@ -623,7 +666,7 @@ export function CombineBoard({
           void fetch(`/api/combine/runs/${body.run.runId}/finalize-stale`, {
             method: "POST",
             headers: { "content-type": "application/json" },
-            body: JSON.stringify({ action: "discard" }),
+            body: JSON.stringify({ action: "discard", today: localDayKey() }),
           }).catch(() => {
             // best-effort — if the cleanup POST fails, the next mount
             // re-fires the same no-op path
@@ -645,7 +688,7 @@ export function CombineBoard({
         await fetch(`/api/combine/runs/${staleDaily.runId}/finalize-stale`, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ action: "save" }),
+          body: JSON.stringify({ action: "save", today: localDayKey() }),
         });
       } catch {
         // POST failed — leave staleDaily set so the user can retry.
@@ -665,7 +708,7 @@ export function CombineBoard({
         await fetch(`/api/combine/runs/${staleDaily.runId}/finalize-stale`, {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ action: "discard" }),
+          body: JSON.stringify({ action: "discard", today: localDayKey() }),
         });
       } catch {
         setStaleDailyBusy(false);
@@ -1760,14 +1803,15 @@ export function CombineBoard({
     // T-0329: empty-manifest daily — picker greys out the tile; this is
     // the belt check in case the confirm fires anyway (stale state,
     // keyboard).
-    if (dailyManifestEmpty) return;
-    const day = todayKey();
+    const day = localDayKey();
+    const dd = dailyForDay(dailies, day);
+    if (dd.empty || dd.missing) return;
     // Admins bypass the dailyDone lock so they can replay today's daily
     // as many times as they want for playtesting. Regular players still
     // get the single-attempt behaviour.
     const done = admin ? null : loadDailyDone(day);
     const dailyBundle = dailyBundles[dailyHostTheme];
-    const saved = loadGame(dailyBundle, { daily: day, expectedSeed: dailyPayloadSeed });
+    const saved = loadGame(dailyBundle, { daily: day, expectedSeed: dd.seed });
     if (saved) {
       // Resume path: the player's clock is already running from their
       // first Start-daily tap; no gate shown and no new timer started.
@@ -1794,9 +1838,9 @@ export function CombineBoard({
           daily: day,
           size: 6,
           seed: dailySeed(day),
-          manifest: dailyManifest,
-          manifestPartnerBias: dailyManifestPartnerBias,
-          bonus: dailyBonus,
+          manifest: dd.manifest,
+          manifestPartnerBias: dd.partnerBias,
+          bonus: dd.bonus,
         }).state,
       );
       dailyStartRef.current = null;
@@ -1804,7 +1848,7 @@ export function CombineBoard({
       setDailyStartPending(true);
     }
     resetTransient();
-  }, [bundles, dailyBundles, dailyHostTheme, state, resetTransient, dailyPayloadSeed, dailyManifest, dailyManifestPartnerBias, dailyBonus, dailyManifestEmpty, dailyEnabled, admin]);
+  }, [bundles, dailyBundles, dailyHostTheme, state, resetTransient, dailies, dailyEnabled, admin]);
 
   // Player tapped "Start" on the Start-daily sheet. Stamps the clock
   // locally + server-side (T-0247: `run.markStartedDaily()` so a
@@ -1867,7 +1911,8 @@ export function CombineBoard({
   // `isAdmin` prop).
   const replayDaily = useCallback(() => {
     if (!admin) return;
-    const day = todayKey();
+    const day = localDayKey();
+    const dd = dailyForDay(dailies, day);
     const dailyBundle = dailyBundles[dailyHostTheme];
     if (!dailyBundle) return;
     // Nuke local daily-done so the fresh run doesn't resume into the
@@ -1885,9 +1930,9 @@ export function CombineBoard({
         daily: day,
         size: 6,
         seed: dailySeed(day),
-        manifest: dailyManifest,
-        manifestPartnerBias: dailyManifestPartnerBias,
-        bonus: dailyBonus,
+        manifest: dd.manifest,
+        manifestPartnerBias: dd.partnerBias,
+        bonus: dd.bonus,
       }).state,
     );
     dailyStartRef.current = null;
@@ -1895,7 +1940,7 @@ export function CombineBoard({
     setDailyStartPending(true);
     setOverCardOpen(false);
     resetTransient();
-  }, [admin, dailyBundles, dailyHostTheme, dailyManifest, dailyManifestPartnerBias, dailyBonus, resetTransient]);
+  }, [admin, dailyBundles, dailyHostTheme, dailies, resetTransient]);
 
   const shareDaily = useCallback(async () => {
     const dr = dailyDone;
@@ -2950,6 +2995,13 @@ export function CombineBoard({
             (state.mode === "fast" ? fastBest : best)[state.theme] ?? 0
           }
           onTheme={() => setThemeOpen(true)}
+          dailyPending={
+            dailyPendingLocal &&
+            dailyEnabled &&
+            !dailyManifestEmpty &&
+            !state.daily &&
+            state.mode !== "tutorial"
+          }
           moreOpen={moreOpen}
           moreGuide={onRails && currentStep(tut)?.spot === "book"}
           soundOn={sound.music !== "off" || sound.sfxPack !== "off"}

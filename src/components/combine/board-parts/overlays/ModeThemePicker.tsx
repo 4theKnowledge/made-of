@@ -365,6 +365,12 @@ export function ModeThemePicker({
                   {isCurrent && <span className="cbmtpNow">Playing</span>}
                 </b>
                 {dailyUnavailable && <span className="t">{tag}</span>}
+                {m.k === "daily" && !dailyUnavailable && !dailyDone && !isCurrent && (
+                  <span className="t">
+                    <span className="dailydot" aria-hidden="true" style={{ marginLeft: 0, marginRight: 5 }} />
+                    Not played today
+                  </span>
+                )}
               </span>
               <span className="cbmtpDot" aria-hidden="true" />
             </button>

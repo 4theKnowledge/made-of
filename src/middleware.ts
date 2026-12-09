@@ -34,6 +34,12 @@ const STEALTH_PUBLIC_PREFIXES = [
   "/icon",
   "/apple-icon",
   "/email",
+  // Reached from reminder emails by people who may not be signed in
+  // (T-0430, T-0431), and by the hourly cron (secret-gated).
+  "/notifications/unsubscribe",
+  "/api/notifications/unsubscribe",
+  "/combine/daily-card",
+  "/api/internal",
 ];
 
 function isStealthPublic(pathname: string): boolean {

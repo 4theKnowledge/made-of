@@ -4,7 +4,7 @@ import { requireAdminApi } from "@/lib/admin";
 import { getSession } from "@/lib/session";
 import { applyTodaySideEffects, resetTodayActiveDaily } from "@/combine/daily-schedule-db";
 import { scheduleErrorResponse } from "../_errors";
-import { todayKey } from "@/combine/rng";
+import { isOpenDay } from "@/combine/daily-window";
 import { limiters } from "@/api/rate-limit";
 
 export const runtime = "nodejs";
@@ -20,8 +20,8 @@ export const dynamic = "force-dynamic";
  *  (collections are lifetime). See `applyTodaySideEffects`.
  *
  *  Body: `{ confirmDay: string, restartInProgress?: boolean, wipeResults?: boolean }`.
- *  `confirmDay` must match the server's `todayKey()` — defends against a
- *  client that drifted past midnight mid-UAT.
+ *  `confirmDay` is the admin's local day key and the day that gets reset.
+ *  It must be open right now (T-0436): "today" somewhere in the world.
  *
  *  Audit: writes a `[admin-action] reset-today ...` line via `console.warn`
  *  so Railway log aggregation captures the actor + payload. A structured
@@ -49,19 +49,19 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "invalid_json" }, { status: 400 });
   }
 
-  const today = todayKey();
-  if (typeof body.confirmDay !== "string" || body.confirmDay !== today) {
+  if (typeof body.confirmDay !== "string" || !isOpenDay(body.confirmDay)) {
     return NextResponse.json(
-      { error: "confirm_mismatch", message: `confirmDay must equal today (${today}).` },
+      { error: "confirm_mismatch", message: "confirmDay must be a daily that is open right now." },
       { status: 400 },
     );
   }
+  const today = body.confirmDay;
   const wipeResults = body.wipeResults === true;
   const restartInProgress = body.restartInProgress === true;
 
   try {
     const live = await getLiveSnapshot();
-    const result = await resetTodayActiveDaily(live.snapshot);
+    const result = await resetTodayActiveDaily(live.snapshot, today);
     if (!result) {
       return NextResponse.json(
         { error: "no_active_daily", message: "No daily config is set." },

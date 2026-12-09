@@ -3773,3 +3773,14 @@ body.cbtut-active .rsheet.rsheet{max-height:calc(100dvh - 200px);top:calc(50% + 
   .cbtut-overlay-popover{animation:none}
   .cbtut-coach,.cbtut-coach.nudge{animation:none}
 }
+
+/* "Today's daily not played" dot (T-0428): on the Combine nav link, the
+   phone menu row, and the in-game mode button. Accent fill, ink ring so it
+   reads on any surface. */
+.dailydot{display:inline-block;width:8px;height:8px;border-radius:50%;background:var(--accent);box-shadow:0 0 0 1.5px var(--bg);vertical-align:top;margin-left:4px;flex:none}
+.tabs a .dailydot{margin-left:3px;transform:translateY(1px)}
+.menurow .dailydot{margin-left:auto;width:9px;height:9px}
+.cbh.cbtheme{position:relative}
+.cbh.cbtheme .dailydot{position:absolute;top:-4px;right:-4px;margin:0;box-shadow:0 0 0 2px var(--surface)}
+.navToggle{position:relative}
+.navToggle .dailydot{position:absolute;top:-4px;right:-4px;margin:0;box-shadow:0 0 0 2px var(--bg)}

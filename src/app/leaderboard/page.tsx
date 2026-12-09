@@ -3,7 +3,8 @@ import { Header } from "@/components/common/Header";
 import { Footer } from "@/components/common/Footer";
 import { getSession } from "@/lib/session";
 import { getDailyPayload } from "@/combine/daily-schedule-db";
-import { todayKey } from "@/combine/rng";
+import { utcDayKey } from "@/combine/rng";
+import { latestOpenDay } from "@/combine/daily-window";
 import { prevDay } from "@/combine/daily-schedule";
 import { DailyLeaderboard } from "./DailyLeaderboard";
 
@@ -29,15 +30,18 @@ export const metadata: Metadata = {
 };
 
 export default async function LeaderboardPage() {
-  const today = todayKey();
+  // Local-midnight dailies (T-0436): the viewer's today may be a day ahead
+  // of the server's UTC date. Load 8 days from the newest open one; the
+  // client shows 7 ending at the viewer's local date.
+  const today = utcDayKey();
   const theme = "everything" as const;
 
   // Pre-resolve the manifest size for the 7 visible days so the UI can
   // render `X / N` without a second round-trip per day. Days without a
   // payload resolve to null (hide the divisor).
   const days: string[] = [];
-  let cursor = today;
-  for (let i = 0; i < 7; i++) {
+  let cursor = latestOpenDay();
+  for (let i = 0; i < 8; i++) {
     days.push(cursor);
     cursor = prevDay(cursor);
   }
@@ -75,6 +79,7 @@ export default async function LeaderboardPage() {
           days={days}
           targetByDay={manifestSizeByDay}
           currentUserHandle={currentUserHandle}
+          followLocalDay
         />
       </div>
       <Footer compactOnMobile />

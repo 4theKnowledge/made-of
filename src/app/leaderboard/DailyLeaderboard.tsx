@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatDuration } from "@/lib/duration";
+import { localDayKey } from "@/combine/daily-window";
 
 type Row = {
   handle: string | null;
@@ -30,10 +31,13 @@ export function DailyLeaderboard({
   showGameChip = true,
   showMeta = true,
   variant = "page",
+  followLocalDay = false,
 }: {
   theme: string;
   today: string;
-  /** 7 day keys, newest first (today → 6 days back). */
+  /** Day keys, newest first (today → 6 days back). With
+   *  `followLocalDay`, may hold an extra newer day; only days up to the
+   *  viewer's local date are shown, at most 7. */
   days: string[];
   /** `targetDiscoveries` per day; null for pre-feature days. */
   targetByDay: Record<string, number | null>;
@@ -53,8 +57,26 @@ export function DailyLeaderboard({
    *  `embed` skips it so the component can live inside another surface
    *  (e.g. the sheet) without double-framing. */
   variant?: "page" | "embed";
+  /** After mount, treat the viewer's local date as today (T-0436). The
+   *  server renders with its UTC date, which it can't tell apart. */
+  followLocalDay?: boolean;
 }) {
   const [selectedDay, setSelectedDay] = useState<string>(today);
+  const [localToday, setLocalToday] = useState<string | null>(null);
+  // Hold the first fetch until the local day is known, so a viewer whose
+  // date differs from the server's doesn't load the wrong day first.
+  const [dayResolved, setDayResolved] = useState(!followLocalDay);
+  useEffect(() => {
+    if (!followLocalDay) return;
+    const local = localDayKey();
+    if (days.includes(local)) {
+      setLocalToday(local);
+      setSelectedDay((prev) => (prev === today ? local : prev));
+    }
+    setDayResolved(true);
+  }, [followLocalDay, days, today]);
+  const shownToday = localToday ?? today;
+  const shownDays = days.filter((d) => d <= shownToday).slice(0, 7);
   const [rows, setRows] = useState<Row[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
@@ -92,8 +114,9 @@ export function DailyLeaderboard({
   );
 
   useEffect(() => {
+    if (!dayResolved) return;
     void fetchDay(selectedDay);
-  }, [selectedDay, fetchDay]);
+  }, [selectedDay, fetchDay, dayResolved]);
 
   // Manifest size per day; T-0244 will swap the "Found" column label
   // for "Manifest" once player UI copy stabilises.
@@ -132,9 +155,9 @@ export function DailyLeaderboard({
 
       {showDayChips && (
         <div className="lb-daychips" role="tablist" aria-label="Pick a day">
-          {days.map((d) => {
+          {shownDays.map((d) => {
             const isActive = d === selectedDay;
-            const isToday = d === today;
+            const isToday = d === shownToday;
             return (
               <button
                 key={d}

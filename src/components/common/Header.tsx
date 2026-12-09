@@ -5,6 +5,7 @@ import { usePathname } from "next/navigation";
 import { Fragment, useEffect, useId, useState } from "react";
 import { AuthNavLink } from "./AuthNavLink";
 import { NavDrawerMenu } from "./NavDrawerMenu";
+import { useDailyPending } from "@/components/combine/useDailyPending";
 import { ResponsiveSheet } from "./ResponsiveSheet";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -67,6 +68,9 @@ export function Header({
 }) {
   const groups = buildGroups(exploreHref);
   const [open, setOpen] = useState(false);
+  // Dot on Combine while today's daily isn't done (T-0428). Hidden on
+  // /combine itself, where the in-game mode button carries it instead.
+  const dailyPending = useDailyPending() && current !== "combine";
   const pathname = usePathname();
   const drawerId = useId();
 
@@ -104,6 +108,12 @@ export function Header({
                 className={current === l.key ? "on" : ""}
               >
                 {l.label}
+                {l.key === "combine" && dailyPending && (
+                  <>
+                    <span className="dailydot" aria-hidden="true" />
+                    <span className="vh">, today&rsquo;s daily not played yet</span>
+                  </>
+                )}
               </Link>
             ))}
           </Fragment>
@@ -125,6 +135,7 @@ export function Header({
           <span />
           <span />
         </span>
+        {dailyPending && !open && <span className="dailydot" aria-hidden="true" />}
       </button>
       {/* Phone nav: bottom sheet like the Combine More menu (T-0419). */}
       <ResponsiveSheet
@@ -140,6 +151,7 @@ export function Header({
               g.label ? [{ label: g.label, links: g.links }] : [],
             )}
             current={current}
+            dailyPending={dailyPending}
           />
         </nav>
         {/* Thumb-reachable close; the header X sits under the scrim (T-0422). */}

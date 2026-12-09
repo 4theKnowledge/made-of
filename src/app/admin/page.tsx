@@ -41,10 +41,11 @@ const GROUPS: ToolGroup[] = [
   },
   {
     title: "Ops",
-    blurb: "Access, announcements, feedback, and exports.",
+    blurb: "Access, announcements, emails, feedback, and exports.",
     tools: [
       { href: "/admin/codes", label: "Invite codes" },
       { href: "/admin/banners", label: "Site banners" },
+      { href: "/admin/email", label: "Test emails" },
       { href: "/admin/changelog", label: "Changelog" },
       { href: "/admin/feedback", label: "Feedback" },
       { href: "/admin/debug", label: "Debug" },

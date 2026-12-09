@@ -9,7 +9,7 @@ import {
   type DailyConfig,
 } from "@/combine/daily-config";
 import type { DailyPayload } from "@/combine/daily-schedule";
-import { todayKey } from "@/combine/rng";
+import { localDayKey } from "@/combine/daily-window";
 import { useConfirm } from "@/components/common/useConfirm";
 import { EditDayModal } from "./EditDayModal";
 
@@ -73,7 +73,10 @@ export interface ScheduleRow {
   /** Null when the day has no row (not generated yet, or the solver
    *  couldn't build it). */
   payload: DailyPayload | null;
+  /** Ended in every time zone. */
   isPast: boolean;
+  /** "Today" somewhere right now (T-0436): players may be mid-run. */
+  isLive: boolean;
 }
 
 export interface ActivePayload {
@@ -127,6 +130,10 @@ export function DailyAdmin({
   const [preview, setPreview] = useState<ManifestPreview | null>(null);
   const [previewError, setPreviewError] = useState<ApiError | null>(null);
   const [schedule, setSchedule] = useState<ScheduleRow[]>(initialSchedule);
+  // The admin's own local day (T-0436). Set after mount so the server
+  // render (which can't know the zone) matches the first client render.
+  const [myDay, setMyDay] = useState<string | null>(null);
+  useEffect(() => setMyDay(localDayKey()), []);
   const [busy, setBusy] = useState<"save" | "preview" | "regen" | "clear" | "reset" | null>(null);
   const [msg, setMsg] = useState<{ text: string; kind: "ok" | "err" } | null>(null);
   const [failedDays, setFailedDays] = useState<FailedDay[]>([]);
@@ -334,7 +341,7 @@ export function DailyAdmin({
         const res = await fetch("/api/admin/combine/daily/reset-today", {
           method: "POST",
           headers: { "content-type": "application/json" },
-          body: JSON.stringify({ confirmDay: todayKey(), wipeResults, restartInProgress }),
+          body: JSON.stringify({ confirmDay: localDayKey(), wipeResults, restartInProgress }),
         });
         const j = (await res.json()) as {
           ok?: boolean;
@@ -396,7 +403,7 @@ export function DailyAdmin({
         <div style={{ display: "grid", gap: 10, maxWidth: 560 }}>
           <Field
             label="Daily theme"
-            hint="Whose recipes power the daily board. Endless and Fast are unaffected. Players mid-run keep today's daily until UTC midnight."
+            hint="Whose recipes power the daily board. Endless and Fast are unaffected. Players mid-run keep today's daily until their local midnight."
           >
             <select value={themeCode} onChange={(e) => setThemeCode(e.target.value)} style={input}>
               {themes.map((t) => (
@@ -649,9 +656,8 @@ export function DailyAdmin({
                 </tr>
               </thead>
               <tbody>
-                {schedule.map((r, i) => {
-                  const prev = i > 0 ? schedule[i - 1] : null;
-                  const isToday = !!prev && prev.isPast && !r.isPast;
+                {schedule.map((r) => {
+                  const isToday = r.day === myDay;
                   const p = r.payload;
                   const hole = !p || p.manifest.length === 0;
                   return (
@@ -665,7 +671,11 @@ export function DailyAdmin({
                       >
                         <td style={{ ...td, fontFamily: "var(--mono, monospace)", whiteSpace: "nowrap" }}>
                           {r.day}
-                          {isToday && <span style={todayTag}>Today</span>}
+                          {isToday ? (
+                            <span style={todayTag}>Today</span>
+                          ) : r.isLive ? (
+                            <span style={{ ...todayTag, opacity: 0.6 }}>Live</span>
+                          ) : null}
                         </td>
                         <td style={td}>
                           {hole ? (
@@ -719,7 +729,7 @@ export function DailyAdmin({
         <section className="feat">
           <h3 style={{ marginTop: 0, fontSize: 16, color: "var(--warn, #a66400)" }}>Rebuild today</h3>
           <p style={{ fontSize: 12, color: "var(--muted)", marginTop: 0 }}>
-            Give today ({todayKey()}) a fresh list from the saved config. To pick or reroll today&apos;s list
+            Give today ({myDay ?? "…"}, your local date) a fresh list from the saved config. To pick or reroll today&apos;s list
             yourself, use Edit on today&apos;s row instead. Collections are never touched.
           </p>
           <label style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 13, marginBottom: 6 }}>
@@ -766,7 +776,7 @@ export function DailyAdmin({
       {editingDay && (
         <EditDayModal
           day={editingDay.day}
-          isToday={editingDay.day === todayKey()}
+          isToday={schedule.some((r) => r.day === editingDay.day && r.isLive)}
           currentPayload={editingDay.payload}
           itemNamesById={itemNamesById}
           manifestPoolMembers={poolMembers}

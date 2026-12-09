@@ -25,6 +25,7 @@ export function TopBar({
   onIntro,
   onFeedback,
   onEndRun,
+  dailyPending = false,
 }: {
   state: GameState;
   fx: Fx;
@@ -45,6 +46,9 @@ export function TopBar({
   onIntro: () => void;
   onFeedback: () => void;
   onEndRun?: () => void;
+  /** Today's daily not finished on this device and not being played: show
+   *  the dot on the mode button (T-0428). */
+  dailyPending?: boolean;
 }) {
   const themeName = state.daily
     ? "Daily"
@@ -97,9 +101,10 @@ export function TopBar({
       <button
         className={`cbh cbtheme${fast ? " cbtheme-fast" : ""}${tutorial ? " cbtheme-tutorial" : ""}`}
         type="button"
-        aria-label={`Theme: ${themeName}${dailyLabel ? `, ${dailyLabel}` : ""}. Change theme`}
+        aria-label={`Theme: ${themeName}${dailyLabel ? `, ${dailyLabel}` : ""}.${dailyPending ? " Today's daily not played yet." : ""} Change theme`}
         onClick={onTheme}
       >
+        {dailyPending && <span className="dailydot" aria-hidden="true" />}
         {tutorial ? (
           <svg
             className="cbtheme-mode cbtheme-book"

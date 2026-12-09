@@ -5,6 +5,7 @@ import { Suspense } from "react";
 import { PostHogProvider } from "@/components/analytics/PostHogProvider";
 import { SiteBanner } from "@/components/common/SiteBanner";
 import { VersionWatcher } from "@/components/common/VersionWatcher";
+import { TimezoneSync } from "@/components/common/TimezoneSync";
 import { resolveEnv } from "@/lib/analytics/env";
 import { PictogramScript } from "@/pictograms/PictogramScript";
 
@@ -41,6 +42,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <SiteBanner />
         {children}
         <VersionWatcher />
+        <TimezoneSync />
       </body>
     </html>
   );

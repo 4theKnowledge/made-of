@@ -12,7 +12,7 @@ import {
 import { makePayload } from "@/combine/daily-schedule";
 import { isReachable } from "@/combine/manifest-solver";
 import { MAX_MANIFEST_BONUS_SIZE } from "@/combine/daily-config";
-import { todayKey } from "@/combine/rng";
+import { isClosedDay, isOpenDay } from "@/combine/daily-window";
 import { getSession } from "@/lib/session";
 import { scheduleErrorResponse } from "../_errors";
 
@@ -65,9 +65,9 @@ export async function PUT(
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
     return NextResponse.json({ error: "invalid_day" }, { status: 400 });
   }
-  if (day < todayKey()) {
+  if (isClosedDay(day)) {
     return NextResponse.json(
-      { error: "day_not_editable", message: "Past days are immutable — players have already seen them." },
+      { error: "day_not_editable", message: "Past days are immutable: the day has ended in every time zone." },
       { status: 400 },
     );
   }
@@ -86,7 +86,8 @@ export async function PUT(
       ? Math.trunc(body.rerollSalt)
       : null;
   const dryRun = body.dryRun === true;
-  const isToday = day === todayKey();
+  // "Today" = open somewhere right now (T-0436): players may be mid-run.
+  const isToday = isOpenDay(day);
   const restartInProgress = isToday && body.restartInProgress === true;
   const wipeResults = isToday && body.wipeResults === true;
 

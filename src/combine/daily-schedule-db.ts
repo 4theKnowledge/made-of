@@ -38,7 +38,7 @@ import {
   UnreachableManifest,
   UnreachablePin,
 } from "./manifest-solver";
-import { todayKey } from "./rng";
+import { earliestOpenDay, isClosedDay, isOpenDay, latestOpenDay } from "./daily-window";
 import { loadAllSeasons } from "./season";
 import { invalidateDailyRunsForDay } from "./run-store";
 import type { ThemeBundle, ThemeKey } from "./types";
@@ -49,7 +49,6 @@ export const SCHEDULE_WINDOW_DAYS = 30;
 /** Arbitrary constant key for `pg_advisory_xact_lock` on schedule writes. */
 const SCHEDULE_LOCK_KEY = 0x0dc0_da11;
 
-const UTC_TODAY = (): string => todayKey(new Date());
 
 /* ------------------------------------------------------------------ */
 /* Reads                                                               */
@@ -92,9 +91,9 @@ export async function readSchedule(
   themeCode: string,
   futureDays: number = SCHEDULE_WINDOW_DAYS,
   pastDays: number = 14,
-): Promise<Array<{ day: string; payload: DailyPayload | null; isPast: boolean }>> {
-  const today = UTC_TODAY();
-  let start = today;
+): Promise<Array<{ day: string; payload: DailyPayload | null; isPast: boolean; isLive: boolean }>> {
+  // Window starts from the earliest open key so every live day shows.
+  let start = earliestOpenDay();
   for (let i = 0; i < pastDays; i++) start = prevDay(start);
   const wanted = dayRange(start, pastDays + futureDays);
   const rows = await getDb()
@@ -102,7 +101,12 @@ export async function readSchedule(
     .from(schema.combineDailies)
     .where(and(eq(schema.combineDailies.themeCode, themeCode), inArray(schema.combineDailies.day, wanted)));
   const byDay = new Map(rows.map((r) => [r.day, r.payload as DailyPayload]));
-  return wanted.map((day) => ({ day, payload: byDay.get(day) ?? null, isPast: day < today }));
+  return wanted.map((day) => ({
+    day,
+    payload: byDay.get(day) ?? null,
+    isPast: isClosedDay(day),
+    isLive: isOpenDay(day),
+  }));
 }
 
 /* ------------------------------------------------------------------ */
@@ -323,7 +327,8 @@ export interface ScheduleResult {
   difficultyFresh: boolean;
 }
 
-/** Nightly top-up: fill every missing day in [today, today + window),
+/** Nightly top-up: fill every missing day from the earliest open key
+ *  (T-0436) through the window,
  *  including holes left by earlier failures. Never touches existing rows.
  *  Waits for a first-ever difficulty compute if needed. */
 export async function topUpActiveDaily(snapshot: Snapshot): Promise<ScheduleResult | null> {
@@ -331,7 +336,7 @@ export async function topUpActiveDaily(snapshot: Snapshot): Promise<ScheduleResu
     const ctx = await loadActiveContext(snapshot, { waitForDifficulty: true });
     if (!ctx) return null;
     const rows = await allRows(ctx.themeCode);
-    const days = missingDays(rows.map((r) => r.day), UTC_TODAY(), SCHEDULE_WINDOW_DAYS);
+    const days = missingDays(rows.map((r) => r.day), earliestOpenDay(), SCHEDULE_WINDOW_DAYS);
     const { built, failed } = await buildDays(ctx, days, rows);
     await withScheduleLock(async (tx) => {
       for (const row of built) {
@@ -345,14 +350,14 @@ export async function topUpActiveDaily(snapshot: Snapshot): Promise<ScheduleResu
   });
 }
 
-/** Rebuild every day after today with the current config. Today is left
- *  alone (players may be mid-run). Builds first, then swaps in one
+/** Rebuild every day that hasn't opened anywhere yet with the current
+ *  config. Open days are left alone (players may be mid-run; T-0436). Builds first, then swaps in one
  *  transaction, so a failure never leaves the schedule empty. */
 export async function regenerateActiveDaily(snapshot: Snapshot): Promise<ScheduleResult | null> {
   return serialised(async () => {
     const ctx = await loadActiveContext(snapshot);
     if (!ctx) return null;
-    const today = UTC_TODAY();
+    const today = latestOpenDay();
     const rows = (await allRows(ctx.themeCode)).filter((r) => r.day <= today);
     const days = dayRange(nextDay(today), SCHEDULE_WINDOW_DAYS - 1);
     const { built, failed } = await buildDays(ctx, days, rows);
@@ -368,15 +373,16 @@ export async function regenerateActiveDaily(snapshot: Snapshot): Promise<Schedul
   });
 }
 
-/** Rebuild today's row (the admin "Reset today" escape hatch). Returns
- *  null when no daily is configured; throws the solver's errors. */
+/** Rebuild one open day's row (the admin "Reset today" escape hatch; the
+ *  caller passes the admin's local key, checked open). Returns null when
+ *  no daily is configured; throws the solver's errors. */
 export async function resetTodayActiveDaily(
   snapshot: Snapshot,
+  today: string,
 ): Promise<{ themeCode: ThemeKey; payload: DailyPayload } | null> {
   return serialised(async () => {
     const ctx = await loadActiveContext(snapshot);
     if (!ctx) return null;
-    const today = UTC_TODAY();
     const rows = (await allRows(ctx.themeCode)).filter((r) => r.day < today);
     const payload = buildDay(ctx, today, rows);
     await withScheduleLock((tx) => upsertRows(tx, ctx.themeCode, [{ day: today, payload }]));

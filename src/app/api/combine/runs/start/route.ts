@@ -9,7 +9,8 @@ import {
   type ServerMode,
 } from "@/combine/server-engine";
 import { createRun, getActiveRun, endRun } from "@/combine/run-store";
-import { todayKey } from "@/combine/rng";
+import { utcDayKey } from "@/combine/rng";
+import { isOpenDay } from "@/combine/daily-window";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -49,15 +50,15 @@ export async function POST(req: Request) {
   if (!mode) return NextResponse.json({ error: "invalid mode" }, { status: 400 });
   const theme = typeof body.theme === "string" ? body.theme : null;
   if (!theme) return NextResponse.json({ error: "invalid theme" }, { status: 400 });
-  // Daily key is required for daily mode and coerced to today for stale clients
-  // that forget to send it; endless/fast must omit it.
+  // Daily key: the player's local date (T-0436). It must be "today"
+  // somewhere right now, so nobody can start a future (or long-closed)
+  // daily. Stale clients that send none get the UTC date, which is always
+  // open. Endless/fast must omit it.
   const rawDaily = typeof body.dailyKey === "string" ? body.dailyKey : null;
-  const dailyKey =
-    mode === "daily"
-      ? rawDaily && /^\d{4}-\d{2}-\d{2}$/.test(rawDaily)
-        ? rawDaily
-        : todayKey()
-      : null;
+  if (mode === "daily" && rawDaily && !isOpenDay(rawDaily)) {
+    return NextResponse.json({ error: "day_not_open" }, { status: 400 });
+  }
+  const dailyKey = mode === "daily" ? (rawDaily ?? utcDayKey()) : null;
   const restart = body.restart === true;
 
   // Resume path: an active run already exists for this slot.

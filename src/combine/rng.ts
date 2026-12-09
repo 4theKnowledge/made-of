@@ -72,8 +72,8 @@ export function shuffle<T>(state: RngState, arr: readonly T[]): T[] {
 
 /**
  * FNV-1a 32-bit hash of a string. Used to seed the daily game from the
- * local YYYY-MM-DD date, so every player plays the same board on the same
- * day. Not a cryptographic hash — just needs to be stable and spread out.
+ * day key (YYYY-MM-DD), so every player plays the same board on the same
+ * key. Not a cryptographic hash — just needs to be stable and spread out.
  */
 export function fnv1a(s: string): number {
   let x = 2166136261;
@@ -95,11 +95,12 @@ export function freshEndlessSeed(): number {
   return (Math.random() * 4294967296) | 0;
 }
 
-/** UTC-date key in YYYY-MM-DD form, used to seed the daily game and
- *  to key the daily save slot. UTC so client and server agree on the
- *  rollover instant (midnight UTC) regardless of the viewer's timezone;
- *  display layers format this back into local time. */
-export function todayKey(now: Date = new Date()): string {
+/** The UTC date as a `YYYY-MM-DD` key. Not "today's daily" for a player:
+ *  dailies roll over at each player's local midnight (T-0436), so use
+ *  `localDayKey()` in the browser and the helpers in `./daily-window` on
+ *  the server. This is the fallback key (always open) and the base for
+ *  the open-day window. */
+export function utcDayKey(now: Date = new Date()): string {
   const y = now.getUTCFullYear();
   const m = String(now.getUTCMonth() + 1).padStart(2, "0");
   const d = String(now.getUTCDate()).padStart(2, "0");

@@ -14,7 +14,8 @@ import { serialiseBundle } from "@/combine/serialise";
 import { loadAllSeasons, promoteSeason } from "@/combine/season";
 import { CombineBoard } from "@/components/combine/CombineBoard";
 import { getDailyPayload } from "@/combine/daily-schedule-db";
-import { todayKey } from "@/combine/rng";
+import { utcDayKey } from "@/combine/rng";
+import { openDays, type DailyDayInfo } from "@/combine/daily-window";
 import { getSession, isAdmin } from "@/lib/session";
 import { listActiveRuns } from "@/combine/run-store";
 
@@ -30,8 +31,8 @@ interface Props {
   /** Theme code from ?t=. When unset / unpublished / empty, falls back to
    *  the default theme so the page always renders a valid board. */
   theme?: string;
-  /** Mode from ?m=. Only "fast" is honoured; other values fall through to
-   *  the default endless/daily resume logic in CombineBoard. */
+  /** Mode from ?m=: "fast", "tutorial" or "daily" (T-0427, opens today's
+   *  daily). Other values fall through to the default resume logic. */
   mode?: string;
 }
 
@@ -94,29 +95,24 @@ export async function CombinePageBody({ theme: themeParam, mode: modeParam }: Pr
   const dailyConfigs: Partial<Record<string, DailyConfig | null>> = {};
   if (activeDaily) dailyConfigs[activeDaily.themeCode] = activeDaily.config;
 
-  const today = todayKey();
-  // T-0240: target-count daily removed. The daily today has no discovery
-  // target; the manifest (T-0241+) will drive the win condition. For now
-  // `dailyTarget` is always null so the engine's daily-win branch gated
-  // on `state.target != null` never fires — the run only ends when the
-  // board clogs. Kept as a prop until T-0241 removes `state.target`.
+  // T-0240: target-count daily removed; kept as a prop until T-0241
+  // removes `state.target`.
   const dailyTarget: number | null = null;
-  let dailyPayloadSeed: number | null = null;
-  let dailyManifest: string[] | null = null;
-  let dailyManifestPartnerBias: number | null = null;
-  let dailyBonus: string[] | null = null;
-  // Rare edge case (T-0329): a payload exists for today but its manifest
-  // resolved to zero items — admin pruning, misconfigured pool, solver
-  // gave up. UI greys out Daily with a "check back tomorrow" message
-  // rather than launching an unwinnable run.
-  let dailyManifestEmpty = false;
-  const todaysPayload = await getDailyPayload(dailyHostTheme, today);
-  if (todaysPayload) {
-    dailyPayloadSeed = todaysPayload.seed;
-    dailyManifest = todaysPayload.manifest.length > 0 ? todaysPayload.manifest : null;
-    dailyManifestPartnerBias = todaysPayload.config.manifest?.partnerBias ?? null;
-    dailyBonus = todaysPayload.bonus && todaysPayload.bonus.length > 0 ? todaysPayload.bonus : null;
-    dailyManifestEmpty = todaysPayload.manifest.length === 0;
+  // Local-midnight dailies (T-0436): two or three day keys are "today"
+  // somewhere right now. Ship each one's payload and let the browser pick
+  // its own local date. Days without a payload are left out; an empty
+  // manifest (T-0329) is shipped so the UI can grey Daily out.
+  const serverDay = utcDayKey();
+  const dailies: Record<string, DailyDayInfo> = {};
+  for (const day of openDays()) {
+    const p = await getDailyPayload(dailyHostTheme, day);
+    if (!p) continue;
+    dailies[day] = {
+      seed: p.seed,
+      manifest: p.manifest,
+      partnerBias: p.config.manifest?.partnerBias ?? null,
+      bonus: p.bonus && p.bonus.length > 0 ? p.bonus : null,
+    };
   }
   const dailyBundles = buildAllDailyBundles(
     live.snapshot,
@@ -177,7 +173,9 @@ export async function CombinePageBody({ theme: themeParam, mode: modeParam }: Pr
       ? "fast"
       : modeParam === "tutorial"
         ? "tutorial"
-        : undefined;
+        : modeParam === "daily"
+          ? "daily"
+          : undefined;
 
   return (
     <main className="wrap wrap-combine">
@@ -186,11 +184,8 @@ export async function CombinePageBody({ theme: themeParam, mode: modeParam }: Pr
         fastBundles={fastSerialised}
         dailyBundles={dailySerialised}
         dailyTarget={dailyEnabled ? dailyTarget : null}
-        dailyPayloadSeed={dailyEnabled ? dailyPayloadSeed : null}
-        dailyManifest={dailyEnabled ? dailyManifest : null}
-        dailyManifestPartnerBias={dailyEnabled ? dailyManifestPartnerBias : null}
-        dailyBonus={dailyEnabled ? dailyBonus : null}
-        dailyManifestEmpty={dailyEnabled ? dailyManifestEmpty : false}
+        dailies={dailyEnabled ? dailies : {}}
+        serverDay={serverDay}
         dailyEnabled={dailyEnabled}
         admin={admin}
         signedIn={signedIn}

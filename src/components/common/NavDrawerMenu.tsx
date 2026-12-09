@@ -52,11 +52,14 @@ function Row({
   label,
   icon,
   on,
+  dot,
 }: {
   href: string;
   label: string;
   icon: ReactNode;
   on?: boolean;
+  /** Show the "today's daily not played" dot (T-0428). */
+  dot?: boolean;
 }) {
   return (
     <Link
@@ -70,6 +73,12 @@ function Row({
       <span className="nm">
         <b className="t">{label}</b>
       </span>
+      {dot && (
+        <>
+          <span className="dailydot" aria-hidden="true" />
+          <span className="vh">Today&rsquo;s daily not played yet</span>
+        </>
+      )}
     </Link>
   );
 }
@@ -82,9 +91,12 @@ function Row({
 export function NavDrawerMenu({
   groups,
   current,
+  dailyPending = false,
 }: {
   groups: DrawerGroup[];
   current?: string;
+  /** Today's daily not finished on this device (T-0428). */
+  dailyPending?: boolean;
 }) {
   const { theme, cycle } = useThemeToggle();
   const { data: session, isPending } = useSession();
@@ -148,6 +160,7 @@ export function NavDrawerMenu({
               label={l.label}
               icon={ICONS[l.key as NavIconKey]}
               on={current === l.key}
+              dot={dailyPending && l.key === "combine" && current !== "combine"}
             />
           ))}
         </div>

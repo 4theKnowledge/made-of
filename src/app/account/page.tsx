@@ -9,6 +9,10 @@ import { AccountActions } from "./AccountActions";
 import { EmailVerification } from "./EmailVerification";
 import { HandlePicker } from "./HandlePicker";
 import { StatsPanel } from "./StatsPanel";
+import { NotificationsPanel } from "./NotificationsPanel";
+import { getPrefs } from "@/lib/notifications/prefs";
+import { getDb, schema } from "@/db/client";
+import { eq } from "drizzle-orm";
 
 export const dynamic = "force-dynamic";
 
@@ -35,7 +39,15 @@ export default async function AccountPage() {
   const handle = user.handle ?? null;
   const handleLocked = Boolean(user.handleLockedAt);
   const emailVerified = Boolean(user.emailVerified);
-  const stats = await loadAccountStats(session.user.id);
+  const [stats, notificationPrefs, tzRow] = await Promise.all([
+    loadAccountStats(session.user.id),
+    getPrefs(session.user.id),
+    getDb()
+      .select({ timezone: schema.authUser.timezone })
+      .from(schema.authUser)
+      .where(eq(schema.authUser.id, session.user.id))
+      .limit(1),
+  ]);
 
   return (
     <main className="wrap">
@@ -74,6 +86,14 @@ export default async function AccountPage() {
         <section className="feat">
           <h3 style={{ marginTop: 0 }}>Display name</h3>
           <HandlePicker initialHandle={handle} locked={handleLocked} />
+        </section>
+        <section className="feat" id="notifications">
+          <h3 style={{ marginTop: 0 }}>Notifications</h3>
+          <NotificationsPanel
+            initialPrefs={notificationPrefs}
+            emailVerified={emailVerified}
+            timezone={tzRow[0]?.timezone ?? null}
+          />
         </section>
         <section className="feat">
           <h3 style={{ marginTop: 0 }}>Your stats</h3>

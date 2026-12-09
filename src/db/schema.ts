@@ -394,6 +394,10 @@ export const authUser = pgTable(
     hasSeenCombineTutorial: boolean("has_seen_combine_tutorial")
       .notNull()
       .default(false),
+    // IANA timezone from the browser (e.g. "Australia/Perth"), synced by
+    // the client when it changes. Used to time daily reminders (T-0429);
+    // null until the first sync, in which case reminders assume UTC.
+    timezone: text("timezone"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -402,6 +406,57 @@ export const authUser = pgTable(
       .defaultNow(),
   },
   (t) => [uniqueIndex("user_handle_lower_idx").on(sql`lower(${t.handle})`)],
+);
+
+/* ========================================================================
+ * Notifications (T-0429, docs/runbooks/09_12_2026-DAILY_NOTIFICATIONS.md).
+ *
+ * `notification_prefs` holds explicit choices only. A missing row means
+ * "use the default" (see src/lib/notifications/prefs.ts), so the default
+ * can change without rewriting rows. `notification_sends` is the send log:
+ * one row per (user, kind, day, channel), inserted before the send, which
+ * makes a retried or overlapping cron run unable to send twice.
+ * ====================================================================== */
+
+export const notificationPrefs = pgTable(
+  "notification_prefs",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => authUser.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(), // 'daily_reminder'
+    channel: text("channel").notNull(), // 'email' (later 'push')
+    enabled: boolean("enabled").notNull(),
+    updatedAt: timestamp("updated_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.kind, t.channel] })],
+);
+
+export const notificationSends = pgTable(
+  "notification_sends",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => authUser.id, { onDelete: "cascade" }),
+    kind: text("kind").notNull(),
+    channel: text("channel").notNull(),
+    /** UTC day key (YYYY-MM-DD) of the daily the notification was about. */
+    dayKey: text("day_key").notNull(),
+    /** 'pending' until the provider answers, then 'sent' or 'failed'.
+     *  Failed rows are not retried: a missed reminder beats a double one. */
+    status: text("status").notNull().default("pending"),
+    error: text("error"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("notification_sends_once_idx").on(t.userId, t.kind, t.dayKey, t.channel),
+    index("notification_sends_day_idx").on(t.dayKey),
+  ],
 );
 
 export const authSession = pgTable(
@@ -619,7 +674,7 @@ export const combineDailies = pgTable(
         onDelete: "cascade",
         onUpdate: "cascade",
       }),
-    // yyyy-mm-dd (same format `todayKey()` produces).
+    // yyyy-mm-dd: the player's local day key (see src/combine/daily-window.ts).
     day: text("day").notNull(),
     payload: jsonb("payload").notNull().default(sql`'{}'::jsonb`),
     createdAt: timestamp("created_at", { withTimezone: true })

@@ -5,7 +5,7 @@ import { getSession } from "@/lib/session";
 import { getRunOwner } from "@/lib/anon-session";
 import { getDb, schema } from "@/db/client";
 import { getActiveDaily } from "@/combine/daily-config-db";
-import { todayKey } from "@/combine/rng";
+import { isOpenDay } from "@/combine/daily-window";
 import { limiters } from "@/api/rate-limit";
 
 export const runtime = "nodejs";
@@ -22,8 +22,9 @@ export const dynamic = "force-dynamic";
  *  and per-user; a replay can still *re-make* already-discovered items
  *  without duplicating rows (PK is `(userId, itemId, scope)`).
  *
- *  Body: `{ confirmDay: string }`. Must match `todayKey()` to defend
- *  against a stale client that drifted past midnight.
+ *  Body: `{ confirmDay: string }`: the admin's local day key. Must be a
+ *  key that is "today" somewhere right now (T-0436), which defends
+ *  against a stale client that drifted well past midnight.
  *
  *  Audit: `[admin-action] restart-daily-for-me ...` via console.warn. */
 export async function POST(req: Request) {
@@ -52,16 +53,16 @@ export async function POST(req: Request) {
     return NextResponse.json({ error: "invalid_json" }, { status: 400 });
   }
 
-  const today = todayKey();
-  if (typeof body.confirmDay !== "string" || body.confirmDay !== today) {
+  if (typeof body.confirmDay !== "string" || !isOpenDay(body.confirmDay)) {
     return NextResponse.json(
       {
         error: "confirm_mismatch",
-        message: `confirmDay must equal today (${today}).`,
+        message: "confirmDay must be a daily that is open right now.",
       },
       { status: 400 },
     );
   }
+  const today = body.confirmDay;
 
   const active = await getActiveDaily();
   if (!active) {

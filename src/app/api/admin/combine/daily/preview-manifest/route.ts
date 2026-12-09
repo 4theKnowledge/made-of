@@ -7,7 +7,7 @@ import { normaliseDailyConfig } from "@/combine/daily-config";
 import { buildDay, loadContext, rowsBefore } from "@/combine/daily-schedule-db";
 import { poolStats } from "@/combine/manifest-solver";
 import { nextDay } from "@/combine/daily-schedule";
-import { todayKey } from "@/combine/rng";
+import { latestOpenDay } from "@/combine/daily-window";
 import type { ThemeKey } from "@/combine/types";
 import { scheduleErrorResponse } from "../_errors";
 
@@ -32,7 +32,7 @@ export async function POST(req: NextRequest) {
     return NextResponse.json({ error: "invalid_json" }, { status: 400 });
   }
   const themeCode = typeof body.themeCode === "string" ? body.themeCode.trim() : "";
-  const day = typeof body.day === "string" ? body.day : nextDay(todayKey());
+  const day = typeof body.day === "string" ? body.day : nextDay(latestOpenDay());
   if (!/^\d{4}-\d{2}-\d{2}$/.test(day)) {
     return NextResponse.json({ error: "invalid_day" }, { status: 400 });
   }

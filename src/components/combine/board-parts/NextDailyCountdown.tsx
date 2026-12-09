@@ -1,17 +1,5 @@
 import { useEffect, useState } from "react";
-
-function msUntilNextUtcMidnight(now: Date = new Date()): number {
-  const next = Date.UTC(
-    now.getUTCFullYear(),
-    now.getUTCMonth(),
-    now.getUTCDate() + 1,
-    0,
-    0,
-    0,
-    0,
-  );
-  return Math.max(0, next - now.getTime());
-}
+import { msUntilLocalMidnight } from "@/combine/daily-window";
 
 function format(ms: number): string {
   const total = Math.floor(ms / 1000);
@@ -28,11 +16,11 @@ export function NextDailyCountdown({
 }: {
   prefix?: string;
 }) {
-  const [ms, setMs] = useState(() => msUntilNextUtcMidnight());
+  const [ms, setMs] = useState(() => msUntilLocalMidnight());
 
   useEffect(() => {
     const id = window.setInterval(
-      () => setMs(msUntilNextUtcMidnight()),
+      () => setMs(msUntilLocalMidnight()),
       1000,
     );
     return () => window.clearInterval(id);

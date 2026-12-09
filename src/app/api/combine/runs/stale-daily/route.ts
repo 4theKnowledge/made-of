@@ -1,7 +1,7 @@
-import { NextResponse } from "next/server";
+import { NextResponse, type NextRequest } from "next/server";
 import { getRunOwner } from "@/lib/anon-session";
 import { getLatestStaleDailyRun } from "@/combine/run-store";
-import { todayKey } from "@/combine/rng";
+import { resolveClientDay } from "@/combine/daily-window";
 import type { GameState } from "@/combine/engine";
 
 export const dynamic = "force-dynamic";
@@ -9,7 +9,8 @@ export const runtime = "nodejs";
 
 /**
  * Returns the most-recent active daily run whose `dailyKey` is strictly
- * before today, if one exists. Powers the "recover yesterday's abandoned
+ * before the player's local today (`?today=YYYY-MM-DD`, checked to be
+ * open; T-0436), if one exists. Powers the "recover yesterday's abandoned
  * daily" prompt (T-0333) that fires on mount — the player then chooses
  * Save (POST /finalize-stale {action:"save"}) or Discard
  * (POST /finalize-stale {action:"discard"}).
@@ -23,12 +24,15 @@ export const runtime = "nodejs";
  * a second fetch. Full state isn't sent — this is a prompt, not a
  * resume (resume is the deferred third-option from the planning notes).
  */
-export async function GET() {
+export async function GET(req: NextRequest) {
   const owner = await getRunOwner({ mint: false });
   if (!owner || owner.kind !== "user") {
     return NextResponse.json({ run: null });
   }
-  const row = await getLatestStaleDailyRun(owner, todayKey());
+  const row = await getLatestStaleDailyRun(
+    owner,
+    resolveClientDay(req.nextUrl.searchParams.get("today")),
+  );
   if (!row) {
     return NextResponse.json({ run: null });
   }

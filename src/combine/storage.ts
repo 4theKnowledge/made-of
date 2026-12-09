@@ -493,11 +493,16 @@ export function loadDailyDone(dayKey: string): DailyResult | null {
   }
 }
 
+/** Fired on window when today's daily is marked done, so the in-app
+ *  "daily not played" dot (T-0428) clears without a reload. */
+export const DAILY_DONE_EVENT = "madeof:daily-done";
+
 export function saveDailyDone(r: DailyResult): void {
   if (typeof window === "undefined") return;
   try {
     const stamped: DailyResult = { ...r, epoch: DAILY_EPOCH };
     window.localStorage.setItem(DAILY_DONE_KEY, JSON.stringify(stamped));
+    window.dispatchEvent(new Event(DAILY_DONE_EVENT));
     // Keep the final daily save around so "review" can reload the finished
     // board state. Starting a fresh daily on the same day is blocked at the
     // caller (CombineBoard.startDaily) — the save stays until the day rolls
