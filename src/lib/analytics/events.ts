@@ -9,4 +9,21 @@ export type AnalyticsEvent =
   {
     name: "combine_daily_deeplink";
     properties: { src: "email" | "push" | "inapp" | "other" };
-  };
+  }
+  /** Opened /link with a `src` (T-0478), e.g. ?src=email from the reminder.
+   *  Plain visits aren't sent: page views already count those. */
+  | {
+      name: "link_daily_deeplink";
+      properties: { src: "email" | "push" | "inapp" | "other" };
+    }
+  /** Finished a Link daily in this visit, solved or given up (T-0478). No
+   *  items or route, only how it went. */
+  | {
+      name: "link_daily_finished";
+      properties: { gave_up: boolean; moves: number; over_par: number; hints: number };
+    }
+  /** Shared a Link result (T-0478). `how` is the share sheet or a copy. */
+  | {
+      name: "link_shared";
+      properties: { daily: boolean; how: "shared" | "copied" };
+    };

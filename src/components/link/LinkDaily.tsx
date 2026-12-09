@@ -6,6 +6,7 @@ import { localDayKey, msUntilLocalMidnight } from "@/combine/daily-window";
 import { utcDayKey } from "@/combine/rng";
 import type { ExploreView } from "@/components/explore/types";
 import { LinkBoard } from "./LinkBoard";
+import { track } from "@/lib/analytics/track";
 import type { DailyPuzzle } from "./types";
 
 /** One open day's Link daily, as the page ships it to the browser. */
@@ -24,6 +25,16 @@ export interface LinkDayPayload {
 export function LinkDaily({ dailies }: { dailies: Record<string, LinkDayPayload> }) {
   const router = useRouter();
   const [day, setDay] = useState<string | null>(null);
+
+  // Arrived from a reminder or another nudge (T-0478).
+  useEffect(() => {
+    const src = new URLSearchParams(window.location.search).get("src");
+    if (!src) return;
+    track({
+      name: "link_daily_deeplink",
+      properties: { src: src === "email" || src === "push" || src === "inapp" ? src : "other" },
+    });
+  }, []);
 
   useEffect(() => {
     const pick = () => {

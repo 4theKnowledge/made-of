@@ -18,6 +18,7 @@ import { HelpButton, HowToPlay } from "@/components/common/HowToPlay";
 import { LinkModeDialog } from "./LinkModeDialog";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { ButtonGroup } from "@/components/common/ButtonGroup";
+import { track } from "@/lib/analytics/track";
 import { shareText } from "@/combine/share";
 import { LinkResultSheet } from "./LinkResultSheet";
 import { LINK_DONE_EVENT, linkDailyStorageKey } from "./useLinkDailyPending";
@@ -103,6 +104,10 @@ export function LinkBoard({
   // Fly-ghost rect sources, captured on chip click.
   const focusHeadRef = useRef<HTMLDivElement | null>(null);
 
+  // A finished game restored from storage isn't a new finish: no result
+  // sheet popping open and no finish event on reload (T-0478).
+  const restoredDone = useRef(false);
+
   // Hydrate from localStorage.
   useEffect(() => {
     try {
@@ -114,6 +119,7 @@ export function LinkBoard({
       const first = saved.path[0];
       if (typeof first === "string") return;
       if (first.code !== puzzle.start.code) return;
+      if (saved.done) restoredDone.current = true;
       setGame(saved);
       if (saved.path.length > 1) {
         loadView(saved.path[saved.path.length - 1].code).catch(() => setErrMsg(failMsg(0)));
@@ -401,6 +407,9 @@ export function LinkBoard({
       text: linkShareText(card),
       url: linkShareUrl(card),
     });
+    if (out === "shared" || out === "copied") {
+      track({ name: "link_shared", properties: { daily: !!dailyDay, how: out } });
+    }
     setShareStatus(
       out === "copied" ? "Copied. Paste it anywhere." : out === "failed" ? "Couldn’t share from this browser." : "",
     );
@@ -411,8 +420,28 @@ export function LinkBoard({
   const [resultOpen, setResultOpen] = useState(false);
   const wasDone = useRef<boolean | null>(null);
   useEffect(() => {
-    if (wasDone.current === false && game.done && !game.gaveUp) setResultOpen(true);
+    if (game.done && restoredDone.current) {
+      restoredDone.current = false;
+      wasDone.current = true;
+      return;
+    }
+    if (wasDone.current === false && game.done) {
+      if (!game.gaveUp) setResultOpen(true);
+      if (!isFree) {
+        track({
+          name: "link_daily_finished",
+          properties: {
+            gave_up: game.gaveUp,
+            moves,
+            over_par: moves - puzzle.par,
+            hints: hintCount,
+          },
+        });
+      }
+    }
     wasDone.current = game.done;
+    // Fire once per finish; the counts are read at that moment.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [game.done, game.gaveUp]);
 
   return (
