@@ -62,7 +62,7 @@ export const TUTORIAL_RECIPES: readonly (readonly string[])[] = [
   ["cream", "milk"],
   ["latte", "coffee", "milk"],
   ["cheese", "milk", "salt"],
-  // Chapters lesson: a recipe used nowhere else, so the tenth discovery is
+  // Missions lesson: a recipe used nowhere else, so the mission target is
   // plainly new (T-0447).
   ["chocolate", "cocoa", "sugar"],
   // The big one (Chains lesson): six ingredients in a winding chain.

@@ -2453,10 +2453,10 @@ a.btn.primary{color:var(--bg)}
 .howto-glyph .hglevel .pips i:nth-child(3){animation-delay:1.2s}
 .howto-glyph .hglives{display:flex;flex-direction:column;align-items:center;gap:8px;width:60px}
 .howto-glyph .hglives .hgcard{width:100%;box-sizing:border-box}
-.howto-glyph .hglives .sq{display:flex;gap:5px}
-.howto-glyph .hglives .sq i{width:11px;height:11px;box-sizing:border-box;border:1.5px solid var(--ink);border-radius:2px;box-shadow:1.5px 1.5px 0 var(--ink)}
-.howto-glyph .hglives .sq i.on{background:var(--ink)}
-.howto-glyph .hglives .sq i.out{animation:hgOut 2.4s ease-in-out infinite}
+.howto-glyph .hglives .hglife{display:flex;gap:5px}
+.howto-glyph .hglives .hglife i{flex:none;width:11px;height:11px;box-sizing:border-box;border:1.5px solid var(--ink);border-radius:2px;box-shadow:1.5px 1.5px 0 var(--ink)}
+.howto-glyph .hglives .hglife i.on{background:var(--ink)}
+.howto-glyph .hglives .hglife i.out{animation:hgOut 2.4s ease-in-out infinite}
 .howto-glyph .hgnew{display:flex;gap:12px;align-items:flex-end}
 .howto-glyph .hgnew .col{display:flex;flex-direction:column;align-items:center;gap:4px}
 .howto-glyph .hgnew .col.dim{opacity:.55}
@@ -2479,7 +2479,7 @@ a.btn.primary{color:var(--bg)}
 @keyframes hgPulse{50%{transform:scale(1.15)}}
 @keyframes hgPip{0%{background:transparent}33%{background:var(--ink)}100%{background:var(--ink)}}
 @keyframes hgOut{0%,40%{background:var(--ink)}60%,100%{background:transparent}}
-@media (prefers-reduced-motion: reduce){.howto-glyph [class^="hg"] *,.howto-glyph .hgpop{animation:none!important}.howto-glyph .hglevel .pips i:not(:last-child){background:var(--ink)}.howto-glyph .hglives .sq i.out{background:transparent}}
+@media (prefers-reduced-motion: reduce){.howto-glyph [class^="hg"] *,.howto-glyph .hgpop{animation:none!important}.howto-glyph .hglevel .pips i:not(:last-child){background:var(--ink)}.howto-glyph .hglives .hglife i.out{background:transparent}}
 @keyframes howtoFuse{
   0%{transform:scale(1)}
   40%{transform:scale(1.14);filter:brightness(1.1)}

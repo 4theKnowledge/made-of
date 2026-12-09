@@ -65,7 +65,7 @@ describe("endless missions (T-0458)", () => {
   });
 
   it("costs a life when a mission runs out of turns, and ends the run on the last", () => {
-    let s = fresh(11);
+    const s = fresh(11);
     expect(s.lives).toBe(3);
     const m = s.missions![0];
     s.lives = 1;

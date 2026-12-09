@@ -431,10 +431,14 @@ export function CombineBoard({
   // In-app "daily not played" nudge (T-0428).
   const dailyPendingLocal = useDailyPending();
   const didResume = useRef(false);
+  // Flips with didResume so effects that wait on the resume re-run
+  // (T-0462: the server-slot effect).
+  const [resumeDone, setResumeDone] = useState(false);
   useEffect(() => {
     if (didResume.current) return;
     if (!run.ready) return;
     didResume.current = true;
+    setResumeDone(true);
     // T-0228: flip the skeleton off once the resume path has decided on a
     // state. Batched with any setState() call below so the real tiles
     // appear in the same React commit as the skeleton leaves — no extra
@@ -728,10 +732,25 @@ export function CombineBoard({
   // Guard with didResume so we don't fire before the mount-time resume
   // has run; also skip over/fresh-initial states (seed=42) since those
   // aren't "the player's run" yet.
+  //
+  // T-0462: this used to miss two cases.
+  //  - A fresh load: the resume sets a new state with the same
+  //    mode/theme as the SSR placeholder, so none of the deps changed and
+  //    the effect never re-ran. `resumeDone` is in the deps for that.
+  //  - A new run in the same slot after game over: the slot ref still
+  //    matched. It's cleared when a run ends.
+  // A fresh endless/fast run takes the server's state: both sides mint
+  // their own seed (T-0199), and a board that differs from the server's
+  // would be swapped by the first /checkpoint 409. A game already under
+  // way locally with no server run behind it stays local: registering it
+  // would mint a fresh server run and that 409 would wipe the board.
   const serverSlotRef = useRef<string>("");
   useEffect(() => {
     if (!didResume.current) return;
-    if (state.over) return;
+    if (state.over) {
+      serverSlotRef.current = "";
+      return;
+    }
     // Deterministic SSR placeholder: don't register that.
     if (state.rng.rs === 42 && state.score === 0 && state.moves === 0) return;
     // Tutorial / other non-persisted modes don't register server runs —
@@ -741,7 +760,18 @@ export function CombineBoard({
     const slot = `${mode}|${state.theme}|${state.daily ?? ""}`;
     if (serverSlotRef.current === slot) return;
     serverSlotRef.current = slot;
+    if (mode !== "daily" && state.moves > 0 && !run.hasServerSlot(slot)) return;
     void run.start({ mode, theme: state.theme, dailyKey: state.daily }).then((res) => {
+      if (res && !res.resumed && mode !== "daily") {
+        // Fresh server run: adopt its board if the player hasn't moved
+        // yet (T-0462 / T-0199). If they have, keep theirs.
+        const cur = stateRef.current;
+        if (cur.mode === mode && cur.theme === state.theme && cur.moves === 0 && !cur.over) {
+          setState(res.state);
+          resetTransient();
+        }
+        return;
+      }
       // Daily resume (T-0411): the local state was hydrated from
       // localStorage, but `start()` has just rebased the hook's event
       // count onto the server's stored run. If the two states differ (a
@@ -764,7 +794,7 @@ export function CombineBoard({
     // start() returns the server's view. If the server drifts later,
     // /checkpoint returns 409 and the hook reconciles.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [state.mode, state.theme, state.daily, state.over]);
+  }, [state.mode, state.theme, state.daily, state.over, resumeDone]);
   const [selectedSlot, setSelectedSlot] = useState<{
     source: "tray" | "hold";
     slot: number;
@@ -3105,7 +3135,13 @@ export function CombineBoard({
         {onRails ? (
           // The coach card docks here for the whole tutorial (T-0405), in
           // place of the chapter bar, so it never moves or covers a target.
-          <div className="cbtut-dock" ref={setTutDock} />
+          <>
+            <div className="cbtut-dock" ref={setTutDock} />
+            {/* The missions lesson (T-0464) teaches the strip itself. */}
+            {state.missions && (
+              <ChapterBar state={state} bundle={bundle} onAges={() => setAgesOpen(true)} />
+            )}
+          </>
         ) : (
           <ChapterBar
             state={state}
@@ -3113,21 +3149,24 @@ export function CombineBoard({
             onAges={() => setAgesOpen(true)}
           />
         )}
-        <HistoryRow
-          state={state}
-          bundle={bundle}
-          fx={fx}
-          newUnlocks={newUnlocks}
-          onInfo={(id) => setInfoTile(id)}
-          onOpenHistory={() => {
-            setClearMode(false);
-            setMoveMode(null);
-            setShoreMode(false);
-            setPluckMode(false);
-            setSelectedSlot(null);
-            setHistoryOpen(true);
-          }}
-        />
+        {/* The missions lesson shows the strip instead (keeps the tray on screen). */}
+        {!(onRails && state.missions) && (
+          <HistoryRow
+            state={state}
+            bundle={bundle}
+            fx={fx}
+            newUnlocks={newUnlocks}
+            onInfo={(id) => setInfoTile(id)}
+            onOpenHistory={() => {
+              setClearMode(false);
+              setMoveMode(null);
+              setShoreMode(false);
+              setPluckMode(false);
+              setSelectedSlot(null);
+              setHistoryOpen(true);
+            }}
+          />
+        )}
         {(!loaded || dailyStartPending) && (
           <BoardPlaceholder size={6} traySlots={3} holdSlots={3} />
         )}

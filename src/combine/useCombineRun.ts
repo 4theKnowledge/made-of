@@ -180,6 +180,10 @@ export interface UseCombineRunApi {
    *  the feature is off. The caller renders the deterministic SSR
    *  state until this flips. */
   ready: boolean;
+  /** Does the server hold an active run for this slot
+   *  (`mode|theme|dailyKey`)? From the mount-time /active probe, plus
+   *  every run this hook has started since (T-0462). */
+  hasServerSlot: (slot: string) => boolean;
   /** Server run context if one is active. Null while loading or if
    *  the feature flag is off — in both cases the caller falls back to
    *  its localStorage flow. */
@@ -243,6 +247,9 @@ export function useCombineRun(opts: UseCombineRunOpts = {}): UseCombineRunApi {
   const flushAt = opts.flushAt ?? 8;
 
   const [ready, setReady] = useState(false);
+  // Slots (`mode|theme|dailyKey`) the server holds an active run for.
+  const serverSlotsRef = useRef<Set<string>>(new Set());
+  const hasServerSlot = useCallback((slot: string) => serverSlotsRef.current.has(slot), []);
   const [context, setContext] = useState<RunContext | null>(null);
   const [finishing, setFinishing] = useState(false);
   const bufferRef = useRef<Action[]>([]);
@@ -290,6 +297,7 @@ export function useCombineRun(opts: UseCombineRunOpts = {}): UseCombineRunApi {
       setContext(ctx);
       setReady(true);
       bufferRef.current = [];
+      serverSlotsRef.current.add(`${args.mode}|${args.theme}|${args.dailyKey ?? ""}`);
       return { context: ctx, state: res.state, resumed: res.resumed };
     },
     [],
@@ -335,6 +343,18 @@ export function useCombineRun(opts: UseCombineRunOpts = {}): UseCombineRunApi {
           return;
         }
         // Flag on; `start` will set context when the caller is ready.
+        // Note which slots already have a run (T-0462).
+        try {
+          const body = (await res.json()) as {
+            runs?: { mode: string; theme: string; dailyKey: string | null }[];
+          };
+          if (cancelled) return;
+          for (const r of body.runs ?? []) {
+            serverSlotsRef.current.add(`${r.mode}|${r.theme}|${r.dailyKey ?? ""}`);
+          }
+        } catch {
+          // Unreadable body: treat as no runs.
+        }
         setReady(true);
       } catch {
         if (cancelled) return;
@@ -609,6 +629,7 @@ export function useCombineRun(opts: UseCombineRunOpts = {}): UseCombineRunApi {
 
   return {
     ready,
+    hasServerSlot,
     context,
     serverBacked: context != null,
     finishing,

@@ -216,17 +216,21 @@ describe("lessons", () => {
     }
   });
 
-  it("chapters: the tenth discovery opens chapter 2", () => {
-    expect(idx("chapters")).toBe(idx("spotting") + 1);
-    const s = finishes(idx("chapters"), [
+  it("missions: making the chocolate finishes the level's third mission", () => {
+    expect(idx("missions")).toBe(idx("spotting") + 1);
+    const s = finishes(idx("missions"), [
       { next: true },
       { type: "place", slot: 0, cell: 15 },
       { next: true },
       { next: true },
     ]);
     expect(s.chapter).toBe(1);
-    expect(s.found).toHaveLength(10);
+    expect(s.missionsDone).toBe(1);
+    expect(s.levelProgress).toBe(0);
+    expect(s.lives).toBe(3);
     expect(s.found).toContain(T("chocolate"));
+    expect(s.missions!.some((m) => m.target === T("chocolate"))).toBe(false);
+    expect(s.over).toBe(false);
   });
 
   it("glowing squares: right after chains; flour by either egg makes pasta", () => {
@@ -237,8 +241,8 @@ describe("lessons", () => {
     }
   });
 
-  it("collection: comes right after chapters", () => {
-    expect(idx("collection")).toBe(idx("chapters") + 1);
+  it("collection: comes right after missions", () => {
+    expect(idx("collection")).toBe(idx("missions") + 1);
   });
 
   it("promote: milk → pick butter or cream", () => {

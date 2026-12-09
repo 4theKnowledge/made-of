@@ -22,6 +22,7 @@
 
 import { newGame, type Action, type GameState } from "./engine";
 import { edgeNeighbours } from "./match";
+import { START_LIVES } from "./missions";
 import { tutId, tutorialBundle } from "./tutorial-bundle";
 import type { ThemeKey } from "./types";
 
@@ -37,7 +38,9 @@ export type TourZone =
   | "pull"
   | "discovery"
   | "more"
-  | "book";
+  | "book"
+  /** The mission strip (endless) / chapter bar. */
+  | "chapter";
 
 /** UI events the board reports to the tutorial. */
 export type TutorialSignal =
@@ -105,6 +108,13 @@ export interface LessonSetup {
   history?: string[];
   /** Slugs already found this run (so the collection has something in it). */
   found?: string[];
+  /** Open "make" missions (T-0464): target slug and turn limit. Turns
+   *  on the mission strip, which shows next to the coach card. */
+  missions?: { target: string; turns: number }[];
+  /** Missions already done towards the next level. */
+  levelProgress?: number;
+  /** Lives left (with `missions`). */
+  lives?: number;
 }
 
 export interface Lesson {
@@ -266,35 +276,47 @@ export const LESSONS: readonly Lesson[] = [
     ],
   },
   {
-    id: "chapters",
-    title: "Chapters",
-    // Nine discoveries already made, so the chocolate is the tenth: the
-    // chapter-up (toast, helper top-up, fresh tray) is the real one. The
-    // tenth is a recipe the tutorial uses nowhere else, so it reads as new
-    // (playtest, T-0447: remaking pasta felt like it shouldn't count).
+    id: "missions",
+    title: "Missions",
+    // T-0464: endless runs on missions, levels and lives, not chapters.
+    // Two missions are already done this level, so making the chocolate
+    // finishes the third and the level-up (toast, helper top-up, fresh
+    // tray, a life back) is the real one. Chocolate is a recipe the
+    // tutorial uses nowhere else, so it reads as new (T-0447).
     setup: {
       board: { 14: "cocoa" },
       tray: ["sugar", "apple", "tomato"],
       script: ["apple", "tomato", "apple"],
       found: ["pasta", "lemonade", "latte", "cheese", "butter", "cream", "lemon", "water", "milk"],
+      missions: [
+        { target: "chocolate", turns: 4 },
+        { target: "cake", turns: 30 },
+        { target: "cheese", turns: 20 },
+      ],
+      levelProgress: 2,
+      lives: 2,
     },
     steps: [
       {
-        tip: "Some modes are split into chapters. Discover new recipes to move up; remaking one doesn't count.",
+        tip: "In Endless you have three missions at a time, up here. The number on each is how many turns you have left to finish it.",
+        spot: "chapter",
         next: "Next",
       },
       {
-        tip: "You've discovered nine recipes so far. Put the sugar next to the cocoa to discover a tenth.",
+        tip: "Chocolate only has 4 turns left. Put the sugar next to the cocoa to make it.",
+        spot: "chapter",
         hl: (s) => ({ tray: traySlot(s, "sugar"), board: emptyAround(s, "cocoa") }),
         allow: placeOnly("sugar", (s) => emptyAround(s, "cocoa")),
         done: (s) => s.chapter >= 1,
       },
       {
-        tip: "Ten discoveries opened chapter 2: new tiles start turning up in your tray, and your helpers are topped up.",
+        tip: "Mission done: points, and a new mission takes its place. That was your third this level, so you're on Level 2.",
+        spot: "chapter",
         next: "Next",
       },
       {
-        tip: "Each chapter needs more discoveries than the last. In a game, a bar shows your progress.",
+        tip: "Levels grow your hold and give a life back. Run a mission out of turns and you lose a life.",
+        spot: "chapter",
         next: "Next lesson",
       },
     ],
@@ -568,7 +590,7 @@ export const LESSONS: readonly Lesson[] = [
         done: (s) => s.hold.includes(T("lemon")),
       },
       {
-        tip: "Last, Wipe: it clears the board and hold but costs a chapter. It unlocks at chapter 3.",
+        tip: "Last, Wipe: it clears the board and hold but costs a level. It unlocks at level 3.",
         next: "Start playing",
       },
     ],
@@ -610,6 +632,22 @@ export function lessonState(i: number, theme: ThemeKey): GameState {
   s.found = (setup.found ?? []).map(T);
   for (const x of s.found) history.add(x);
   s.history = [...history];
+  if (setup.missions) {
+    s.missions = setup.missions.map((m, i) => ({
+      id: i + 1,
+      kind: "make" as const,
+      target: T(m.target),
+      need: 1,
+      have: 0,
+      reward: 100,
+      helper: null,
+      dealtAt: 0,
+      turns: m.turns,
+    }));
+    s.nextMissionId = setup.missions.length + 1;
+    s.levelProgress = setup.levelProgress ?? 0;
+    s.lives = setup.lives ?? START_LIVES;
+  }
   return s;
 }
 

@@ -159,7 +159,7 @@ function GlyphLives() {
         <i />
         <b className="urgent">1</b>
       </span>
-      <span className="sq">
+      <span className="hglife">
         <i className="on" />
         <i className="on" />
         <i className="on out" />
