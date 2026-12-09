@@ -72,9 +72,13 @@ describe("anon-session cookie signing", () => {
     const mod = await importModule();
     await mod.getOrMintAnonId();
     const value = store.get("madeof_anon")!;
-    // Flip one base64url char in the signature half.
+    // Change one base64url char in the signature half. Always pick a
+    // different char: the signature is random per run, so a fixed
+    // replacement is a no-op whenever it already matches (1 run in 64).
     const dot = value.indexOf(".");
-    const tampered = value.slice(0, dot + 1) + "A" + value.slice(dot + 2);
+    const swap = value[dot + 1] === "A" ? "B" : "A";
+    const tampered = value.slice(0, dot + 1) + swap + value.slice(dot + 2);
+    expect(tampered).not.toBe(value);
     store.set("madeof_anon", tampered);
     expect(await mod.readAnonId()).toBeNull();
   });

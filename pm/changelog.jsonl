@@ -270,3 +270,4 @@
 {"id": "C-0270", "ts": "2026-12-09T06:50:28Z", "kind": "fix", "summary": "Starting a daily now rejects day keys that are not today anywhere (previously any date, including future days, was accepted).", "refs": {"task": "T-0438"}}
 {"id": "C-0271", "ts": "2026-12-09T06:54:08Z", "kind": "fix", "summary": "Time zone for reminder emails now syncs on every page, including Combine, and after a zone change while a tab stays open.", "refs": {"task": "T-0443"}}
 {"id": "C-0272", "ts": "2026-12-09T06:57:08Z", "kind": "feature", "summary": "Admin: Test emails page previews the daily reminder and sign-in emails and sends test copies to any address.", "refs": {"task": "T-0444"}}
+{"id": "C-0273", "ts": "2026-12-09T07:00:26Z", "kind": "fix", "summary": "Fixed a flaky anon-session test that failed about 1 run in 64.", "refs": {"task": "T-0445"}}
