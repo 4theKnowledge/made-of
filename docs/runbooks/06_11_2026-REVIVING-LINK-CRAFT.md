@@ -1,5 +1,7 @@
 # Reviving Link and Craft
 
+> **Link: use `docs/runbooks/09_12_2026-REVIVING-LINK.md` instead (2026-12-09, T-0451).** It re-checks Link against the current app, sizes the work, and corrects this doc: Link never wrote to `progress`, and `/account/stats` no longer exists. The Craft steps below are unchanged.
+
 **Status (2026-11-06):** Link (`/link`) and Craft (`/craft`) are hidden from the public site while the focus is on Combine. All code is preserved — only the entry points are closed off. This doc is the checklist for bringing them back.
 
 ## What was done to hide them
