@@ -292,6 +292,14 @@ a.btn.primary{color:var(--bg)}
 .cbshare-cta p.cbshare-note{font-size:14px}
 .cbshare-actions{display:flex;flex-wrap:wrap;gap:10px}
 /* Link share page (T-0474) */
+/* Link result sheet (T-0475) */
+.lkresult .lkres-par{font-size:.55em;color:var(--muted);font-weight:600}
+.lkresult .lkres-squares{justify-content:center;margin:4px 0}
+.lkresult .cbnextdaily{text-align:center}
+.lkresult a.cbh{text-decoration:none;color:var(--ink)}
+.lkresult a.cbrankrow{text-decoration:none;color:inherit;box-sizing:border-box}
+.lkresultsrow{display:flex;align-items:center;gap:12px;flex-wrap:wrap;margin:12px 0 4px}
+.rsheet.cbresult.lkresult .big{font-family:var(--display);font-size:30px;line-height:1.1;letter-spacing:-.01em;text-align:center}
 .lkshare-route{font-family:var(--display);font-weight:700;font-size:18px}
 .lkshare-squares span{width:24px;height:24px;box-shadow:none}
 .lkshare-squares span.g{background:var(--fN)}.lkshare-squares span.y{background:var(--fM)}.lkshare-squares span.r{background:var(--fP)}

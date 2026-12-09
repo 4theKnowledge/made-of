@@ -17,6 +17,16 @@ import { EMPTY_GAME } from "./types";
 import { HelpButton, HowToPlay } from "@/components/common/HowToPlay";
 import { LinkModeDialog } from "./LinkModeDialog";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
+import { ButtonGroup } from "@/components/common/ButtonGroup";
+import { shareText } from "@/combine/share";
+import { LinkResultSheet } from "./LinkResultSheet";
+import { NextDailyCountdown } from "@/components/combine/board-parts/NextDailyCountdown";
+import {
+  type LinkShareCard,
+  linkShareText,
+  linkShareTitle,
+  linkShareUrl,
+} from "./share-card";
 import type { LinkResult } from "@/graph/link-runs";
 
 /**
@@ -70,7 +80,6 @@ export function LinkBoard({
   const [hintMsg, setHintMsg] = useState<string>("");
   const [moving, setMoving] = useState(false);
   const [giveUpSteps, setGiveUpSteps] = useState<ExploreView["originChain"] | null>(null);
-  const [copyMsg, setCopyMsg] = useState<string>("");
   const [helpOpen, setHelpOpen] = useState<boolean>(false);
   const [modeOpen, setModeOpen] = useState<boolean>(false);
   const [giveUpConfirm, setGiveUpConfirm] = useState(false);
@@ -371,32 +380,37 @@ export function LinkBoard({
     }
   }, [refBody]);
 
-  const shareText = useMemo(() => {
-    const squaresPlain = game.deltas
-      .map((d) => (d === "closer" ? "▲" : d === "same" ? "●" : "▼"))
-      .join("");
-    const hintSuffix = game.hintCodes.length
-      ? ` · ${game.hintCodes.length} hint${game.hintCodes.length > 1 ? "s" : ""}`
-      : "";
-    const url = typeof window !== "undefined" ? window.location.origin + "/" : "";
-    return [
-      `Made Of · Daily link #${puzzle.number}`,
-      `${cap(puzzle.start.name)} → ${cap(puzzle.goal.name)}`,
-      `${moves} moves (par ${puzzle.par})`,
-      squaresPlain + hintSuffix,
-      url,
-    ]
-      .filter(Boolean)
-      .join("\n");
-  }, [
-    game.deltas,
-    game.hintCodes.length,
-    moves,
-    puzzle.goal.name,
-    puzzle.number,
-    puzzle.par,
-    puzzle.start.name,
-  ]);
+  // Share through the phone's share sheet, or copy (T-0474, T-0475).
+  const [shareStatus, setShareStatus] = useState("");
+  const doShare = useCallback(async () => {
+    const card: LinkShareCard = {
+      day: dailyDay ?? "",
+      number: dailyDay ? puzzle.number : 0,
+      start: puzzle.start.name,
+      goal: puzzle.goal.name,
+      moves,
+      par: puzzle.par,
+      hints: hintCount,
+      squares: game.deltas,
+    };
+    const out = await shareText({
+      title: `Made Of · ${linkShareTitle(card)}`,
+      text: linkShareText(card),
+      url: linkShareUrl(card),
+    });
+    setShareStatus(
+      out === "copied" ? "Copied. Paste it anywhere." : out === "failed" ? "Couldn’t share from this browser." : "",
+    );
+  }, [dailyDay, game.deltas, hintCount, moves, puzzle]);
+
+  // Open the result sheet when the puzzle is solved in this visit (a
+  // finished puzzle reloaded later shows the Results button instead).
+  const [resultOpen, setResultOpen] = useState(false);
+  const wasDone = useRef<boolean | null>(null);
+  useEffect(() => {
+    if (wasDone.current === false && game.done && !game.gaveUp) setResultOpen(true);
+    wasDone.current = game.done;
+  }, [game.done, game.gaveUp]);
 
   return (
     <>
@@ -512,6 +526,23 @@ export function LinkBoard({
         ) : null}
       </section>
 
+      {game.done && !game.gaveUp && (
+        <div className="lkresultsrow">
+          <ButtonGroup size="tight" align="start">
+            <button type="button" className="cbh cbresults" onClick={() => setResultOpen(true)}>
+              Results
+            </button>
+            <button type="button" className="cbh" onClick={() => void doShare()}>
+              Share
+            </button>
+          </ButtonGroup>
+          {shareStatus && !resultOpen ? (
+            <span className="msg" role="status">
+              {shareStatus}
+            </span>
+          ) : null}
+        </div>
+      )}
       <nav className="trail" aria-label="Your path">
         {game.path.map((step, i) => (
           <span
@@ -539,62 +570,22 @@ export function LinkBoard({
       </div>
 
       {game.done && !game.gaveUp && (
-        <section className="panel" aria-live="polite">
-          <h3>
-            {moves <= puzzle.par
-              ? game.hintCodes.length > 0
-                ? "Par, with a little help."
-                : "Perfect. You matched par."
-              : moves <= puzzle.par + 2
-                ? "Nicely done."
-                : "You got there."}{" "}
-            {cap(puzzle.start.name)} to {puzzle.goal.name} in {moves}{" "}
-            {moves === 1 ? "move" : "moves"}.
-          </h3>
-          <div
-            className="squares"
-            aria-label="Green: got closer. Yellow: same distance. Red: moved away."
-          >
-            {game.deltas.map((d, i) => (
-              <i
-                key={i}
-                className={`sq ${d === "closer" ? "g" : d === "same" ? "y" : "r"}`}
-              />
-            ))}
-            {game.hintCodes.length > 0 ? (
-              <span className="sqh">
-                +{game.hintCodes.length} hint
-                {game.hintCodes.length > 1 ? "s" : ""}
-              </span>
-            ) : null}
-          </div>
-          <p className="msg">
-            Green means a move took you closer, yellow kept you level, red
-            took you further away.
-          </p>
-          <pre className="share">{shareText}</pre>
-          <div className="row">
-            <button
-              className="btn primary"
-              type="button"
-              onClick={async () => {
-                try {
-                  await navigator.clipboard.writeText(shareText);
-                  setCopyMsg("Copied.");
-                } catch {
-                  setCopyMsg("Select the text above and copy it.");
-                }
-              }}
-            >
-              Copy result
-            </button>
-            <span className="msg" role="status">{copyMsg}</span>
-          </div>
-          <p className="msg nudge">
-            Like Made Of?{" "}
-            <Link href="/pricing">See what&rsquo;s free and what&rsquo;s coming</Link>.
-          </p>
-        </section>
+        <LinkResultSheet
+          open={resultOpen}
+          onClose={() => setResultOpen(false)}
+          day={dailyDay}
+          number={puzzle.number}
+          start={puzzle.start.name}
+          goal={puzzle.goal.name}
+          moves={moves}
+          par={puzzle.par}
+          hints={hintCount}
+          durationMs={serverResult?.durationMs ?? null}
+          squares={game.deltas}
+          saved={Boolean(serverResult)}
+          onShare={() => void doShare()}
+          shareStatus={shareStatus}
+        />
       )}
 
       {game.done && game.gaveUp && giveUpSteps && (
@@ -624,6 +615,12 @@ export function LinkBoard({
               </div>
             ))}
           </div>
+          {dailyDay ? (
+            <p className="msg lkgaveup-next">
+              <NextDailyCountdown prefix="Next Link in" />. Meanwhile,{" "}
+              <Link href="/combine?m=daily">play Combine’s daily</Link>.
+            </p>
+          ) : null}
         </section>
       )}
 
