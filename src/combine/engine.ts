@@ -33,9 +33,18 @@ import {
   type Board,
   type MatchResult,
 } from "./match";
-import { applyDealerWeightHook, dealTray } from "./deal";
+import { applyDealerWeightHook, dealTray, type NoveltyClock } from "./deal";
 import { dailySeed, freshEndlessSeed, makeRng, pick, pickWeighted, shuffle, type RngState } from "./rng";
 import { isClassic } from "./types";
+import {
+  MISSION_SLOTS,
+  MISSIONS_PER_LEVEL,
+  START_LIVES,
+  advanceMission,
+  drawMission,
+  missionTargets,
+  type Mission,
+} from "./missions";
 import type { CombineRecipe, Mode, ThemeBundle, ThemeKey } from "./types";
 
 /* ========================================================================
@@ -50,6 +59,31 @@ export const TIER_VALUE: Record<string, number> = {
   P: 4,
   S: 5,
 };
+
+/** Repeat-make score decay (T-0457, endless only). A recipe output made
+ *  `n` times already this run scores `REPEAT_SCORE[min(n, last)]` of its
+ *  normal points, so grinding known recipes stops paying. */
+const REPEAT_SCORE = [1, 1, 1, 0.5, 0.5, 0.5, 0.25] as const;
+/** Bonus per tier point for making something that isn't in the player's
+ *  lifetime collection yet (T-0457, endless only). */
+const LIFETIME_NEW_BONUS = 60;
+
+/** Repeat multiplier for an output already made `n` times this run. */
+export function repeatScoreFactor(n: number): number {
+  return REPEAT_SCORE[Math.min(Math.max(0, n), REPEAT_SCORE.length - 1)];
+}
+
+const lifetimeSets = new WeakMap<string[], Set<string>>();
+/** Cached Set view of a run's frozen `lifetimeKnown`. */
+function lifetimeSet(state: GameState): Set<string> {
+  const arr = state.lifetimeKnown ?? [];
+  let set = lifetimeSets.get(arr);
+  if (!set) {
+    set = new Set(arr);
+    lifetimeSets.set(arr, set);
+  }
+  return set;
+}
 
 /**
  * Pinned reducer version. Stamped onto every server run at `/start` and
@@ -66,7 +100,9 @@ export const TIER_VALUE: Record<string, number> = {
  * It is fine (and expected) to skip bumping for pure refactors that
  * leave the reducer's output-for-input identical.
  */
-export const ENGINE_VERSION = 12;
+export const ENGINE_VERSION = 13;
+
+export { SCORE_SEASON } from "./score-season";
 
 /** Starting-board tiles for a daily run (T-0391). Other modes seed 5
  *  (4 on smaller boards). */
@@ -296,6 +332,47 @@ export interface GameState {
    *  skips every reachability / playsInOne heuristic. Not serialised —
    *  tutorial runs never hit any save slot, so persistence isn't needed. */
   scripted?: string[];
+  /** Endless lifetime collection at run start, limited to this theme's
+   *  items (T-0457). Frozen for the run so the server replay matches.
+   *  Empty for anonymous players and for other modes. */
+  lifetimeKnown: string[];
+  /** Novelty dealer clock (T-0457). Non-null turns the novelty dealer
+   *  and novelty scoring on (endless only); null for other modes and for
+   *  runs started before ENGINE_VERSION 13. */
+  novelty: NoveltyClock | null;
+  /** Endless missions on show (T-0458). Null = missions off (other modes,
+   *  older runs): the run uses discovery-count chapters instead. */
+  missions: Mission[] | null;
+  /** Missions finished this run. */
+  missionsDone: number;
+  /** Missions finished since the last level up. */
+  levelProgress: number;
+  /** Next mission id. */
+  nextMissionId: number;
+  /** Lives left (T-0459). Null = no deadlines (missions without lives,
+   *  or other modes). Zero ends the run. */
+  lives: number | null;
+  /** Finished and missed missions this run, oldest first, capped
+   *  (T-0459). Drives the Journey sheet. */
+  missionLog: MissionLogEntry[];
+}
+
+/** One line of the run's mission history. */
+export interface MissionLogEntry {
+  kind: Mission["kind"];
+  target: string | null;
+  need: number;
+  /** True if finished, false if it ran out of turns. */
+  ok: boolean;
+  /** `state.moves` when it ended. */
+  at: number;
+}
+
+const MISSION_LOG_MAX = 40;
+
+function logMission(state: GameState, m: Mission, ok: boolean): void {
+  state.missionLog.push({ kind: m.kind, target: m.target, need: m.need, ok, at: state.moves });
+  if (state.missionLog.length > MISSION_LOG_MAX) state.missionLog.splice(0, state.missionLog.length - MISSION_LOG_MAX);
 }
 
 /* Events — fire-and-forget notifications for the UI/audio layer. */
@@ -332,6 +409,10 @@ export type Event =
    *  carries on; the player can keep going or bank with `finish`. */
   | { type: "core-complete"; turns: number }
   | { type: "bonus-found"; out: string }
+  /** An endless mission finished (T-0458). `next` replaced it. */
+  | { type: "mission-done"; mission: Mission; next: Mission | null }
+  /** A mission ran out of turns and cost a life (T-0459). */
+  | { type: "mission-failed"; mission: Mission; next: Mission | null; lives: number }
   | { type: "over" };
 
 /** Tile source for placement actions. */
@@ -454,6 +535,15 @@ function cloneState(prev: GameState): GameState {
     starters: s.starters ? [...s.starters] : [],
     coreTurns: s.coreTurns ?? null,
     scripted: s.scripted ? s.scripted.slice() : undefined,
+    // Frozen per run, like `manifest`.
+    lifetimeKnown: s.lifetimeKnown ?? [],
+    novelty: s.novelty ? { ...s.novelty } : null,
+    missions: s.missions ? s.missions.map((m) => ({ ...m })) : null,
+    missionsDone: s.missionsDone ?? 0,
+    levelProgress: s.levelProgress ?? 0,
+    nextMissionId: s.nextMissionId ?? 1,
+    lives: s.lives ?? null,
+    missionLog: s.missionLog ? s.missionLog.map((e) => ({ ...e })) : [],
   };
 }
 
@@ -673,9 +763,17 @@ function finishResolve(
   state.made++;
   state.longest = Math.max(state.longest, mult);
 
-  const pts = Math.round(
-    20 * tierOf(bundle, recipe.out) * mult * (1 + 0.5 * (recipe.all.length - 2)),
-  );
+  // Novelty scoring (T-0457, endless): repeats pay less, never-made
+  // items pay a bonus on top.
+  const repeat = state.novelty ? repeatScoreFactor(state.madeCounts[recipe.out] ?? 0) : 1;
+  const lifetimeNew =
+    state.novelty != null &&
+    !state.found.includes(recipe.out) &&
+    !lifetimeSet(state).has(recipe.out);
+  const pts =
+    Math.round(
+      20 * tierOf(bundle, recipe.out) * mult * (1 + 0.5 * (recipe.all.length - 2)) * repeat,
+    ) + (lifetimeNew ? LIFETIME_NEW_BONUS * tierOf(bundle, recipe.out) : 0);
   state.score += pts;
 
   // Close call: the board was completely full the moment this combine
@@ -701,7 +799,9 @@ function finishResolve(
     // BEFORE `found.push` so a tile that happens to push the player over
     // a chapter threshold still counts under the chapter they were in
     // when they made it. 1-based to match the UI ("Chapter 1").
-    state.discoveredAtChapter[recipe.out] = chapterIndex(state.found.length) + 1;
+    state.discoveredAtChapter[recipe.out] = state.missions
+      ? state.chapter + 1
+      : chapterIndex(state.found.length) + 1;
     state.found.push(recipe.out);
     // Manifest check: if this discovery is on today's find-list, record
     // it in `manifestFound` in manifest order (not find order). Rebuild
@@ -761,9 +861,19 @@ function finishResolve(
     close,
   });
 
+  // Missions (T-0458).
+  if (state.missions) {
+    tickMissions(state, bundle, {
+      out: recipe.out,
+      uniqueFind,
+      mult,
+      shipped: bundle.terminal.has(recipe.out),
+    }, events);
+  }
+
   // Terminal (finished thing): ship to the shelf.
   if (bundle.terminal.has(recipe.out)) {
-    const bonus = Math.round(40 * tierOf(bundle, recipe.out) * mult);
+    const bonus = Math.round(40 * tierOf(bundle, recipe.out) * mult * repeat);
     state.board[choice] = null;
     state.score += bonus;
     state.shelf.push(recipe.out);
@@ -782,6 +892,50 @@ function finishResolve(
       { recipe: next.recipe, cells: chainCells, mult: mult + 1, auto: true },
       events,
     );
+  }
+}
+
+/** Deal a mission into the run (T-0458). */
+function dealMission(state: GameState, bundle: ThemeBundle): Mission | null {
+  const m = drawMission({
+    bundle,
+    rng: state.rng,
+    found: state.found,
+    lifetimeKnown: state.lifetimeKnown,
+    board: state.board,
+    hold: state.hold,
+    moves: state.moves,
+    active: state.missions ?? [],
+    nextId: state.nextMissionId,
+    deadlines: state.lives != null,
+  });
+  if (m) state.nextMissionId++;
+  return m;
+}
+
+/** Advance missions by one combine; pay out and replace finished ones. */
+function tickMissions(
+  state: GameState,
+  bundle: ThemeBundle,
+  tick: Parameters<typeof advanceMission>[2],
+  events: Event[],
+): void {
+  const missions = state.missions;
+  if (!missions) return;
+  for (let i = 0; i < missions.length; i++) {
+    const m = missions[i];
+    if (!advanceMission(m, bundle, tick) || m.have < m.need) continue;
+    state.score += m.reward;
+    if (m.helper) state[m.helper] += 1;
+    state.missionsDone++;
+    state.levelProgress++;
+    logMission(state, m, true);
+    const done = { ...m };
+    missions.splice(i, 1);
+    const next = dealMission(state, bundle);
+    if (next) missions.splice(i, 0, next);
+    else i--;
+    events.push({ type: "mission-done", mission: done, next });
   }
 }
 
@@ -820,6 +974,11 @@ function dealerViewFromState(state: GameState, bundle: ThemeBundle) {
     // tutorial play. Daily runs skip them so the manifest solver's
     // reachability budget isn't squeezed by the extra biases.
     diversify: state.mode !== "daily",
+    // T-0457: novelty dealer (endless). The clock is mutated in place.
+    novelty: state.novelty,
+    lifetimeKnown: state.lifetimeKnown,
+    // T-0458: the dealer feeds open `make` missions.
+    missionTargets: missionTargets(state.missions),
   });
 }
 
@@ -862,8 +1021,14 @@ function afterMove(
   // 1. Chapter up? Chapters are discovery-driven: each threshold is a
   //    cumulative find count (log-scaled; see progression.ts). Open-ended
   //    past the last computed threshold — the final chapter is the tail.
-  const chapterUp = state.found.length >= chapterThreshold(state.chapter + 1);
+  // With missions on (endless), a level is MISSIONS_PER_LEVEL missions.
+  const chapterUp = state.missions
+    ? state.levelProgress >= MISSIONS_PER_LEVEL
+    : state.found.length >= chapterThreshold(state.chapter + 1);
   if (chapterUp) {
+    if (state.missions) state.levelProgress -= MISSIONS_PER_LEVEL;
+    // T-0459: a level up gives a life back.
+    if (state.lives != null) state.lives = Math.min(START_LIVES, state.lives + 1);
     state.chapter++;
     state.score += 100 * state.chapter;
     // Grant amounts track the mid-chapter milestone count so helpers arrive
@@ -875,6 +1040,27 @@ function afterMove(
     // Clear the tray so step 3 re-deals. Keeps the chapter transition
     // feeling like a real break rather than a silent label swap.
     state.tray.fill(null);
+  }
+
+  // 1b. Mission deadlines (T-0459). A mission out of turns costs a life
+  //     and is replaced; the last life ends the run.
+  if (state.missions && state.lives != null) {
+    for (let i = 0; i < state.missions.length; i++) {
+      const m = state.missions[i];
+      if (m.turns == null || state.moves - m.dealtAt < m.turns) continue;
+      state.lives--;
+      logMission(state, m, false);
+      state.missions.splice(i, 1);
+      const next = state.lives > 0 ? dealMission(state, bundle) : null;
+      if (next) state.missions.splice(i, 0, next);
+      else i--;
+      events.push({ type: "mission-failed", mission: { ...m }, next, lives: state.lives });
+      if (state.lives <= 0) {
+        state.over = true;
+        events.push({ type: "over" });
+        return;
+      }
+    }
   }
 
   // 2. Crumble. Time-based + occupancy-scaled: TTL ramps from
@@ -1072,6 +1258,18 @@ export function newGame(
      *  intersected with this theme's `mid` set so previously-discovered items
      *  can appear on the starting board. Ignored for daily / fast / tutorial. */
     starterPool?: string[];
+    /** Endless lifetime collection (item ids) at run start (T-0457).
+     *  Filtered to this bundle's items. Ignored outside endless. */
+    lifetimeKnown?: string[];
+    /** Novelty dealer + scoring (T-0457). Defaults to on for endless and
+     *  is always off for other modes. Sims pass false for a baseline. */
+    novelty?: boolean;
+    /** Missions instead of chapters (T-0458). Defaults to on for endless
+     *  and is always off for other modes. */
+    missions?: boolean;
+    /** Mission turn budgets + lives (T-0459). Defaults to on whenever
+     *  missions are. */
+    lives?: boolean;
   } = {},
 ): ReduceResult {
   const daily = opts.daily ?? null;
@@ -1145,6 +1343,17 @@ export function newGame(
     coreTurns: null,
     initialSeed: mode === "daily" ? seed : null,
     scripted: opts.scripted ? opts.scripted.slice() : undefined,
+    lifetimeKnown:
+      mode === "endless" && opts.lifetimeKnown
+        ? [...new Set(opts.lifetimeKnown.filter((id) => bundle.items.has(id)))].sort()
+        : [],
+    novelty: mode === "endless" && opts.novelty !== false ? { since: 0 } : null,
+    missions: mode === "endless" && opts.missions !== false ? [] : null,
+    missionsDone: 0,
+    levelProgress: 0,
+    nextMissionId: 1,
+    lives: mode === "endless" && opts.missions !== false && opts.lives !== false ? START_LIVES : null,
+    missionLog: [],
   };
 
   // Initial helpers scale to age-0's band population — see HELPER_PER_ITEMS.
@@ -1253,6 +1462,14 @@ export function newGame(
       const m = matchAt(bundle, state.board, cell, x, size);
       if (!m) state.board[cell] = x;
     });
+  }
+
+  // Missions are dealt after the starting board so they can use it.
+  if (state.missions) {
+    for (let i = 0; i < MISSION_SLOTS; i++) {
+      const m = dealMission(state, bundle);
+      if (m) state.missions.push(m);
+    }
   }
 
   dealTray(dealerViewFromState(state, bundle));

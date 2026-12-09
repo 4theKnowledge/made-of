@@ -4,6 +4,7 @@ import { isAdmin } from "@/lib/session";
 import {
   bundleForRun,
   dailyManifestForRun,
+  loadLifetimeKnown,
   mintSeed,
   newServerGame,
   type ServerMode,
@@ -102,6 +103,9 @@ export async function POST(req: Request) {
       { status: 409 },
     );
   }
+  // T-0457: the novelty dealer needs the player's endless collection.
+  const lifetimeKnown =
+    mode === "endless" && owner.kind === "user" ? await loadLifetimeKnown(owner.id) : [];
   const state = newServerGame({
     mode,
     theme,
@@ -111,6 +115,7 @@ export async function POST(req: Request) {
     manifest: manifestInfo?.manifest ?? null,
     manifestPartnerBias: manifestInfo?.partnerBias ?? null,
     bonus: manifestInfo?.bonus ?? null,
+    lifetimeKnown,
   });
 
   // Admin flag shadows onto the row via the state field; non-admin

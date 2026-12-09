@@ -79,6 +79,7 @@ import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
 import { ButtonGroup } from "@/components/common/ButtonGroup";
 import { HowToPlay } from "@/components/common/HowToPlay";
+import { combineHowToPlay } from "@/components/combine/board-parts/howToPlay";
 import { CombineDebugPanel } from "@/components/combine/CombineDebugPanel";
 import {
   computeMastery,
@@ -91,13 +92,6 @@ import { vibrate } from "@/components/combine/board-parts/util";
 import { ManifestGrid } from "@/components/combine/board-parts/ManifestGrid";
 import { NextDailyCountdown } from "@/components/combine/board-parts/NextDailyCountdown";
 import {
-  GlyphAges,
-  GlyphCombine,
-  GlyphCrumble,
-  GlyphDrag,
-  GlyphGlow,
-  GlyphHistory,
-  GlyphShelf,
   OnboardingDemo,
 } from "@/components/combine/board-parts/onboarding";
 import {
@@ -130,6 +124,7 @@ import {
   modeIntroSeen,
 } from "@/components/combine/board-parts/overlays/ModeIntro";
 import { ChapterBar } from "@/components/combine/board-parts/board/ChapterBar";
+import { missionLabel, missionReward } from "@/combine/missions";
 import { HistoryRow } from "@/components/combine/board-parts/board/HistoryRow";
 import { Board } from "@/components/combine/board-parts/board/Board";
 import { ReachableColumn } from "@/components/combine/board-parts/board/ReachableColumn";
@@ -802,7 +797,7 @@ export function CombineBoard({
     firstLifetime: boolean;
     recipeId?: string;
   } | null>(null);
-  const [dailyNotice, setDailyNotice] = useState<{ title: string; body: string } | null>(null);
+  const [dailyNotice, setDailyNotice] = useState<{ title: string; body: string; kicker?: string } | null>(null);
   const [chapterToast, setChapterToast] = useState<{
     chapter: number;
     sample: string[];
@@ -1126,7 +1121,7 @@ export function CombineBoard({
         sample: string[];
         grants: { mv: number; swap: number; clear: number; hint: number; shore: number; pluck: number; pull?: number };
       } | null = null;
-      let latestDailyNotice: { title: string; body: string } | null = null;
+      let latestDailyNotice: { title: string; body: string; kicker?: string } | null = null;
 
       // Outputs discovered in this batch — used to flash the forming cell
       // when the matching combine pops. (Discovery event precedes its combine
@@ -1365,6 +1360,25 @@ export function CombineBoard({
             body: "Your turn count is locked in. Bonus items are just for the stars: keep going as long as you like, or tap End run in the ⋯ menu.",
           };
           playFx("age");
+        } else if (e.type === "mission-done") {
+          // T-0458: one notice per batch; the latest mission wins.
+          latestDailyNotice = {
+            kicker: "Mission done",
+            title: cap(missionLabel(e.mission, bundle)),
+            body: `${missionReward(e.mission)}.${e.next ? ` Next: ${missionLabel(e.next, bundle)}.` : ""}`,
+          };
+          playFx("discover");
+        } else if (e.type === "mission-failed") {
+          // T-0459: out of turns, a life lost.
+          latestDailyNotice = {
+            kicker: "Mission missed",
+            title: cap(missionLabel(e.mission, bundle)),
+            body:
+              e.lives > 0
+                ? `Out of turns. ${e.lives} ${e.lives === 1 ? "life" : "lives"} left.${e.next ? ` New mission: ${missionLabel(e.next, bundle)}.` : ""}`
+                : "Out of turns, and out of lives.",
+          };
+          playFx("crumble");
         } else if (e.type === "bonus-found") {
           const name = bundle.items.get(e.out)?.name ?? "Bonus item";
           latestDailyNotice ??= { title: `Bonus: ${cap(name)} ★`, body: "Found a bonus item." };
@@ -1740,6 +1754,15 @@ export function CombineBoard({
     [bundles, collection],
   );
 
+  // T-0457: the novelty dealer needs the endless collection. `collection`
+  // follows the current run's scope, so coming from a daily there is no
+  // endless collection to hand over; the server run (which loads it from
+  // the DB) is authoritative either way.
+  const endlessLifetime = useCallback(
+    (): string[] => (collectionScope === "endless" ? [...collection.keys()] : []),
+    [collection, collectionScope],
+  );
+
   const switchTheme = useCallback(
     (which: ThemeKey) => {
       // If we're already playing this theme in endless, nothing to do.
@@ -1760,12 +1783,13 @@ export function CombineBoard({
             seed: freshEndlessSeed(),
             size: 6,
             starterPool: endlessStarterPool(which),
+            lifetimeKnown: endlessLifetime(),
           }).state,
         );
       }
       resetTransient();
     },
-    [state, bundles, resetTransient, endlessStarterPool],
+    [state, bundles, resetTransient, endlessStarterPool, endlessLifetime],
   );
 
   const restartTheme = useCallback(
@@ -1777,11 +1801,12 @@ export function CombineBoard({
           seed: freshEndlessSeed(),
           size: 6,
           starterPool: nextMode === "endless" ? endlessStarterPool(which) : undefined,
+          lifetimeKnown: nextMode === "endless" ? endlessLifetime() : undefined,
         }).state,
       );
       resetTransient();
     },
-    [bundles, fastBundles, resetTransient, endlessStarterPool],
+    [bundles, fastBundles, resetTransient, endlessStarterPool, endlessLifetime],
   );
 
   const startFast = useCallback(
@@ -1907,10 +1932,11 @@ export function CombineBoard({
         seed: freshEndlessSeed(),
         size: 6,
         starterPool: endlessStarterPool(activeTheme),
+        lifetimeKnown: endlessLifetime(),
       }).state,
     );
     resetTransient();
-  }, [dailyStartPending, activeTheme, bundles, fastBundles, resetTransient, endlessStarterPool]);
+  }, [dailyStartPending, activeTheme, bundles, fastBundles, resetTransient, endlessStarterPool, endlessLifetime]);
 
   // Admin "Replay daily" — restart today's daily server-side with
   // restart:true and reset the local engine to a fresh daily state. Not
@@ -3329,6 +3355,7 @@ export function CombineBoard({
                   seed: freshEndlessSeed(),
                   size: 6,
                   starterPool: endlessStarterPool(nextTheme),
+                  lifetimeKnown: endlessLifetime(),
                 }).state,
               );
               resetTransient();
@@ -3378,6 +3405,7 @@ export function CombineBoard({
         {chapterToast && (state.mode === "endless" || state.mode === "tutorial") && !state.daily && (
           <ChapterToast
             toast={chapterToast}
+            levels={state.missions != null}
             bundle={bundle}
             onDismiss={() => setChapterToast(null)}
           />
@@ -3665,59 +3693,7 @@ export function CombineBoard({
           open={helpOpen}
           onClose={() => setHelpOpen(false)}
           gameLabel={`Combine · ${bundle.theme.name}`}
-          title={<>Place things that touch. Watch the world combine.</>}
-          steps={[
-            {
-              glyph: <GlyphDrag />,
-              title: "Drop or tap-to-place",
-              body: "Drag a tray tile onto the board, or tap it and then tap a square. Pieces on the board can also be moved.",
-            },
-            {
-              glyph: <GlyphCombine />,
-              title: "Touching things combine",
-              body: "Side-by-side tiles (up, down, left, right — not diagonal) that match a recipe fuse into the result. Recipes can take two tiles or several.",
-            },
-            {
-              glyph: <GlyphShelf />,
-              title: "Your run's history",
-              body: "The strip under the chapter bar shows everything you've made and been dealt this run. Some recipes finish into a shipped item: it leaves the board, joins your history and scores a bonus.",
-            },
-            {
-              glyph: <span className="msc">+pts</span>,
-              title: "Score builds the run",
-              body: "Every combine scores. Bigger, later-tier results score more, and shipping a finished item pays a bonus. The run's total is what the leaderboard tracks.",
-            },
-            {
-              glyph: <GlyphHistory />,
-              title: "Pull from your history",
-              body: "Know how to make something but missing a part? Tap the history strip to open it: everything you've had this run. Pick an item and pull a copy into your hold. Each pull uses a charge and a turn. (Not in fast mode.)",
-            },
-            {
-              glyph: <GlyphGlow />,
-              title: "Glow means you've found it",
-              body: "A glowing square marks a combo you've already made. A plain square is a chance to discover something new — try things in fresh places.",
-            },
-            {
-              glyph: <GlyphAges />,
-              title: "New discoveries unlock chapters",
-              body: "Each new combo you find fills the chapter bar. Fill it and the next chapter opens with new recipes to chase.",
-            },
-            {
-              glyph: <GlyphCrumble />,
-              title: "Old things crumble away",
-              body: "When nothing in the current chapter needs a tile, a red counter ticks down from 3. On the 4th turn it falls off the board — combine it, move it on, or shore it up before it goes.",
-            },
-            {
-              glyph: (
-                <span className="ml">
-                  <b />
-                  <i />
-                </span>
-              ),
-              title: "Stuck? Use a Helper",
-              body: "Tap Helpers mid-run for a hint, swap, clear, move, shore, pluck, pull or undo. Later chapters unlock a board wipe. Making new things earns more charges.",
-            },
-          ]}
+          {...combineHowToPlay(state.mode === "tutorial" ? "endless" : state.mode, state.missions != null)}
         />
         {onboardOpen && (
           <OnboardingDemo onDismiss={() => setOnboardOpen(false)} />

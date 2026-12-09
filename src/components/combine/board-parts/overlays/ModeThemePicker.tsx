@@ -46,8 +46,8 @@ export const MODE_META: Array<{
     tag: "Long run, collect, unlock",
     about: [
       "A long run with no finish line. Keep combining for as long as you can.",
-      "Everything new you make joins your collection, and each chapter unlocks more tiles and helpers.",
-      "Your best score is kept.",
+      "Finish missions to level up. Each one has a turn limit, and missing one costs a life.",
+      "Things you've never made before pay the most. Your best score is kept.",
     ],
     tier: "N",
     // Infinity loop

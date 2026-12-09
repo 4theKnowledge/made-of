@@ -25,7 +25,38 @@ import {
 } from "./match";
 import { pick, rand, type RngState } from "./rng";
 import { DISCOVERED_WEIGHT, softPool, type SoftPool } from "./progression";
-import type { ThemeBundle } from "./types";
+import type { CombineRecipe, ThemeBundle } from "./types";
+
+/** Novelty dealer (T-0457). In endless, a tile that would complete a
+ *  recipe the player has never made (this run or any earlier run) gets
+ *  this weight multiplier; one that brings such a recipe within one tile
+ *  of complete gets the smaller one. */
+export const NOVEL_COMPLETE_WEIGHT = 3;
+export const NOVEL_ADVANCE_WEIGHT = 1.5;
+/** Weight for a part of a bigger never-made recipe: from
+ *  `NOVEL_START_WEIGHT` with none of its parts in play, rising toward
+ *  `NOVEL_COMPLETE_WEIGHT` as parts arrive. */
+export const NOVEL_START_WEIGHT = 1.25;
+/** At most this many trays in a row go by without offering a never-made
+ *  recipe. On the last one, the dealer swaps tiles in to offer one. */
+export const NOVEL_EVERY = 3;
+
+/** Run-owned novelty clock (T-0457). Lives on `GameState.novelty` and
+ *  is mutated in place by `dealTray`, like `recentTrays`. `since` counts
+ *  consecutive trays that offered no never-made recipe. */
+export interface NoveltyClock {
+  since: number;
+  /** A bigger never-made recipe the dealer is feeding parts for, as
+   *  `recipeKey`. Late in a collection every recipe left needs 3–6 parts,
+   *  which a 3-tile tray rarely lines up by chance. Cleared once its
+   *  output is made. */
+  focus?: string | null;
+}
+
+/** Stable key for a recipe within a bundle. */
+export function recipeKey(r: CombineRecipe): string {
+  return `${r.out}|${[...r.all].sort().join("+")}`;
+}
 
 /** How many trays back the dealer remembers for anti-repetition. */
 const RECENT_TRAY_WINDOW = 2;
@@ -159,6 +190,79 @@ export interface DealerView {
    *  it to A/B test alternative dealer weightings without forking the
    *  reducer. Must be deterministic given `view` + `x`. */
   weightOverride?: (view: DealerView, tile: string) => number;
+  /** Novelty dealer (T-0457). Non-null turns it on (endless only). The
+   *  dealer steers toward recipes whose output is in neither `found` nor
+   *  `lifetimeKnown`, and bumps `since` as trays go by without one. */
+  novelty?: NoveltyClock | null;
+  /** Items the player had discovered before this run (endless lifetime
+   *  collection, frozen at run start). With `novelty` on, these count as
+   *  known for the reachability pool and as already-made for novelty. */
+  lifetimeKnown?: string[];
+  /** Internal: novelty weights + never-made recipes, built once per deal
+   *  from the board and hold. */
+  _novelty?: NoveltyInfo;
+  /** Open endless `make` missions (T-0458). With novelty on, the dealer
+   *  feeds their parts first. */
+  missionTargets?: string[];
+  /** Internal: tray slots the novelty guarantee has already filled in
+   *  this deal. */
+  _lockedSlots?: Set<number>;
+}
+
+interface NoveltyInfo {
+  /** Everything the player has made: lifetime collection + this run. */
+  known: Set<string>;
+  /** Could the player hold this tile? Raw, made before, or in play. */
+  allowed: (x: string) => boolean;
+  /** Recipes whose output is not in `known`. */
+  recipes: CombineRecipe[];
+  /** Per-tile weight multiplier (missing = 1). */
+  weight: Map<string, number>;
+  /** Distinct tiles on the board or in the hold right now. */
+  present: Set<string>;
+}
+
+/** Build the novelty view for one deal. Board + hold only; the tray is
+ *  what's being picked. */
+function buildNovelty(view: DealerView): NoveltyInfo {
+  const known = new Set<string>(view.lifetimeKnown ?? []);
+  for (const id of view.found) known.add(id);
+  const present = new Set<string>();
+  for (const v of view.board) if (v) present.add(v);
+  for (const v of view.hold ?? []) if (v) present.add(v);
+  const recipes = view.bundle.recipes.filter((r) => !known.has(r.out));
+  const base = new Set(view.bundle.base);
+  const allowed = (x: string) => base.has(x) || known.has(x) || present.has(x);
+  const weight = new Map<string, number>();
+  const bump = (x: string, w: number) => {
+    if ((weight.get(x) ?? 1) < w) weight.set(x, w);
+  };
+  for (const r of recipes) {
+    if (r.all.length === 1) {
+      // 1-input recipes fire by promoting a board tile: dealing the
+      // input is one step from a new item.
+      if (!present.has(r.all[0])) bump(r.all[0], NOVEL_ADVANCE_WEIGHT);
+      continue;
+    }
+    // Only recipes the player could finish with what they can hold.
+    if (!r.all.every(allowed)) continue;
+    const missing = r.all.filter((x) => !present.has(x));
+    if (missing.length === 0) continue;
+    if (missing.length === 1) {
+      bump(missing[0], NOVEL_COMPLETE_WEIGHT);
+      continue;
+    }
+    const have = r.all.length - missing.length;
+    const w = NOVEL_START_WEIGHT + (NOVEL_COMPLETE_WEIGHT - NOVEL_START_WEIGHT) * (have / r.all.length);
+    for (const x of missing) bump(x, w);
+  }
+  return { known, allowed, recipes, weight, present };
+}
+
+function noveltyFor(view: DealerView): NoveltyInfo | null {
+  if (!view.novelty) return null;
+  if (!view._novelty) view._novelty = buildNovelty(view);
+  return view._novelty;
 }
 
 /** T-0279 / T-0280 research hook. The engine composes `DealerView` on
@@ -182,7 +286,11 @@ export function applyDealerWeightHook(view: DealerView): DealerView {
  *  starters. Returns `found` itself when there are no starters so other
  *  modes behave exactly as before. */
 function knownFor(view: DealerView): string[] {
-  return view.starters && view.starters.length > 0 ? [...view.found, ...view.starters] : view.found;
+  const lifetime = view.novelty && view.lifetimeKnown && view.lifetimeKnown.length > 0
+    ? view.lifetimeKnown
+    : null;
+  if (!lifetime && !(view.starters && view.starters.length > 0)) return view.found;
+  return [...view.found, ...(view.starters ?? []), ...(lifetime ?? [])];
 }
 
 function tallyBoard(view: DealerView): Map<string, number> {
@@ -349,8 +457,10 @@ function pickWeighted(view: DealerView, arr: readonly string[]): string | undefi
   }
   const recentKinds = view._recentKindPenalty;
   const madeCounts = view.madeCounts;
+  const novel = noveltyFor(view);
   const weightFor = (x: string): number => {
     let w = found.has(x) ? DISCOVERED_WEIGHT : 1;
+    if (novel) w *= novel.weight.get(x) ?? 1;
     if (partners && partners.has(x)) w *= 1 + bias;
     if (recentKinds.size > 0 && !view.bundle.tools.has(x)) {
       const k = kindOf(view, x);
@@ -576,9 +686,163 @@ function shouldDiversify(
 /** Deal a fresh tray. For daily runs, also guarantees a goal tile
  *  (T-0393): see `applyGoalSlot`. */
 export function dealTray(view: DealerView): Array<string | null> {
+  view._lockedSlots = undefined;
   dealTrayInner(view);
   applyGoalSlot(view);
+  applyNoveltySlot(view);
   return view.tray;
+}
+
+/** Does board + hold + tray hold every ingredient of some never-made
+ *  recipe? (A 1-input recipe counts once its input is in play: it fires
+ *  by promote.) */
+function offersNovel(info: NoveltyInfo, tray: ReadonlyArray<string | null>): boolean {
+  const inv = new Set(info.present);
+  for (const v of tray) if (v) inv.add(v);
+  return info.recipes.some((r) => r.all.every((x) => inv.has(x)));
+}
+
+/** Novelty guarantee (T-0457). Endless only.
+ *
+ *  1. Focus: while the dealer is feeding a bigger never-made recipe, make
+ *     sure each tray carries one of its missing parts.
+ *  2. Clock: if this tray offers a never-made recipe, reset the clock.
+ *     Otherwise, once `NOVEL_EVERY` trays in a row would have gone
+ *     without one, put the missing parts (one or two tiles) of such a
+ *     recipe in the tray. If every recipe left needs three or more parts,
+ *     pick one as the focus instead.
+ *
+ *  Parts are limited to things the player could already hold (raw
+ *  ingredients, anything made before, anything in play), so the dealer
+ *  never hands over an item the player hasn't unlocked. All choices use
+ *  the run's RNG. */
+function applyNoveltySlot(view: DealerView): void {
+  const clock = view.novelty;
+  if (!clock) return;
+  if (view.scripted && view.scripted.length > 0) return;
+  const info = noveltyFor(view);
+  if (!info) return;
+  const tray = view.tray;
+  const out = new Set(
+    [...view.board, ...(view.hold ?? [])].filter((v): v is string => v != null),
+  );
+  const usable = (x: string) =>
+    info.allowed(x) && !(view.bundle.tools.has(x) && out.has(x));
+
+  // 1. Feed the focus recipe. A focus ends once its output is made
+  // (this run for a mission target, ever otherwise).
+  const targets = new Set(view.missionTargets ?? []);
+  const found = new Set(view.found);
+  const live = (r: CombineRecipe) =>
+    r.all.every(usable) && (targets.has(r.out) ? !found.has(r.out) : !info.known.has(r.out));
+  let focus = clock.focus
+    ? view.bundle.recipes.find((r) => recipeKey(r) === clock.focus) ?? null
+    : null;
+  if (focus && !live(focus)) focus = null;
+  // Missions come first: switch to an open mission target if the focus
+  // isn't one.
+  if (targets.size > 0 && !(focus && targets.has(focus.out))) {
+    const options = view.bundle.recipes
+      .filter((r) => targets.has(r.out) && live(r))
+      .map((r) => ({ key: recipeKey(r), missing: r.all.filter((x) => !info.present.has(x)).length }))
+      .sort((a, b) => a.missing - b.missing || a.key.localeCompare(b.key));
+    if (options.length > 0) {
+      const best = options.filter((o) => o.missing === options[0].missing);
+      const key = best[Math.floor(rand(view.rng) * best.length)].key;
+      focus = view.bundle.recipes.find((r) => recipeKey(r) === key) ?? null;
+    }
+  }
+  clock.focus = focus ? recipeKey(focus) : null;
+  if (focus) {
+    const missing = focus.all.filter((x) => !info.present.has(x));
+    if (missing.length > 0 && !missing.some((x) => tray.includes(x))) {
+      const part = missing.slice().sort()[Math.floor(rand(view.rng) * missing.length)];
+      placeParts(view, [part]);
+    }
+  }
+
+  // 2. Clock.
+  if (offersNovel(info, tray)) {
+    clock.since = 0;
+    return;
+  }
+  if (clock.since + 1 < NOVEL_EVERY) {
+    clock.since++;
+    return;
+  }
+  const near: string[][] = [];
+  for (const r of info.recipes) {
+    const missing = r.all.filter((x) => !info.present.has(x));
+    if (missing.length === 0 || missing.length > 2 || missing.length >= tray.length) continue;
+    if (!missing.every(usable)) continue;
+    near.push(missing);
+  }
+  if (near.length > 0) {
+    const fewest = Math.min(...near.map((m) => m.length));
+    const pool = near
+      .filter((m) => m.length === fewest)
+      .map((m) => m.slice().sort())
+      .sort((a, b) => a.join("+").localeCompare(b.join("+")));
+    placeParts(view, pool[Math.floor(rand(view.rng) * pool.length)]);
+    clock.since = 0;
+    return;
+  }
+  // Nothing new is within two tiles: start feeding a bigger recipe.
+  // Prefer the fewest parts still missing, then the smallest recipe.
+  if (!clock.focus) {
+    const candidates = info.recipes
+      .filter((r) => r.all.length > 1 && r.all.every(usable))
+      .map((r) => ({ r, missing: r.all.filter((x) => !info.present.has(x)).length }))
+      .filter((c) => c.missing > 0);
+    if (candidates.length > 0) {
+      const best = Math.min(...candidates.map((c) => c.missing * 10 + c.r.all.length));
+      const pool = candidates
+        .filter((c) => c.missing * 10 + c.r.all.length === best)
+        .map((c) => recipeKey(c.r))
+        .sort();
+      clock.focus = pool[Math.floor(rand(view.rng) * pool.length)];
+      const r = info.recipes.find((x) => recipeKey(x) === clock.focus)!;
+      const missing = r.all.filter((x) => !info.present.has(x) && !tray.includes(x));
+      if (missing.length > 0) placeParts(view, [missing.slice().sort()[0]]);
+      clock.since = 0;
+      return;
+    }
+  }
+  // Nothing to offer. Keep the clock high so the next tray tries again.
+  clock.since++;
+}
+
+/** Put `parts` (one or two tiles) into the tray, choosing slots that keep
+ *  the tray playable within one placement where possible, as the daily
+ *  goal slot does. Never overwrites a part placed for the same reason in
+ *  this deal. */
+function placeParts(view: DealerView, parts: string[]): void {
+  const tray = view.tray;
+  const wasPlayable = playsInOne(view.bundle, view.board, tray, view.size);
+  const slotSets: number[][] = [];
+  if (parts.length === 1) {
+    for (let i = 0; i < tray.length; i++) slotSets.push([i]);
+  } else {
+    for (let i = 0; i < tray.length; i++) {
+      for (let j = i + 1; j < tray.length; j++) slotSets.push([i, j]);
+    }
+  }
+  const locked = view._lockedSlots ?? (view._lockedSlots = new Set<number>());
+  const free = slotSets.filter((slots) => slots.every((i) => !locked.has(i)));
+  const sets = free.length > 0 ? free : slotSets;
+  let chosen = sets[sets.length - 1];
+  for (const slots of sets) {
+    const trial = tray.slice();
+    slots.forEach((slot, k) => { trial[slot] = parts[k]; });
+    if (!wasPlayable || playsInOne(view.bundle, view.board, trial, view.size)) {
+      chosen = slots;
+      break;
+    }
+  }
+  chosen.forEach((slot, k) => {
+    tray[slot] = parts[k];
+    locked.add(slot);
+  });
 }
 
 /** Ingredients of the recipes for the daily's current targets: unfound
@@ -659,6 +923,7 @@ function dealTrayInner(view: DealerView): Array<string | null> {
   // instead of rebuilding them per pick.
   if (!view._foundSet) view._foundSet = new Set(view.found);
   if (!view._softPool) view._softPool = softPool(view.bundle, knownFor(view));
+  noveltyFor(view);
   if (!view._adjEmpty) view._adjEmpty = tilesAdjacentToEmpty(view.board, view.size);
   const writeTray = (next: Array<string | null>): Array<string | null> => {
     for (let i = 0; i < view.tray.length; i++) view.tray[i] = next[i];

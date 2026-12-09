@@ -2,8 +2,18 @@ import React, { useEffect, useMemo, useRef, useState } from "react";
 import { Pictogram } from "@/pictograms/Pictogram";
 import type { GameState } from "@/combine/engine";
 import { chapterIndex, chapterThreshold } from "@/combine/progression";
+import {
+  MISSIONS_PER_LEVEL,
+  START_LIVES,
+  isFinishedThing,
+  missionLabel,
+  missionReward,
+  turnsLeft,
+  type Mission,
+} from "@/combine/missions";
 import type { CombineItem, ThemeBundle } from "@/combine/types";
-import { cap } from "@/lib/taxonomy";
+import { KIND, cap } from "@/lib/taxonomy";
+import { LivesMeter, URGENT_TURNS } from "@/components/combine/board-parts/board/ChapterBar";
 import { fillVar } from "@/components/combine/board-parts/util";
 import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
 
@@ -33,6 +43,16 @@ export function JourneySheet({
       />
     );
   }
+  if (state.missions) {
+    return (
+      <MissionJourney
+        state={state}
+        bundle={bundle}
+        onInfo={onInfo}
+        onDismiss={onDismiss}
+      />
+    );
+  }
   return (
     <ChapterJourney
       state={state}
@@ -40,6 +60,213 @@ export function JourneySheet({
       onInfo={onInfo}
       onDismiss={onDismiss}
     />
+  );
+}
+
+/** Endless with missions (T-0458/T-0459): the open missions, each with
+ *  its turns left and a preview of what it asks for. Mission history and
+ *  this run's discoveries open as views inside the sheet. Mission cards
+ *  on the board open this sheet. */
+function MissionJourney({
+  state,
+  bundle,
+  onInfo,
+  onDismiss,
+}: {
+  state: GameState;
+  bundle: ThemeBundle;
+  onInfo: (id: string) => void;
+  onDismiss: () => void;
+}) {
+  const level = state.chapter + 1;
+  const toNext = Math.max(0, MISSIONS_PER_LEVEL - state.levelProgress);
+  const [view, setView] = useState<"main" | "missions" | "finds">("main");
+  const known = useMemo(() => {
+    const out: string[] = [];
+    const seen = new Set<string>();
+    // Newest first: this run's finds, then the collection.
+    for (const id of [...state.found].reverse().concat(state.lifetimeKnown)) {
+      if (seen.has(id) || !bundle.items.has(id)) continue;
+      seen.add(id);
+      out.push(id);
+    }
+    return out;
+  }, [state.found, state.lifetimeKnown, bundle]);
+  const missed = state.missionLog.filter((e) => !e.ok).length;
+
+  if (view !== "main") {
+    return (
+      <ResponsiveSheet open onDismiss={onDismiss} ariaLabel="This run" className="cbagesheet">
+        <button type="button" className="cbjback" onClick={() => setView("main")}>
+          ‹ This run
+        </button>
+        {view === "missions" ? (
+          <>
+            <h3>Missions this run</h3>
+            <p>
+              {state.missionsDone} done{missed > 0 ? `, ${missed} missed` : ""}. Newest first.
+            </p>
+            <ol className="cbagelist cbjlog">
+              {[...state.missionLog].reverse().map((e, i) => (
+                <li key={i} className={e.ok ? "ok" : "miss"}>
+                  <span className="mark" aria-label={e.ok ? "Done" : "Missed"}>{e.ok ? "✓" : "✗"}</span>
+                  <span className="t">
+                    {cap(missionLabel({ id: 0, kind: e.kind, target: e.target, need: e.need, have: 0, reward: 0, helper: null, dealtAt: 0, turns: null }, bundle))}
+                  </span>
+                  <span className="cbagemeta">turn {e.at}</span>
+                </li>
+              ))}
+            </ol>
+          </>
+        ) : (
+          <>
+            <h3>Discoveries this run</h3>
+            <p>{state.found.length} things made for the first time this run. Tap one for details.</p>
+            <div className="cbagelist">
+              <div className="cbjchips">
+                {[...state.found].reverse().map((id) => {
+                  const it = bundle.items.get(id);
+                  return it ? <ItemChip key={id} item={it} onInfo={onInfo} /> : null;
+                })}
+              </div>
+            </div>
+          </>
+        )}
+        <button type="button" className="cbh cbback" onClick={onDismiss}>
+          Done
+        </button>
+      </ResponsiveSheet>
+    );
+  }
+
+  return (
+    <ResponsiveSheet open onDismiss={onDismiss} ariaLabel="This run" className="cbagesheet">
+      <span className="k">This run</span>
+      <h3 className="cbjhead">
+        <span>Level {level}</span>
+        {state.lives != null && (
+          <span className="cbjlives" aria-label={`${state.lives} of ${START_LIVES} lives`}>
+            <LivesMeter lives={state.lives} />
+            <span>{state.lives} {state.lives === 1 ? "life" : "lives"}</span>
+          </span>
+        )}
+      </h3>
+      <p>
+        {toNext} more mission{toNext === 1 ? "" : "s"} to Level {level + 1}.
+        {state.lives != null && " Run out of turns on one and you lose a life."}
+      </p>
+      <ol className="cbagelist">
+        {(state.missions ?? []).map((m) => (
+          <MissionCard key={m.id} m={m} state={state} bundle={bundle} known={known} onInfo={onInfo} />
+        ))}
+        <li className="cbjnav">
+          <button type="button" onClick={() => setView("missions")} disabled={state.missionLog.length === 0}>
+            <span>Missions this run</span>
+            <span className="cbagemeta">
+              {state.missionsDone} done{missed > 0 ? ` · ${missed} missed` : ""} ›
+            </span>
+          </button>
+          <button type="button" onClick={() => setView("finds")} disabled={state.found.length === 0}>
+            <span>Discoveries this run</span>
+            <span className="cbagemeta">{state.found.length} ›</span>
+          </button>
+        </li>
+      </ol>
+      <button type="button" className="cbh cbback" onClick={onDismiss}>
+        Done
+      </button>
+    </ResponsiveSheet>
+  );
+}
+
+function MissionCard({
+  m,
+  state,
+  bundle,
+  known,
+  onInfo,
+}: {
+  m: Mission;
+  state: GameState;
+  bundle: ThemeBundle;
+  known: string[];
+  onInfo: (id: string) => void;
+}) {
+  const left = turnsLeft(m, state.moves);
+  const urgent = left != null && left <= URGENT_TURNS;
+  const timePct = left != null && m.turns ? Math.round((100 * left) / m.turns) : null;
+  let body: React.ReactNode = null;
+  if (m.kind === "make" && m.target) {
+    const it = bundle.items.get(m.target);
+    if (it) {
+      body = (
+        <button type="button" className="cbjitem" onClick={() => onInfo(it.id)} aria-label={`${cap(it.name)}. More about it`}>
+          <span className="cbslot" style={fillVar(it)}>
+            <Pictogram name={it.name} tier={it.tier} kind={it.kind} symbol={it.symbol} />
+          </span>
+          <span className="txt">
+            <b>{cap(it.name)}</b>
+            <span className="kind">{KIND[it.kind] ?? cap(it.kind)}</span>
+            {it.fact && <span className="fact">{it.fact}</span>}
+          </span>
+        </button>
+      );
+    }
+  } else if (m.kind === "kind" || m.kind === "ship") {
+    const examples =
+      m.kind === "kind"
+        ? known.filter((id) => bundle.items.get(id)?.kind === m.target)
+        : known.filter((id) => isFinishedThing(bundle, id));
+    const note =
+      m.kind === "kind"
+        ? `Any ${KIND[m.target ?? ""]?.toLowerCase() ?? m.target} counts, even one you've made before.`
+        : "Finished things are made objects nothing else is built from, like bread or a sweater.";
+    body = (
+      <>
+        <p className="cbjnote">{note}{examples.length > 0 ? " Ones you know:" : ""}</p>
+        {examples.length > 0 && (
+          <div className="cbjchips">
+            {examples.slice(0, 5).map((id) => {
+              const it = bundle.items.get(id);
+              return it ? <ItemChip key={id} item={it} onInfo={onInfo} /> : null;
+            })}
+          </div>
+        )}
+      </>
+    );
+  } else if (m.kind === "fresh") {
+    body = <p className="cbjnote">Anything you haven&apos;t made yet this run counts.</p>;
+  }
+  return (
+    <li className={`cbagerow cbjmission${urgent ? " urgent" : ""}`}>
+      <div className="cbjtop">
+        <b>{cap(missionLabel(m, bundle))}</b>
+        <span className="cbagemeta">{missionReward(m)}</span>
+      </div>
+      {left != null && (
+        <div className="cbjtime">
+          <span className="bar" aria-hidden="true"><i style={{ width: `${timePct ?? 0}%` }} /></span>
+          <span className="cbagemeta">
+            {m.need > 1 ? `${m.have}/${m.need} · ` : ""}
+            {left} turn{left === 1 ? "" : "s"} left
+          </span>
+        </div>
+      )}
+      {left == null && m.need > 1 && <span className="cbagemeta">{m.have}/{m.need}</span>}
+      {body}
+    </li>
+  );
+}
+
+/** A tile with its name under it. */
+function ItemChip({ item, onInfo }: { item: CombineItem; onInfo: (id: string) => void }) {
+  return (
+    <button type="button" className="cbjchip" onClick={() => onInfo(item.id)} aria-label={`${cap(item.name)}. More about it`}>
+      <span className="cbslot" style={fillVar(item)}>
+        <Pictogram name={item.name} tier={item.tier} kind={item.kind} symbol={item.symbol} />
+      </span>
+      <span className="n">{cap(item.name)}</span>
+    </button>
   );
 }
 
@@ -63,8 +290,8 @@ function DailyJourney({
   const bonus = state.bonus ?? [];
   const extras = state.found.filter((id) => !manifest.includes(id) && !bonus.includes(id));
   return (
-    <ResponsiveSheet open onDismiss={onDismiss} ariaLabel="Journey" className="cbagesheet">
-      <span className="k">Journey</span>
+    <ResponsiveSheet open onDismiss={onDismiss} ariaLabel="This run" className="cbagesheet">
+      <span className="k">This run</span>
       {total > 0 ? (
         <>
           <h3>
@@ -158,10 +385,15 @@ function ChapterJourney({
   onDismiss: () => void;
 }) {
   const foundCount = state.found.length;
-  const currentChapter = chapterIndex(foundCount) + 1;
-  const nextThreshold = chapterThreshold(currentChapter);
+  // Endless with missions (T-0458): chapters are levels, earned by
+  // missions rather than a discovery count.
+  const levels = state.missions != null;
+  const word = levels ? "Level" : "Chapter";
+  const currentChapter = levels ? state.chapter + 1 : chapterIndex(foundCount) + 1;
+  const nextThreshold = levels ? Number.POSITIVE_INFINITY : chapterThreshold(currentChapter);
   const finite = Number.isFinite(nextThreshold);
   const left = finite ? Math.max(0, nextThreshold - foundCount) : 0;
+  const missionsLeft = Math.max(0, MISSIONS_PER_LEVEL - state.levelProgress);
 
   // Group discoveries by the chapter the player was in when they found
   // them. Chapter 0 is the graceful fallback for saves predating chapter
@@ -195,6 +427,7 @@ function ChapterJourney({
   const prior = chapterNums.filter((c) => c !== currentChapter);
   const thisFinds = foundByChapter.get(currentChapter) ?? [];
   const chapterSpan = (ch: number): number | null => {
+    if (levels) return null;
     const lo = chapterThreshold(ch - 1);
     const hi = chapterThreshold(ch);
     if (!Number.isFinite(hi)) return null;
@@ -203,11 +436,13 @@ function ChapterJourney({
   const thisSpan = chapterSpan(currentChapter);
 
   return (
-    <ResponsiveSheet open onDismiss={onDismiss} ariaLabel="Journey" className="cbagesheet">
-      <span className="k">Journey</span>
-      <h3>Chapter {currentChapter} — {foundCount} discoveries</h3>
+    <ResponsiveSheet open onDismiss={onDismiss} ariaLabel="This run" className="cbagesheet">
+      <span className="k">This run</span>
+      <h3>{word} {currentChapter} — {foundCount} discoveries</h3>
       <p>
-        {finite ? (
+        {levels ? (
+          <>Finish {missionsLeft} more mission{missionsLeft === 1 ? "" : "s"} to reach Level {currentChapter + 1}. Missions done this run: {state.missionsDone}.</>
+        ) : finite ? (
           <>Keep discovering. {left} more unique find{left === 1 ? "" : "s"} and you reach Chapter {currentChapter + 1}.</>
         ) : (
           <>You&apos;re deep into the collection — keep making new things to push your score higher.</>
@@ -216,7 +451,7 @@ function ChapterJourney({
       <ol className="cbagelist">
         <li key={`chapter-${currentChapter}`} className="cbagerow on">
           <div className="cbagerow-top">
-            <b className="cbageno">This chapter</b>
+            <b className="cbageno">This {word.toLowerCase()}</b>
             <span className="cbagemeta">
               {thisSpan == null
                 ? `${thisFinds.length} found`
@@ -259,11 +494,11 @@ function ChapterJourney({
                   cursor: "pointer",
                 }}
               >
-                <b className="cbageno">Chapter {ch === 0 ? "—" : ch}</b>
+                <b className="cbageno">{word} {ch === 0 ? "—" : ch}</b>
                 <span className="cbagemeta">{metaText} {isOpen ? "▾" : "▸"}</span>
               </button>
               {isOpen && finds.length > 0 && (
-                <div className="cbagefinds" aria-label={`Found in Chapter ${ch}`}>
+                <div className="cbagefinds" aria-label={`Found in ${word} ${ch}`}>
                   {finds.map((id) => {
                     const it = bundle.items.get(id);
                     if (!it) return null;

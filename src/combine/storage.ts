@@ -11,6 +11,8 @@
  * is dropped.
  */
 
+import { SCORE_SEASON } from "./score-season";
+import type { Mission } from "./missions";
 import type { CrumbleCounter, GameState } from "./engine";
 import type { Mode, ThemeBundle, ThemeKey } from "./types";
 
@@ -144,6 +146,17 @@ export interface StoredGame {
   coreTurns?: number | null;
   /** T-0391: daily starting-board tiles. */
   starters?: string[];
+  /** T-0457: endless lifetime collection frozen at run start, and the
+   *  novelty dealer clock. Absent on older saves (novelty stays off). */
+  lifetimeKnown?: string[];
+  novelty?: { since: number; focus?: string | null } | null;
+  /** T-0458: endless missions. Absent on older saves (missions off). */
+  missions?: Mission[] | null;
+  missionsDone?: number;
+  levelProgress?: number;
+  nextMissionId?: number;
+  lives?: number | null;
+  missionLog?: GameState["missionLog"];
 }
 
 export interface DailyResult {
@@ -225,6 +238,14 @@ function toStored(state: GameState): StoredGame {
     bonusFound: state.bonusFound.slice(),
     coreTurns: state.coreTurns,
     starters: state.starters.slice(),
+    lifetimeKnown: state.lifetimeKnown.slice(),
+    novelty: state.novelty ? { ...state.novelty } : null,
+    missions: state.missions ? state.missions.map((m) => ({ ...m })) : null,
+    missionsDone: state.missionsDone,
+    levelProgress: state.levelProgress,
+    nextMissionId: state.nextMissionId,
+    lives: state.lives,
+    missionLog: state.missionLog.map((e) => ({ ...e })),
   };
 }
 
@@ -471,6 +492,14 @@ export function hydrateGame(s: StoredGame): GameState {
     coreTurns: s.coreTurns ?? null,
     starters: s.starters ? s.starters.slice() : [],
     initialSeed: s.mode === "daily" ? s.initialSeed ?? null : null,
+    lifetimeKnown: s.lifetimeKnown ? s.lifetimeKnown.slice() : [],
+    novelty: s.novelty ? { since: s.novelty.since | 0, focus: s.novelty.focus ?? null } : null,
+    missions: s.missions ? s.missions.map((m) => ({ ...m })) : null,
+    missionsDone: s.missionsDone ?? 0,
+    levelProgress: s.levelProgress ?? 0,
+    nextMissionId: s.nextMissionId ?? 1,
+    lives: s.lives ?? null,
+    missionLog: s.missionLog ? s.missionLog.map((e) => ({ ...e })) : [],
   };
 }
 
@@ -524,7 +553,8 @@ export function saveDailyDone(r: DailyResult): void {
  *  score curve (shorter, higher throughput) doesn't inflate the classic
  *  best for the same theme. Legacy entries (no `:mode`) remain classic. */
 function bestKey(theme: ThemeKey, mode?: Mode): string {
-  return mode === "fast" ? `${BEST_PREFIX}${theme}:fast` : BEST_PREFIX + theme;
+  // T-0459: endless bests restart each score season.
+  return mode === "fast" ? `${BEST_PREFIX}${theme}:fast` : `${BEST_PREFIX}${theme}:s${SCORE_SEASON}`;
 }
 
 export function loadBest(theme: ThemeKey, mode?: Mode): number {

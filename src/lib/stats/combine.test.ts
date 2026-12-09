@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { SCORE_SEASON } from "@/combine/score-season";
 import {
   computeCombineStats,
   type CombineRow,
@@ -18,7 +19,8 @@ function run(ref: string, score: number, extras: Partial<CombineRun["result"]> =
   return {
     ref,
     createdAt: new Date("2026-11-01T00:00:00Z"),
-    result: { score, made: 10, age: 1, ...extras },
+    // Current endless score season unless a test says otherwise (T-0459).
+    result: { score, made: 10, age: 1, scoreSeason: SCORE_SEASON, ...extras },
   };
 }
 
@@ -144,5 +146,17 @@ describe("computeCombineStats", () => {
     expect(s.totalDiscovered).toBe(3);
     expect(s.byTier.F).toBe(1);
     expect(s.byTier.M).toBe(1);
+  });
+
+  it("keeps endless bests from earlier score seasons apart (T-0459)", () => {
+    const stats = computeCombineStats([], [
+      run("everything", 9000, { scoreSeason: undefined }),
+      run("everything", 1200),
+      run("everything", 800, { mode: "fast" }),
+    ]);
+    expect(stats.legacyBestByTheme.everything.bestScore).toBe(9000);
+    expect(stats.bestByTheme.everything.bestScore).toBe(1200);
+    expect(stats.bestScoreEver).toBe(1200);
+    expect(stats.totalScoreEver).toBe(11000);
   });
 });

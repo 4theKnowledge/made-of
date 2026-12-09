@@ -1,6 +1,6 @@
 # Making Combine endless fun
 
-**Status (2026-12-09):** scoping only, nothing changed (T-0454; repeat-make problem and option G added in T-0455). Playtesters say Combine endless is boring. This runbook explains why that is likely, lays out options with effort, and recommends a plan. Daily, Fast and the tutorial are out of scope except where a change would touch them.
+**Status (2026-12-09):** scoping only, nothing changed (T-0454; repeat-make problem and option G added in T-0455). **Decided 2026-12-09:** build G → B → C, then playtest (T-0456; G T-0457, B T-0458, C T-0459). See "Decisions" below. **G landed (uncommitted, 2026-12-09):** in the career sim (`src/combine/__tests__/novelty-sim.ts`), combines per new item at 50–80% collection went from ~114 to ~13. Late-collection recipes all need 3–6 parts, so G also feeds one big recipe's parts at a time ("focus"). Playtesters say Combine endless is boring. This runbook explains why that is likely, lays out options with effort, and recommends a plan. Daily, Fast and the tutorial are out of scope except where a change would touch them.
 
 **Bottom line:** yes, scope it. The biggest problem is **how slowly new things arrive**: for every new discovery the player remakes things they've already made dozens of times (T-0455). Behind that, endless has no goal the player can see or choose, no stakes, and a score that rewards patience rather than skill. Two fixes go together. The dealer has to aim at new recipes (G), because missions on their own still leave the board full of repeats. Missions (B) then give the run a goal, and they work best with a deadline that can be missed (C), because that's what gives a run an arc and an ending.
 
@@ -137,7 +137,9 @@ Named sets in the CollectionBook (Kitchen, Metals, Life, Tools) with a badge whe
 
 A's "lifetime-new finds are louder" is covered by G. Skip A's chapter-curve changes if B is going ahead; keep the head start only if B slips.
 
-## Decisions for you
+## Decisions
+
+**Decided (2026-12-09):** 1 = replace chapters in endless (daily keeps chapters). 2 = lives on by default. 3 = new season. 5 = score plus rare helper charges. Still open: 4 (public endless ladder, after the playtest), 6 (repeat scoring: going ahead as part of G, which the new season covers), 7 (G endless-only: going ahead as recommended).
 
 1. **Missions replace chapters, or sit alongside them?** Recommendation: replace them in endless (level-up takes over the chapter rewards), and keep chapters in daily.
 2. **Deadlines and lives (C) on by default, or a hard mode?** Recommendation: on by default if the B-vs-B+C playtest favours it, with "Zen" as a no-ladder fallback.

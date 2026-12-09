@@ -3,7 +3,7 @@ import { loadKnowledgeBase } from "../../data/load";
 import { toRows } from "../../data/rows";
 import { buildSnapshot } from "../../graph/snapshot";
 import { buildThemeBundle } from "../data";
-import { dealTray, pickOne, type DealerView } from "../deal";
+import { dealTray, pickOne, recipeKey, type DealerView } from "../deal";
 import { playsInOne, playsInTwo, type Board } from "../match";
 import { makeRng } from "../rng";
 
@@ -604,5 +604,90 @@ describe("recent-makes ingredient filter (T-0361)", () => {
       recentMakes: [withOutputIng.out],
     });
     expect(dealTray(makeView())).toEqual(dealTray(makeView()));
+  });
+});
+
+describe("novelty dealer (T-0457)", () => {
+  // A two-part recipe made from raw ingredients. Mark every other output
+  // as already made, so this recipe's output is the only new thing left.
+  const base = new Set(everything.base);
+  const target = everything.recipes.find(
+    (r) => r.all.length === 2 && r.all.every((x) => base.has(x)) && !everything.tools.has(r.all[0]) && !everything.tools.has(r.all[1]),
+  )!;
+  const lifetimeKnown = [...everything.outputs].filter((id) => id !== target.out);
+
+  function noveltyView(seed: number, since: number): DealerView {
+    const board = emptyBoard(6);
+    board[14] = target.all[0];
+    return {
+      ...freshView(6, seed),
+      board,
+      lifetimeKnown,
+      novelty: { since },
+    };
+  }
+
+  it("has a target recipe to test with", () => {
+    expect(target).toBeTruthy();
+  });
+
+  it("puts the missing part in the tray once the clock runs out", () => {
+    for (let seed = 1; seed <= 25; seed++) {
+      const v = noveltyView(seed, 2);
+      dealTray(v);
+      expect(v.tray).toContain(target.all[1]);
+      expect(v.novelty!.since).toBe(0);
+    }
+  });
+
+  it("only counts the clock up while it still has time", () => {
+    let forced = 0;
+    for (let seed = 1; seed <= 25; seed++) {
+      const v = noveltyView(seed, 0);
+      dealTray(v);
+      const offered = v.tray.includes(target.all[1]);
+      expect(v.novelty!.since).toBe(offered ? 0 : 1);
+      if (!offered) forced++;
+    }
+    // Sanity: the clock isn't trivially satisfied every time.
+    expect(forced).toBeGreaterThan(0);
+  });
+
+  it("leaves the dealer alone when novelty is off", () => {
+    const a = noveltyView(7, 2);
+    const b = noveltyView(7, 2);
+    a.novelty = null;
+    b.novelty = null;
+    dealTray(a);
+    dealTray(b);
+    expect(a.tray).toEqual(b.tray);
+  });
+
+  it("feeds a bigger recipe one part per tray once nothing smaller is left", () => {
+    // Every output known except one 3+ part recipe made of raw parts.
+    // Parts may be made items (they count as known); every recipe for
+    // the output needs 3+ parts, so nothing is within two tiles.
+    const big = everything.recipes.find(
+      (r) =>
+        r.all.length >= 3 &&
+        !r.all.includes(r.out) &&
+        r.all.every((x) => !everything.tools.has(x)) &&
+        everything.recipes.filter((q) => q.out === r.out).every((q) => q.all.length >= 3),
+    )!;
+    expect(big).toBeTruthy();
+    const known = [...everything.outputs].filter((id) => id !== big.out);
+    for (let seed = 1; seed <= 10; seed++) {
+      const v: DealerView = { ...freshView(6, seed), lifetimeKnown: known, novelty: { since: 2 } };
+      dealTray(v);
+      expect(v.novelty!.focus).toBe(recipeKey(big));
+      expect(v.tray.some((x) => x != null && big.all.includes(x))).toBe(true);
+      // Next tray, with one part now on the board: still feeds a missing part.
+      const placed = v.tray.find((x) => x != null && big.all.includes(x))!;
+      const board = emptyBoard(6);
+      board[14] = placed;
+      const next: DealerView = { ...freshView(6, seed + 100), board, lifetimeKnown: known, novelty: { since: 0, focus: v.novelty!.focus } };
+      dealTray(next);
+      expect(next.tray.some((x) => x != null && big.all.includes(x) && x !== placed)).toBe(true);
+    }
   });
 });

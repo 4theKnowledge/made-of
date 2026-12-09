@@ -12,6 +12,7 @@
  * Writes discoveries + ends the run as a side effect.
  */
 
+import { SCORE_SEASON } from "./score-season";
 import { randomUUID } from "node:crypto";
 import { getDb, schema } from "@/db/client";
 import type { CombineRun } from "@/db/schema";
@@ -72,6 +73,8 @@ export async function finalizeFromStoredState(
     mode: run.mode,
     engineVersion: opts.engineVersion,
   };
+  // T-0459: endless bests restart with each score season.
+  if (run.mode === "endless") base.scoreSeason = SCORE_SEASON;
   if (opts.legacy) base.legacyFinalize = true;
 
   const resultValue =

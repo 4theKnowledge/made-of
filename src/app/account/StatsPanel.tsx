@@ -135,6 +135,14 @@ export function StatsPanel({ stats }: { stats: AccountStats }) {
               value={best.bestScore.toLocaleString()}
             />
           ))}
+          {Object.entries(combine.legacyBestByTheme ?? {}).map(([theme, best]) => (
+            <Stat
+              key={`legacy-${theme}`}
+              label={`Best — ${titleCase(theme)} · before missions`}
+              value={best.bestScore.toLocaleString()}
+              hint="old scoring, kept for the record"
+            />
+          ))}
           {fastThemeEntries.map(([theme, best]) => (
             <Stat
               key={`fast-${theme}`}

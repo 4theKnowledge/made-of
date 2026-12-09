@@ -272,13 +272,62 @@ describe("drop-on-top", () => {
   });
 });
 
+describe("novelty scoring (T-0457)", () => {
+  const bundle = fakeBundle({
+    recipes: [R("b", ["a"])],
+    tiers: { a: "M", b: "M" },
+  });
+  const promoteOnce = (s: GameState): GameState => {
+    s.board.fill(null);
+    s.crumb.fill(null);
+    s.shored.fill(false);
+    s.tray.fill(null);
+    s.hold.fill(null);
+    s.score = 0;
+    s.board[0] = "a";
+    return reduce(s, bundle, { type: "promote", cell: 0 }).state;
+  };
+
+  it("is on for endless and off for daily and fast", () => {
+    expect(newGame("everything", bundle, { seed: 1, size: 5 }).state.novelty).not.toBeNull();
+    expect(newGame("everything", bundle, { seed: 1, size: 5, mode: "fast" }).state.novelty).toBeNull();
+    expect(newGame("everything", bundle, { seed: 1, size: 5, daily: "2026-12-09" }).state.novelty).toBeNull();
+  });
+
+  it("keeps only this theme's items in lifetimeKnown", () => {
+    const s = newGame("everything", bundle, { seed: 1, size: 5, lifetimeKnown: ["b", "not-in-theme"] }).state;
+    expect(s.lifetimeKnown).toEqual(["b"]);
+  });
+
+  it("pays a bonus for something new to the collection", () => {
+    const s = newGame("everything", bundle, { seed: 1, size: 5, missions: false }).state;
+    // 1 (promote) + 20 (formula) + 60 * tier 2 (lifetime-new bonus).
+    expect(promoteOnce(s).score).toBe(1 + 20 + 120);
+  });
+
+  it("pays no bonus for something already in the collection", () => {
+    const s = newGame("everything", bundle, { seed: 1, size: 5, lifetimeKnown: ["b"], missions: false }).state;
+    expect(promoteOnce(s).score).toBe(1 + 20);
+  });
+
+  it("halves the points from the 4th make of the same thing in a run", () => {
+    const s = newGame("everything", bundle, { seed: 1, size: 5, lifetimeKnown: ["b"], missions: false }).state;
+    s.found = ["b"];
+    s.madeCounts = { b: 3 };
+    expect(promoteOnce(s).score).toBe(1 + 10);
+    s.madeCounts = { b: 6 };
+    expect(promoteOnce(s).score).toBe(1 + 5);
+  });
+});
+
 describe("scoring", () => {
   it("concrete-sized recipe: round(20 * tier * 1 * (1 + 0.5*(n-2)))", () => {
     const bundle = fakeBundle({
       recipes: [R("concrete", ["cement", "sand", "gravel", "water"])],
       tiers: { concrete: "M" },
     });
-    const s0 = newGame("everything", bundle, { seed: 1, size: 3 }).state;
+    // Base formula only: novelty scoring (T-0457) is covered below.
+    const s0 = newGame("everything", bundle, { seed: 1, size: 3, novelty: false, missions: false }).state;
     s0.board = Array(9).fill(null);
     s0.board[0] = "cement";
     s0.board[1] = "sand";
@@ -617,7 +666,7 @@ describe("helpers (swap, clear, move)", () => {
     const b = fakeBundle({
       recipes: [R("dough", ["flour", "water"])],
     });
-    const s0 = newGame("everything", b, { seed: 1, size: 3 }).state;
+    const s0 = newGame("everything", b, { seed: 1, size: 3, lives: false }).state;
     s0.board = Array(9).fill(null);
     s0.board[4] = "stone";
     s0.crumb[4] = { id: "stone", n: 1 };
@@ -1531,7 +1580,7 @@ it("promote in fast mode makes the tile and populates run-local history", () => 
       recipes: [R("b", ["a"])],
       tiers: { a: "M", b: "M" },
     });
-    const s = newGame("everything", b2, { seed: 1, size: 5 }).state;
+    const s = newGame("everything", b2, { seed: 1, size: 5, novelty: false, missions: false }).state;
     s.board.fill(null);
     s.crumb.fill(null);
     s.shored.fill(false);

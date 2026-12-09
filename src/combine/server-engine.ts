@@ -24,6 +24,8 @@
  */
 
 import { randomInt } from "node:crypto";
+import { and, eq } from "drizzle-orm";
+import { getDb, schema } from "@/db/client";
 import { buildThemeBundle } from "./data";
 import { getActiveDaily } from "./daily-config-db";
 import { getDailyPayload } from "./daily-schedule-db";
@@ -117,7 +119,12 @@ export function newServerGame(opts: {
   manifestPartnerBias?: number | null;
   /** Daily bonus ids (T-0383). */
   bonus?: string[] | null;
+  /** Endless lifetime collection (T-0457). Feeds the novelty dealer and,
+   *  like the client, the starter pool. */
+  lifetimeKnown?: string[];
 }): GameState {
+  const lifetime = opts.mode === "endless" ? opts.lifetimeKnown ?? [] : [];
+  const midSet = new Set(opts.bundle.mid);
   const { state } = newGame(opts.theme, opts.bundle, {
     mode: opts.mode as Mode,
     daily: opts.dailyKey,
@@ -126,8 +133,26 @@ export function newServerGame(opts: {
     manifest: opts.manifest ?? null,
     manifestPartnerBias: opts.manifestPartnerBias ?? null,
     bonus: opts.bonus ?? null,
+    lifetimeKnown: lifetime,
+    starterPool: lifetime.length > 0 ? lifetime.filter((id) => midSet.has(id)) : undefined,
   });
   return state;
+}
+
+/** A signed-in player's endless collection, as item ids (T-0457).
+ *  Anonymous players have no collection, so they get an empty list. */
+export async function loadLifetimeKnown(userId: string | null): Promise<string[]> {
+  if (!userId) return [];
+  const rows = await getDb()
+    .select({ itemId: schema.combineDiscoveries.itemId })
+    .from(schema.combineDiscoveries)
+    .where(
+      and(
+        eq(schema.combineDiscoveries.userId, userId),
+        eq(schema.combineDiscoveries.scope, "endless"),
+      ),
+    );
+  return rows.map((r) => r.itemId);
 }
 
 export interface ReplayResult {

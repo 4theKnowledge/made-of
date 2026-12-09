@@ -906,6 +906,22 @@ a.btn.primary{color:var(--bg)}
 .cbage-chev{font-family:inherit;font-weight:700;opacity:.5;transition:transform .15s ease, opacity .15s ease}
 .cbageinfo:hover .bar{background:color-mix(in srgb, var(--ink) 6%, var(--surface))}
 .cbageinfo:hover .cbage-chev{opacity:.9;transform:translateX(2px)}
+/* Endless missions (T-0458/T-0459): level + lives and three cards in the
+   chapter bar's slot. Kept to 30px so the tray still fits on small phones. */
+.cbmissions{display:flex;gap:4px;align-items:stretch;height:30px;font-size:12px;min-width:0}
+.cbmlevel,.cbmission{box-sizing:border-box;border:1.5px solid var(--ink);border-radius:5px;background:var(--surface);color:var(--ink);font:inherit;cursor:pointer}
+.cbmlevel{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;flex:0 0 auto;padding:0 7px}
+.cbmlevel b{font-size:11.5px;line-height:1;white-space:nowrap}
+.cblives{display:inline-flex;gap:2px}
+.cblives i{width:6px;height:6px;border:1px solid var(--ink);border-radius:1px}
+.cblives i.on{background:var(--ink)}
+.cbmission{flex:1 1 0;min-width:0;display:flex;align-items:center;gap:4px;padding:0 4px 0 7px;text-align:left}
+.cbmission .t{flex:1;min-width:0;font-size:11px;font-weight:700;line-height:1.1;display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+.cbmission .t em{font-style:normal;font-family:var(--mono);font-weight:400;font-size:10px;opacity:.75;white-space:nowrap}
+.cbmturns{flex:none;min-width:18px;height:16px;padding:0 4px;box-sizing:border-box;border-radius:8px;background:var(--ink);color:var(--surface);font-family:var(--mono);font-size:10px;font-weight:700;line-height:16px;text-align:center}
+.cbmturns.urgent{background:var(--bad);color:#fff}
+.cbmlevel:focus-visible,.cbmission:focus-visible{outline:2px solid var(--accent);outline-offset:2px}
+.cbmission:hover,.cbmlevel:hover{background:color-mix(in srgb, var(--ink) 6%, var(--surface))}
 /* Touch devices get no hover, so the chevron needs to read as
    interactive at rest. Brighten it and give it a slow nudge so the
    affordance is unambiguous without being distracting. */
@@ -934,6 +950,41 @@ a.btn.primary{color:var(--bg)}
 .cbagesheet h3{margin:0;font-size:16px}
 .cbagesheet .k{align-self:flex-start}
 .cbagesheet p{margin:0;font-size:13px;line-height:1.4;color:var(--muted)}
+/* "This run" sheet in endless (T-0459) */
+.cbagesheet .cbjhead{display:flex;align-items:center;justify-content:space-between;gap:10px}
+.cbagesheet .cbjlives{display:inline-flex;align-items:center;gap:6px;font-family:var(--mono);font-size:11px;font-weight:400;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.cbagesheet .cbjlives .cblives i{width:9px;height:9px;border-width:1.5px}
+.cbjmission{gap:8px}
+.cbjmission.urgent{border-color:var(--bad)}
+.cbjtop{display:flex;justify-content:space-between;align-items:baseline;gap:10px}
+.cbjtop b{font-size:14px}
+.cbjtime{display:flex;align-items:center;gap:8px}
+.cbjtime .bar{flex:1;height:6px;border:1px solid var(--ink);border-radius:3px;overflow:hidden}
+.cbjtime .bar i{display:block;height:100%;background:var(--ink);transition:width .3s}
+.cbjmission.urgent .cbjtime .bar{border-color:var(--bad)}
+.cbjmission.urgent .cbjtime .bar i{background:var(--bad)}
+.cbjmission.urgent .cbjtime .cbagemeta{color:var(--bad)}
+.cbagesheet .cbjnote{font-size:12.5px;margin:0}
+.cbjitem{display:flex;align-items:center;gap:10px;padding:0;border:0;background:transparent;color:inherit;font:inherit;text-align:left;cursor:pointer}
+.cbjitem .cbslot{flex:none;width:44px;height:44px}
+.cbjitem .txt{display:flex;flex-direction:column;gap:2px;min-width:0}
+.cbjitem .txt b{font-size:13px}
+.cbjitem .kind{font-family:var(--mono);font-size:10.5px;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+.cbjitem .fact{font-size:12px;line-height:1.35;color:var(--muted);display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.cbjchips{display:flex;flex-wrap:wrap;gap:8px}
+.cbjchip{display:flex;flex-direction:column;align-items:center;gap:3px;width:58px;padding:0;border:0;background:transparent;color:inherit;font:inherit;cursor:pointer}
+.cbjchip .cbslot{width:40px;height:40px}
+.cbjchip .n{font-size:10.5px;line-height:1.15;text-align:center;overflow-wrap:anywhere}
+.cbjnav{display:flex;flex-direction:column;gap:6px;list-style:none}
+.cbjnav button{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px;border:1.5px solid var(--ink);border-radius:4px;background:var(--surface);color:var(--ink);font:inherit;font-size:13px;font-weight:700;cursor:pointer;text-align:left}
+.cbjnav button:disabled{opacity:.5;cursor:default}
+.cbjnav button:not(:disabled):hover{background:color-mix(in srgb, var(--ink) 6%, var(--surface))}
+.cbjback{align-self:flex-start;padding:0;border:0;background:transparent;color:var(--accent);font:inherit;font-size:13px;font-weight:700;cursor:pointer}
+.cbjlog{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:4px}
+.cbjlog li{display:grid;grid-template-columns:18px 1fr auto;align-items:center;gap:8px;padding:8px 10px;border:1.5px solid var(--ink);border-radius:4px;font-size:13px}
+.cbjlog li .mark{font-weight:700;text-align:center}
+.cbjlog li.ok .mark{color:var(--good)}
+.cbjlog li.miss .mark{color:var(--bad)}
 .cbagelist{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:6px;width:100%}
 .cbagerow{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border:1.5px solid var(--ink);border-radius:4px;background:var(--surface)}
 .cbagerow-top{display:grid;grid-template-columns:28px 1fr auto;align-items:center;gap:10px}
@@ -2388,6 +2439,47 @@ a.btn.primary{color:var(--bg)}
   60%{opacity:1}
   100%{transform:translate(0,0);opacity:1}
 }
+/* Mode-rule glyphs (T-0461) */
+.howto-glyph .hgcards{display:flex;flex-direction:column;gap:4px;width:72px}
+.howto-glyph .hgcard{position:relative;display:flex;align-items:center;justify-content:flex-end;height:16px;padding:0 3px;border:1.3px solid var(--ink);border-radius:3px;background:var(--surface);box-shadow:1.5px 1.5px 0 var(--ink);overflow:hidden}
+.howto-glyph .hgcard > i{position:absolute;left:5px;top:6px;width:28px;height:3px;border-radius:2px;background:var(--line)}
+.howto-glyph .hgcard.fill > i{background:var(--ink);animation:hgGrow 2.4s ease-in-out infinite}
+.howto-glyph .hgcard b{position:relative;min-width:14px;height:10px;padding:0 2px;border-radius:5px;background:var(--ink);color:var(--surface);font-family:var(--mono);font-size:7.5px;line-height:10px;text-align:center}
+.howto-glyph .hgcard b.urgent{background:var(--bad);color:#fff;animation:hgPulse 1.2s ease-in-out infinite}
+.howto-glyph .hglevel{display:flex;flex-direction:column;align-items:center;gap:5px;padding:7px 12px;border:1.5px solid var(--ink);border-radius:4px;background:var(--surface);box-shadow:2px 2px 0 var(--ink);font-family:var(--mono);font-size:13px}
+.howto-glyph .hglevel .pips{display:flex;gap:3px}
+.howto-glyph .hglevel .pips i{width:7px;height:7px;border:1.3px solid var(--ink);border-radius:50%;animation:hgPip 3s steps(1) infinite}
+.howto-glyph .hglevel .pips i:nth-child(2){animation-delay:.6s}
+.howto-glyph .hglevel .pips i:nth-child(3){animation-delay:1.2s}
+.howto-glyph .hglives{display:flex;flex-direction:column;align-items:center;gap:8px;width:60px}
+.howto-glyph .hglives .hgcard{width:100%;box-sizing:border-box}
+.howto-glyph .hglives .sq{display:flex;gap:5px}
+.howto-glyph .hglives .sq i{width:11px;height:11px;box-sizing:border-box;border:1.5px solid var(--ink);border-radius:2px;box-shadow:1.5px 1.5px 0 var(--ink)}
+.howto-glyph .hglives .sq i.on{background:var(--ink)}
+.howto-glyph .hglives .sq i.out{animation:hgOut 2.4s ease-in-out infinite}
+.howto-glyph .hgnew{display:flex;gap:12px;align-items:flex-end}
+.howto-glyph .hgnew .col{display:flex;flex-direction:column;align-items:center;gap:4px}
+.howto-glyph .hgnew .col.dim{opacity:.55}
+.howto-glyph .hgnew .pts{font-family:var(--mono);font-size:9px;font-weight:700}
+.howto-glyph .hgnew .pts.big{font-size:12px;color:var(--good)}
+.howto-glyph .hgnew .tag{font-family:var(--mono);font-size:7.5px;text-transform:uppercase;letter-spacing:.06em}
+.howto-glyph .hgpop{animation:howtoFuse 1.8s ease-in-out infinite}
+.howto-glyph .hglist{display:flex;flex-direction:column;gap:4px}
+.howto-glyph .hglist .row{display:flex;align-items:center;gap:6px}
+.howto-glyph .hglist .row i{width:24px;height:3px;border-radius:2px;background:var(--line);animation:howtoTick 2.4s ease-in-out infinite alternate;animation-delay:inherit}
+.howto-glyph .hgbonus{display:flex;gap:5px}
+.howto-glyph .hgbonus .d{display:grid;place-items:center;width:18px;height:18px;border:1.5px dashed var(--ink);border-radius:2px;font-family:var(--mono);font-size:11px;font-weight:700}
+.howto-glyph .hgchain{display:flex;align-items:center;gap:4px}
+.howto-glyph .hgchain .ar{font-weight:700;font-size:12px}
+.howto-glyph .hgchain .x{margin-left:4px;padding:2px 5px;border:1.3px solid var(--ink);border-radius:3px;background:var(--good);box-shadow:1.5px 1.5px 0 var(--ink);font-family:var(--mono);font-size:10px;font-weight:800;animation:howtoFuse 1.6s ease-in-out infinite}
+.howto-glyph .hgturns{display:flex;flex-direction:column;align-items:center;padding:6px 12px;border:1.5px solid var(--ink);border-radius:4px;background:var(--surface);box-shadow:2px 2px 0 var(--ink);font-family:var(--mono)}
+.howto-glyph .hgturns b{font-size:18px;line-height:1}
+.howto-glyph .hgturns span{font-size:8px;text-transform:uppercase;letter-spacing:.06em}
+@keyframes hgGrow{0%{width:6px}70%,100%{width:40px}}
+@keyframes hgPulse{50%{transform:scale(1.15)}}
+@keyframes hgPip{0%{background:transparent}33%{background:var(--ink)}100%{background:var(--ink)}}
+@keyframes hgOut{0%,40%{background:var(--ink)}60%,100%{background:transparent}}
+@media (prefers-reduced-motion: reduce){.howto-glyph [class^="hg"] *,.howto-glyph .hgpop{animation:none!important}.howto-glyph .hglevel .pips i:not(:last-child){background:var(--ink)}.howto-glyph .hglives .sq i.out{background:transparent}}
 @keyframes howtoFuse{
   0%{transform:scale(1)}
   40%{transform:scale(1.14);filter:brightness(1.1)}

@@ -2,16 +2,24 @@ import React from "react";
 import type { GameState } from "@/combine/engine";
 import { chapterIndex, chapterThreshold } from "@/combine/progression";
 import type { ThemeBundle } from "@/combine/types";
+import { MISSIONS_PER_LEVEL, START_LIVES, missionLabel, missionReward, turnsLeft } from "@/combine/missions";
+import { cap } from "@/lib/taxonomy";
 
 export function ChapterBar({
   state,
-  bundle: _bundle,
+  bundle,
   onAges,
 }: {
   state: GameState;
   bundle: ThemeBundle;
+  /** Opens the Journey sheet (missions + discoveries in endless). */
   onAges: () => void;
 }) {
+  // Endless with missions (T-0458): the level + three mission cards
+  // replace the chapter bar.
+  if (state.missions) {
+    return <MissionStrip state={state} bundle={bundle} onAges={onAges} />;
+  }
   // Daily with a manifest reads manifest progress, not chapter progression
   // — the manifest is what ends the run, so chapters would be noise.
   // Legacy daily (null manifest) falls through to the endless path.
@@ -86,6 +94,71 @@ export function ChapterBar({
           </span>
         </span>
       </button>
+    </div>
+  );
+}
+
+/** Lives as small ink squares (T-0459). Shared with the run sheet. */
+export function LivesMeter({ lives }: { lives: number }) {
+  return (
+    <span className="cblives" aria-hidden="true">
+      {Array.from({ length: START_LIVES }, (_, i) => (
+        <i key={i} className={i < lives ? "on" : undefined} />
+      ))}
+    </span>
+  );
+}
+
+/** Turns left before a mission costs a life (T-0459). */
+export const URGENT_TURNS = 5;
+
+function MissionStrip({
+  state,
+  bundle,
+  onAges,
+}: {
+  state: GameState;
+  bundle: ThemeBundle;
+  onAges: () => void;
+}) {
+  const missions = state.missions ?? [];
+  const level = state.chapter + 1;
+  const lives = state.lives;
+  return (
+    <div className="cbmissions" data-tour="chapter">
+      <button
+        type="button"
+        className="cbmlevel"
+        onClick={onAges}
+        aria-label={`Level ${level}.${lives != null ? ` ${lives} of ${START_LIVES} lives.` : ""} ${MISSIONS_PER_LEVEL - state.levelProgress} missions to the next level. Tap for details.`}
+      >
+        <b>Lv {level}</b>
+        {lives != null && <LivesMeter lives={lives} />}
+      </button>
+      {missions.map((m) => {
+        const label = cap(missionLabel(m, bundle));
+        const left = turnsLeft(m, state.moves);
+        const urgent = left != null && left <= URGENT_TURNS;
+        return (
+          <button
+            key={m.id}
+            type="button"
+            className="cbmission"
+            onClick={onAges}
+            aria-label={`Mission: ${label}. ${m.have} of ${m.need}.${left != null ? ` ${left} turns left.` : ""} Reward ${missionReward(m)}. Tap for details.`}
+          >
+            <span className="t">
+              {label}
+              {m.need > 1 && <em> {m.have}/{m.need}</em>}
+            </span>
+            {left != null && (
+              <span className={`cbmturns${urgent ? " urgent" : ""}`} aria-hidden="true">
+                {left}
+              </span>
+            )}
+          </button>
+        );
+      })}
     </div>
   );
 }

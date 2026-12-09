@@ -31,13 +31,13 @@ export function DailyNoticeToast({
   notice,
   onDismiss,
 }: {
-  notice: { title: string; body: string };
+  notice: { title: string; body: string; kicker?: string };
   onDismiss: () => void;
 }) {
   return (
     <div className="cbdisc cbagepromo" role="status" onClick={onDismiss}>
       <div className="cbagebody">
-        <span className="k">Daily · tap to close</span>
+        <span className="k">{notice.kicker ?? "Daily"} · tap to close</span>
         <b>{notice.title}</b>
         <p>{notice.body}</p>
       </div>
@@ -47,9 +47,12 @@ export function DailyNoticeToast({
 
 export function ChapterToast({
   toast,
+  levels = false,
   bundle: _bundle,
   onDismiss,
 }: {
+  /** Endless with missions (T-0458): chapters are levels. */
+  levels?: boolean;
   toast: {
     chapter: number;
     sample: string[];
@@ -75,9 +78,13 @@ export function ChapterToast({
     >
       <span className="cbagesweep" aria-hidden="true" />
       <div className="cbagebody">
-        <span className="k">New chapter · tap to close</span>
-        <b>Chapter {toast.chapter + 1}</b>
-        <p>New tiles will start turning up in your tray. Keep discovering.</p>
+        <span className="k">{levels ? "Level up" : "New chapter"} · tap to close</span>
+        <b>{levels ? "Level" : "Chapter"} {toast.chapter + 1}</b>
+        <p>
+          {levels
+            ? "Three missions done. Your hold has grown."
+            : "New tiles will start turning up in your tray. Keep discovering."}
+        </p>
         {grantBits.length > 0 && (
           <p className="cbagegrants">Replenished: +{grantBits.join(", +")}.</p>
         )}

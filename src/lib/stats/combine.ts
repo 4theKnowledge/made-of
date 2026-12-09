@@ -1,6 +1,7 @@
 // Pure aggregators over the user's Combine discovery rows and finished-run
 // session rows (one per completed game).
 
+import { SCORE_SEASON } from "@/combine/score-season";
 import type { Tier } from "@/db/schema";
 
 export type CombineScope = "endless" | "daily";
@@ -31,6 +32,8 @@ export type CombineRunResult = {
    *  endless/daily split) is also read as endless. Used to split stats so
    *  Fast doesn't share a best-score bucket with the classic reducer. */
   mode?: "endless" | "daily" | "fast" | "classic";
+  /** Endless score season (T-0459). Absent = season 1 (before missions). */
+  scoreSeason?: number;
 };
 
 export type CombineRun = {
@@ -79,6 +82,9 @@ export type CombineStats = {
   // because Fast is a different game — pair-dense scoring — and bundling
   // them hides the Fast surface entirely.
   bestByFastTheme: Record<string, CombineThemeBest>;
+  /** Endless bests from earlier score seasons (T-0459), keyed by theme.
+   *  Kept as history; they don't count toward `bestScoreEver`. */
+  legacyBestByTheme: Record<string, CombineThemeBest>;
   totalRuns: number;
   bestScoreEver: number;
   // Combine is a high-score game — the collection is a progression aid
@@ -123,14 +129,18 @@ export function computeCombineStats(
 
   const bestByTheme: Record<string, CombineThemeBest> = {};
   const bestByFastTheme: Record<string, CombineThemeBest> = {};
+  const legacyBestByTheme: Record<string, CombineThemeBest> = {};
   let bestScoreEver = 0;
   let totalScoreEver = 0;
 
   for (const run of runs) {
     const { score } = run.result;
     totalScoreEver += score;
-    if (score > bestScoreEver) bestScoreEver = score;
-    const bucket = run.result.mode === "fast" ? bestByFastTheme : bestByTheme;
+    const mode = run.result.mode;
+    const endless = mode == null || mode === "endless" || mode === "classic";
+    const legacy = endless && (run.result.scoreSeason ?? 1) < SCORE_SEASON;
+    if (!legacy && score > bestScoreEver) bestScoreEver = score;
+    const bucket = legacy ? legacyBestByTheme : mode === "fast" ? bestByFastTheme : bestByTheme;
     const prev = bucket[run.ref];
     if (!prev) {
       bucket[run.ref] = { bestScore: score, totalRuns: 1, totalScore: score };
@@ -154,6 +164,7 @@ export function computeCombineStats(
     latest,
     bestByTheme,
     bestByFastTheme,
+    legacyBestByTheme,
     totalRuns: runs.length,
     bestScoreEver,
     totalScoreEver,

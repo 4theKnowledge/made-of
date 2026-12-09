@@ -74,8 +74,12 @@ export function GameOverCard({
 }) {
   // Chapter the player ended at, computed from their cumulative finds so
   // the summary can say "Chapter 3" regardless of mid-game state drift.
-  const endChapter = chapterIndex(state.found.length) + 1;
-  const progressionLabel = `Chapter ${endChapter}`;
+  // Endless with missions (T-0458): the level is `state.chapter`.
+  const levels = state.missions != null;
+  const endChapter = levels ? state.chapter + 1 : chapterIndex(state.found.length) + 1;
+  const progressionLabel = levels
+    ? `Level ${endChapter} with ${state.missionsDone} mission${state.missionsDone === 1 ? "" : "s"} done`
+    : `Chapter ${endChapter}`;
   const newBest = state.newBest;
   // Manifest-win for daily runs (T-0244). A run "won" when the engine
   // ended the run with every manifest item found; a board-clog ends
@@ -252,7 +256,9 @@ export function GameOverCard({
               : `Daily stopped · ${state.daily}`
             : state.daily
               ? `Daily game · ${state.daily}`
-              : "Board full"}
+              : state.lives === 0
+                ? "Out of lives"
+                : "Board full"}
         </span>
         <b className="big">{state.score.toLocaleString("en")}</b>
         <span className="sub">
@@ -322,8 +328,8 @@ export function GameOverCard({
                 <span>things made</span>
               </div>
               <div>
-                <b>{endChapter}</b>
-                <span>chapter reached</span>
+                <b>{levels ? state.missionsDone : endChapter}</b>
+                <span>{levels ? "missions done" : "chapter reached"}</span>
               </div>
               <div>
                 <b>{state.found.length}</b>
