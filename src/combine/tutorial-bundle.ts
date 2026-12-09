@@ -45,6 +45,8 @@ export const TUTORIAL_ITEMS: readonly TutItem[] = [
   { slug: "cheese", tier: "P", kind: "food", fact: "About 10 litres of milk go into each kilogram of hard cheese." },
   { slug: "oven", tier: "P", kind: "tool", fact: "Ovens bake by surrounding food with hot air and radiating heat." },
   { slug: "cake", tier: "P", kind: "food", fact: "Baking powder, invented in the 1840s, replaced hours of beating air into the batter." },
+  { slug: "cocoa", tier: "M", kind: "food", fact: "Cocoa beans grow in pods on the trunk of the cacao tree, not on its branches." },
+  { slug: "chocolate", tier: "P", kind: "food", fact: "For most of its history chocolate was a drink; the first chocolate bar was made in 1847." },
   // Fillers: real items with no recipe in this bundle. Lessons use them to
   // keep the tray from emptying (which would re-deal or end the run).
   { slug: "apple", tier: "M", kind: "food", fact: "An apple floats because about a quarter of it is air." },
@@ -60,6 +62,9 @@ export const TUTORIAL_RECIPES: readonly (readonly string[])[] = [
   ["cream", "milk"],
   ["latte", "coffee", "milk"],
   ["cheese", "milk", "salt"],
+  // Chapters lesson: a recipe used nowhere else, so the tenth discovery is
+  // plainly new (T-0447).
+  ["chocolate", "cocoa", "sugar"],
   // The big one (Chains lesson): six ingredients in a winding chain.
   ["cake", "flour", "sugar", "egg", "butter", "milk", "oven"],
 ];

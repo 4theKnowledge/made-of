@@ -268,23 +268,25 @@ export const LESSONS: readonly Lesson[] = [
   {
     id: "chapters",
     title: "Chapters",
-    // Nine discoveries already made, so the pasta is the tenth: the
-    // chapter-up (toast, helper top-up, fresh tray) is the real one.
+    // Nine discoveries already made, so the chocolate is the tenth: the
+    // chapter-up (toast, helper top-up, fresh tray) is the real one. The
+    // tenth is a recipe the tutorial uses nowhere else, so it reads as new
+    // (playtest, T-0447: remaking pasta felt like it shouldn't count).
     setup: {
-      board: { 14: "egg" },
-      tray: ["flour", "apple", "tomato"],
+      board: { 14: "cocoa" },
+      tray: ["sugar", "apple", "tomato"],
       script: ["apple", "tomato", "apple"],
-      found: ["lemonade", "latte", "cheese", "butter", "cream", "lemon", "sugar", "water", "milk"],
+      found: ["pasta", "lemonade", "latte", "cheese", "butter", "cream", "lemon", "water", "milk"],
     },
     steps: [
       {
-        tip: "Some modes, like Endless, are split into chapters. You move up a chapter by discovering new things.",
+        tip: "Some modes are split into chapters. Discover new recipes to move up; remaking one doesn't count.",
         next: "Next",
       },
       {
-        tip: "You've made nine new things so far. Put the flour next to the egg for your tenth.",
-        hl: (s) => ({ tray: traySlot(s, "flour"), board: emptyAround(s, "egg") }),
-        allow: placeOnly("flour", (s) => emptyAround(s, "egg")),
+        tip: "You've discovered nine recipes so far. Put the sugar next to the cocoa to discover a tenth.",
+        hl: (s) => ({ tray: traySlot(s, "sugar"), board: emptyAround(s, "cocoa") }),
+        allow: placeOnly("sugar", (s) => emptyAround(s, "cocoa")),
         done: (s) => s.chapter >= 1,
       },
       {
@@ -390,7 +392,7 @@ export const LESSONS: readonly Lesson[] = [
     },
     steps: [
       {
-        tip: "Tiles that sit unused too long crumble away. The number shows how many turns they have left.",
+        tip: "Tiles left unused crumble away. A countdown appears in a tile's last 3 turns.",
         spot: "board",
         hl: () => ({ board: [14, 16] }),
         next: "Next",
@@ -624,6 +626,25 @@ export function tutorialAllows(pos: TutorialPos, a: Action, s: GameState): boole
   if (s.choosing && (a.type === "choose" || a.type === "cancel-choice")) return true;
   const step = currentStep(pos);
   return !!step?.allow?.(a, s);
+}
+
+/** Where "back to step `wanted`" lands in a lesson (T-0447). Going back
+ *  restores the board as it was when that step began, but closes every
+ *  menu and mode, so it moves further back while:
+ *   - the target waits for the discovery card to close (with the card
+ *     already gone, it would skip itself straight away), or
+ *   - the step before it opened something the target relies on (Helpers,
+ *     a mode, a sheet); the player redoes that step instead. */
+export function backTarget(lesson: number, wanted: number): number {
+  const steps = LESSONS[lesson]?.steps ?? [];
+  let k = Math.max(0, Math.min(wanted, steps.length - 1));
+  while (k > 0) {
+    const sig = steps[k].signal;
+    const prevSig = steps[k - 1].signal;
+    if (sig === "discovery-closed" || (prevSig && prevSig !== "discovery-closed")) k--;
+    else break;
+  }
+  return k;
 }
 
 /** Step index after `s`: moves past every `done` step whose test passes.

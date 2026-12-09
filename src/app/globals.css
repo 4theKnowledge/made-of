@@ -3722,11 +3722,20 @@ a.btn.primary{color:var(--bg)}
 .cbtut-coach-list .n{display:inline-grid;place-items:center;width:22px;height:22px;flex:none;border:1.5px solid var(--ink);border-radius:50%;font-family:var(--mono);font-size:11px;font-weight:400}
 .cbtut-coach-list button.on .n{background:var(--accent);border-color:var(--accent);color:var(--bg)}
 .cbtut-coach-list em{margin-left:auto;font-style:normal;font-family:var(--mono);font-size:10px;letter-spacing:.06em;text-transform:uppercase;color:var(--muted)}
-.cbtut-coach-dots{display:flex;gap:4px;margin-left:auto;flex:none}
-@media (max-width:360px){.cbtut-coach-dots{display:none}.cbtut-coach-lessons{margin-left:auto}}
-.cbtut-coach-dots i{width:6px;height:6px;border-radius:50%;border:1.5px solid var(--ink);box-sizing:border-box;opacity:.35}
-.cbtut-coach-dots i.done{background:var(--ink);opacity:.35}
+.cbtut-coach-nav{display:flex;align-items:center;gap:2px;margin-left:auto;flex:none}
+.cbtut-coach-dots{display:flex;align-items:center;gap:0}
+@media (max-width:360px){.cbtut-coach-dots{display:none}}
+.cbtut-coach-dots i,.cbtut-coach-dots button{display:block;width:6px;height:6px;border-radius:50%;border:1.5px solid var(--ink);box-sizing:border-box;opacity:.35;margin:0 2px;padding:0;background:none}
 .cbtut-coach-dots i.on{background:var(--accent);opacity:1}
+/* Finished steps are buttons (T-0447): back to that step. The ::before
+   widens the tap target without moving the dots. */
+.cbtut-coach-dots button.done{position:relative;background:var(--ink);cursor:pointer}
+.cbtut-coach-dots button.done::before{content:"";position:absolute;inset:-9px -3px}
+.cbtut-coach-dots button.done:hover,.cbtut-coach-dots button.done:focus-visible{opacity:.8}
+.cbtut-coach-back{display:grid;place-items:center;width:24px;height:24px;padding:0;border:0;background:none;color:var(--ink);cursor:pointer;border-radius:4px}
+.cbtut-coach-back svg{width:14px;height:14px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}
+.cbtut-coach-back:disabled{opacity:.25;cursor:default}
+.cbtut-coach-back:not(:disabled):hover{background:color-mix(in srgb,var(--ink) 8%,transparent)}
 .cbtut-coach .cbtut-overlay-close{position:static;flex:none;margin-right:-4px}
 .cbtut-coach .cbtut-overlay-body{font-size:14.5px;line-height:1.4}
 .cbtut-coach-actions{display:flex;justify-content:flex-end;gap:8px;margin-top:8px}

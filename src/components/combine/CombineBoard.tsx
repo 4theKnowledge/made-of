@@ -55,6 +55,7 @@ import {
   type TutorialPos,
   type TutorialSignal,
   advanceStep,
+  backTarget,
   currentStep,
   hasSeenTutorialLocal,
   lessonState,
@@ -2972,8 +2973,39 @@ export function CombineBoard({
     }
     endTutorial(true);
   }, [tut, state, resetTutUi, endTutorial]);
+  // Back within a lesson (T-0447): the board as it was when each step of
+  // the current lesson began, so going back undoes the moves since.
+  // Reducer states are never mutated, so keeping references is safe.
+  const tutSnaps = useRef<{ lesson: number; byStep: Map<number, GameState> } | null>(null);
+  useEffect(() => {
+    if (!tut) {
+      tutSnaps.current = null;
+      return;
+    }
+    if (!tutSnaps.current || tutSnaps.current.lesson !== tut.lesson) {
+      tutSnaps.current = { lesson: tut.lesson, byStep: new Map() };
+    }
+    const snaps = tutSnaps.current.byStep;
+    if (!snaps.has(tut.step)) snaps.set(tut.step, state);
+  }, [tut, state]);
+  const tutBack = useCallback(
+    (wanted: number) => {
+      if (!tut || wanted >= tut.step) return;
+      const snaps = tutSnaps.current;
+      if (!snaps || snaps.lesson !== tut.lesson) return;
+      const k = backTarget(tut.lesson, wanted);
+      const snap = snaps.byStep.get(k);
+      if (!snap) return;
+      for (const step of [...snaps.byStep.keys()]) if (step > k) snaps.byStep.delete(step);
+      resetTutUi();
+      setState(snap);
+      setTut({ lesson: tut.lesson, step: k });
+    },
+    [tut, resetTutUi],
+  );
   const tutJump = useCallback(
     (i: number) => {
+      tutSnaps.current = null;
       // Replaying from a lesson's last step counts it as finished.
       if (tut && tut.step === LESSONS[tut.lesson].steps.length - 1) {
         setTutDone((d) => new Set(d).add(tut.lesson));
@@ -3780,6 +3812,7 @@ export function CombineBoard({
           }
           onNext={tutNext}
           onJump={tutJump}
+          onBack={tutBack}
           completed={tutDone}
           onExit={() => endTutorial(false)}
         />

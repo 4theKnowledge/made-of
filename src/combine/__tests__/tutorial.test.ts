@@ -9,6 +9,7 @@ import { makeRng } from "../rng";
 import {
   LESSONS,
   advanceStep,
+  backTarget,
   currentStep,
   lessonState,
   resolveTip,
@@ -195,6 +196,26 @@ describe("lessons", () => {
     expect(s.found).toEqual([T("pasta"), T("lemonade")]);
   });
 
+  it("back: lands on a step that works with every menu closed", () => {
+    const crumble = idx("crumble");
+    // Step 2 (tap the lemon) needs Shore mode from step 1: back goes to 1.
+    expect(backTarget(crumble, 2)).toBe(1);
+    expect(backTarget(crumble, 1)).toBe(1);
+    expect(backTarget(crumble, 0)).toBe(0);
+    for (let l = 0; l < LESSONS.length; l++) {
+      const steps = LESSONS[l].steps;
+      for (let k = 0; k < steps.length; k++) {
+        const t = backTarget(l, k);
+        expect(t).toBeLessThanOrEqual(k);
+        if (t > 0) {
+          expect(steps[t].signal).not.toBe("discovery-closed");
+          const prev = steps[t - 1].signal;
+          expect(!prev || prev === "discovery-closed").toBe(true);
+        }
+      }
+    }
+  });
+
   it("chapters: the tenth discovery opens chapter 2", () => {
     expect(idx("chapters")).toBe(idx("spotting") + 1);
     const s = finishes(idx("chapters"), [
@@ -205,6 +226,7 @@ describe("lessons", () => {
     ]);
     expect(s.chapter).toBe(1);
     expect(s.found).toHaveLength(10);
+    expect(s.found).toContain(T("chocolate"));
   });
 
   it("glowing squares: right after chains; flour by either egg makes pasta", () => {

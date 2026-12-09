@@ -29,6 +29,7 @@ export function TutorialOverlay({
   paused = false,
   onNext,
   onJump,
+  onBack,
   completed,
   onExit,
   dock = null,
@@ -45,6 +46,9 @@ export function TutorialOverlay({
   onNext: () => void;
   /** Start lesson `i` from the top (also used to replay the current one). */
   onJump: (i: number) => void;
+  /** Go back to an earlier step of this lesson (T-0447). The board lands
+   *  on the nearest step that works from a fresh board (see backTarget). */
+  onBack: (step: number) => void;
   /** Lessons the player has finished, for ticks in the lesson list. */
   completed: ReadonlySet<number>;
   onExit: () => void;
@@ -138,15 +142,39 @@ export function TutorialOverlay({
         <span className="cbtut-coach-lesson">
           {pos.lesson + 1}/{LESSONS.length} · {lesson.title}
         </span>
-        <span className="cbtut-coach-dots" aria-hidden="true">
-          {lesson.steps.map((_, i) => (
-            <i
-              key={i}
-              className={
-                i < pos.step ? "done" : i === pos.step ? "on" : undefined
-              }
-            />
-          ))}
+        <span className="cbtut-coach-nav">
+          <button
+            type="button"
+            className="cbtut-coach-back"
+            onClick={() => onBack(pos.step - 1)}
+            disabled={pos.step === 0}
+            aria-label="Previous step"
+            title="Previous step"
+          >
+            <svg viewBox="0 0 16 16" aria-hidden="true">
+              <path d="M10 3.5 5.5 8l4.5 4.5" />
+            </svg>
+          </button>
+          <span className="cbtut-coach-dots">
+            {lesson.steps.map((_, i) =>
+              i < pos.step ? (
+                <button
+                  key={i}
+                  type="button"
+                  className="done"
+                  onClick={() => onBack(i)}
+                  aria-label={`Back to step ${i + 1} of ${lesson.steps.length}`}
+                  title={`Step ${i + 1}`}
+                />
+              ) : (
+                <i
+                  key={i}
+                  className={i === pos.step ? "on" : undefined}
+                  aria-label={i === pos.step ? `Step ${i + 1} of ${lesson.steps.length}` : undefined}
+                />
+              ),
+            )}
+          </span>
         </span>
         <button
           type="button"

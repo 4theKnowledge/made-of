@@ -272,3 +272,4 @@
 {"id": "C-0272", "ts": "2026-12-09T06:57:08Z", "kind": "feature", "summary": "Admin: Test emails page previews the daily reminder and sign-in emails and sends test copies to any address.", "refs": {"task": "T-0444"}}
 {"id": "C-0273", "ts": "2026-12-09T07:00:26Z", "kind": "fix", "summary": "Fixed a flaky anon-session test that failed about 1 run in 64.", "refs": {"task": "T-0445"}}
 {"id": "C-0274", "ts": "2026-12-09T07:07:09Z", "kind": "feature", "summary": "The daily-not-played dot now clears when a signed-in player finished the daily on another device.", "refs": {"task": "T-0446"}}
+{"id": "C-0275", "ts": "2026-12-09T07:15:40Z", "kind": "feature", "summary": "Tutorial: back arrow and clickable step dots to revisit earlier steps; chapters lesson uses a new recipe (chocolate) for the tenth discovery; clearer crumbling copy.", "refs": {"task": "T-0447"}}
