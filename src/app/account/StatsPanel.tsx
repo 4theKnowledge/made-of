@@ -43,18 +43,19 @@ function Stat({ label, value, hint }: { label: string; value: string; hint?: str
 }
 
 export function StatsPanel({ stats }: { stats: AccountStats }) {
-  const { craft, combine } = stats;
+  const { craft, combine, link } = stats;
 
   const nothingYet =
     (CRAFT_PAUSED ? true : craft.totalSolves === 0) &&
     combine.totalDiscovered === 0 &&
     combine.totalRuns === 0 &&
-    combine.completions.length === 0;
+    combine.completions.length === 0 &&
+    link.played === 0;
   if (nothingYet) {
     return (
       <p style={{ color: "var(--muted)", margin: 0 }}>
-        No stats yet. Play <Link href="/combine">Combine</Link> and your
-        personal bests will show up here.
+        No stats yet. Play <Link href="/combine">Combine</Link> or{" "}
+        <Link href="/link">Link</Link> and your personal bests will show up here.
       </p>
     );
   }
@@ -206,6 +207,48 @@ export function StatsPanel({ stats }: { stats: AccountStats }) {
           </div>
         )}
       </div>
+
+      {link.played > 0 && (
+        <div>
+          <div
+            style={{
+              display: "flex",
+              alignItems: "baseline",
+              justifyContent: "space-between",
+              gap: 12,
+              margin: "0 0 10px",
+            }}
+          >
+            <h4 style={{ margin: 0, fontSize: 14, letterSpacing: "0.04em", textTransform: "uppercase", color: "var(--muted)" }}>
+              Link
+            </h4>
+            <span style={{ display: "flex", gap: 16, fontSize: 13 }}>
+              <Link href="/leaderboard?game=link">Leaderboard →</Link>
+            </span>
+          </div>
+          <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit, minmax(130px, 1fr))", gap: 16 }}>
+            <Stat
+              label="Solved"
+              value={String(link.solved)}
+              hint={`of ${link.played} daily${link.played === 1 ? "" : "s"} played`}
+            />
+            <Stat label="Current streak" value={String(link.currentStreak)} hint={`best ${link.bestStreak}`} />
+            <Stat label="At par" value={String(link.atPar)} />
+            <Stat label="No hints" value={String(link.noHints)} />
+            <Stat
+              label="Average"
+              value={
+                link.avgOverPar == null
+                  ? "—"
+                  : link.avgOverPar <= 0
+                    ? "par"
+                    : `+${link.avgOverPar.toFixed(1)}`
+              }
+              hint="moves over par"
+            />
+          </div>
+        </div>
+      )}
     </div>
   );
 }

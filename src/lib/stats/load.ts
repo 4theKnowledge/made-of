@@ -17,10 +17,13 @@ import {
   type CraftRow,
   type CraftStats,
 } from "./craft";
+import { computeLinkStats, type LinkRow, type LinkStats } from "./link";
+import { utcDayKey } from "@/combine/rng";
 
 export type AccountStats = {
   craft: CraftStats;
   combine: CombineStats;
+  link: LinkStats;
 };
 
 export async function loadAccountStats(userId: string): Promise<AccountStats> {
@@ -138,7 +141,13 @@ export async function loadAccountStats(userId: string): Promise<AccountStats> {
     completions,
   );
 
-  return { craft, combine };
+  const linkRows = await db
+    .select({ ref: schema.progress.ref, result: schema.progress.result })
+    .from(schema.progress)
+    .where(and(eq(schema.progress.userId, userId), eq(schema.progress.kind, "link")));
+  const link = computeLinkStats(linkRows as LinkRow[], utcDayKey(new Date()));
+
+  return { craft, combine, link };
 }
 
 function isCombineRunResult(v: unknown): v is CombineRunResult {
