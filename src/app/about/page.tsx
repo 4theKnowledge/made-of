@@ -11,6 +11,7 @@ import { eq } from "drizzle-orm";
 import { TIER, TIER_ORDER, cap } from "@/lib/taxonomy";
 import { REL, RORDER } from "@/lib/rel";
 import type { LinkType, Confidence, Tier } from "@/db/schema";
+import { LINK_PAUSED } from "@/graph/link-live";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 3600;
@@ -199,6 +200,18 @@ export default async function AboutPage() {
               Play Combine
             </Link>
           </article>
+          {LINK_PAUSED ? null : (
+            <article className="feat">
+              <h3>Link</h3>
+              <p>
+                A new puzzle each day: get from one thing to another through
+                what each is made of, in as few moves as you can.
+              </p>
+              <Link className="btn" href="/link" style={{ alignSelf: "flex-start" }}>
+                Play today&rsquo;s Link
+              </Link>
+            </article>
+          )}
           <article className="feat">
             <h3>Explore</h3>
             <p>

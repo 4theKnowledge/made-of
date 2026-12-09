@@ -1,5 +1,6 @@
 import type { MetadataRoute } from "next";
 import { getLiveSnapshot } from "@/graph/live";
+import { LINK_PAUSED } from "@/graph/link-live";
 
 /**
  * Sitemap: every live item page, plus static entry points. Canaries are
@@ -33,6 +34,16 @@ export default async function sitemap(): Promise<MetadataRoute.Sitemap> {
       changeFrequency: "weekly",
       priority: 0.9,
     },
+    ...(LINK_PAUSED
+      ? []
+      : [
+          {
+            url: `${BASE_URL}/link`,
+            lastModified: now,
+            changeFrequency: "daily" as const,
+            priority: 0.8,
+          },
+        ]),
     {
       url: `${BASE_URL}/leaderboard`,
       lastModified: now,

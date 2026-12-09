@@ -7,6 +7,7 @@ import { AuthNavLink } from "./AuthNavLink";
 import { NavDrawerMenu } from "./NavDrawerMenu";
 import { useDailyPending } from "@/components/combine/useDailyPending";
 import { useLinkDailyPending } from "@/components/link/useLinkDailyPending";
+import { LINK_PAUSED } from "@/graph/link-live";
 import { ResponsiveSheet } from "./ResponsiveSheet";
 import { ThemeToggle } from "./ThemeToggle";
 
@@ -35,6 +36,7 @@ function buildGroups(exploreHref: string): NavGroup[] {
       label: "Play",
       links: [
         { href: "/combine", label: "Combine", key: "combine" },
+        ...(LINK_PAUSED ? [] : [{ href: "/link", label: "Link", key: "link" as const }]),
         { href: "/leaderboard", label: "Leaderboard", key: "leaderboard" },
       ],
     },

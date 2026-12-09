@@ -4,6 +4,7 @@ import { getLiveSnapshot } from "@/graph/live";
 import { Header } from "@/components/common/Header";
 import { Footer } from "@/components/common/Footer";
 import { getDb, schema } from "@/db/client";
+import { LINK_PAUSED } from "@/graph/link-live";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 3600;
@@ -36,7 +37,9 @@ export default async function PricingPage() {
           <p>
             Every Made Of game is free to play, with no ads. Each one is
             built on the same knowledge base and shares the same evidence.
-            Combine is the one to play today, with more games on the way.
+            {LINK_PAUSED
+              ? "Combine is the one to play today, with more games on the way."
+              : "Combine and the daily Link puzzle are the ones to play today, with more games on the way."}
             Patrons back the project and get early access, extra
             collections and deeper stats across every game. Museums and
             foundations can sponsor sections of the map.
@@ -205,7 +208,7 @@ export default async function PricingPage() {
           <details>
             <summary>Will Made Of stay free?</summary>
             <p>
-              Yes. Combine, the Explore map and every future game stay
+              Yes. Combine{LINK_PAUSED ? "" : ", Link"}, the Explore map and every future game stay
               free to play for everyone. Sign-in is also free; a Patron
               subscription only adds extras on top.
             </p>
@@ -226,7 +229,7 @@ export default async function PricingPage() {
               Are there more games in the works?
             </summary>
             <p>
-              Yes. Combine is the one to play today, with more games
+              Yes. {LINK_PAUSED ? "Combine is the one" : "Combine and Link are the ones"} to play today, with more games
               planned on top of the same knowledge base. Patrons get
               early access as each one lands.
             </p>

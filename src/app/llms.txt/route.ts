@@ -1,4 +1,5 @@
 import { getLiveSnapshot } from "@/graph/live";
+import { LINK_PAUSED } from "@/graph/link-live";
 
 export const runtime = "nodejs";
 // Must run at request time: reads from Postgres via the snapshot loader.
@@ -27,6 +28,12 @@ export async function GET() {
     "> Everything is made of something. Made Of maps what things are made of, traced back to the big bang, with sourced evidence for every link.",
     "",
     "This file lists all public item pages. See https://llmstxt.org/ for the format.",
+    ...(LINK_PAUSED
+      ? []
+      : [
+          "",
+          `Games: Combine (${BASE_URL}/combine), a tile-combining game, and Link (${BASE_URL}/link), a daily puzzle linking two things through what they're made of.`,
+        ]),
     "",
     "## Items",
     "",

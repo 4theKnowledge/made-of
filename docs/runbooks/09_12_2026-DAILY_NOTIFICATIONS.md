@@ -34,6 +34,8 @@ For each eligible player, once per daily. Dailies roll over at each player's loc
 2. **Send at 10:00 local** (changed from the habit-based time in T-0440). The hourly cron sends any time from **10:00 to 12:59**, so one missed cron run doesn't lose the day. At 10:00 there are always 14 h of the daily left.
 3. **Never send twice** for the same `(user, kind, day_key)`: a unique row in `notification_sends` is written before the send.
 
+**Link (T-0477).** One email covers both dailies, with a box for each one the player hasn't opened. Link counts as opened once there's a `link_runs` row (any move or hint) or a `progress` row with `kind='link'` and `ref` = their day. The Link box names the day's start and goal and par (never the route) and links to `/link?src=email`. While `LINK_PAUSED` (`src/graph/link-live.ts`) is set, Link is left out entirely. The run still goes ahead if only one of the two dailies exists.
+
 Players who have already opened the daily by 10:00 never see an email. Players with no stored timezone are treated as UTC until their browser syncs one.
 
 Code: rules in `src/lib/notifications/timing.ts` (tested in `timing.test.ts`); the run in `src/lib/notifications/daily-reminder.ts`; the cron entry point `POST /api/internal/notifications/daily-reminder`.
@@ -48,7 +50,7 @@ Code: rules in `src/lib/notifications/timing.ts` (tested in `timing.test.ts`); t
 
 ### In-app
 
-A dot while `loadDailyDone(todayKey())` is false: on the Combine nav link, the phone menu button and its Combine row, and the in-game mode button (when not already in the daily); the Daily tile in the mode picker says "Not played today". Client-only (`src/components/combine/useDailyPending.ts`), works for anonymous players, no settings needed. It clears the moment the daily is finished (`DAILY_DONE_EVENT`).
+A dot while `loadDailyDone(todayKey())` is false: on the Combine nav link, the phone menu button and its Combine row, and the in-game mode button (when not already in the daily); the Daily tile in the mode picker says "Not played today". Client-only (`src/components/combine/useDailyPending.ts`), works for anonymous players, no settings needed. It clears the moment the daily is finished (`DAILY_DONE_EVENT`). Link has the same dot (`src/components/link/useLinkDailyPending.ts`, both built by `createDailyPendingHook`), shown only while Link is in the nav; it clears on `LINK_DONE_EVENT` or when `/api/link/daily/status` has a result.
 
 ### Push (later)
 

@@ -8,6 +8,7 @@ import { ThemeIcon, themeLabel, useThemeToggle } from "./ThemeToggle";
 /** Keys of the grouped nav links that get a row icon. */
 export type NavIconKey =
   | "combine"
+  | "link"
   | "leaderboard"
   | "explore"
   | "directory"
@@ -23,6 +24,13 @@ const ICONS: Record<NavIconKey, ReactNode> = {
     <>
       <path d="M4 4h6v6H4zM14 14h6v6h-6z" />
       <path d="M17 4v6M14 7h6" />
+    </>
+  ),
+  link: (
+    <>
+      <circle cx="5.5" cy="12" r="2.5" />
+      <circle cx="18.5" cy="12" r="2.5" />
+      <path d="M8 12h8M13 9l3 3-3 3" />
     </>
   ),
   leaderboard: <path d="M3 20h18M4 20v-7h5v7M9.5 20V8h5v12M15 20v-10h5v10" />,

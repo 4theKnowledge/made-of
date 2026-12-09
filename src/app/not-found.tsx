@@ -5,6 +5,7 @@ import { Footer } from "@/components/common/Footer";
 import { Chip } from "@/components/Chip";
 import { ButtonGroup } from "@/components/common/ButtonGroup";
 import { cap } from "@/lib/taxonomy";
+import { LINK_PAUSED } from "@/graph/link-live";
 
 /** Familiar items we'd like to suggest first on the 404. Any that aren't
  * live in the current snapshot are silently skipped. */
@@ -88,6 +89,11 @@ export default async function NotFound() {
           <Link href="/" className="btn primary">
             Play Combine
           </Link>
+          {LINK_PAUSED ? null : (
+            <Link href="/link" className="btn">
+              Today&rsquo;s Link
+            </Link>
+          )}
           <Link href="/explore/water" className="btn">
             Explore
           </Link>

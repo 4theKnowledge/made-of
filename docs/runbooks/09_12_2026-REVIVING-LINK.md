@@ -1,6 +1,8 @@
 # Reviving Link
 
-**Status (2026-12-09):** sizing only, nothing changed (T-0451; reuse map and re-size T-0453). **Decided:** Link comes back managed like Combine, as a second daily (A + B). Link (`/link`, the daily "get from A to B one link at a time" puzzle plus free play) has been hidden since 2026-11-06 (T-0107). This runbook replaces the Link half of `06_11_2026-REVIVING-LINK-CRAFT.md`. That doc is still right for Craft, but it is a month stale for Link and wrong in one place (see "Corrections" below).
+**Status (2026-12-10):** built on branch `link-revival` (epic T-0469, tasks T-0470 to T-0480): local-midnight dailies stored in `daily_puzzles`, server tally and results (`link_runs` + `progress kind='link'`), the phone UI pass, a leaderboard tab, share page and image (`/link/s`, `/link/og`), a result sheet, account stats, the daily dot and a joint reminder email, analytics, and `/admin/link/daily`. Every public surface (route, nav, sitemap, robots, llms.txt, about, pricing, 404, reminder) follows `LINK_PAUSED` in `src/graph/link-live.ts`; the branch's last commit flips it to `false`. To hold Link back after merging, set it to `true`. **Merge note:** the branch adds migration `0034_link_runs`; if main has gained its own 0034 by then, regenerate this one.
+
+**Earlier status (2026-12-09):** sizing only (T-0451; reuse map and re-size T-0453). **Decided:** Link comes back managed like Combine, as a second daily (A + B). Link (`/link`, the daily "get from A to B one link at a time" puzzle plus free play) has been hidden since 2026-11-06 (T-0107). This runbook replaces the Link half of `06_11_2026-REVIVING-LINK-CRAFT.md`. That doc is still right for Craft, but it is a month stale for Link and wrong in one place (see "Corrections" below).
 
 **Bottom line:**
 
