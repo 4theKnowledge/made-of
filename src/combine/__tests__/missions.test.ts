@@ -3,7 +3,7 @@ import { loadKnowledgeBase } from "../../data/load";
 import { toRows } from "../../data/rows";
 import { buildSnapshot } from "../../graph/snapshot";
 import { buildThemeBundle } from "../data";
-import { newGame, reduce, type GameState } from "../engine";
+import { HELPER_CAP, LEVEL_UP_HELPERS, newGame, reduce, type GameState } from "../engine";
 import { MISSION_SLOTS, MISSIONS_PER_LEVEL, advanceMission, type Mission } from "../missions";
 
 const everything = buildThemeBundle(buildSnapshot(toRows(loadKnowledgeBase())), "everything");
@@ -122,6 +122,48 @@ describe("endless missions (T-0458)", () => {
       expect(s.score).toBeGreaterThanOrEqual(before.score + m.reward);
       expect(s.chapter).toBe(before.chapter + 1);
       expect(s.levelProgress).toBe(0);
+      return;
+    }
+    throw new Error("no seed with a 2-part make mission");
+  });
+
+  it("a returning player's make missions still come from this run's reach (T-0466)", () => {
+    const base = new Set(everything.base);
+    const all = [...everything.outputs];
+    for (let seed = 1; seed <= 40; seed++) {
+      const s = fresh(seed, { lifetimeKnown: all });
+      const ok = new Set([...base, ...s.board.filter((x): x is string => x != null)]);
+      for (const m of s.missions!) {
+        if (m.kind !== "make") continue;
+        const makeable = everything.recipes.some((r) => r.out === m.target && r.all.every((x) => ok.has(x)));
+        expect(makeable).toBe(true);
+      }
+    }
+  });
+
+  it("level up tops up a couple of the scarcest helpers, capped (T-0466)", () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const s = fresh(seed);
+      const m = s.missions!.find((x) => x.kind === "make");
+      const r = m && everything.recipes.find((x) => x.out === m.target && x.all.length === 2);
+      if (!m || !r) continue;
+      s.board.fill(null);
+      s.crumb.fill(null);
+      s.board[0] = r.all[0];
+      s.tray = [r.all[1], null, null];
+      s.levelProgress = MISSIONS_PER_LEVEL - 1;
+      // Everything full except hints (0) and swaps (2).
+      Object.assign(s, { mv: HELPER_CAP, clears: HELPER_CAP, shore: HELPER_CAP, pluck: HELPER_CAP, pulls: HELPER_CAP, hints: 0, swaps: 2 });
+      m.helper = null;
+      const res = reduce(s, everything, { type: "place", slot: 0, cell: 1 });
+      const up = res.events.find((e) => e.type === "chapter-up");
+      if (!up || up.type !== "chapter-up") continue;
+      const g = up.grants;
+      expect(g.mv + g.swap + g.clear + g.hint + g.shore + g.pluck + (g.pull ?? 0)).toBe(LEVEL_UP_HELPERS);
+      // Both charges go to hints, the scarcest type.
+      expect(res.state.hints).toBe(2);
+      expect(res.state.swaps).toBe(2);
+      expect(res.state.mv).toBe(HELPER_CAP);
       return;
     }
     throw new Error("no seed with a 2-part make mission");

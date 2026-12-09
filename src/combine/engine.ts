@@ -34,7 +34,7 @@ import {
   type MatchResult,
 } from "./match";
 import { applyDealerWeightHook, dealTray, type NoveltyClock } from "./deal";
-import { dailySeed, freshEndlessSeed, makeRng, pick, pickWeighted, shuffle, type RngState } from "./rng";
+import { dailySeed, freshEndlessSeed, makeRng, pick, rand, pickWeighted, shuffle, type RngState } from "./rng";
 import { isClassic } from "./types";
 import {
   MISSION_SLOTS,
@@ -64,26 +64,17 @@ export const TIER_VALUE: Record<string, number> = {
  *  `n` times already this run scores `REPEAT_SCORE[min(n, last)]` of its
  *  normal points, so grinding known recipes stops paying. */
 const REPEAT_SCORE = [1, 1, 1, 0.5, 0.5, 0.5, 0.25] as const;
-/** Bonus per tier point for making something that isn't in the player's
- *  lifetime collection yet (T-0457, endless only). */
-const LIFETIME_NEW_BONUS = 60;
+/** Bonus per tier point for the first make of an item this run (T-0457,
+ *  endless only). Run-relative on purpose (T-0466): a bonus for items new
+ *  to the lifetime collection dried up as the collection grew, so a
+ *  returning player could never match their early scores. */
+const NEW_FIND_BONUS = 60;
 
 /** Repeat multiplier for an output already made `n` times this run. */
 export function repeatScoreFactor(n: number): number {
   return REPEAT_SCORE[Math.min(Math.max(0, n), REPEAT_SCORE.length - 1)];
 }
 
-const lifetimeSets = new WeakMap<string[], Set<string>>();
-/** Cached Set view of a run's frozen `lifetimeKnown`. */
-function lifetimeSet(state: GameState): Set<string> {
-  const arr = state.lifetimeKnown ?? [];
-  let set = lifetimeSets.get(arr);
-  if (!set) {
-    set = new Set(arr);
-    lifetimeSets.set(arr, set);
-  }
-  return set;
-}
 
 /**
  * Pinned reducer version. Stamped onto every server run at `/start` and
@@ -100,7 +91,7 @@ function lifetimeSet(state: GameState): Set<string> {
  * It is fine (and expected) to skip bumping for pure refactors that
  * leave the reducer's output-for-input identical.
  */
-export const ENGINE_VERSION = 13;
+export const ENGINE_VERSION = 14;
 
 export { SCORE_SEASON } from "./score-season";
 
@@ -573,6 +564,23 @@ export const HELPER_MAX = { mv: 8, swap: 5, clear: 3, hint: 4, shore: 4, pluck: 
  *  threshold and re-locks it until they climb back up. */
 export const WIPE_UNLOCK_CHAPTER = 2;
 
+/** Endless missions (T-0466): a level up tops up this many helper
+ *  charges, aimed at the types the player holds fewest of, and no type
+ *  goes above HELPER_CAP. The old all-seven grant piled up unused. */
+export const LEVEL_UP_HELPERS = 2;
+export const HELPER_CAP = 3;
+
+/** GameState field for each helper grant key. */
+const HELPER_FIELD = {
+  mv: "mv",
+  swap: "swaps",
+  clear: "clears",
+  hint: "hints",
+  shore: "shore",
+  pluck: "pluck",
+  pull: "pulls",
+} as const;
+
 export type HelperGrants = {
   mv: number;
   swap: number;
@@ -609,6 +617,26 @@ function applyHelperGrants(state: GameState, g: HelperGrants): void {
   state.shore += g.shore;
   state.pluck += g.pluck;
   if (hasHistory(state.mode)) state.pulls += g.pull;
+}
+
+/** Level-up top-up for missions runs (T-0466): `LEVEL_UP_HELPERS`
+ *  charges, each to the lowest-held type under `HELPER_CAP` (run RNG
+ *  breaks ties). Mutates `state` and returns what it granted. */
+function levelUpHelpers(state: GameState): HelperGrants {
+  const g: HelperGrants = { mv: 0, swap: 0, clear: 0, hint: 0, shore: 0, pluck: 0, pull: 0 };
+  const keys = (Object.keys(HELPER_FIELD) as Array<keyof HelperGrants>).filter(
+    (k) => k !== "pull" || hasHistory(state.mode),
+  );
+  for (let n = 0; n < LEVEL_UP_HELPERS; n++) {
+    const open = keys.filter((k) => state[HELPER_FIELD[k]] < HELPER_CAP);
+    if (open.length === 0) break;
+    const low = Math.min(...open.map((k) => state[HELPER_FIELD[k]]));
+    const pool = open.filter((k) => state[HELPER_FIELD[k]] === low);
+    const k = pool[Math.floor(rand(state.rng) * pool.length)];
+    state[HELPER_FIELD[k]]++;
+    g[k]++;
+  }
+  return g;
 }
 
 /** Modes that keep the full run history and allow pulls (T-0393). Fast
@@ -763,17 +791,14 @@ function finishResolve(
   state.made++;
   state.longest = Math.max(state.longest, mult);
 
-  // Novelty scoring (T-0457, endless): repeats pay less, never-made
-  // items pay a bonus on top.
+  // Novelty scoring (T-0457, endless): repeats pay less, the first make
+  // of an item this run pays a bonus on top (T-0466: run-relative).
   const repeat = state.novelty ? repeatScoreFactor(state.madeCounts[recipe.out] ?? 0) : 1;
-  const lifetimeNew =
-    state.novelty != null &&
-    !state.found.includes(recipe.out) &&
-    !lifetimeSet(state).has(recipe.out);
+  const runNew = state.novelty != null && !state.found.includes(recipe.out);
   const pts =
     Math.round(
       20 * tierOf(bundle, recipe.out) * mult * (1 + 0.5 * (recipe.all.length - 2)) * repeat,
-    ) + (lifetimeNew ? LIFETIME_NEW_BONUS * tierOf(bundle, recipe.out) : 0);
+    ) + (runNew ? NEW_FIND_BONUS * tierOf(bundle, recipe.out) : 0);
   state.score += pts;
 
   // Close call: the board was completely full the moment this combine
@@ -926,7 +951,7 @@ function tickMissions(
     const m = missions[i];
     if (!advanceMission(m, bundle, tick) || m.have < m.need) continue;
     state.score += m.reward;
-    if (m.helper) state[m.helper] += 1;
+    if (m.helper && state[m.helper] < HELPER_CAP) state[m.helper] += 1;
     state.missionsDone++;
     state.levelProgress++;
     logMission(state, m, true);
@@ -1034,8 +1059,13 @@ function afterMove(
     // Grant amounts track the mid-chapter milestone count so helpers arrive
     // at predictable intervals as the player progresses. Monotonic — deeper
     // chapters get richer grants, clamped by HELPER_MAX.
-    const grants = helperGrants(helperMilestoneIndex(state.found.length));
-    applyHelperGrants(state, grants);
+    let grants: HelperGrants;
+    if (state.missions) {
+      grants = levelUpHelpers(state);
+    } else {
+      grants = helperGrants(helperMilestoneIndex(state.found.length));
+      applyHelperGrants(state, grants);
+    }
     events.push({ type: "chapter-up", chapter: state.chapter, sample: [], grants });
     // Clear the tray so step 3 re-deals. Keeps the chapter transition
     // feeling like a real break rather than a silent label swap.

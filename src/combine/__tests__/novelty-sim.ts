@@ -65,6 +65,9 @@ interface RunResult {
   found: string[];
   missionsDone: number;
   level: number;
+  score: number;
+  score100: number;
+  helpers: number;
 }
 
 function playRun(
@@ -147,6 +150,7 @@ function playRun(
   };
   const fullness = () => state.board.filter(Boolean).length / state.board.length;
 
+  let score100 = -1;
   let guard = 0;
   while (!state.over && state.moves < maxMoves && guard++ < maxMoves * 4) {
     let action: Action | null = null;
@@ -178,6 +182,7 @@ function playRun(
       }
     }
     const res = reduce(state, bundle, action);
+    if (state.moves < 100 && res.state.moves >= 100) score100 = res.state.score;
     for (const e of res.events) {
       if (e.type !== "mission-done") continue;
       const k = e.mission.kind;
@@ -205,6 +210,9 @@ function playRun(
     found: state.found,
     missionsDone: state.missionsDone,
     level: state.chapter + 1,
+    score: state.score,
+    score100: score100 < 0 ? state.score : score100,
+    helpers: state.mv + state.swaps + state.clears + state.hints + state.shore + state.pluck + state.pulls,
   };
 }
 
@@ -221,7 +229,7 @@ const BANDS: Array<[string, number, number]> = [
 
 function report(label: string, runs: RunResult[]): void {
   console.log(`\n== ${label} ==`);
-  console.log("band                 runs  combines/new  new/100mv  game-over  avg moves  turns/mission  level");
+  console.log("band                 runs  combines/new  new/100mv  game-over  avg moves  turns/mission  level   score  score@100  helpers");
   for (const [name, lo, hi] of BANDS) {
     const rs = runs.filter((r) => r.coverage >= lo && r.coverage < hi);
     if (!rs.length) continue;
@@ -231,8 +239,9 @@ function report(label: string, runs: RunResult[]): void {
     const over = rs.filter((r) => r.gameOver).length;
     const done = rs.reduce((a, r) => a + r.missionsDone, 0);
     const level = rs.reduce((a, r) => a + r.level, 0) / rs.length;
+    const avg = (f: (r: RunResult) => number) => (rs.reduce((a, r) => a + f(r), 0) / rs.length).toFixed(0);
     console.log(
-      `${name.padEnd(20)} ${String(rs.length).padStart(4)}  ${(news ? combines / news : Infinity).toFixed(1).padStart(12)}  ${((100 * news) / Math.max(1, moves)).toFixed(2).padStart(9)}  ${((100 * over) / rs.length).toFixed(0).padStart(8)}%  ${(moves / rs.length).toFixed(0).padStart(9)}  ${(done ? moves / done : Infinity).toFixed(1).padStart(13)}  ${level.toFixed(1).padStart(5)}`,
+      `${name.padEnd(20)} ${String(rs.length).padStart(4)}  ${(news ? combines / news : Infinity).toFixed(1).padStart(12)}  ${((100 * news) / Math.max(1, moves)).toFixed(2).padStart(9)}  ${((100 * over) / rs.length).toFixed(0).padStart(8)}%  ${(moves / rs.length).toFixed(0).padStart(9)}  ${(done ? moves / done : Infinity).toFixed(1).padStart(13)}  ${level.toFixed(1).padStart(5)}  ${avg((r) => r.score).padStart(6)}  ${avg((r) => r.score100).padStart(9)}  ${avg((r) => r.helpers).padStart(7)}`,
     );
   }
 }

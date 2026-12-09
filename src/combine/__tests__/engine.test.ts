@@ -299,14 +299,21 @@ describe("novelty scoring (T-0457)", () => {
     expect(s.lifetimeKnown).toEqual(["b"]);
   });
 
-  it("pays a bonus for something new to the collection", () => {
+  it("pays a bonus for the first make of something this run", () => {
     const s = newGame("everything", bundle, { seed: 1, size: 5, missions: false }).state;
-    // 1 (promote) + 20 (formula) + 60 * tier 2 (lifetime-new bonus).
+    // 1 (promote) + 20 (formula) + 60 * tier 2 (new-this-run bonus).
     expect(promoteOnce(s).score).toBe(1 + 20 + 120);
   });
 
-  it("pays no bonus for something already in the collection", () => {
+  it("pays the same bonus whether or not the collection has it (T-0466)", () => {
     const s = newGame("everything", bundle, { seed: 1, size: 5, lifetimeKnown: ["b"], missions: false }).state;
+    expect(promoteOnce(s).score).toBe(1 + 20 + 120);
+  });
+
+  it("pays no bonus for something already made this run", () => {
+    const s = newGame("everything", bundle, { seed: 1, size: 5, missions: false }).state;
+    s.found = ["b"];
+    s.madeCounts = { b: 1 };
     expect(promoteOnce(s).score).toBe(1 + 20);
   });
 

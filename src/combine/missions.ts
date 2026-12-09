@@ -96,11 +96,16 @@ export function missionTurns(kind: MissionKind, parts: number): number {
   return 50;
 }
 
-/** Recipes the player could finish with things they can hold: raw
- *  ingredients, anything made before (this run or earlier) or in play. */
+/** Make targets new to the lifetime collection are this many times as
+ *  likely, so returning players still see variety (T-0466). */
+const LIFETIME_NEW_WEIGHT = 3;
+
+/** Recipes the player could finish from this run alone: raw ingredients,
+ *  anything made this run, or anything in play. Not the lifetime
+ *  collection (T-0466): counting it handed returning players deep
+ *  targets from turn 1, so runs got harder as the collection grew. */
 function makeableRecipes(v: MissionView): CombineRecipe[] {
   const ok = new Set<string>(v.bundle.base);
-  for (const id of v.lifetimeKnown) ok.add(id);
   for (const id of v.found) ok.add(id);
   for (const x of v.board) if (x) ok.add(x);
   for (const x of v.hold) if (x) ok.add(x);
@@ -124,7 +129,7 @@ export function drawMission(v: MissionView): Mission | null {
   const activeTargets = new Set(v.active.map((m) => m.target).filter((t): t is string => t != null));
   const activeKinds = new Set(v.active.filter((m) => m.kind !== "make").map((m) => m.kind));
 
-  // make: an output not made this run, preferring one new to the
+  // make: an output not made this run, leaning towards ones new to the
   // collection. Smallest recipe size sets the reward.
   const sizeByOut = new Map<string, number>();
   for (const r of recipes) {
@@ -132,9 +137,7 @@ export function drawMission(v: MissionView): Mission | null {
     const prev = sizeByOut.get(r.out);
     if (prev == null || r.all.length < prev) sizeByOut.set(r.out, r.all.length);
   }
-  const outs = [...sizeByOut.keys()].sort();
-  const lifetimeNew = outs.filter((o) => !lifetime.has(o));
-  const makePool = lifetimeNew.length > 0 ? lifetimeNew : outs;
+  const makePool = [...sizeByOut.keys()].sort();
 
   // kind: a kind with at least two distinct makeable outputs.
   const outsByKind = new Map<string, Set<string>>();
@@ -173,8 +176,10 @@ export function drawMission(v: MissionView): Mission | null {
   let need = 1;
   let reward = 200;
   if (kind === "make") {
-    // Favour small recipes: weight 1 / parts².
-    const weights = makePool.map((o) => 1 / (sizeByOut.get(o) ?? 2) ** 2);
+    // Favour small recipes (weight 1 / parts²) and lifetime-new outputs.
+    const weights = makePool.map(
+      (o) => (lifetime.has(o) ? 1 : LIFETIME_NEW_WEIGHT) / (sizeByOut.get(o) ?? 2) ** 2,
+    );
     let r = rand(rng) * weights.reduce((a, w) => a + w, 0);
     target = makePool[makePool.length - 1];
     for (let i = 0; i < makePool.length; i++) {

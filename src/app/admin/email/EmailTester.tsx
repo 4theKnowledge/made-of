@@ -6,6 +6,17 @@ type Kind = { kind: string; label: string };
 type Preview = { subject: string; html: string; text: string };
 
 const label: React.CSSProperties = { display: "block", fontSize: 13, fontWeight: 600, marginBottom: 6 };
+/** Parse a JSON reply, tolerating the HTML error pages Cloudflare or the
+ *  platform can put in front of the route (T-0467). */
+async function readJson<T>(res: Response): Promise<T & { message?: string; error?: string }> {
+  const raw = await res.text();
+  try {
+    return JSON.parse(raw) as T & { message?: string; error?: string };
+  } catch {
+    return { error: `Server returned ${res.status} ${res.statusText}`.trim() } as T & { error: string };
+  }
+}
+
 const input: React.CSSProperties = {
   width: "100%",
   maxWidth: 360,
@@ -38,7 +49,7 @@ export function EmailTester({
     setPreviewError(null);
     try {
       const res = await fetch(`/api/admin/email-test?kind=${encodeURIComponent(k)}`, { cache: "no-store" });
-      const j = (await res.json()) as Preview & { message?: string; error?: string };
+      const j = await readJson<Preview>(res);
       if (!res.ok) throw new Error(j.message ?? j.error ?? `request_failed_${res.status}`);
       setPreview(j);
     } catch (e) {
@@ -59,7 +70,7 @@ export function EmailTester({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ kind, to }),
       });
-      const j = (await res.json()) as { ok?: boolean; status?: string; message?: string; error?: string };
+      const j = await readJson<{ ok?: boolean; status?: string }>(res);
       if (!res.ok || !j.ok) throw new Error(j.message ?? j.error ?? `request_failed_${res.status}`);
       setMsg({
         ok: true,

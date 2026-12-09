@@ -8,9 +8,10 @@
 | --- | --- | --- |
 | **A. Switch it back on** | Link as it was in November: daily + free play, local-only results, copy-to-clipboard share | **~1 day** |
 | **B. A proper second daily** | A + local-midnight days, results saved on the server, stats, a Link leaderboard, share cards, analytics, daily dot and reminder | **~4–5 days** on top of A, reusing Combine's daily work (see "What Link can reuse") |
+| **UI pass** | Bring Link's phone layout and game affordances up to Combine's (see "UI: what needs updating") | **~2–3 days**, after A, alongside B |
 | **C. Daily curation** | Admin page to preview and override upcoming puzzles | **~1 day**, optional, any time after A |
 
-**A + B together: about 5 days (4.5–5.5).** Down from 6–8 days when I first sized it without counting reuse. When doing both, skip A step 1: B1 replaces the date fix. Most of the daily machinery Combine needed (local-midnight days, leaderboard, share cards, reminders, the "not played" dot) is already built and only needs to learn about a second game. The genuinely new parts are small because Link's rules are simple: checking a finished Link run is a path walk, not an engine replay.
+**A + B + the UI pass together: about 7–8 days (6.5–8.5).** A + B alone is about 5 days (4.5–5.5). Down from 6–8 days when I first sized it without counting reuse. When doing both, skip A step 1: B1 replaces the date fix. Most of the daily machinery Combine needed (local-midnight days, leaderboard, share cards, reminders, the "not played" dot) is already built and only needs to learn about a second game. The genuinely new parts are small because Link's rules are simple: checking a finished Link run is a path walk, not an engine replay.
 
 ---
 
@@ -74,11 +75,36 @@ Rough order, each piece shippable on its own:
 | --- | --- | --- | --- |
 | B1 | **Local-midnight days.** Lift `daily-window.ts` to `src/lib/`; the client sends `localDayKey()`; `/api/link`, `resolvePuzzle` and the page accept only `isOpenDay` keys. Like Combine, the page picks the day in the browser, so the daily puzzle loads client-side instead of in the server page. | daily-window | 0.5 d |
 | B2 | **Save results on the server.** `POST /api/link/daily/finish {day, path, hints, gaveUp, durationMs}`: session required; re-check every step with `isLegalMove`, check it starts at the start and ends at the goal, then write one `progress` row per user per day (first finish wins). Signed-out players keep `localStorage` only, as with Combine. Graph-level tests for the replay first. | `progress` | 0.5–1 d |
-| B3 | **Leaderboard.** Link route on the Combine query shape; Combine/Link switch on `/leaderboard`. | leaderboard route + page, handles | 1–1.5 d |
+| B3 | **Leaderboard.** Link route on the Combine query shape; Combine/Link tabs on `/leaderboard` (decided). | leaderboard route + page, handles | 1–1.5 d |
 | B4 | **Stats.** Link section in `StatsPanel.tsx`. | stats panel pattern | 0.5 d |
 | B5 | **Share.** `/link/s` + `/link/og`, allowlisted in middleware; switch the copy button to `shareText()`. | T-0448 share pattern | 0.5 d |
-| B6 | **Daily dot + reminder.** Extend `useDailyPending` and the daily status route; make the reminder email mention whichever dailies are still open. | T-0428, T-0430 | 0.5 d |
+| B6 | **Daily dot + reminder.** Extend `useDailyPending` and the daily status route; one reminder email for both dailies (decided): list whichever are still open, skip the send if both are done. | T-0428, T-0430 | 0.5 d |
 | B7 | **Analytics.** `link_daily_started / solved / gave_up`, `link_hint_used`, `link_freeplay_started`. | `track()` | 0.25 d |
+
+## UI: what needs updating (checked 2026-12-10)
+
+Driven with Playwright on local dev at 320, 360 and 390 px wide (740 tall): start, mid-game, give-up and the help sheet, compared with Combine.
+
+**Already fine:**
+
+- **Minimum width.** No sideways scrolling at 320, 360 or 390 px; the puzzle bar wraps cleanly. Combine's floor is also 320 px.
+- **How to play** uses the shared `HowToPlay` sheet, the same component as Combine.
+- **Tap targets** are big enough apart from the two noted below. Chips, Hint, Undo and "Show me the way" are all 40 px or more.
+
+**Needs work:**
+
+| # | Issue | What Combine does | Fix | Effort |
+| --- | --- | --- | --- | --- |
+| U1 | **The board starts below the fold on phones.** The puzzle bar (mode, start → goal, stats, three buttons, a three-line tip) takes ~480 of 740 px, so you scroll down to play and the stats scroll away after every move. | The board fits the screen; stats sit in a slim top bar; footer is compact on phones. | Phone layout: one-line start → goal and stats in a slim sticky bar; buttons in one row; the tip moves into How to play (and shows on first visit only); `Footer compactOnMobile`. Desktop stays as is. | 0.75–1 d |
+| U2 | **No feedback while playing.** The ▲●▼ squares only appear at the end, though How to play says "Watch the squares". A move gives no closer/further signal. | Instant feedback on every action (toasts, tile states). | Show the squares row in the bar, growing with each move; flash the new square. | 0.25–0.5 d |
+| U3 | **"Show me the way" gives up at once with no confirmation** and ends the daily. | `ConfirmDialog` before ending a run. | Confirm first ("This ends today's Link"). | 0.1 d |
+| U4 | **Failures are silent.** Every fetch in `LinkBoard.tsx` swallows errors (`catch {}` / `if (!res.ok) return`). In testing, "Show me the way" did nothing once the rate limit (30/min on `limiters.daily`) was hit. | Errors surface as toasts. | A small error line or toast, and a retry. | 0.25 d |
+| U5 | **The finished state is a text block.** A `<pre>` of share text and "Copy result" (clipboard only), then a nudge to `/pricing`. | `GameOverCard` sheet: result, share sheet, leaderboard, next-daily countdown, play another mode. | Link result sheet built with the same parts: `ResponsiveSheet`, `shareText()` (B5), the Link leaderboard tab (B3), `NextDailyCountdown`, "Play Combine's daily" in place of the pricing nudge. `GameOverCard` itself is tied to Combine's state, so reuse its parts, not the component. | 0.5–0.75 d |
+| U6 | **No first-visit help.** Help only opens from the ? button. | Shows how to play on first visit. | Open How to play automatically on the first visit (one `localStorage` flag). | 0.1 d |
+| U7 | **Two small tap targets:** the ? button is 36×36 and the "Daily link #44 ▾" mode switch is 25 px tall. | 44 px targets on phones. | Bump both to 44 px. | 0.1 d |
+| U8 | **Wrong day for most players.** On 10 December local time the page still showed #44, 9 December's puzzle, because Link rolls over at UTC midnight. | Local midnight (T-0436). | Covered by B1. | (B1) |
+
+Not needed: Combine's step-by-step tutorial lessons. Link is one action (tap a chip), and the shared How to play sheet with a first-visit auto-open (U6) covers it.
 
 ## Option C: daily curation (~1 day, optional)
 
@@ -86,10 +112,10 @@ There's no admin page for Link puzzles: `daily_puzzles` rows can only be written
 
 ---
 
-## Decisions for you before starting
+## Decisions
 
-1. ~~A or A + B?~~ **Decided 2026-12-09: A + B**, managed like Combine.
-2. **Local midnight for Link too?** Assumed yes (B1), so both dailies flip together.
-3. **One leaderboard page with tabs, or separate?** Recommended tabs on `/leaderboard`.
-4. **One reminder for both dailies, or one each?** Recommended one ("today's dailies"), and only once B is in.
-5. **Pricing:** does Link stay free? The old copy treated all modes as free; the November rewrite pitches Combine only.
+1. **A + B**, managed like Combine. *(Decided 2026-12-09.)*
+2. **Local midnight for Link too** (B1), so both dailies flip together. *(Assumed; follows from 1.)*
+3. **Leaderboard: tabs on `/leaderboard`**, Combine and Link, sharing the day picker and "you" row (B3). *(Decided 2026-12-10.)*
+4. **One reminder email covers both dailies**, listing whichever are still open and skipping the send if both are done (B6). *(Decided 2026-12-10.)*
+5. **Link is free**, like the rest of the play modes. The pricing FAQ (A step 4) should say Link is back and free, not paused. *(Decided 2026-12-10.)*

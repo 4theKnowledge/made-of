@@ -86,11 +86,14 @@ export async function POST(req: NextRequest) {
     throw e;
   }
   const out = await sendTestEmail(body.kind, to, mail);
+  const why = out.status === "failed" ? ` error=${JSON.stringify(out.error.slice(0, 300))}` : "";
   console.warn(
-    `[admin-action] email-test kind=${body.kind} toDomain=${to.split("@")[1]} status=${out.status} actorUserId=${userId ?? "unknown"}`,
+    `[admin-action] email-test kind=${body.kind} toDomain=${to.split("@")[1]} status=${out.status}${why} actorUserId=${userId ?? "unknown"}`,
   );
   if (out.status === "failed") {
-    return NextResponse.json({ error: "send_failed", message: out.error }, { status: 502 });
+    // 422, not 502: Cloudflare swaps an origin 5xx for its own HTML page,
+    // which hides Resend's reason from the admin UI (T-0467).
+    return NextResponse.json({ error: "send_failed", message: out.error }, { status: 422 });
   }
   return NextResponse.json({ ok: true, status: out.status });
 }
