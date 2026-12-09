@@ -82,3 +82,25 @@ describe("middleware share links (T-0448)", () => {
     });
   });
 });
+
+describe("middleware Link share links (T-0474)", () => {
+  const get = (path: string) =>
+    middleware(new NextRequest(`https://madeof.test${path}`, { headers: { host: "madeof.test" } }));
+  const prev = process.env.STEALTH_MODE;
+  beforeEach(() => {
+    process.env.STEALTH_MODE = "1";
+  });
+  afterEach(() => {
+    if (prev === undefined) delete process.env.STEALTH_MODE;
+    else process.env.STEALTH_MODE = prev;
+  });
+
+  it("lets the Link share page and image through in the private beta", () => {
+    expect(get("/link/s?d=2026-12-10&a=x&b=y&m=3").headers.get("location")).toBeNull();
+    expect(get("/link/og?a=x&b=y&m=3").headers.get("location")).toBeNull();
+  });
+
+  it("still gates the game itself", () => {
+    expect(get("/link").headers.get("location")).toContain("/sign-in");
+  });
+});

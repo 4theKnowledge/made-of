@@ -291,6 +291,10 @@ a.btn.primary{color:var(--bg)}
 .cbshare-cta p{margin:0;color:var(--muted);font-size:16px;line-height:1.55}
 .cbshare-cta p.cbshare-note{font-size:14px}
 .cbshare-actions{display:flex;flex-wrap:wrap;gap:10px}
+/* Link share page (T-0474) */
+.lkshare-route{font-family:var(--display);font-weight:700;font-size:18px}
+.lkshare-squares span{width:24px;height:24px;box-shadow:none}
+.lkshare-squares span.g{background:var(--fN)}.lkshare-squares span.y{background:var(--fM)}.lkshare-squares span.r{background:var(--fP)}
 @media (max-width:420px){.cbshare-card{padding:18px}.cbshare-squares{gap:6px}.cbshare-squares span{width:30px;height:30px}}
 .feat p.small{font-size:13px;color:var(--muted)}
 .feat.wide{display:grid;grid-template-columns:1fr minmax(280px,420px);gap:24px;align-items:center}

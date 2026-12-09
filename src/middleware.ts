@@ -45,6 +45,9 @@ const STEALTH_PUBLIC_PREFIXES = [
   // friends need the card. Both render from the query string only.
   SHARE_PATH,
   "/combine/og",
+  // Shared Link results (T-0474), same rules.
+  "/link/s",
+  "/link/og",
 ];
 
 function isStealthPublic(pathname: string): boolean {
