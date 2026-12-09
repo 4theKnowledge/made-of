@@ -3,17 +3,11 @@ import { notFound } from "next/navigation";
 import { Footer } from "@/components/common/Footer";
 import { Header } from "@/components/common/Header";
 import { getLiveSnapshot } from "@/graph/live";
-import {
-  generatePuzzle,
-  todayKeyUtc,
-  dayNumber,
-} from "@/graph/link";
-import { getDb, schema } from "@/db/client";
-import { eq } from "drizzle-orm";
+import { dailyPuzzleFor } from "@/graph/link-puzzle";
 import { getExploreView } from "@/graph/explore";
-import { LinkBoard } from "@/components/link/LinkBoard";
+import { openDays } from "@/combine/daily-window";
+import { LinkDaily, type LinkDayPayload } from "@/components/link/LinkDaily";
 import { FreePlayShell } from "@/components/link/FreePlayShell";
-import type { DailyPuzzle } from "@/components/link/types";
 
 type LinkMode = "daily" | "free";
 
@@ -49,56 +43,44 @@ export default async function LinkPage({
     );
   }
 
+  // Local-midnight dailies (T-0470): every day that is "today" somewhere
+  // right now goes to the browser, which picks its own local day, the same
+  // way Combine does. Start and goal are public; the path is not.
   const live = await getLiveSnapshot();
-  const date = todayKeyUtc();
-  const db = getDb();
-  const [row] = await db
-    .select()
-    .from(schema.dailyPuzzles)
-    .where(eq(schema.dailyPuzzles.date, date))
-    .limit(1);
-  const puzzleRaw = row
-    ? {
-        date: row.date,
-        n: dayNumber(row.date),
-        startId: row.startItemId,
-        goalId: row.goalItemId,
-        par: row.par,
-      }
-    : generatePuzzle(live.snapshot, live.closed, date);
-
-  const start = live.snapshot.nodes.get(puzzleRaw.startId)!;
-  const goal = live.snapshot.nodes.get(puzzleRaw.goalId)!;
-
-  const puzzle: DailyPuzzle = {
-    date: puzzleRaw.date,
-    number: puzzleRaw.n,
-    par: puzzleRaw.par,
-    ref: { kind: "daily", date: puzzleRaw.date },
-    start: {
-      code: live.itemCodes.toCode(start.slug)!,
-      name: start.name,
-      tier: start.tier,
-      kind: start.kind,
-      symbol: start.symbol,
-    },
-    goal: {
-      code: live.itemCodes.toCode(goal.slug)!,
-      name: goal.name,
-      tier: goal.tier,
-      kind: goal.kind,
-      symbol: goal.symbol,
-    },
-  };
-
-  const initialView = await getExploreView(start.slug, { includeCanary: true });
-  if (!initialView) throw new Error("Daily start item has no view");
+  const dailies: Record<string, LinkDayPayload> = {};
+  for (const day of openDays()) {
+    const p = await dailyPuzzleFor(live, day);
+    const start = live.snapshot.nodes.get(p.startId);
+    const goal = live.snapshot.nodes.get(p.goalId);
+    if (!start || !goal) continue;
+    const initialView = await getExploreView(start.slug, { includeCanary: true });
+    if (!initialView) continue;
+    const item = (n: typeof start) => ({
+      code: live.itemCodes.toCode(n.slug)!,
+      name: n.name,
+      tier: n.tier,
+      kind: n.kind,
+      symbol: n.symbol,
+    });
+    dailies[day] = {
+      puzzle: {
+        date: day,
+        number: p.n,
+        par: p.par,
+        ref: { kind: "daily", date: day },
+        start: item(start),
+        goal: item(goal),
+      },
+      initialView,
+      exploreHref: `/explore/${start.slug}`,
+    };
+  }
 
   return (
     <main className="wrap">
-      <Header current="link" exploreHref={`/explore/${start.slug}`} />
-      <LinkBoard puzzle={puzzle} initialView={initialView} />
-      <Footer />
+      <Header current="link" />
+      <LinkDaily dailies={dailies} />
+      <Footer compactOnMobile />
     </main>
   );
 }
