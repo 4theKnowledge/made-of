@@ -447,6 +447,38 @@ a.btn.primary{color:var(--bg)}
 /* Daily link */
 .pbar{background:var(--surface);border:1.5px solid var(--ink);border-radius:4px;padding:14px 16px;display:grid;grid-template-columns:auto 1fr auto;gap:10px 22px;align-items:center}
 .pbar.lkplaceholder{min-height:120px}
+/* Link puzzle bar (T-0472): named areas so phones can re-flow it into a
+   slim sticky bar; desktop keeps the one-row layout. */
+.pbar.lkbar{grid-template-columns:auto 1fr auto auto;grid-template-areas:"meta goal stats help" "sq sq sq sq" "btns btns btns btns" "msg msg msg msg"}
+.lkbar .lkmeta{grid-area:meta}.lkbar .lkgoal{grid-area:goal}.lkbar .lkstats{grid-area:stats}.lkbar .lkhelp{grid-area:help}
+.lkbar .lksquares{grid-area:sq}.lkbar .lkbtns{grid-area:btns}.lkbar .lkmsg{grid-area:msg;margin:0}
+.lkbar .lkerr{color:var(--bad)}
+.lkretry{background:none;border:0;padding:0;font:inherit;color:inherit;text-decoration:underline;cursor:pointer}
+.lksquares .sq.lknew{animation:lkpop .32s ease-out}
+@keyframes lkpop{0%{transform:scale(.4);opacity:0}70%{transform:scale(1.15);opacity:1}100%{transform:scale(1)}}
+@media (prefers-reduced-motion: reduce){.lksquares .sq.lknew{animation:none}}
+@media (max-width: 600px){
+  .pbar.lkbar{position:sticky;top:0;z-index:20;grid-template-columns:minmax(0,1fr) auto auto;grid-template-areas:"meta stats help" "goal goal goal" "sq sq sq" "btns btns btns" "msg msg msg";gap:6px 10px;padding:6px 10px 10px;box-shadow:0 3px 0 var(--ink)}
+  .pbar.lkbar .lkgoal{flex-direction:row;flex-wrap:nowrap;align-items:center;gap:6px;min-width:0}
+  .pbar.lkbar .lkgoal > svg{display:block;flex:none;width:22px}
+  .lkbar .lkgoal .chip{min-width:0;max-width:calc(50% - 14px);font-size:14px}
+  .lkbar .lkgoal .chip .nm{white-space:normal;hyphens:auto;overflow-wrap:break-word;line-height:1.15}
+  .lkbar .lkstats{flex-wrap:nowrap;gap:0 10px;font-size:12px}
+  .lkbar .lkstats b{font-size:17px;margin-right:2px}
+  .lkbar .lkmeta{min-height:44px;margin-left:-8px}
+  .lkbar .lkhelp{width:44px;height:44px}
+  .lkbar .lksquares .sq{width:14px;height:14px}
+  .lkbar .lkbtns{flex-wrap:nowrap;gap:6px}
+  .lkbar .lkbtns .btn{flex:1 1 auto;justify-content:center;min-height:40px;padding:6px 8px}
+  .lkbar .lktip{display:none}
+  .lkbar .lkwide{display:none}
+  .lkbar .lkmeta{white-space:nowrap}
+}
+@media (max-width: 360px){
+  .lkbar .lkstats{gap:0 7px}
+  .lkbar .lkmeta{padding-left:6px;padding-right:4px}
+  .lkbar .lkgoal .chip{font-size:13px;gap:6px;padding-left:5px;padding-right:6px}
+}
 .pmeta{font-family:var(--mono);font-size:11.5px;letter-spacing:.08em;text-transform:uppercase;color:var(--muted)}
 .pgoal{display:flex;align-items:center;gap:10px;flex-wrap:wrap;font-family:var(--display);font-weight:700;font-size:20px}
 .pgoal .chip{cursor:default;font-family:var(--body);font-size:15px;font-weight:600}

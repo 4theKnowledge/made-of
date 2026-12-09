@@ -16,6 +16,7 @@ import type {
 import { EMPTY_GAME } from "./types";
 import { HelpButton, HowToPlay } from "@/components/common/HowToPlay";
 import { LinkModeDialog } from "./LinkModeDialog";
+import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import type { LinkResult } from "@/graph/link-runs";
 
 /**
@@ -72,6 +73,22 @@ export function LinkBoard({
   const [copyMsg, setCopyMsg] = useState<string>("");
   const [helpOpen, setHelpOpen] = useState<boolean>(false);
   const [modeOpen, setModeOpen] = useState<boolean>(false);
+  const [giveUpConfirm, setGiveUpConfirm] = useState(false);
+  // Shown when a request fails, instead of the button silently doing
+  // nothing (T-0472).
+  const [errMsg, setErrMsg] = useState("");
+  const busy = moving;
+
+  // First visit: open How to play once, like Combine (T-0472).
+  useEffect(() => {
+    try {
+      if (localStorage.getItem(HELP_SEEN_KEY)) return;
+      localStorage.setItem(HELP_SEEN_KEY, "1");
+      setHelpOpen(true);
+    } catch {
+      /* storage blocked: skip the auto-open */
+    }
+  }, []);
 
   // Fly-ghost rect sources, captured on chip click.
   const focusHeadRef = useRef<HTMLDivElement | null>(null);
@@ -89,10 +106,10 @@ export function LinkBoard({
       if (first.code !== puzzle.start.code) return;
       setGame(saved);
       if (saved.path.length > 1) {
-        void loadView(saved.path[saved.path.length - 1].code);
+        loadView(saved.path[saved.path.length - 1].code).catch(() => setErrMsg(failMsg(0)));
       }
     } catch {
-      /* ignore */
+      /* unreadable save: start fresh */
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -102,13 +119,13 @@ export function LinkBoard({
     try {
       localStorage.setItem(storageKey, JSON.stringify(game));
     } catch {
-      /* ignore */
+      /* storage full or blocked: the game still plays */
     }
   }, [game, storageKey]);
 
   const loadView = useCallback(async (code: string) => {
     const res = await fetch(`/api/view/${code}`);
-    if (!res.ok) return;
+    if (!res.ok) throw new Error(`view ${res.status}`);
     const body = (await res.json()) as ExploreView;
     setView(body);
   }, []);
@@ -201,6 +218,7 @@ export function LinkBoard({
 
       setMoving(true);
       setHintMsg("");
+      setErrMsg("");
 
       try {
         const res = await fetch("/api/link/move", {
@@ -212,6 +230,10 @@ export function LinkBoard({
             ...refBody,
           }),
         });
+        if (!res.ok) {
+          setErrMsg(failMsg(res.status));
+          return;
+        }
         const body = (await res.json()) as MoveResponse;
         if (!body.ok) {
           if (body.reason === "closed") {
@@ -261,6 +283,8 @@ export function LinkBoard({
           lastHintCode: null,
           done: Boolean(body.done),
         }));
+      } catch {
+        setErrMsg(failMsg(0));
       } finally {
         setMoving(false);
       }
@@ -276,6 +300,7 @@ export function LinkBoard({
     const prev = newPath[newPath.length - 1];
     setMoving(true);
     setHintMsg("");
+    setErrMsg("");
     try {
       await loadView(prev.code);
       setGame((g) => ({
@@ -286,6 +311,8 @@ export function LinkBoard({
         gaveUp: false,
         done: false,
       }));
+    } catch {
+      setErrMsg(failMsg(0));
     } finally {
       setMoving(false);
     }
@@ -299,7 +326,10 @@ export function LinkBoard({
         headers: { "content-type": "application/json" },
         body: JSON.stringify({ from: view.item.code, ...refBody }),
       });
-      if (!res.ok) return;
+      if (!res.ok) {
+        setErrMsg(failMsg(res.status));
+        return;
+      }
       const body = (await res.json()) as {
         hint: { code: string; name: string; recipeLabel: string | null } | null;
       };
@@ -318,7 +348,7 @@ export function LinkBoard({
           : `Head for ${hint.name}.`,
       );
     } catch {
-      /* ignore */
+      setErrMsg(failMsg(0));
     }
   }, [game.done, refBody, view.item.code]);
 
@@ -329,12 +359,15 @@ export function LinkBoard({
         headers: { "content-type": "application/json" },
         body: JSON.stringify(refBody),
       });
-      if (!res.ok) return;
+      if (!res.ok) {
+        setErrMsg(failMsg(res.status));
+        return;
+      }
       const body = (await res.json()) as { steps: ExploreView["originChain"] };
       setGiveUpSteps(body.steps);
       setGame((g) => ({ ...g, gaveUp: true, done: true }));
     } catch {
-      /* ignore */
+      setErrMsg(failMsg(0));
     }
   }, [refBody]);
 
@@ -367,10 +400,10 @@ export function LinkBoard({
 
   return (
     <>
-      <section className="pbar" aria-live="polite">
+      <section className="pbar lkbar">
         <button
           type="button"
-          className="pmeta pmetaBtn"
+          className="pmeta pmetaBtn lkmeta"
           onClick={() => setModeOpen(true)}
           aria-haspopup="dialog"
           aria-expanded={modeOpen}
@@ -378,12 +411,18 @@ export function LinkBoard({
             isFree ? "Mode: Free play. Change mode" : `Mode: Daily link #${puzzle.number}. Change mode`
           }
         >
-          <span>{isFree ? "Free play" : `Daily link #${puzzle.number}`}</span>
+          {isFree ? (
+            <span>Free play</span>
+          ) : (
+            <span>
+              Daily<span className="lkwide"> link</span> #{puzzle.number}
+            </span>
+          )}
           <svg viewBox="0 0 24 24" width="12" height="12" aria-hidden="true" fill="none" stroke="currentColor" strokeWidth="2">
             <path d="M6 9l6 6 6-6" />
           </svg>
         </button>
-        <div className="pgoal">
+        <div className="pgoal lkgoal">
           <ChipSpan item={puzzle.start} />
           <svg
             width="40"
@@ -396,28 +435,44 @@ export function LinkBoard({
           >
             <path d="M1 7h36M32 2l5 5-5 5" />
           </svg>
-          <span className="pdown" aria-hidden="true">
-            ↓
-          </span>
           <ChipSpan item={puzzle.goal} />
         </div>
-        <div className="pstats">
+        <div className="pstats lkstats" aria-live="polite">
           <span>
-            <b>{moves}</b>moves
+            <b>{moves}</b>
+            {moves === 1 ? "move" : "moves"}
           </span>
           <span>
             <b>{puzzle.par}</b>par
           </span>
           <span>
-            <b>{hintCount}</b>hints
+            <b>{hintCount}</b>
+            {hintCount === 1 ? "hint" : "hints"}
           </span>
         </div>
-        <div className="pbtns">
+        <HelpButton className="lkhelp" onClick={() => setHelpOpen(true)} />
+        {game.deltas.length > 0 ? (
+          <div
+            className="squares lksquares"
+            role="img"
+            aria-label={squaresLabel(game.deltas)}
+          >
+            {game.deltas.map((d, i) => (
+              <i
+                key={i}
+                className={`sq ${d === "closer" ? "g" : d === "same" ? "y" : "r"}${
+                  i === game.deltas.length - 1 ? " lknew" : ""
+                }`}
+              />
+            ))}
+          </div>
+        ) : null}
+        <div className="pbtns lkbtns">
           <button
             className="btn"
             type="button"
             onClick={doHint}
-            disabled={game.done}
+            disabled={game.done || busy}
           >
             Hint
           </button>
@@ -425,26 +480,36 @@ export function LinkBoard({
             className="btn"
             type="button"
             onClick={doUndo}
-            disabled={game.done || routeLength === 0}
+            disabled={game.done || routeLength === 0 || busy}
           >
             Undo
           </button>
           <button
             className="btn"
             type="button"
-            onClick={doGiveUp}
-            disabled={game.done}
+            onClick={() => setGiveUpConfirm(true)}
+            disabled={game.done || busy}
           >
             Show me the way
           </button>
-          <HelpButton onClick={() => setHelpOpen(true)} />
-          <p className="msg">
-            {hintMsg ||
-              (game.done
-                ? ""
-                : `Move one link at a time, upstream or downstream, until you reach ${puzzle.goal.name}. Busy hubs like water and steel, and the elements, are closed.`)}
-          </p>
         </div>
+        {errMsg ? (
+          <p className="msg lkmsg lkerr" role="alert">
+            {errMsg}{" "}
+            <button type="button" className="lkretry" onClick={() => setErrMsg("")}>
+              Dismiss
+            </button>
+          </p>
+        ) : hintMsg ? (
+          <p className="msg lkmsg" role="status">
+            {hintMsg}
+          </p>
+        ) : !game.done ? (
+          <p className="msg lkmsg lktip">
+            Move one link at a time, upstream or downstream, until you reach {puzzle.goal.name}. Busy
+            hubs like water and steel, and the elements, are closed.
+          </p>
+        ) : null}
       </section>
 
       <nav className="trail" aria-label="Your path">
@@ -601,6 +666,23 @@ export function LinkBoard({
         ]}
         footnote={`Par is ${puzzle.par} moves. Hints are free, but they show up on your result card.`}
       />
+      <ConfirmDialog
+        open={giveUpConfirm}
+        title={isFree ? "Show the way?" : "Give up today’s Link?"}
+        body={
+          isFree
+            ? "We’ll show one shortest way from start to goal. This ends the puzzle."
+            : "We’ll show one shortest way from start to goal. This ends today’s Link and it’s recorded as given up."
+        }
+        confirmLabel="Show me the way"
+        cancelLabel="Keep playing"
+        destructive
+        onConfirm={() => {
+          setGiveUpConfirm(false);
+          void doGiveUp();
+        }}
+        onDismiss={() => setGiveUpConfirm(false)}
+      />
       <LinkModeDialog
         open={modeOpen}
         current={isFree ? "free" : "daily"}
@@ -680,6 +762,21 @@ function ChipSpan({
       <span className="nm">{item.name}</span>
     </span>
   );
+}
+
+const HELP_SEEN_KEY = "madeof:link:help-seen";
+
+/** What to tell the player when a request fails. */
+function failMsg(status: number): string {
+  if (status === 429) return "That was a lot of moves at once. Wait a few seconds and try again.";
+  if (status === 0) return "Couldn’t reach Made Of. Check your connection and try again.";
+  return "Something went wrong. Try again.";
+}
+
+/** Screen-reader summary of the move squares. */
+function squaresLabel(deltas: GameState["deltas"]): string {
+  const n = (d: string) => deltas.filter((x) => x === d).length;
+  return `${n("closer")} closer, ${n("same")} level, ${n("further")} further away`;
 }
 
 /** Moves made, undone ones included; old saves fall back to the route. */

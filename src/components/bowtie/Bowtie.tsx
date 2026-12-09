@@ -166,6 +166,15 @@ export function Bowtie({ view, mode, daily, onChipClick }: BowtieViewProps) {
 
   const onStageMouseOver = useCallback(
     (e: React.MouseEvent | React.FocusEvent) => {
+      // Touch screens: no hover preview. A tap fires a synthetic mouseover
+      // first, and re-rendering the stage under the finger (tooltip, wire
+      // highlight) swallowed the click, so every chip needed two taps
+      // (T-0472). Keyboard focus still gets the preview.
+      if (window.matchMedia("(hover: none)").matches) {
+        const el = e.target as HTMLElement;
+        const keyboard = e.type === "focus" && el.matches?.(":focus-visible");
+        if (!keyboard) return;
+      }
       const target = e.target as HTMLElement;
       const chip = target.closest<HTMLElement>(".chip[data-k]");
       const wires = wiresRef.current;
@@ -196,6 +205,7 @@ export function Bowtie({ view, mode, daily, onChipClick }: BowtieViewProps) {
   );
 
   const onStageMouseMove = useCallback((e: React.MouseEvent) => {
+    if (window.matchMedia("(hover: none)").matches) return;
     const target = e.target as HTMLElement;
     const chip = target.closest<HTMLElement>(".chip[data-k]");
     if (!chip) return;
