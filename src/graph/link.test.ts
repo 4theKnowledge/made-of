@@ -2,7 +2,13 @@ import { describe, expect, it } from "vitest";
 import { loadKnowledgeBase } from "../data/load";
 import { toRows } from "../data/rows";
 import { buildSnapshot } from "./snapshot";
-import { buildClosedSet, freeplayPar } from "./link";
+import {
+  buildClosedSet,
+  checkLinkPath,
+  freeplayPar,
+  generatePuzzle,
+  shortestPathClosed,
+} from "./link";
 
 const rows = toRows(loadKnowledgeBase());
 const snap = buildSnapshot(rows);
@@ -43,6 +49,49 @@ describe("freeplayPar", () => {
       expect(alt).not.toBeNull();
     } else {
       expect(par).toBeGreaterThan(0);
+    }
+  });
+});
+
+describe("checkLinkPath (T-0471)", () => {
+  // A real daily pair: its goal is open and reachable by construction.
+  const daily = generatePuzzle(snap, closed, "2026-12-10");
+  const start = daily.startId;
+  const goal = daily.goalId;
+  const best = shortestPathClosed(snap, closed, start, goal)!.map((s) => s.id);
+
+  it("accepts a shortest path and counts its moves", () => {
+    expect(best.length - 1).toBe(daily.par);
+    expect(checkLinkPath(snap, closed, start, goal, best)).toBe(best.length - 1);
+  });
+
+  it("accepts a detour that steps out and back", () => {
+    const a = best[0];
+    const b = best[1];
+    const detour = [a, b, a, ...best.slice(1)];
+    expect(checkLinkPath(snap, closed, start, goal, detour)).toBe(detour.length - 1);
+  });
+
+  it("rejects paths that don't start at the start or end at the goal", () => {
+    expect(checkLinkPath(snap, closed, start, goal, best.slice(1))).toBeNull();
+    expect(checkLinkPath(snap, closed, start, goal, best.slice(0, -1))).toBeNull();
+    expect(checkLinkPath(snap, closed, start, goal, [start])).toBeNull();
+  });
+
+  it("rejects a jump between items that aren't linked", () => {
+    const far = [...snap.nodes.keys()].find(
+      (n) => n !== goal && !snap.nodes.get(start)!.neighbours.includes(n) && !closed.has(n),
+    )!;
+    expect(checkLinkPath(snap, closed, start, goal, [start, far, goal])).toBeNull();
+  });
+
+  it("rejects stepping through a closed hub, but allows a closed goal", () => {
+    const hub = [...closed].find((h) =>
+      snap.nodes.get(start)!.neighbours.includes(h),
+    );
+    if (hub) {
+      expect(checkLinkPath(snap, closed, start, goal, [start, hub, goal])).toBeNull();
+      expect(checkLinkPath(snap, closed, start, hub, [start, hub])).toBe(1);
     }
   });
 });

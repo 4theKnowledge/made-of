@@ -8,6 +8,8 @@ import {
 } from "@/api/rate-limit";
 import { nextHint } from "@/graph/link";
 import { resolvePuzzle, type PuzzleRefBody } from "@/graph/link-puzzle";
+import { tallyHint } from "@/graph/link-runs";
+import { getSession } from "@/lib/session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -42,6 +44,12 @@ export async function POST(req: NextRequest) {
       puzzle.goalId,
     );
     if (!hintId) return NextResponse.json({ hint: null });
+
+    // Signed-in daily: hints count toward the result (T-0471).
+    if (puzzle.day) {
+      const uid = (await getSession())?.user?.id;
+      if (uid) await tallyHint(uid, puzzle.day);
+    }
 
     const node = live.snapshot.nodes.get(hintId)!;
 

@@ -363,6 +363,35 @@ export const dailyPuzzles = pgTable(
 );
 
 /* ========================================================================
+ * Link daily runs (T-0471).
+ *
+ * The server's tally for one signed-in player's Link daily: every move
+ * made (undone ones included, so trying a neighbour and backing out still
+ * costs a move), every hint taken, and whether they gave up. The finish
+ * route ranks on these counts, not on anything the client claims; the
+ * finished result itself goes to `progress` (kind 'link', ref = day).
+ * Signed-out players have no row and no leaderboard entry.
+ * ====================================================================== */
+
+export const linkRuns = pgTable(
+  "link_runs",
+  {
+    userId: text("user_id")
+      .notNull()
+      .references(() => authUser.id, { onDelete: "cascade" }),
+    day: text("day").notNull(), // YYYY-MM-DD, the player's local day
+    moves: integer("moves").notNull().default(0),
+    hints: integer("hints").notNull().default(0),
+    startedAt: timestamp("started_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+    gaveUpAt: timestamp("gave_up_at", { withTimezone: true }),
+    finishedAt: timestamp("finished_at", { withTimezone: true }),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.day] })],
+);
+
+/* ========================================================================
  * Better Auth tables.
  *
  * Column names match Better Auth's defaults so no custom field mapping is

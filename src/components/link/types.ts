@@ -45,10 +45,14 @@ export interface PathStep {
 }
 
 export interface GameState {
-  /** Steps along the path; path[0] is start. */
+  /** Steps along the path; path[0] is start. Undo pops it. */
   path: PathStep[];
-  /** Deltas array; deltas[i] is for the move from path[i] to path[i+1]. */
+  /** One delta per move made, in order. Undo doesn't remove them: an
+   *  undone move still counts (T-0471). */
   deltas: MoveDelta[];
+  /** Moves made, undone ones included. What the daily is scored on.
+   *  Optional for saves from before T-0471 (then path.length - 1). */
+  moveCount?: number;
   /** Every item code ever hinted at (so the counter persists across moves). */
   hintCodes: string[];
   /** Only the most recent hint — only this chip glows (prototype P.lastHint). */

@@ -186,6 +186,31 @@ export function isLegalMove(
 }
 
 /**
+ * Check a finished Link path (T-0471): it starts at the start, ends at the
+ * goal, and every step is a direct link to an open item. The goal may be a
+ * closed hub, the same rule the move route uses. Returns the number of
+ * moves, or null if the path isn't a real solution. Revisiting items is
+ * allowed: the path is the player's final route, after any undos.
+ */
+export function checkLinkPath(
+  snap: Snapshot,
+  closed: Set<string>,
+  startId: string,
+  goalId: string,
+  path: string[],
+): number | null {
+  if (path.length < 2 || path[0] !== startId || path[path.length - 1] !== goalId) {
+    return null;
+  }
+  const open = new Set(closed);
+  open.delete(goalId);
+  for (let i = 1; i < path.length; i++) {
+    if (!isLegalMove(snap, open, path[i - 1], path[i])) return null;
+  }
+  return path.length - 1;
+}
+
+/**
  * Pick the next hint toward the goal: the adjacent open neighbour of `fromId`
  * whose distance to the goal is one less than fromId's. Alphabetical to make
  * the choice deterministic.

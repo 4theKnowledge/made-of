@@ -16,6 +16,7 @@ import type {
 import { EMPTY_GAME } from "./types";
 import { HelpButton, HowToPlay } from "@/components/common/HowToPlay";
 import { LinkModeDialog } from "./LinkModeDialog";
+import type { LinkResult } from "@/graph/link-runs";
 
 /**
  * The daily game, rendered as the shared Bowtie plus a puzzle bar.
@@ -142,7 +143,57 @@ export function LinkBoard({
     };
   }, [view.item.code, refBody, refKey]);
 
-  const moves = game.path.length - 1;
+  // The server's result for a signed-in daily (T-0471). Its counts win:
+  // they include moves and hints from other devices.
+  const [serverResult, setServerResult] = useState<LinkResult | null>(null);
+  const moves = serverResult?.moves ?? movesMade(game);
+  const hintCount = serverResult?.hints ?? game.hintCodes.length;
+  const routeLength = game.path.length - 1;
+  const dailyDay = puzzle.ref.kind === "daily" ? puzzle.ref.date : null;
+
+  // Already played today on another device? Show it as played.
+  useEffect(() => {
+    if (!dailyDay) return;
+    let cancelled = false;
+    void (async () => {
+      try {
+        const res = await fetch(`/api/link/daily/status?day=${dailyDay}`);
+        if (!res.ok) return;
+        const body = (await res.json()) as { result: LinkResult | null };
+        if (cancelled || !body.result) return;
+        const r = body.result;
+        setServerResult(r);
+        setGame((g) => (g.done ? g : { ...g, done: true, gaveUp: r.gaveUp }));
+      } catch {
+        /* offline: the local copy stands */
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+  }, [dailyDay]);
+
+  // Solved a daily: send the route so the server can check and record it.
+  // Signed-out players get a 401 and keep their local result only.
+  const finishSent = useRef(false);
+  useEffect(() => {
+    if (!dailyDay || !game.done || game.gaveUp || serverResult || finishSent.current) return;
+    finishSent.current = true;
+    void (async () => {
+      try {
+        const res = await fetch("/api/link/daily/finish", {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ day: dailyDay, path: game.path.map((p) => p.code) }),
+        });
+        if (!res.ok) return;
+        const body = (await res.json()) as { result: LinkResult };
+        setServerResult(body.result);
+      } catch {
+        finishSent.current = false;
+      }
+    })();
+  }, [dailyDay, game.done, game.gaveUp, game.path, serverResult]);
 
   const onChipClick = useCallback(
     async (targetCode: string, chipEl: HTMLElement) => {
@@ -204,6 +255,7 @@ export function LinkBoard({
         const arrived = body.arrived;
         setGame((g) => ({
           ...g,
+          moveCount: movesMade(g) + 1,
           path: [...g.path, { code: arrived.code, name: arrived.name }],
           deltas: [...g.deltas, body.delta!],
           lastHintCode: null,
@@ -217,9 +269,10 @@ export function LinkBoard({
   );
 
   const doUndo = useCallback(async () => {
-    if (moves === 0 || game.done) return;
+    if (routeLength === 0 || game.done) return;
+    // Undo steps back along the route but the move still counts (T-0471),
+    // so trying a neighbour and backing out isn't free on the daily.
     const newPath = game.path.slice(0, -1);
-    const newDeltas = game.deltas.slice(0, -1);
     const prev = newPath[newPath.length - 1];
     setMoving(true);
     setHintMsg("");
@@ -227,8 +280,8 @@ export function LinkBoard({
       await loadView(prev.code);
       setGame((g) => ({
         ...g,
+        moveCount: movesMade(g),
         path: newPath,
-        deltas: newDeltas,
         lastHintCode: null,
         gaveUp: false,
         done: false,
@@ -236,7 +289,7 @@ export function LinkBoard({
     } finally {
       setMoving(false);
     }
-  }, [game, loadView, moves]);
+  }, [game, loadView, routeLength]);
 
   const doHint = useCallback(async () => {
     if (game.done) return;
@@ -356,7 +409,7 @@ export function LinkBoard({
             <b>{puzzle.par}</b>par
           </span>
           <span>
-            <b>{game.hintCodes.length}</b>hints
+            <b>{hintCount}</b>hints
           </span>
         </div>
         <div className="pbtns">
@@ -372,7 +425,7 @@ export function LinkBoard({
             className="btn"
             type="button"
             onClick={doUndo}
-            disabled={game.done || moves === 0}
+            disabled={game.done || routeLength === 0}
           >
             Undo
           </button>
@@ -628,3 +681,9 @@ function ChipSpan({
     </span>
   );
 }
+
+/** Moves made, undone ones included; old saves fall back to the route. */
+function movesMade(g: GameState): number {
+  return g.moveCount ?? Math.max(0, g.path.length - 1);
+}
+

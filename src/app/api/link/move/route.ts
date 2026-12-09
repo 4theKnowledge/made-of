@@ -8,6 +8,8 @@ import {
 } from "@/api/rate-limit";
 import { bfsOpen, isLegalMove } from "@/graph/link";
 import { resolvePuzzle, type PuzzleRefBody } from "@/graph/link-puzzle";
+import { tallyMove } from "@/graph/link-runs";
+import { getSession } from "@/lib/session";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -53,8 +55,18 @@ export async function POST(req: NextRequest) {
         name: live.snapshot.nodes.get(toId)?.name ?? toId,
       });
     }
-    if (!isLegalMove(live.snapshot, live.closed, fromId, toId)) {
+    // The goal may be a closed hub (free play allows hub endpoints); it
+    // was refused above as "closed" only when it isn't the goal.
+    const moveClosed = new Set(live.closed);
+    moveClosed.delete(puzzle.goalId);
+    if (!isLegalMove(live.snapshot, moveClosed, fromId, toId)) {
       return NextResponse.json({ ok: false, reason: "not_adjacent" });
+    }
+
+    // Signed-in daily: count the move toward the server's tally (T-0471).
+    if (puzzle.day) {
+      const uid = (await getSession())?.user?.id;
+      if (uid) await tallyMove(uid, puzzle.day);
     }
 
     // Delta uses the daily CLOSED set so hub nodes stay un-walkable except as
