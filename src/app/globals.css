@@ -1673,6 +1673,9 @@ a.btn.primary{color:var(--bg)}
 .menurow .nm em{font-style:normal;font-size:12px;font-weight:400;color:var(--muted);line-height:1.25}
 .menurow .c{flex:none;font-family:var(--mono);font-size:15px;min-width:24px;text-align:right}
 .menurow.on{background:var(--ink);border-color:var(--ink);color:var(--bg);font-weight:600}
+/* The icon chip stays var(--bg), so its stroke must not follow the row's
+   inverted text colour or the icon vanishes into the chip (T-0450). */
+.menurow.on svg{color:var(--ink)}
 .menurow--caution:not(:disabled){color:var(--bad)}
 /* Switch pill for role="switch" rows; state comes from aria-checked. */
 .menuswitch{flex:none;position:relative;width:34px;height:20px;border:1.5px solid var(--ink);border-radius:10px;background:var(--bg);box-sizing:border-box;transition:background .15s ease}
