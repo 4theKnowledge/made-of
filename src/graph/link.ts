@@ -119,11 +119,14 @@ export function generatePuzzle(
   snap: Snapshot,
   closed: Set<string>,
   date: string,
+  /** Seed for the pair pick; defaults to the date. Admin re-rolls pass
+   *  `${date}#${n}` to draw another pair for the same day (T-0480). */
+  seed: string = date,
 ): Puzzle {
   const pool = [...snap.nodes.values()]
     .filter((n) => !closed.has(n.id))
     .map((n) => n.id);
-  const rand = mulberry32(hashStr("madeof:" + date));
+  const rand = mulberry32(hashStr("madeof:" + seed));
   const picked = tryPairs(snap, closed, pool, rand);
   const n = dayNumber(date);
   if (picked) {

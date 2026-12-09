@@ -32,6 +32,11 @@ const GROUPS: ToolGroup[] = [
     ],
   },
   {
+    title: "Link",
+    blurb: "The upcoming Link dailies.",
+    tools: [{ href: "/admin/link/daily", label: "Daily" }],
+  },
+  {
     title: "Media",
     blurb: "Pictogram coverage and uploads.",
     tools: [
