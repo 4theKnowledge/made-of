@@ -379,6 +379,19 @@ export function CodesManager({ initial }: { initial: CodeRow[] }) {
                             copy link
                           </button>
                         )}
+                        {r.kind === "invite" && (
+                          <a
+                            href={`/admin/codes/${encodeURIComponent(r.code)}/print`}
+                            title="Printable QR card that opens sign-in with this code"
+                            style={{
+                              color: "var(--ink)",
+                              textDecoration: "underline",
+                              opacity: spent || expired ? 0.55 : 1,
+                            }}
+                          >
+                            print QR
+                          </a>
+                        )}
                         <button
                           type="button"
                           onClick={() => remove(r.code)}

@@ -1,5 +1,6 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
+import { SHARE_PATH, hasShareResult, pickShareParams } from "@/combine/share-card";
 
 /**
  * Origin lock: Cloudflare adds the `x-origin-lock` header to every proxied
@@ -40,6 +41,10 @@ const STEALTH_PUBLIC_PREFIXES = [
   "/api/notifications/unsubscribe",
   "/combine/daily-card",
   "/api/internal",
+  // Shared Combine results (T-0448): link-preview bots and signed-out
+  // friends need the card. Both render from the query string only.
+  SHARE_PATH,
+  "/combine/og",
 ];
 
 function isStealthPublic(pathname: string): boolean {
@@ -95,6 +100,16 @@ export function middleware(req: NextRequest) {
     return NextResponse.json({ error: "cross_origin" }, { status: 403 });
   }
 
+  // Share links from before T-0448 pointed at /combine itself, whose `t`
+  // and `m` params mean theme and mode, not turns and made. Send them to
+  // the share page so they preview and open as a result card.
+  if (pathname === "/combine" && hasShareResult(req.nextUrl.searchParams)) {
+    const url = req.nextUrl.clone();
+    url.pathname = SHARE_PATH;
+    url.search = pickShareParams(req.nextUrl.searchParams).toString();
+    return NextResponse.redirect(url, 308);
+  }
+
   // Stealth gate: when STEALTH_MODE=1, require a session cookie for every
   // route except the sign-in flow and a short allowlist. We only check the
   // cookie's presence here (middleware runs on the Edge, no DB); the real
@@ -105,7 +120,13 @@ export function middleware(req: NextRequest) {
     if (!hasSession) {
       const url = req.nextUrl.clone();
       url.pathname = "/sign-in";
-      url.search = "";
+      // Come back here after signing in (sign-in validates it with
+      // safeNext). Skip it for the API and for the home page.
+      const back = pathname + req.nextUrl.search;
+      url.search =
+        pathname === "/" || pathname.startsWith("/api/")
+          ? ""
+          : `?${new URLSearchParams({ next: back })}`;
       return NextResponse.redirect(url);
     }
   }

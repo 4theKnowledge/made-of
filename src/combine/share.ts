@@ -1,17 +1,23 @@
 /**
- * Share text for Combine. Two shapes:
- *   - Daily: squares-per-age plus score + things made + top shelf item.
- *   - Endless: longer "points, finished things, longest chain" line.
- *
- * Ports cbDailyText + the endless text in cbSummary (prototype 3797, 3868).
+ * Share text and links for Combine. The link points at the public share
+ * page (/combine/s) and carries the card in its query string; the
+ * format, wording and squares live in ./share-card so the text, the page
+ * and the OG image always agree (T-0448).
  */
 
 import type { ThemeBundle } from "./types";
 import type { GameState } from "./engine";
 import { TIER_VALUE } from "./engine";
 import { cap } from "../lib/taxonomy";
-
-const SHARE_URL = "https://madeof.app/combine";
+import {
+  type ShareCard,
+  shareHeadline,
+  shareQuery,
+  shareSquares,
+  shareStats,
+  shareTitle,
+  shareUrl,
+} from "./share-card";
 
 export interface SharePayload {
   title: string;
@@ -19,196 +25,142 @@ export interface SharePayload {
   url: string;
 }
 
+/** What a finished daily needs to rebuild its share. Saved as the
+ *  `DailyResult` so "Share" works after a reload, without the GameState. */
+export interface DailyShareSummary {
+  key: string;
+  score: number;
+  made: number;
+  chapter: number;
+  chapterName: string;
+  chapterCount: number;
+  best: string | null;
+  found?: number;
+  longest?: number;
+  shelf?: number;
+  coreFound?: number;
+  coreSize?: number;
+  bonusFound?: number;
+  bonusSize?: number;
+  turns?: number;
+}
+
+/** Turns to show for a daily: at core completion when there is one
+ *  (that's what the leaderboard ranks on), else total turns. */
+export function dailyTurns(state: GameState): number {
+  return state.coreTurns ?? state.moves;
+}
+
+function payloadFor(card: ShareCard, emojiLine: string | null): SharePayload {
+  const title = `Made Of · ${shareTitle(card)}`;
+  const text =
+    `${title}\n` +
+    (emojiLine ? `${emojiLine} ` : "") +
+    `${shareHeadline(card)}\n` +
+    shareStats(card).join(" · ");
+  return { title, text, url: shareUrl(shareQuery(card)) };
+}
+
+const squaresLine = (card: ShareCard) => {
+  const sq = shareSquares(card);
+  return sq.length ? sq.map((on) => (on ? "🟩" : "⬜")).join("") : null;
+};
+
+export function dailyShare(r: DailyShareSummary): SharePayload {
+  const card: ShareCard = {
+    mode: "daily",
+    day: r.key,
+    themeName: "",
+    score: r.score,
+    made: r.made,
+    best: r.best ?? "",
+    found: r.found ?? 0,
+    longest: r.longest ?? 0,
+    shelf: r.shelf ?? 0,
+    chapter: r.chapter,
+    chapterName: r.chapterName,
+    chapterCount: r.chapterCount,
+    coreFound: r.coreFound ?? 0,
+    coreSize: r.coreSize ?? 0,
+    bonusFound: r.bonusFound ?? 0,
+    bonusSize: r.bonusSize ?? 0,
+    turns: r.turns ?? 0,
+  };
+  return payloadFor(card, squaresLine(card));
+}
+
+export function dailySummary(
+  dayKey: string,
+  state: GameState,
+  bundle: ThemeBundle,
+): DailyShareSummary {
+  const chapters = bundle.theme.ages;
+  return {
+    key: dayKey,
+    score: state.score,
+    made: state.made,
+    chapter: state.chapter,
+    chapterName: chapters[state.chapter] ?? "",
+    chapterCount: chapters.length,
+    best: bestShelfItem(state, bundle),
+    found: state.found.length,
+    longest: state.longest,
+    shelf: state.shelf.length,
+    coreFound: state.manifestFound.length,
+    coreSize: state.manifest?.length ?? 0,
+    bonusFound: state.bonusFound.length,
+    bonusSize: state.bonus?.length ?? 0,
+    turns: dailyTurns(state),
+  };
+}
+
 export function dailyShareText(
   dayKey: string,
   state: GameState,
   bundle: ThemeBundle,
 ): SharePayload {
-  const chapters = bundle.theme.ages;
-  const chapterName = chapters[state.chapter] ?? "";
-  const top = bestShelfItem(state, bundle);
-  const manifest = state.manifest ?? [];
-  const manifestSize = manifest.length;
-  const manifestFound = state.manifestFound.length;
-  const found = state.found.length;
-  // Manifest-mode daily: squares show manifest progress (4×2 grid
-  // folded into one line), headline reads "N/M in T turns". Legacy
-  // (no manifest) dailies fall through to the chapter-progression
-  // line so pre-manifest share URLs still render sensibly.
-  const hasManifest = manifestSize > 0;
-  const squares = hasManifest
-    ? manifest.map((id) => (state.manifestFound.includes(id) ? "🟩" : "⬜")).join("")
-    : chapters.map((_, k) => (k <= state.chapter ? "🟩" : "⬜")).join("");
-  const headline = hasManifest
-    ? `${squares} ${manifestFound}/${manifestSize} in ${state.moves} turn${state.moves === 1 ? "" : "s"}`
-    : `${squares} reached ${chapterName}`;
-  const foundLine =
-    !hasManifest && found
-      ? ` · ${found} new discover${found > 1 ? "ies" : "y"}`
-      : "";
-  const chainLine = state.longest > 1 ? ` · longest chain ×${state.longest}` : "";
-  const shelfLine = state.shelf.length
-    ? ` · ${state.shelf.length} finished thing${state.shelf.length > 1 ? "s" : ""}`
-    : "";
-  const text =
-    `Made Of · Daily Combine ${dayKey}\n` +
-    `${headline}\n` +
-    `${state.score.toLocaleString("en")} points · ${state.made} made${
-      top ? ` · best: ${top}` : ""
-    }${foundLine}${chainLine}${shelfLine}`;
-  return {
-    title: "Made Of · Daily Combine",
-    text,
-    url: `${SHARE_URL}?${dailyShareQuery(dayKey, {
-      score: state.score,
-      chapter: state.chapter,
-      made: state.made,
-      chapterName,
-      chapterCount: chapters.length,
-      best: top,
-      found,
-      longest: state.longest,
-      shelf: state.shelf.length,
-      turns: state.moves,
-      target: 0,
-    })}`,
-  };
+  return dailyShare(dailySummary(dayKey, state, bundle));
 }
 
-/** Query string for the shared URL — kept in sync with /combine/og and
- *  the generateMetadata reader on /combine. Exported for the daily share
- *  rebuild path, which doesn't have a GameState in hand. */
-export function dailyShareQuery(
-  dayKey: string,
-  r: {
-    score: number;
-    chapter: number;
-    made: number;
-    chapterName: string;
-    chapterCount: number;
-    best: string | null;
-    found?: number;
-    longest?: number;
-    shelf?: number;
-    turns?: number;
-    target?: number;
-  },
-): string {
-  const q = new URLSearchParams({
-    d: dayKey,
-    s: String(r.score),
-    c: String(r.chapter),
-    m: String(r.made),
-    cn: r.chapterName,
-    cc: String(r.chapterCount),
-  });
-  if (r.best) q.set("b", r.best);
-  if (r.found && r.found > 0) q.set("f", String(r.found));
-  if (r.longest && r.longest > 1) q.set("lc", String(r.longest));
-  if (r.shelf && r.shelf > 0) q.set("sh", String(r.shelf));
-  if (r.turns && r.turns > 0) q.set("t", String(r.turns));
-  if (r.target && r.target > 0) q.set("tg", String(r.target));
-  return q.toString();
+function modeCard(
+  mode: "endless" | "fast",
+  state: GameState,
+  bundle: ThemeBundle,
+): ShareCard {
+  const chapters = bundle.theme.ages;
+  return {
+    mode,
+    day: "",
+    themeName: bundle.theme.name,
+    score: state.score,
+    made: state.made,
+    best: bestShelfItem(state, bundle) ?? "",
+    found: state.found.length,
+    longest: state.longest,
+    shelf: state.shelf.length,
+    chapter: state.chapter,
+    chapterName: mode === "endless" ? chapters[state.chapter] ?? "" : "",
+    chapterCount: chapters.length,
+    coreFound: 0,
+    coreSize: 0,
+    bonusFound: 0,
+    bonusSize: 0,
+    turns: 0,
+  };
 }
 
 export function endlessShareText(
   state: GameState,
   bundle: ThemeBundle,
 ): SharePayload {
-  const chapters = bundle.theme.ages;
-  const chapterName = chapters[state.chapter] ?? "";
-  const top = bestShelfItem(state, bundle);
-  const foundLine = state.found.length
-    ? ` · ${state.found.length} new discover${state.found.length > 1 ? "ies" : "y"}`
-    : "";
-  const text =
-    `Made Of · Combine (${bundle.theme.name})\n` +
-    `${state.score.toLocaleString("en")} points · reached chapter ${chapterName} · ` +
-    `${state.shelf.length} finished things · longest chain ×${state.longest || 1}` +
-    foundLine;
-  return {
-    title: `Made Of · Combine · ${bundle.theme.name}`,
-    text,
-    url: `${SHARE_URL}?${modeShareQuery("endless", {
-      score: state.score,
-      chapter: state.chapter,
-      made: state.made,
-      chapterName,
-      chapterCount: chapters.length,
-      themeName: bundle.theme.name,
-      best: top,
-      found: state.found.length,
-      longest: state.longest,
-      shelf: state.shelf.length,
-    })}`,
-  };
+  return payloadFor(modeCard("endless", state, bundle), null);
 }
 
 export function fastShareText(
   state: GameState,
   bundle: ThemeBundle,
 ): SharePayload {
-  const top = bestShelfItem(state, bundle);
-  const foundLine = state.found.length
-    ? ` · ${state.found.length} new discover${state.found.length > 1 ? "ies" : "y"}`
-    : "";
-  const chainLine = state.longest > 1 ? ` · longest chain ×${state.longest}` : "";
-  const shelfLine = state.shelf.length
-    ? ` · ${state.shelf.length} finished thing${state.shelf.length > 1 ? "s" : ""}`
-    : "";
-  const text =
-    `Made Of · Fast Combine (${bundle.theme.name})\n` +
-    `${state.score.toLocaleString("en")} points · ${state.made} made${
-      top ? ` · best: ${top}` : ""
-    }${foundLine}${chainLine}${shelfLine}`;
-  return {
-    title: `Made Of · Fast Combine · ${bundle.theme.name}`,
-    text,
-    url: `${SHARE_URL}?${modeShareQuery("fast", {
-      score: state.score,
-      made: state.made,
-      themeName: bundle.theme.name,
-      best: top,
-      found: state.found.length,
-      longest: state.longest,
-      shelf: state.shelf.length,
-    })}`,
-  };
-}
-
-/** Build share URL query for endless/fast. Daily uses its own `dailyShareQuery`
- *  so it can keep `d=<day>` as the identifying param. */
-export function modeShareQuery(
-  mode: "endless" | "fast",
-  r: {
-    score: number;
-    made: number;
-    themeName: string;
-    best: string | null;
-    found?: number;
-    longest?: number;
-    shelf?: number;
-    chapter?: number;
-    chapterName?: string;
-    chapterCount?: number;
-  },
-): string {
-  const q = new URLSearchParams({
-    mo: mode,
-    s: String(r.score),
-    m: String(r.made),
-    tn: r.themeName,
-  });
-  if (mode === "endless") {
-    if (typeof r.chapter === "number") q.set("c", String(r.chapter));
-    if (r.chapterName) q.set("cn", r.chapterName);
-    if (typeof r.chapterCount === "number") q.set("cc", String(r.chapterCount));
-  }
-  if (r.best) q.set("b", r.best);
-  if (r.found && r.found > 0) q.set("f", String(r.found));
-  if (r.longest && r.longest > 1) q.set("lc", String(r.longest));
-  if (r.shelf && r.shelf > 0) q.set("sh", String(r.shelf));
-  return q.toString();
+  return payloadFor(modeCard("fast", state, bundle), null);
 }
 
 /** Resolve an item id (uuid) to its display name. Falls back to the input

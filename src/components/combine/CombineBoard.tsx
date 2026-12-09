@@ -66,8 +66,9 @@ import {
 import { tutorialBundle } from "@/combine/tutorial-bundle";
 import { TutorialOverlay } from "@/components/combine/TutorialOverlay";
 import {
-  dailyShareQuery,
+  dailyShare,
   dailyShareText,
+  dailyTurns,
   endlessShareText,
   fastShareText,
   resolveItemName,
@@ -1546,6 +1547,11 @@ export function CombineBoard({
             found: s.found.length,
             longest: s.longest,
             shelf: s.shelf.length,
+            coreFound: s.manifestFound.length,
+            coreSize: s.manifest?.length ?? 0,
+            bonusFound: s.bonusFound.length,
+            bonusSize: s.bonus?.length ?? 0,
+            turns: dailyTurns(s),
           };
         };
         // /finish writes the progress row server-side using the
@@ -1956,41 +1962,25 @@ export function CombineBoard({
       const resolved = resolveItemName(dr.top, bundles[dailyHostTheme] ?? bundles[activeTheme]);
       return resolved && resolved !== dr.top ? resolved : null;
     })();
-    const foundLine =
-      dr.found && dr.found > 0
-        ? ` · ${dr.found} new discover${dr.found > 1 ? "ies" : "y"}`
-        : "";
-    const chainLine = dr.longest && dr.longest > 1 ? ` · longest chain ×${dr.longest}` : "";
-    const shelfLine =
-      dr.shelf && dr.shelf > 0
-        ? ` · ${dr.shelf} finished thing${dr.shelf > 1 ? "s" : ""}`
-        : "";
-    const dailyChapterCount = dailyBundles[dailyHostTheme].theme.ages.length;
-    const text =
-      `Made Of · Daily Combine ${dr.key}\n` +
-      Array.from({ length: dailyChapterCount }, (_, k) =>
-        k <= dr.chapter ? "🟩" : "⬜",
-      ).join("") +
-      ` reached Chapter ${dr.chapterName}\n` +
-      `${dr.score.toLocaleString("en")} points · ${dr.made} made${
-        topDisplay ? ` · best: ${topDisplay}` : ""
-      }${foundLine}${chainLine}${shelfLine}`;
-    const query = dailyShareQuery(dr.key, {
-      score: dr.score,
-      chapter: dr.chapter,
-      made: dr.made,
-      chapterName: dr.chapterName,
-      chapterCount: dailyChapterCount,
-      best: topDisplay,
-      found: dr.found,
-      longest: dr.longest,
-      shelf: dr.shelf,
-    });
-    await shareText({
-      title: "Made Of · Daily Combine",
-      text,
-      url: `https://madeof.app/combine?${query}`,
-    });
+    await shareText(
+      dailyShare({
+        key: dr.key,
+        score: dr.score,
+        made: dr.made,
+        chapter: dr.chapter,
+        chapterName: dr.chapterName,
+        chapterCount: dailyBundles[dailyHostTheme].theme.ages.length,
+        best: topDisplay,
+        found: dr.found,
+        longest: dr.longest,
+        shelf: dr.shelf,
+        coreFound: dr.coreFound,
+        coreSize: dr.coreSize,
+        bonusFound: dr.bonusFound,
+        bonusSize: dr.bonusSize,
+        turns: dr.turns,
+      }),
+    );
   }, [dailyDone, bundles, dailyBundles, activeTheme, dailyHostTheme]);
 
   const onCellTap = useCallback(

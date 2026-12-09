@@ -161,6 +161,14 @@ export interface DailyResult {
   longest?: number;
   /** Finished things shipped to the shelf. */
   shelf?: number;
+  /** Core list progress, bonus row progress and ranked turns, for the
+   *  share card (T-0448). Optional: older saves lack them and share as a
+   *  chapter card. */
+  coreFound?: number;
+  coreSize?: number;
+  bonusFound?: number;
+  bonusSize?: number;
+  turns?: number;
   /** DAILY_EPOCH stamp at save time. A mismatch at read time means a
    *  global reset was shipped — the result is dropped and the player can
    *  play today again. Older saves without this field also fail the

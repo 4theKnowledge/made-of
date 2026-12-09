@@ -152,9 +152,9 @@ function buildAuth() {
           },
           // On first sign-in, redeem the pending invite code stashed by
           // /api/sign-in/request. The request endpoint already validated
-          // the code, so a missing entry here just means the user wasn't
-          // gated (invitesRequired() was false) or the TTL lapsed — both
-          // benign. Any DB error is logged but not thrown; we'd rather
+          // the code, so a missing entry here just means the user didn't
+          // arrive with a valid code (the gate was open) or the TTL lapsed
+          // — both benign. Any DB error is logged but not thrown; we'd rather
           // under-count a redemption than block a legitimate sign-up.
           after: async (user) => {
             const code = takePendingInvite(user.email);

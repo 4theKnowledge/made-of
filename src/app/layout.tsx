@@ -10,6 +10,12 @@ import { resolveEnv } from "@/lib/analytics/env";
 import { PictogramScript } from "@/pictograms/PictogramScript";
 
 export const metadata: Metadata = {
+  // Absolute base for og:image / twitter:image URLs. Without it Next falls
+  // back to http://localhost:<PORT> off Vercel, and link previews (iMessage,
+  // Slack, WhatsApp) can't fetch the image (T-0448).
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_SITE_URL || process.env.BETTER_AUTH_URL || "http://localhost:3000",
+  ),
   title: "Made Of",
   description:
     "What is anything made of, traced back to the big bang, with sourced evidence for every link.",

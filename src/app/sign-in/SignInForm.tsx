@@ -6,7 +6,14 @@ import { useSearchParams } from "next/navigation";
 const isDev = process.env.NODE_ENV !== "production";
 const DEV_EMAIL = process.env.NEXT_PUBLIC_DEV_ADMIN_EMAIL ?? "";
 
-export function SignInForm({ inviteRequired }: { inviteRequired: boolean }) {
+export function SignInForm({
+  inviteRequired,
+  next = "/account",
+}: {
+  inviteRequired: boolean;
+  /** Post-sign-in destination, already checked by safeNext. */
+  next?: string;
+}) {
   const params = useSearchParams();
   const prefilledInvite = (params.get("invite") ?? "").trim();
   const [email, setEmail] = useState("");
@@ -33,7 +40,7 @@ export function SignInForm({ inviteRequired }: { inviteRequired: boolean }) {
         };
         throw new Error(body.error ?? `HTTP ${res.status}`);
       }
-      window.location.href = "/account";
+      window.location.href = next;
     } catch (e) {
       setStatus("error");
       setError(e instanceof Error ? e.message : "Dev sign-in failed.");
@@ -54,7 +61,7 @@ export function SignInForm({ inviteRequired }: { inviteRequired: boolean }) {
       body: JSON.stringify({
         email,
         invite: invite || undefined,
-        callbackURL: "/account",
+        callbackURL: next,
       }),
     });
     if (!res.ok) {

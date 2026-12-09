@@ -5,6 +5,7 @@ import { Header } from "@/components/common/Header";
 import { Footer } from "@/components/common/Footer";
 import { invitesRequired } from "@/lib/auth";
 import { getSession } from "@/lib/session";
+import { safeNext } from "@/lib/safe-next";
 import { SignInForm } from "./SignInForm";
 
 export const dynamic = "force-dynamic";
@@ -16,9 +17,17 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-export default async function SignInPage() {
+export default async function SignInPage({
+  searchParams,
+}: {
+  searchParams: Promise<Record<string, string | string[] | undefined>>;
+}) {
+  const sp = await searchParams;
+  // Where to land after signing in, e.g. the game a shared result
+  // pointed at (T-0448). Same-site paths only.
+  const next = safeNext(Array.isArray(sp.next) ? sp.next[0] : sp.next);
   const session = await getSession();
-  if (session) redirect("/account");
+  if (session) redirect(next);
 
   const stealth = process.env.STEALTH_MODE === "1";
 
@@ -40,7 +49,7 @@ export default async function SignInPage() {
           </p>
         </section>
         <section className="feat">
-          <SignInForm inviteRequired={invitesRequired()} />
+          <SignInForm inviteRequired={invitesRequired()} next={next} />
           <p style={{ color: "var(--muted)", fontSize: 13, marginTop: 16 }}>
             By continuing you confirm you are 13 or older and agree to our{" "}
             <Link href="/terms">Terms</Link> and{" "}

@@ -1,5 +1,5 @@
 /** CSRF Origin check for state-changing API calls (security audit L3). */
-import { describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { NextRequest } from "next/server";
 import { middleware } from "./middleware";
 
@@ -35,5 +35,50 @@ describe("middleware CSRF origin check", () => {
     expect(
       middleware(req("POST", "/api/auth/sign-in/magic-link", "https://evil.example")).status,
     ).not.toBe(403);
+  });
+});
+
+describe("middleware share links (T-0448)", () => {
+  const get = (path: string) =>
+    middleware(new NextRequest(`https://madeof.test${path}`, { headers: { host: "madeof.test" } }));
+
+  it("redirects old /combine share links to the share page", () => {
+    const res = get("/combine?d=2026-12-09&s=10&m=3&t=14&utm_source=x");
+    expect(res.status).toBe(308);
+    const to = new URL(res.headers.get("location")!);
+    expect(to.pathname).toBe("/combine/s");
+    expect(to.search).toBe("?d=2026-12-09&s=10&m=3&t=14");
+  });
+
+  it("leaves ordinary /combine visits alone", () => {
+    expect(get("/combine?m=daily").status).not.toBe(308);
+    expect(get("/combine?t=everyday").status).not.toBe(308);
+  });
+
+  describe("in stealth mode", () => {
+    const prev = process.env.STEALTH_MODE;
+    beforeEach(() => {
+      process.env.STEALTH_MODE = "1";
+    });
+    afterEach(() => {
+      if (prev === undefined) delete process.env.STEALTH_MODE;
+      else process.env.STEALTH_MODE = prev;
+    });
+
+    it("lets the share page and its image through without a session", () => {
+      expect(get("/combine/s?d=2026-12-09&s=10").headers.get("location")).toBeNull();
+      expect(get("/combine/og?d=2026-12-09&s=10").headers.get("location")).toBeNull();
+    });
+
+    it("still gates the game, and remembers where the visitor was going", () => {
+      const res = get("/combine?m=daily");
+      const to = new URL(res.headers.get("location")!);
+      expect(to.pathname).toBe("/sign-in");
+      expect(to.searchParams.get("next")).toBe("/combine?m=daily");
+    });
+
+    it("does not let a lookalike path through", () => {
+      expect(get("/combine/sx").headers.get("location")).toContain("/sign-in");
+    });
   });
 });

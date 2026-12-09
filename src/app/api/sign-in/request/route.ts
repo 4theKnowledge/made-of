@@ -9,6 +9,7 @@ import {
 } from "@/lib/auth";
 import { checkInvite, normalizeCode } from "@/lib/invites";
 import { readAnonId } from "@/lib/anon-session";
+import { safeNext } from "@/lib/safe-next";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -33,7 +34,7 @@ export async function POST(req: Request) {
   if (!email) {
     return NextResponse.json({ error: "email required" }, { status: 400 });
   }
-  const callbackURL = body.callbackURL ?? "/account";
+  const callbackURL = safeNext(body.callbackURL);
 
   const db = getDb();
   const [existing] = await db
@@ -62,6 +63,14 @@ export async function POST(req: Request) {
       return NextResponse.json({ error: msg }, { status: 400 });
     }
     stashPendingInvite(email, invite);
+  } else if (isNewUser && body.invite) {
+    // Gate is open, but the player arrived with a code (e.g. a printed QR
+    // card, T-0449). Redeem it if valid so the admin can see uptake per
+    // code; an invalid code is ignored rather than blocking sign-up.
+    const invite = normalizeCode(body.invite);
+    if (invite && (await checkInvite(invite, "invite")).ok) {
+      stashPendingInvite(email, invite);
+    }
   }
 
   // If the requester has an anon cookie, stash the mapping so the

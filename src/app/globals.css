@@ -280,6 +280,18 @@ a.btn.primary{color:var(--bg)}
 .feat{background:var(--surface);border:1.5px solid var(--ink);border-radius:4px;padding:20px;display:flex;flex-direction:column;gap:10px;min-width:0}
 .feat h3{margin:0;font-family:var(--display);font-weight:700;font-size:19px}
 .feat p{margin:0;font-size:15px;line-height:1.5}
+/* Combine share page (/combine/s, T-0448) */
+.cbshare-card{background:var(--surface);border:1.5px solid var(--ink);border-radius:4px;box-shadow:4px 4px 0 var(--ink);padding:22px;display:flex;flex-direction:column;gap:14px;max-width:560px}
+.cbshare-squares{display:flex;flex-wrap:wrap;gap:8px}
+.cbshare-squares span{width:34px;height:34px;border:2px solid var(--ink);border-radius:4px;background:var(--soft)}
+.cbshare-squares span.on{background:var(--fN);box-shadow:2px 2px 0 var(--ink)}
+.cbshare-headline{font-family:var(--display);font-weight:800;font-size:clamp(28px,6vw,40px);letter-spacing:-.025em;line-height:1.05}
+.cbshare-stats{list-style:none;margin:0;padding:0;display:flex;flex-wrap:wrap;gap:4px 16px;color:var(--muted);font-size:15px}
+.cbshare-cta{display:flex;flex-direction:column;gap:12px;max-width:60ch}
+.cbshare-cta p{margin:0;color:var(--muted);font-size:16px;line-height:1.55}
+.cbshare-cta p.cbshare-note{font-size:14px}
+.cbshare-actions{display:flex;flex-wrap:wrap;gap:10px}
+@media (max-width:420px){.cbshare-card{padding:18px}.cbshare-squares{gap:6px}.cbshare-squares span{width:30px;height:30px}}
 .feat p.small{font-size:13px;color:var(--muted)}
 .feat.wide{display:grid;grid-template-columns:1fr minmax(280px,420px);gap:24px;align-items:center}
 .ftext{display:flex;flex-direction:column;gap:10px;min-width:0}

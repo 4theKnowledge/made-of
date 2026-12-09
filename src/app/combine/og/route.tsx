@@ -1,42 +1,29 @@
 import { ImageResponse } from "next/og";
 import type { NextRequest } from "next/server";
+import {
+  parseShareCard,
+  pickShareParams,
+  shareHeadline,
+  shareSquares,
+  shareStats,
+  shareTitle,
+} from "@/combine/share-card";
 
 export const runtime = "nodejs";
 
 const SIZE = { width: 1200, height: 630 };
 
-const CHAPTER_COUNT_DEFAULT = 6;
-
 export async function GET(req: NextRequest) {
-  const sp = req.nextUrl.searchParams;
-  const day = sp.get("d") ?? "";
-  const modeParam = sp.get("mo") ?? "";
-  const mode: "daily" | "endless" | "fast" = day
-    ? "daily"
-    : modeParam === "fast"
-      ? "fast"
-      : "endless";
-  const themeName = (sp.get("tn") ?? "").slice(0, 32);
-  const score = Number(sp.get("s") ?? "0") || 0;
-  const chapter = Math.max(0, Math.min(10, Number(sp.get("c") ?? "0") || 0));
-  const made = Math.max(0, Number(sp.get("m") ?? "0") || 0);
-  const best = (sp.get("b") ?? "").slice(0, 48);
-  const chapterName = (sp.get("cn") ?? "").slice(0, 24);
-  const totalChapters = Math.max(
-    chapter + 1,
-    Math.min(10, Number(sp.get("cc") ?? CHAPTER_COUNT_DEFAULT) || CHAPTER_COUNT_DEFAULT),
-  );
-  const found = Math.max(0, Number(sp.get("f") ?? "0") || 0);
-  const longest = Math.max(0, Number(sp.get("lc") ?? "0") || 0);
-  const shelf = Math.max(0, Number(sp.get("sh") ?? "0") || 0);
-
-  const title =
-    mode === "daily"
-      ? `Daily Combine · ${day}`
-      : mode === "fast"
-        ? `Fast Combine${themeName ? ` · ${themeName}` : ""}`
-        : `Combine${themeName ? ` · ${themeName}` : ""}`;
-  const showChapters = mode !== "fast";
+  // Same parser as the share page (T-0448). Public in stealth mode: the
+  // image is drawn from the query string only.
+  const card = parseShareCard(pickShareParams(req.nextUrl.searchParams));
+  const title = card ? shareTitle(card) : "Combine";
+  const headline = card ? shareHeadline(card) : "What is everything made of?";
+  const stats = card ? shareStats(card) : [];
+  const squares = card ? shareSquares(card) : [];
+  // Fit the row inside the 1040px content width (18px gaps).
+  const n = Math.max(1, squares.length);
+  const sq = Math.max(24, Math.min(112, Math.floor((1040 - 18 * (n - 1)) / n)));
 
   const response = new ImageResponse(
     (
@@ -65,70 +52,36 @@ export async function GET(req: NextRequest) {
           <div style={{ fontSize: 20, color: "#4A4F55" }}>{title}</div>
         </div>
 
-        {/* Chapters row — one square per chapter, filled up to the reached chapter */}
-        {showChapters ? (
-          <div
-            style={{
-              display: "flex",
-              gap: 20,
-              marginTop: 56,
-            }}
-          >
-            {Array.from({ length: totalChapters }, (_, k) => {
-              const reached = k <= chapter;
-              return (
-                <div
-                  key={k}
-                  style={{
-                    width: 112,
-                    height: 112,
-                    background: reached ? "#B5DDA4" : "#E6E7E2",
-                    border: "6px solid #111417",
-                    borderRadius: 10,
-                    boxShadow: reached ? "8px 8px 0 #111417" : "none",
-                  }}
-                />
-              );
-            })}
+        {/* Squares: the daily core list, or chapters for endless */}
+        {squares.length ? (
+          <div style={{ display: "flex", gap: 18, marginTop: 52 }}>
+            {squares.map((on, k) => (
+              <div
+                key={k}
+                style={{
+                  width: sq,
+                  height: sq,
+                  background: on ? "#B5DDA4" : "#E6E7E2",
+                  border: "6px solid #111417",
+                  borderRadius: 10,
+                  boxShadow: on ? "8px 8px 0 #111417" : "none",
+                }}
+              />
+            ))}
           </div>
         ) : null}
 
-        {/* Reached line */}
-        {showChapters && chapterName ? (
-          <div
-            style={{
-              marginTop: 36,
-              fontSize: 44,
-              fontWeight: 700,
-              letterSpacing: "-0.015em",
-            }}
-          >
-            Reached Chapter {chapterName}
-          </div>
-        ) : null}
-
-        {/* Score + made row */}
+        {/* Headline */}
         <div
           style={{
-            marginTop: showChapters ? (chapterName ? 20 : 36) : 80,
-            display: "flex",
-            alignItems: "baseline",
-            gap: 32,
+            marginTop: squares.length ? 44 : 84,
+            fontSize: 96,
+            fontWeight: 800,
+            letterSpacing: "-0.03em",
+            lineHeight: 1,
           }}
         >
-          <div
-            style={{
-              fontSize: 128,
-              fontWeight: 800,
-              letterSpacing: "-0.03em",
-              lineHeight: 1,
-            }}
-          >
-            {score.toLocaleString("en")}
-          </div>
-          <div style={{ fontSize: 36, fontWeight: 600, color: "#4A4F55" }}>
-            points · {made} made
-          </div>
+          {headline}
         </div>
 
         {/* Stats row */}
@@ -137,24 +90,16 @@ export async function GET(req: NextRequest) {
             marginTop: "auto",
             display: "flex",
             flexWrap: "wrap",
-            gap: "12px 32px",
+            rowGap: 12,
+            columnGap: 36,
             fontSize: 28,
             fontWeight: 600,
             color: "#111417",
           }}
         >
-          {best ? <span>best: {best}</span> : null}
-          {found > 0 ? (
-            <span>
-              {found} new discover{found > 1 ? "ies" : "y"}
-            </span>
-          ) : null}
-          {longest > 1 ? <span>longest chain ×{longest}</span> : null}
-          {shelf > 0 ? (
-            <span>
-              {shelf} finished thing{shelf > 1 ? "s" : ""}
-            </span>
-          ) : null}
+          {stats.map((t) => (
+            <span key={t}>{t}</span>
+          ))}
         </div>
 
         {/* Footer */}
@@ -166,7 +111,7 @@ export async function GET(req: NextRequest) {
             fontWeight: 600,
           }}
         >
-          madeof.app/combine
+          madeof.app · Can you beat it?
         </div>
       </div>
     ),
