@@ -262,7 +262,7 @@ The app has to be good on all of these, not merely work on them:
 
 Starts once mobile sign-in (Phase 3) is in, alongside the rest of Phase 4.
 
-1. **Audit first.** A contract test per `/api/admin/*` route (49 today) asserting a signed-out caller gets 401 and a signed-in non-admin gets 403. A route-registry check fails CI when an admin route has no such test. This proves the server is the gate before any admin screen ships.
+1. **Audit first.** [DONE] (T-0583, 11 Dec 2026: 69 route-method pairs on 49 paths, all 401 signed out and 403 non-admin on both Next and apps/server; `src/contract/admin-gate.test.ts` is the registry check.) A contract test per `/api/admin/*` route (49 today) asserting a signed-out caller gets 401 and a signed-in non-admin gets 403. A route-registry check fails CI when an admin route has no such test. This proves the server is the gate before any admin screen ships.
 2. **Step-up and sessions.** Admin writes require a fresh local check (Face ID, fingerprint or a passkey) within the last few minutes, and admin sessions are short. Server-side: admin write routes reject a stale step-up. No admin responses are cached in MMKV or on disk.
 3. **Audit log.** Every admin write records who, what and when; a simple list in admin.
 4. **Screens**, shown only to admins (an Admin entry on the Account tab, not a tab of its own): review queue (draft and review items to live), feedback inbox, banners, Combine daily schedule, quick item edits, share and email previews. Same API as the web admin.
