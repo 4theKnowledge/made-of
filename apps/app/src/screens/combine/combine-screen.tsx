@@ -21,7 +21,7 @@ import { Board } from './board';
 import { CollectionSheet, ItemDetailSheet } from './detail';
 import { cellCentre, cellSize, type DragShared } from './drag';
 import { ToastStack } from './toasts';
-import { HistoryRow, Progress, TipLine, TopBar } from './hud';
+import { FxPill, HistoryRow, Progress, TipLine, TopBar } from './hud';
 import { HowToSheet } from './howto';
 import { Spot } from './spot';
 import { CoachCard, GestureHand, markTutorialSeen, TutorialNudge, useTutorialSeen } from './tutorial';
@@ -397,6 +397,7 @@ function Game({
               </Spot>
               <View style={styles.boardArea} onLayout={(e) => setArea({ x: e.nativeEvent.layout.x, y: e.nativeEvent.layout.y, w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
                 {spot === 'board' ? <Spot on colors={c} radius={6} style={styles.cover}>{null}</Spot> : null}
+                {g.fx.chain > 1 ? <FxPill text={`×${g.fx.chain} chain`} colors={c} /> : null}
                 {coach ? null : (
                   <TipLine
                     view={v}
@@ -499,6 +500,7 @@ function Game({
         onDismiss={() => setFeedback(null)}
         url={siteUrl('/combine')}
       />
+      {g.fx.close ? <FxPill text={`Close call! +${g.fx.close}`} colors={c} centre /> : null}
       <ToastStack
         toasts={g.toasts}
         hint={g.hint}

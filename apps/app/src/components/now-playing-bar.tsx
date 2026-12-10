@@ -411,15 +411,38 @@ export function NowPlayingChip({ entry, size = CHIP, onExpand }: { entry: NowPla
  * For a game screen's header (trailing side): the other game in progress,
  * as a small chip that switches to it. Renders nothing when there isn't one.
  * `<NowPlayingHeaderChip exclude="link" />` on Link, `exclude="combine"` on Combine.
+ * `compact`: a 32pt glyph-only round button for a header with other buttons (D20).
  */
-export function NowPlayingHeaderChip({ exclude }: { exclude: NowPlayingGame }) {
+export function NowPlayingHeaderChip({ exclude, compact }: { exclude: NowPlayingGame; compact?: boolean }) {
   const entry = useNowPlaying(usePathname());
   if (!entry || entry.game === exclude) return null;
+  // D20 (T-0561): beside other header buttons, just the game's glyph in a
+  // 32pt round button, no dot or shadow, no extra padding.
+  if (compact) return <CompactSwitch entry={entry} />;
   // Native headers pad their trailing item; the web test harness's doesn't.
   return (
     <View style={Platform.OS === 'web' ? styles.webHeaderPad : null}>
       <NowPlayingChip entry={entry} size={34} />
     </View>
+  );
+}
+
+const COMPACT = 32;
+
+function CompactSwitch({ entry }: { entry: NowPlaying }) {
+  return (
+    <Pressable
+      onPress={() => resume(entry)}
+      accessibilityRole="button"
+      accessibilityLabel={`Switch to ${entry.title}`}
+      accessibilityHint={entry.detail}
+      hitSlop={(44 - COMPACT) / 2}
+      style={({ pressed }) => [
+        styles.compact,
+        { backgroundColor: entry.game === 'link' ? TierFill.C : TierFill.F, transform: [{ scale: pressed ? 0.94 : 1 }] },
+      ]}>
+      <GlyphMark game={entry.game} size={COMPACT * 0.6} />
+    </Pressable>
   );
 }
 
@@ -455,6 +478,15 @@ function GlyphMark({ game, size }: { game: NowPlayingGame; size: number }) {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   webHeaderPad: { marginRight: Spacing.three },
+  compact: {
+    width: COMPACT,
+    height: COMPACT,
+    borderRadius: COMPACT / 2,
+    borderWidth: Border.width,
+    borderColor: TileInk,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
   accessory: { flex: 1, flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.three },
   accessoryMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 44 },
   accessoryButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },

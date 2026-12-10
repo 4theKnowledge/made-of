@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { AccessibilityInfo, AppState, Share } from 'react-native';
 
+import type { Tier } from '@/constants/theme';
 import { deviceStore } from '@/lib/device-store';
 import { haptic } from '@/lib/haptics';
 import { clearNowPlaying, setNowPlaying } from '@/lib/now-playing';
@@ -58,15 +59,42 @@ import { NO_TOASTS, type Toasts } from './toasts';
 
 export type HelperMode = 'clear' | 'move' | 'shore' | 'pluck' | 'pull';
 export type Selected = { source: TileSource; slot: number } | null;
-export type CellFx = 'placed' | 'pop' | 'discover' | 'nope' | 'crumble' | 'fuse';
+export type CellFx = 'placed' | 'pop' | 'discover' | 'nope' | 'crumble' | 'fuse' | 'ship';
 
-export interface Fx {
+/** One step of a chain's trace: arcs from the ingredient cells to the output. */
+export interface TraceStep {
+  from: number[];
+  to: number;
+  tier: Tier;
+  /** ms after the trace mounts that this step draws. */
+  drawAt: number;
+}
+/** The web's ChainTrace: arcs drawn across a combine group's steps. */
+export interface Trace {
   key: number;
-  cells: Record<number, CellFx>;
-  /** Tiles the server already removed that stay drawn while they animate out. */
-  ghosts: Record<number, string>;
-  /** "+12" floating up from a cell. */
-  floats: Record<number, string>;
+  steps: TraceStep[];
+  members: number[];
+  tier: Tier;
+  /** A single combine: the lighter, faster variant with no cell aura. */
+  solo: boolean;
+}
+
+/**
+ * The board's effects, as on the web (CombineBoard's `fx`): independent
+ * patches, each applied and cleared on its own timer. A cell animates when
+ * its entry's `key` changes.
+ */
+export interface Fx {
+  cells: Record<number, { fx: CellFx; key: number }>;
+  /** Tiles the server already moved on from that stay drawn while they animate. */
+  ghosts: Record<number, { id: string; key: number }>;
+  /** "+12", "shipped +5", "no recipe" rising from a cell. */
+  floats: Record<number, { text: string; tone: 'pts' | 'ship' | 'nope'; key: number }>;
+  /** The "×N chain" pill. */
+  chain: number;
+  /** The "Close call! +N" pill. */
+  close: number;
+  trace: Trace | null;
 }
 
 export interface Result {
@@ -93,8 +121,13 @@ interface Optimistic {
   place: boolean;
 }
 
-const EMPTY_FX: Fx = { key: 0, cells: {}, ghosts: {}, floats: {} };
-const STEP_MS = 260;
+const EMPTY_FX: Fx = { cells: {}, ghosts: {}, floats: {}, chain: 0, close: 0, trace: null };
+// The web board's timeline (CombineBoard applyEvents).
+const FUSE_MS = 300;
+const POP_MS = 420;
+const DISCOVER_MS = 720;
+const CHAIN_FADE_MS = 900;
+const SHIP_MS = 380;
 
 export function useCombineRun({
   mode,
@@ -548,7 +581,8 @@ export function useCombineRun({
         if (nope && nope.type === 'nope') {
           haptic('mistake');
           sfx('nope');
-          frame({ [nope.at]: 'nope' }, {}, {});
+          setCellFx([nope.at], 'nope', 380);
+          setFloat(nope.at, 'no recipe', 'nope', 900);
           say('Nothing comes of that.');
         }
       } else {
@@ -602,10 +636,53 @@ export function useCombineRun({
     else if (v) show(v);
   };
 
-  /** One effects frame. Cells animate when `key` changes. */
-  const frame = (cells: Fx['cells'], ghosts: Fx['ghosts'], floats: Fx['floats']) => {
-    fxKey.current += 1;
-    setFx({ key: fxKey.current, cells, ghosts, floats });
+  /** Effects patches, each cleared on its own timer unless a newer one replaced it. */
+  const fxNext = () => (fxKey.current += 1);
+  const setCellFx = (cells: readonly number[], fx: CellFx, ms: number) => {
+    const key = fxNext();
+    setFx((f) => {
+      const next = { ...f.cells };
+      for (const c of cells) next[c] = { fx, key };
+      return { ...f, cells: next };
+    });
+    later(ms, () =>
+      setFx((f) => {
+        const next = { ...f.cells };
+        for (const c of cells) if (next[c]?.key === key) delete next[c];
+        return { ...f, cells: next };
+      }),
+    );
+  };
+  const setGhosts = (ghosts: Record<number, string>, ms: number) => {
+    const key = fxNext();
+    setFx((f) => {
+      const next = { ...f.ghosts };
+      for (const [c, id] of Object.entries(ghosts)) next[Number(c)] = { id, key };
+      return { ...f, ghosts: next };
+    });
+    later(ms, () =>
+      setFx((f) => {
+        const next = { ...f.ghosts };
+        for (const c of Object.keys(ghosts)) if (next[Number(c)]?.key === key) delete next[Number(c)];
+        return { ...f, ghosts: next };
+      }),
+    );
+  };
+  const setFloat = (cell: number, text: string, tone: Fx['floats'][number]['tone'], ms: number) => {
+    const key = fxNext();
+    setFx((f) => ({ ...f, floats: { ...f.floats, [cell]: { text, tone, key } } }));
+    later(ms, () =>
+      setFx((f) => {
+        if (f.floats[cell]?.key !== key) return f;
+        const next = { ...f.floats };
+        delete next[cell];
+        return { ...f, floats: next };
+      }),
+    );
+  };
+  const setPill = (k: 'chain' | 'close', n: number, ms: number) => {
+    setFx((f) => ({ ...f, [k]: n }));
+    later(ms, () => setFx((f) => (f[k] === n ? { ...f, [k]: 0 } : f)));
   };
 
   /** Turn the server's events into effects, haptics and one announcement. */
@@ -616,87 +693,152 @@ export function useCombineRun({
     opt?: Optimistic,
     discoveries?: Record<string, { firstLifetime: boolean; fact: string | null }>,
   ) => {
-    const step = reduceMotion ? 0 : STEP_MS;
     const said: string[] = [];
     // The web's toasts: the latest of each kind in this batch.
     const nextToasts: Toasts = { ...NO_TOASTS };
+    // The web board's timeline: each combine fuses its ingredients
+    // (FUSE_MS), then pops the output with its points (POP_MS); a ship
+    // follows the pop. `t` is the cursor.
     let t = 0;
     let chain = 0;
-    const lastAt = new Map<string, number>();
+    const tierOf = (id: string): Tier => itemsRef.current.get(id)?.tier ?? 'M';
+    // Discovery precedes its combine in the engine's events.
+    const discovered = new Set(events.flatMap((e) => (e.type === 'discovery' ? [e.out] : [])));
+    // Group consecutive combines into chains (mult rises within a chain).
+    const groupOf = new Map<number, { start: number; end: number }>();
+    {
+      let g: { start: number; end: number } | null = null;
+      events.forEach((e, i) => {
+        if (e.type !== 'combine') return;
+        if (g && e.mult > 1) g.end = i;
+        else g = { start: i, end: i };
+        groupOf.set(i, g);
+      });
+    }
+    let trace: { steps: TraceStep[]; members: Set<number>; tier: Tier; mountAt: number } | null = null;
+    // Every ingredient stays drawn from the start until its step fuses, so
+    // a chain's later tiles don't vanish while the earlier steps play.
+    {
+      const hold: Record<number, string> = {};
+      let at = 0;
+      for (const e of events) {
+        if (e.type === 'combine') {
+          e.cells.forEach((c, i) => {
+            if (e.inputs[i] && hold[c] == null && at > 0) hold[c] = e.inputs[i];
+          });
+          at += FUSE_MS + POP_MS;
+        }
+      }
+      if (Object.keys(hold).length) setGhosts(hold, at);
+    }
     const placed = events.find((e) => e.type === 'placed');
     if (placed) sfx('place');
     if (placed && placed.type === 'placed' && !events.some((e) => e.type === 'combine')) {
-      frame({ [placed.at]: 'placed' }, {}, {});
+      setCellFx([placed.at], 'placed', 260);
       if (!opt) haptic('drop');
     }
-    for (const e of events) {
+    events.forEach((e, idx) => {
       switch (e.type) {
         case 'combine': {
-          const cells: Fx['cells'] = {};
-          const ghosts: Fx['ghosts'] = {};
+          const fuseAt = t;
+          const popAt = fuseAt + FUSE_MS;
+          const n = chain;
+          const ghosts: Record<number, string> = {};
           e.cells.forEach((c, i) => {
-            if (c === e.at) return;
-            cells[c] = 'fuse';
             if (e.inputs[i]) ghosts[c] = e.inputs[i];
           });
-          cells[e.at] = 'pop';
-          const floats = { [e.at]: `+${e.pts}${e.mult > 1 ? ` ×${e.mult}` : ''}` };
-          const n = chain;
-          later(t, () => {
-            frame(cells, ghosts, floats);
+          // Phase 1: the ingredients pulse (drawn as ghosts: the server has
+          // already consumed them).
+          later(fuseAt, () => {
+            setGhosts(ghosts, FUSE_MS);
+            setCellFx(e.cells, 'fuse', FUSE_MS);
+            if (e.mult > 1) setPill('chain', e.mult, FUSE_MS + POP_MS + 180);
             haptic(n === 0 && e.mult <= 1 ? 'made' : 'chain', n + 1);
             sfx('fuse', e.mult);
           });
-          // A "close call" (one more and it would have crumbled) rings like a find.
-          if ((e as { close?: unknown }).close) later(t + step, () => sfx('discover'));
-          lastAt.set(e.out, e.at);
+          // Phase 2: the output pops with its points. It stays drawn through
+          // the pop even if a later step (or a ship) moves it on.
+          const close = (e as { close?: number }).close;
+          later(popAt, () => {
+            setGhosts({ [e.at]: e.out }, POP_MS);
+            setCellFx([e.at], 'pop', POP_MS + 180);
+            setFloat(e.at, `+${e.pts}`, 'pts', 900);
+            if (close) {
+              setPill('close', close, POP_MS + 180);
+              sfx('discover');
+            }
+          });
+          if (discovered.has(e.out)) {
+            later(popAt + POP_MS, () => {
+              setCellFx([e.at], 'discover', DISCOVER_MS);
+              haptic('discovery');
+            });
+          }
+          // The chain overlay: arcs from ingredients to output, every step
+          // of the group drawn on one trace.
+          const g = groupOf.get(idx)!;
+          if (!trace || g.start === idx) trace = { steps: [], members: new Set(), tier: tierOf(e.out), mountAt: fuseAt };
+          trace.steps.push({ from: [...e.cells], to: e.at, tier: tierOf(e.out), drawAt: fuseAt - trace.mountAt });
+          for (const c of e.cells) trace.members.add(c);
+          trace.members.add(e.at);
+          trace.tier = tierOf(e.out);
+          if (g.end === idx) {
+            const solo = g.start === g.end;
+            const arc = trace.steps.some((s) => s.from.some((c) => c !== s.to));
+            if (!solo || arc) {
+              const snap: Trace = { key: fxNext(), steps: trace.steps, members: [...trace.members], tier: trace.tier, solo };
+              later(trace.mountAt, () => setFx((f) => ({ ...f, trace: snap })));
+              later(popAt + POP_MS + CHAIN_FADE_MS, () => setFx((f) => (f.trace?.key === snap.key ? { ...f, trace: null } : f)));
+            }
+            trace = null;
+          }
           said.push(`Made ${name(e.out)}, +${e.pts}${e.mult > 1 ? `, chain ×${e.mult}` : ''}`);
           chain += 1;
-          t += step;
+          t = popAt + POP_MS;
           break;
         }
         case 'discovery': {
-          const at = lastAt.get(e.out);
-          later(Math.max(0, t - step / 2), () => {
-            if (at != null) frame({ [at]: 'discover' }, {}, {});
-            haptic('discovery');
-          });
           said.push(`New discovery: ${name(e.out)}`);
           const info = discoveries?.[e.out];
           // The web's grammar: a first-ever find "unlocks", a run find "discovers".
-          later(Math.max(0, t - step / 2) + 250, () => sfx(info?.firstLifetime ? 'unlock' : 'discover'));
+          later(250, () => sfx(info?.firstLifetime ? 'unlock' : 'discover'));
           if (info) nextToasts.discovery = { out: e.out, recipe: e.recipe ?? [], firstLifetime: info.firstLifetime, fact: info.fact, recipeId: e.recipeId };
           break;
         }
-        case 'shipped':
-          later(t, () => sfx('ship'));
+        case 'shipped': {
+          const at = t;
+          later(at, () => {
+            setGhosts({ [e.at]: e.out }, 480);
+            setCellFx([e.at], 'ship', 480);
+            setFloat(e.at, `shipped +${e.bonus}`, 'ship', 900);
+            sfx('ship');
+          });
           said.push(`${name(e.out)} shipped, +${e.bonus}`);
+          t = at + SHIP_MS;
           break;
+        }
         case 'crumble': {
-          const ghosts: Fx['ghosts'] = {};
-          const cells: Fx['cells'] = {};
+          const ghosts: Record<number, string> = {};
           for (const c of e.cells) {
             const id = prev.board[c];
             if (id) ghosts[c] = id;
-            cells[c] = 'crumble';
           }
-          later(t, () => {
-            frame(cells, ghosts, {});
-            haptic('crumble');
-            sfx('crumble');
-          });
+          setGhosts(ghosts, 500);
+          setCellFx(e.cells, 'crumble', 500);
+          haptic('crumble');
+          sfx('crumble');
           said.push(e.cells.length === 1 ? 'A tile crumbled' : `${e.cells.length} tiles crumbled`);
           break;
         }
         case 'hold-crumble':
-          later(t, () => {
+          later(0, () => {
             haptic('crumble');
             sfx('crumble');
           });
           said.push('A held tile crumbled');
           break;
         case 'mission-done':
-          later(t, () => {
+          later(0, () => {
             haptic('mission');
             sfx('discover');
           });
@@ -708,7 +850,7 @@ export function useCombineRun({
           };
           break;
         case 'mission-failed':
-          later(t, () => {
+          later(0, () => {
             haptic('lifeLost');
             sfx('crumble');
           });
@@ -723,15 +865,15 @@ export function useCombineRun({
           };
           break;
         case 'chapter-up':
-          later(t + step, () => haptic('levelUp'));
-          later(t, () => sfx('age'));
+          haptic('levelUp');
+          sfx('age');
           said.push(next.missions ? `Level ${e.chapter + 1}` : `Chapter ${e.chapter + 1}`);
           if ((next.mode === 'endless' || next.mode === 'tutorial') && !next.daily) {
             nextToasts.chapter = { chapter: e.chapter, levels: next.missions != null, grants: e.grants ?? {} };
           }
           break;
         case 'core-complete':
-          later(t, () => {
+          later(0, () => {
             haptic('mission');
             sfx('age');
           });
@@ -746,12 +888,11 @@ export function useCombineRun({
           nextToasts.notice ??= { title: `Bonus: ${name(e.out)} ★`, body: 'Found a bonus item.' };
           break;
         case 'over':
-          later(t, () => sfx('over'));
+          sfx('over');
           said.push('Game over');
           break;
       }
-    }
-    later(t + 700, () => setFx((f) => (f.key === fxKey.current ? EMPTY_FX : f)));
+    });
     // Only a first-ever find gets the card, as on the web.
     if (nextToasts.discovery && !nextToasts.discovery.firstLifetime) nextToasts.discovery = null;
     if (nextToasts.chapter || nextToasts.discovery || nextToasts.notice) {

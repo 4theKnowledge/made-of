@@ -2,25 +2,28 @@ import { memo, useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   cancelAnimation,
+  Easing,
+  interpolate,
+  useAnimatedProps,
+  withDelay,
   useAnimatedStyle,
   useSharedValue,
   withRepeat,
   withSequence,
-  withSpring,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
 
-import Svg, { Path } from 'react-native-svg';
+import Svg, { Circle, Path } from 'react-native-svg';
 
 import { Text } from '@/components/text';
-import { Fonts, TileInk, type Palette } from '@/constants/theme';
+import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
 
 import type { CatalogItem, CombineView, Preview } from './api';
 import { BOARD_BORDER, BOARD_GAP, BOARD_PAD, cellSize, type DragShared } from './drag';
 import { cap } from './format';
 import { TileFace } from './tile';
-import type { CellFx, Fx, HelperMode } from './use-combine-run';
+import type { CellFx, Fx, HelperMode, Trace } from './use-combine-run';
 
 /**
  * The grid (the web's `.cbboard`). Each cell is a tap target (tap to place
@@ -79,7 +82,8 @@ export function Board({
       accessibilityLabel="Board"
       style={[styles.board, { width: size, height: size, borderColor: colors.ink, backgroundColor: colors.soft }]}>
       {view.board.map((id, i) => {
-        const ghost = fx.ghosts[i];
+        const ghost = fx.ghosts[i]?.id;
+        const member = fx.trace && !fx.trace.solo && fx.trace.members.includes(i) ? TierFill[fx.trace.tier] : null;
         const shownId = ghost ?? id;
         const c = view.crumb[i];
         const warn = id && c && c.id === id ? (c.warn ?? 0) : 0;
@@ -92,9 +96,11 @@ export function Board({
             size={cell}
             item={shownId ? (items.get(shownId) ?? null) : null}
             empty={id == null && !ghost}
-            cellFx={fx.cells[i] ?? null}
-            fxKey={fx.cells[i] ? fx.key : 0}
+            cellFx={fx.cells[i]?.fx ?? null}
+            fxKey={fx.cells[i]?.key ?? 0}
             float={fx.floats[i] ?? null}
+            member={member}
+            memberKey={member ? fx.trace!.key : 0}
             previewItem={p?.out && id == null ? (items.get(p.out) ?? null) : null}
             previewAlts={p?.n ?? 0}
             canDrop={!!p && (id == null ? !!p.out : !!p.on)}
@@ -113,8 +119,102 @@ export function Board({
           />
         );
       })}
+      {fx.trace ? <ChainOverlay key={fx.trace.key} trace={fx.trace} n={n} cell={cell} reduceMotion={reduceMotion} /> : null}
     </Animated.View>
   );
+}
+
+const AnimatedPath = Animated.createAnimatedComponent(Path);
+const AnimatedCircle = Animated.createAnimatedComponent(Circle);
+
+/**
+ * The web's ChainOverlay: arcs from each step's ingredients to its output,
+ * drawn step by step across a chain, then fading. A single combine gets the
+ * lighter, faster solo variant.
+ */
+function ChainOverlay({ trace, n, cell, reduceMotion }: { trace: Trace; n: number; cell: number; reduceMotion: boolean }) {
+  const centre = (i: number) => ({
+    x: BOARD_PAD + (i % n) * (cell + BOARD_GAP) + cell / 2,
+    y: BOARD_PAD + Math.floor(i / n) * (cell + BOARD_GAP) + cell / 2,
+  });
+  const stroke = TierFill[trace.tier];
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      <Svg width="100%" height="100%">
+        {trace.steps.map((step, si) => {
+          const to = centre(step.to);
+          return [
+            ...step.from.map((fromCell, fi) => {
+              if (fromCell === step.to) return null;
+              const from = centre(fromCell);
+              // Curved: the midpoint offset perpendicular so parallel arcs don't overlap.
+              const dx = to.x - from.x;
+              const dy = to.y - from.y;
+              const len = Math.hypot(dx, dy) || 1;
+              const bend = 14 + fi * 6;
+              const cx = (from.x + to.x) / 2 + (-dy / len) * bend;
+              const cy = (from.y + to.y) / 2 + (dx / len) * bend;
+              return (
+                <Arc
+                  key={`${si}-${fi}`}
+                  d={`M ${from.x} ${from.y} Q ${cx} ${cy} ${to.x} ${to.y}`}
+                  stroke={stroke}
+                  delay={step.drawAt}
+                  solo={trace.solo}
+                  reduceMotion={reduceMotion}
+                />
+              );
+            }),
+            <Node key={`${si}-n`} x={to.x} y={to.y} fill={stroke} delay={step.drawAt + 150} solo={trace.solo} reduceMotion={reduceMotion} />,
+          ];
+        })}
+      </Svg>
+    </View>
+  );
+}
+
+function useKeyframe(delay: number, duration: number, reduceMotion: boolean) {
+  const p = useSharedValue(reduceMotion ? 0.5 : 0);
+  useEffect(() => {
+    if (!reduceMotion) p.set(withDelay(delay, withTiming(1, { duration, easing: Easing.out(Easing.quad) })));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  return p;
+}
+
+function Arc({ d, stroke, delay, solo, reduceMotion }: { d: string; stroke: string; delay: number; solo: boolean; reduceMotion: boolean }) {
+  const p = useKeyframe(delay, solo ? 520 : 1100, reduceMotion);
+  const props = useAnimatedProps(() => {
+    const v = p.get();
+    if (reduceMotion) return { strokeDashoffset: 0, opacity: solo ? 0.4 : 0.55 };
+    return solo
+      ? { strokeDashoffset: interpolate(v, [0, 0.45, 1], [200, 0, 0], 'clamp'), opacity: interpolate(v, [0, 0.25, 0.45, 1], [0, 0.85, 0.85, 0], 'clamp') }
+      : { strokeDashoffset: interpolate(v, [0, 0.22, 1], [200, 0, 0], 'clamp'), opacity: interpolate(v, [0, 0.18, 0.22, 0.7, 1], [0, 1, 1, 0.85, 0], 'clamp') };
+  });
+  return (
+    <AnimatedPath
+      d={d}
+      fill="none"
+      stroke={stroke}
+      strokeWidth={solo ? 1.5 : 3}
+      strokeLinecap="round"
+      strokeDasharray={[200, 200]}
+      animatedProps={props}
+    />
+  );
+}
+
+function Node({ x, y, fill, delay, solo, reduceMotion }: { x: number; y: number; fill: string; delay: number; solo: boolean; reduceMotion: boolean }) {
+  const p = useKeyframe(delay, solo ? 520 : 1100, reduceMotion);
+  const r = solo ? 3 : 5;
+  const props = useAnimatedProps(() => {
+    const v = p.get();
+    if (reduceMotion) return { r, opacity: solo ? 0.5 : 0.6 };
+    return solo
+      ? { r: r * interpolate(v, [0, 0.35, 1], [0.3, 1.2, 1], 'clamp'), opacity: interpolate(v, [0, 0.35, 1], [0, 0.9, 0], 'clamp') }
+      : { r: r * interpolate(v, [0, 0.22, 0.4, 1], [0.3, 1.4, 1, 1], 'clamp'), opacity: interpolate(v, [0, 0.22, 0.4, 1], [0, 1, 1, 0], 'clamp') };
+  });
+  return <AnimatedCircle cx={x} cy={y} fill={fill} stroke={TileInk} strokeWidth={1} animatedProps={props} />;
 }
 
 const Cell = memo(function Cell({
@@ -126,6 +226,8 @@ const Cell = memo(function Cell({
   cellFx,
   fxKey,
   float,
+  member,
+  memberKey,
   previewItem,
   previewAlts,
   canDrop,
@@ -149,7 +251,10 @@ const Cell = memo(function Cell({
   empty: boolean;
   cellFx: CellFx | null;
   fxKey: number;
-  float: string | null;
+  float: Fx['floats'][number] | null;
+  /** In a chain's trace: the aura's tier colour. */
+  member: string | null;
+  memberKey: number;
   previewItem: CatalogItem | null;
   previewAlts: number;
   canDrop: boolean;
@@ -172,42 +277,84 @@ const Cell = memo(function Cell({
   const fade = useSharedValue(1);
   const pulse = useSharedValue(1);
   const rise = useSharedValue(0);
+  const lift = useSharedValue(0);
+  const turn = useSharedValue(0);
+  const ring = useSharedValue(0);
+  const halo = useSharedValue(0);
+  const aura = useSharedValue(0);
 
-  // One effect per server event frame for this cell.
+  // The web's per-cell keyframes (globals.css .cbc.placed/.fuse/.cbpopc/...),
+  // one run per effect patch for this cell.
   useEffect(() => {
     if (!cellFx) return;
     scale.set(1);
     shake.set(0);
     fade.set(1);
-    if (cellFx === 'fuse' || cellFx === 'crumble') {
-      // The tile is already gone on the server; its ghost fades out.
-      fade.set(withTiming(0, { duration: reduceMotion ? 120 : 240 }));
+    lift.set(0);
+    turn.set(0);
+    ring.set(0);
+    if (reduceMotion) {
+      if (cellFx === 'crumble' || cellFx === 'ship') fade.set(withTiming(0, { duration: 120 }));
+      return;
     }
-    if (reduceMotion) return;
-    const nudge = (d: number) =>
-      withSequence(withTiming(-d, { duration: 45 }), withTiming(d, { duration: 70 }), withTiming(-d / 2, { duration: 60 }), withTiming(0, { duration: 45 }));
+    const io = Easing.inOut(Easing.quad);
+    const ein = Easing.in(Easing.quad);
     switch (cellFx) {
-      case 'placed':
-        scale.set(withSequence(withTiming(0.9, { duration: 60 }), withSpring(1, { damping: 14, stiffness: 320 })));
+      case 'placed': // cbdrop .22s ease-out
+        scale.set(1.18);
+        scale.set(withTiming(1, { duration: 220, easing: Easing.out(Easing.quad) }));
         break;
-      case 'pop':
-        scale.set(0.55);
-        scale.set(withSpring(1, { damping: 9, stiffness: 260 }));
+      case 'fuse': // cbfuse .3s, with the accent ring
+        ring.set(1);
+        scale.set(withSequence(withTiming(0.88, { duration: 150, easing: io }), withTiming(1, { duration: 150, easing: io })));
         break;
-      case 'discover':
-        scale.set(withSequence(withTiming(1.16, { duration: 160 }), withSpring(1, { damping: 10, stiffness: 220 })));
+      case 'pop': // cbpop .42s cubic-bezier(.2,.9,.3,1.5)
+        scale.set(0.4);
+        scale.set(withTiming(1, { duration: 420, easing: Easing.bezier(0.2, 0.9, 0.3, 1.5) }));
         break;
-      case 'fuse':
-        scale.set(withTiming(0.45, { duration: 240 }));
+      case 'discover': // cbdiscpulse + cbspark .72s
+        halo.set(0);
+        halo.set(withTiming(1, { duration: 720, easing: Easing.out(Easing.quad) }));
         break;
-      case 'nope':
-      case 'crumble':
-        shake.set(nudge(6));
+      case 'nope': // cbshake .35s
+        shake.set(
+          withSequence(
+            withTiming(-4, { duration: 70 }),
+            withTiming(4, { duration: 70 }),
+            withTiming(-4, { duration: 70 }),
+            withTiming(4, { duration: 70 }),
+            withTiming(0, { duration: 70 }),
+          ),
+        );
+        break;
+      case 'crumble': // cbcrumble .45s ease-in
+        turn.set(withSequence(withTiming(-6, { duration: 135, easing: ein }), withTiming(12, { duration: 315, easing: ein })));
+        scale.set(withSequence(withTiming(0.95, { duration: 135, easing: ein }), withTiming(0.4, { duration: 315, easing: ein })));
+        lift.set(withSequence(withTiming(0, { duration: 135 }), withTiming(10, { duration: 315, easing: ein })));
+        fade.set(withSequence(withTiming(1, { duration: 135 }), withTiming(0, { duration: 315, easing: ein })));
+        break;
+      case 'ship': // cbship .38s ease-in
+        lift.set(withTiming(-30, { duration: 380, easing: ein }));
+        scale.set(withTiming(0.6, { duration: 380, easing: ein }));
+        fade.set(withTiming(0, { duration: 380, easing: ein }));
         break;
     }
-    // Runs when the server's next effect frame arrives.
+    // Runs when this cell's next effect patch arrives.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fxKey]);
+
+  // The fuse ring lasts as long as the patch.
+  useEffect(() => {
+    if (cellFx !== 'fuse') ring.set(0);
+  }, [cellFx, ring]);
+
+  // A chain member's aura (cbchainmember 1.4s), not over its own effect.
+  useEffect(() => {
+    if (!memberKey || reduceMotion) return;
+    aura.set(0);
+    aura.set(withTiming(1, { duration: 1400, easing: Easing.out(Easing.quad) }));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [memberKey]);
 
   // A new tile here (or none) starts from rest.
   useEffect(() => {
@@ -215,16 +362,18 @@ const Cell = memo(function Cell({
     scale.set(1);
     fade.set(1);
     shake.set(0);
+    lift.set(0);
+    turn.set(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [item?.name]);
 
+  // cbrise .9s ease-out: in from below, up and away.
   useEffect(() => {
-    if (float && !reduceMotion) {
-      rise.set(0);
-      rise.set(withTiming(1, { duration: 800 }));
-    }
+    if (!float) return;
+    rise.set(reduceMotion ? 0.3 : 0);
+    if (!reduceMotion) rise.set(withTiming(1, { duration: 900, easing: Easing.out(Easing.quad) }));
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [fxKey]);
+  }, [float?.key]);
 
   // Waiting on the server: the tile breathes until the answer lands.
   useEffect(() => {
@@ -238,20 +387,37 @@ const Cell = memo(function Cell({
 
   const content = useAnimatedStyle(() => ({
     opacity: fade.get() * pulse.get(),
-    transform: [{ translateX: shake.get() }, { scale: scale.get() }],
+    transform: [{ translateX: shake.get() }, { translateY: lift.get() }, { rotate: `${turn.get()}deg` }, { scale: scale.get() }],
   }));
+  const fuseRing = useAnimatedStyle(() => ({ opacity: ring.get() }));
+  const haloA = useAnimatedStyle(() => {
+    const h = halo.get();
+    return { opacity: h === 0 ? 0 : interpolate(h, [0, 0.4, 1], [0.7, 0.55, 0]), transform: [{ scale: interpolate(h, [0, 0.4, 1], [1, 1.2, 1.55]) }] };
+  });
+  const haloB = useAnimatedStyle(() => {
+    const h = halo.get();
+    return { opacity: h === 0 ? 0 : interpolate(h, [0, 0.4, 1], [0.35, 0.18, 0]), transform: [{ scale: interpolate(h, [0, 0.4, 1], [1, 1.45, 1.95]) }] };
+  });
+  const spark = useAnimatedStyle(() => {
+    const h = halo.get();
+    return { opacity: h === 0 ? 0 : interpolate(h, [0, 0.22, 1], [0, 0.45, 0]), transform: [{ scale: interpolate(h, [0, 0.22, 1], [0.6, 1.05, 1.2]) }] };
+  });
+  const auraStyle = useAnimatedStyle(() => {
+    const a = aura.get();
+    return { opacity: a === 0 || a === 1 ? 0 : interpolate(a, [0, 0.25, 1], [0.3, 0.75, 0]) };
+  });
   const accent = colors.accent;
-  const ring = useAnimatedStyle(() => {
+  const hoverRing = useAnimatedStyle(() => {
     const on = hover.get() === index;
     return {
       opacity: on ? 1 : 0,
       transform: [{ scale: on ? 1.06 : 1 }],
     };
   });
-  const floatStyle = useAnimatedStyle(() => ({
-    opacity: 1 - rise.get(),
-    transform: [{ translateY: -22 * rise.get() }],
-  }));
+  const floatStyle = useAnimatedStyle(() => {
+    const r = rise.get();
+    return { opacity: interpolate(r, [0, 0.2, 1], [0, 1, 0]), transform: [{ translateY: interpolate(r, [0, 1], [6, -22]) }] };
+  });
 
   const targetable =
     (mode === 'clear' || mode === 'pluck') ? !empty : mode === 'shore' ? crumbleLeft > 0 && !shored : mode === 'move' ? true : false;
@@ -307,10 +473,27 @@ const Cell = memo(function Cell({
           </View>
         ) : null}
       </Animated.View>
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.ring, { borderColor: accent }, ring]} />
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.ring, { borderColor: accent }, hoverRing]} />
+      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.fuseRing, { borderColor: accent }, fuseRing]} />
+      {member && !cellFx ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.aura, { borderColor: member, boxShadow: `0 0 12px ${member}` }, auraStyle]} /> : null}
+      {cellFx === 'discover' ? (
+        <>
+          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.halo, haloA]} />
+          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.halo, haloB]} />
+          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.spark, spark]} />
+        </>
+      ) : null}
       {float ? (
         <Animated.View pointerEvents="none" style={[styles.float, floatStyle]}>
-          <Text style={[styles.floatText, { color: colors.ink, backgroundColor: colors.surface, borderColor: colors.ink }]}>{float}</Text>
+          <Text
+            style={[
+              styles.floatText,
+              float.tone === 'ship'
+                ? { color: TileInk, backgroundColor: TierFill.M, borderColor: TileInk }
+                : { color: float.tone === 'nope' ? colors.bad : colors.good, backgroundColor: colors.surface, borderColor: float.tone === 'nope' ? colors.bad : colors.good },
+            ]}>
+            {float.text}
+          </Text>
         </Animated.View>
       ) : null}
     </Pressable>
@@ -361,14 +544,18 @@ const styles = StyleSheet.create({
   pmkText: { fontFamily: Fonts.bold, fontSize: 9.5, lineHeight: 12, color: '#FFFFFF' },
   badgeText: { fontFamily: Fonts.monoMedium, fontSize: 9, lineHeight: 12, color: '#FFFFFF' },
   alts: { position: 'absolute', bottom: 2, right: 2, fontFamily: Fonts.monoMedium, fontSize: 10 },
-  float: { position: 'absolute', top: -6, left: 0, right: 0, alignItems: 'center', zIndex: 5 },
+  fuseRing: { borderWidth: 4, borderRadius: 6, margin: -4, opacity: 0 },
+  aura: { borderWidth: 3, borderRadius: 5, margin: -3 },
+  halo: { borderWidth: 6, borderRadius: 6, borderColor: TileInk, zIndex: 3 },
+  spark: { margin: -6, borderRadius: 999, backgroundColor: TileInk, zIndex: 4 },
+  float: { position: 'absolute', top: -14, left: -20, right: -20, alignItems: 'center', zIndex: 6 },
   floatText: {
-    fontFamily: Fonts.monoMedium,
-    fontSize: 12,
-    lineHeight: 16,
+    fontFamily: Fonts.bold,
+    fontSize: 13,
+    lineHeight: 17,
     paddingHorizontal: 4,
-    borderWidth: 1,
-    borderRadius: 4,
+    borderWidth: 1.5,
+    borderRadius: 3,
     overflow: 'hidden',
   },
 });

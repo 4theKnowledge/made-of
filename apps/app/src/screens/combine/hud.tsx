@@ -1,4 +1,6 @@
+import { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { Text } from '@/components/text';
@@ -171,6 +173,29 @@ export function TipLine({
           {tip}
         </Text>
       ) : null}
+    </View>
+  );
+}
+
+/**
+ * The web's `.cbchain` pills: "×N chain" while a chain plays, and
+ * "Close call! +N" in the middle of the screen. Both bump in (cbbump .4s).
+ */
+export function FxPill({ text, colors, centre }: { text: string; colors: Palette; centre?: boolean }) {
+  const s = useSharedValue(0.5);
+  useEffect(() => {
+    s.set(0.5);
+    s.set(withTiming(1, { duration: 400, easing: Easing.bezier(0.2, 0.9, 0.3, 1.4) }));
+  }, [text, s]);
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: s.get() }] }));
+  return (
+    <View pointerEvents="none" style={centre ? styles.pillCentre : styles.pillTop}>
+      <Animated.View
+        accessibilityLiveRegion="polite"
+        aria-live="polite"
+        style={[styles.pill, { borderColor: TileInk, backgroundColor: TierFill.N }, centre && { boxShadow: `3px 3px 0 ${TileInk}` }, style]}>
+        <Text style={styles.pillText}>{text}</Text>
+      </Animated.View>
     </View>
   );
 }
@@ -348,6 +373,10 @@ const styles = StyleSheet.create({
   day: { fontSize: 10, lineHeight: 12, letterSpacing: 0.4 },
   more: { minWidth: 44, minHeight: 40, borderWidth: 1.5, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   moreText: { fontFamily: Fonts.bold, fontSize: 11, letterSpacing: 1 },
+  pillTop: { position: 'absolute', top: 6, left: 0, right: 0, alignItems: 'center', zIndex: 30 },
+  pillCentre: { position: 'absolute', top: '40%', left: 0, right: 0, alignItems: 'center', zIndex: 90 },
+  pill: { paddingHorizontal: 9, paddingVertical: 3, borderWidth: 1.5, borderRadius: 3 },
+  pillText: { fontFamily: Fonts.bold, fontSize: 14, lineHeight: 18, color: TileInk },
   tipWrap: { position: 'absolute', left: 0, right: 0, bottom: '100%', alignItems: 'center', zIndex: 20 },
   tip: { fontSize: 13, lineHeight: 17, maxWidth: '100%', paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1.5, borderRadius: 4, overflow: 'hidden', textAlign: 'center' },
   missions: { flexDirection: 'row', gap: 4, height: 40 },
