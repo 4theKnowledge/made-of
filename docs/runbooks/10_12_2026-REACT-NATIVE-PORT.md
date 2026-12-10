@@ -657,7 +657,8 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 
 ### Waiting for you
 
-- Nothing needs a decision yet. (ffmpeg installed 11 Dec 2026 for encoding Combine's music; the render script requires it.) When the app ships, the dev-gated thin Combine routes (move, item, book, tutorial) are ungated together, after Phase 3's mobile auth and a per-move rate limit.
+- 2d (deploying the server): you agreed on 11 Dec 2026 that I deploy it with the Railway CLI in two steps, asking before each: (1) a new idle service, shared secrets as Railway references to the web service's; (2) `SERVER_ORIGIN` on the web service. Waiting on the 2c route moves (T-0566, T-0567) and the checklist (T-0568).
+- Nothing else needs a decision yet. (ffmpeg installed 11 Dec 2026 for encoding Combine's music; the render script requires it.) When the app ships, the dev-gated thin Combine routes (move, item, book, tutorial) are ungated together, after Phase 3's mobile auth and a per-move rate limit.
 
 ### Left for Phase 3 (needs new endpoints or real sign-in)
 
