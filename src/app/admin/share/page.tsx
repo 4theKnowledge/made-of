@@ -17,6 +17,8 @@ import { utcDayKey } from "@made-of/core/combine/daily-window";
 import { generateMetadata as combineShareMetadata } from "@/app/combine/s/page";
 import { generateMetadata as itemMetadata } from "@/app/i/[slug]/page";
 import { metadata as combineMetadata } from "@/app/combine/page";
+import { itemSharePayload } from "@made-of/core/explore/share";
+import { getLiveSnapshot } from "@/graph/live";
 import { sharePresets } from "./presets";
 
 /**
@@ -109,6 +111,9 @@ export default async function AdminSharePage({ searchParams }: { searchParams: P
   const custom = customCard ? await combineCard(customCard) : null;
   const item = await itemMetadata({ params: Promise.resolve({ slug }) });
   const itemPreview = fromMetadata(item, `https://madeof.app/i/${slug}`, `/i/${slug}/opengraph-image`);
+  // The app's item Share button (T-0590), through the same builder.
+  const itemNode = (await getLiveSnapshot()).snapshot.bySlug.get(slug);
+  const itemShare = itemNode ? itemSharePayload({ name: itemNode.name, slug: itemNode.slug }) : null;
   const combinePreview = fromMetadata(combineMetadata, "https://madeof.app/combine");
   // Sample Daily link result, through the same share-card code as the game.
   const linkCard: LinkShareCard = {
@@ -193,7 +198,10 @@ export default async function AdminSharePage({ searchParams }: { searchParams: P
 
       <section className="feat shsec">
         <h3>Item pages</h3>
-        <p className="shnote">Any <code>/i/[slug]</code> link: Explore, QR codes, the browser&apos;s own share.</p>
+        <p className="shnote">
+          Any <code>/i/[slug]</code> link: Explore, QR codes, the browser&apos;s own share, and the app&apos;s item Share
+          button, which sends the text below.
+        </p>
         <form className="shform" method="get">
           <label>
             Item slug
@@ -205,6 +213,7 @@ export default async function AdminSharePage({ searchParams }: { searchParams: P
         </form>
         <article className="shrow">
           <div className="shmeta">
+            {itemShare ? <SharedText text={`${itemShare.text}\n${itemShare.url}`} /> : null}
             <Link className="btn" href={`/i/${slug}`} target="_blank">
               Open item page
             </Link>

@@ -16,7 +16,7 @@ import { Fonts, TierFill, TierName, TileInk } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { ExploreEdge, ExploreView, LinkType } from '@/lib/api';
 import { haptic } from '@/lib/haptics';
-import { kindLabel, REL, RORDER, type Confidence } from '@/lib/taxonomy';
+import { formatFirstAppeared, kindLabel, REL, RORDER, type Confidence } from '@/lib/taxonomy';
 import { useConfidenceColour } from '@/screens/item/evidence-sheet';
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
@@ -310,11 +310,25 @@ export function Bowtie({
         </View>
       </View>
 
-      {v.item.fact ? (
-        <View style={[styles.fdetail, { borderTopColor: c.ink }]}>
-          <Text style={styles.fact}>{v.item.fact}</Text>
-        </View>
-      ) : null}
+      {/* The fact, then the item page's (/i/[slug]) "First appeared" row; the web's phone bowtie drops it from the card. */}
+      <View style={[styles.fdetail, { borderTopColor: c.ink }]}>
+        {v.item.fact ? <Text style={styles.fact}>{v.item.fact}</Text> : null}
+        <When raw={v.item.firstAppeared} />
+      </View>
+    </View>
+  );
+}
+
+/** The web's `.when .wl`: "First appeared", then the date in bold (or "Date not yet known"). */
+function When({ raw }: { raw: string | null }) {
+  const c = useTheme();
+  const yr = formatFirstAppeared(raw);
+  return (
+    <View style={[styles.when, { borderTopColor: c.line }]} accessible accessibilityLabel={`First appeared: ${yr?.label ?? 'date not yet known'}`}>
+      <Text style={[styles.whenLabel, { color: c.muted }]}>First appeared</Text>
+      <Text style={[styles.whenValue, { color: yr ? c.ink : c.muted }, !yr && { fontFamily: Fonts.body, fontStyle: 'italic' }]}>
+        {yr?.label ?? 'Date not yet known'}
+      </Text>
     </View>
   );
 }
@@ -610,4 +624,7 @@ const styles = StyleSheet.create({
   },
   fdetail: { borderTopWidth: 1.5, paddingTop: 14, marginTop: 18 },
   fact: { fontSize: 15, lineHeight: 22 },
+  when: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', gap: 8, marginTop: 12, paddingTop: 10, borderTopWidth: StyleSheet.hairlineWidth },
+  whenLabel: { fontFamily: Fonts.body, fontSize: 13, lineHeight: 18 },
+  whenValue: { fontFamily: Fonts.bold, fontSize: 15, lineHeight: 20, flexShrink: 1, textAlign: 'right' },
 });

@@ -41,12 +41,22 @@ export function ChipSheet({
   const c = useTheme();
   return (
     <BottomSheet isPresented={target !== null} onDismiss={onClose} containerColor={c.surface}>
-      <RNHostView matchContents={{ vertical: true }}>{target ? <Body t={target} onOpen={onOpen} onEvidence={onEvidence} /> : <View />}</RNHostView>
+      <RNHostView matchContents={{ vertical: true }}>{target ? <Body t={target} onOpen={onOpen} onEvidence={onEvidence} onClose={onClose} /> : <View />}</RNHostView>
     </BottomSheet>
   );
 }
 
-function Body({ t, onOpen, onEvidence }: { t: ChipTarget; onOpen: (t: ChipTarget) => void; onEvidence: (t: ChipTarget) => void }) {
+function Body({
+  t,
+  onOpen,
+  onEvidence,
+  onClose,
+}: {
+  t: ChipTarget;
+  onOpen: (t: ChipTarget) => void;
+  onEvidence: (t: ChipTarget) => void;
+  onClose: () => void;
+}) {
   const c = useTheme();
   const it = t.edge.item;
   const yr = formatFirstAppeared(it.firstAppeared);
@@ -56,7 +66,7 @@ function Body({ t, onOpen, onEvidence }: { t: ChipTarget; onOpen: (t: ChipTarget
   const rel = REL[t.edge.type][t.dir].toLowerCase();
   const sentence = firstSentence(it.fact);
   return (
-    <View style={styles.body} testID="chip-sheet">
+    <View style={styles.body} testID="chip-sheet" accessibilityViewIsModal onAccessibilityEscape={onClose}>
       <Text variant="kicker" style={{ color: c.muted }}>
         {t.dir === 'up' ? `${it.name} · ${rel} → ${t.focusName}` : `${t.focusName} · ${rel} → ${it.name}`}
       </Text>

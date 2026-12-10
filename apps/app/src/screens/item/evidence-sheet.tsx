@@ -58,22 +58,23 @@ function Body({ target, onClose }: { target: EvidenceTarget; onClose: () => void
   const num = (id: string) => sources.findIndex((s) => s.id === id) + 1;
 
   return (
-    <ScrollView contentContainerStyle={styles.body} testID="evidence-sheet">
-      <View style={styles.top}>
-        <Text variant="kicker" style={{ color: c.muted, flex: 1 }}>
-          Evidence for a link
-        </Text>
-        <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} style={styles.close}>
-          <Text style={{ fontFamily: Fonts.bold, color: c.muted, fontSize: 18 }}>✕</Text>
-        </Pressable>
-      </View>
-      <View style={styles.pair} accessibilityRole="header">
+    <ScrollView
+      contentContainerStyle={styles.body}
+      testID="evidence-sheet"
+      accessibilityLabel="Evidence for a link"
+      accessibilityViewIsModal
+      onAccessibilityEscape={onClose}>
+      {/* No Close button (C46): swipe down, tap the dimmed page or VoiceOver's escape. */}
+      <Text variant="kicker" style={{ color: c.muted }}>
+        Evidence for a link
+      </Text>
+      <View style={styles.pair} accessible accessibilityRole="header" accessibilityLabel={`${target.fromName} ${rel} ${target.toName}`}>
         <Pill name={target.fromName} />
         <Text variant="mono">{rel}</Text>
         <Pill name={target.toName} />
       </View>
 
-      <View style={[styles.conf, { borderColor: colour(target.confidence) }]}>
+      <View style={[styles.conf, { borderColor: colour(target.confidence) }]} accessible accessibilityLabel={`Confidence: ${cf.label}. ${cf.desc}`}>
         <View style={[styles.dot, { backgroundColor: colour(target.confidence) }]} />
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={{ fontFamily: Fonts.bold }}>{cf.label}</Text>
@@ -162,8 +163,6 @@ function Pill({ name }: { name: string }) {
 
 const styles = StyleSheet.create({
   body: { gap: Spacing.three, paddingBottom: Spacing.six },
-  top: { flexDirection: 'row', alignItems: 'center' },
-  close: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   pair: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 },
   pill: { borderWidth: Border.width, borderRadius: 3, paddingHorizontal: 10, paddingVertical: 4 },
   conf: { flexDirection: 'row', alignItems: 'center', gap: 12, borderLeftWidth: 4, paddingLeft: 12, paddingVertical: 4 },

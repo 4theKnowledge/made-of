@@ -19,7 +19,7 @@ import { SafeArea } from '@/components/safe-area';
 import { SearchField } from '@/components/search-field';
 import { refreshBanner, SiteBanner } from '@/components/site-banner';
 import { Text } from '@/components/text';
-import { Fonts, Spacing } from '@/constants/theme';
+import { Fonts, Spacing, TierName } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, type DirectoryEntry } from '@/lib/api';
 import { haptic } from '@/lib/haptics';
@@ -92,6 +92,12 @@ export function ExploreScreen() {
     [entries, needle],
   );
   const sections = useMemo(() => sectionsOf(visible), [visible]);
+  // The keyboard's Go opens what the web's search would list first (Enter
+  // there picks the top hit): an exact name, else the first name that
+  // starts with the text, else the first that contains it.
+  const best = needle
+    ? (visible.find((e) => e.name.toLowerCase() === needle) ?? visible.find((e) => e.name.toLowerCase().startsWith(needle)) ?? visible[0])
+    : undefined;
 
   // Flat layout in VirtualizedSectionList's order (header, rows, footer per
   // section), offset by the measured list header.
@@ -126,7 +132,13 @@ export function ExploreScreen() {
         </Text>
         <Text variant="muted">Pick anything and see what it takes and what it leads to. Follow a thread as far as you like.</Text>
       </View>
-      <SearchField ref={input} value={filter} onChangeText={setFilter} returnKeyType="done" />
+      <SearchField
+        ref={input}
+        value={filter}
+        onChangeText={setFilter}
+        returnKeyType={best ? 'go' : 'done'}
+        onSubmitEditing={() => best && router.push({ pathname: '/item/[code]', params: { code: best.code } })}
+      />
       {f.data && (
         <Text variant="muted" style={{ fontSize: 12, lineHeight: 16 }}>
           {visible.length === total ? `${total} items, A to Z` : `${visible.length} of ${total} match`}
@@ -216,7 +228,7 @@ function Row({ item, railed }: { item: DirectoryEntry; railed: boolean }) {
     <Pressable
       onPress={() => router.push({ pathname: '/item/[code]', params: { code: item.code } })}
       accessibilityRole="link"
-      accessibilityLabel={`${name}, tier ${item.tier}`}
+      accessibilityLabel={`${name}, ${TierName[item.tier]}`}
       style={({ pressed }) => [
         styles.row,
         { borderColor: c.line, backgroundColor: pressed ? c.soft : c.surface, paddingRight: Spacing.four + (railed ? RAIL_W : 0) },

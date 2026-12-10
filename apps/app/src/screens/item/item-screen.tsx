@@ -13,13 +13,17 @@ import { Text } from '@/components/text';
 import { Border, Fonts, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError, type ExploreEdge, type ExploreItem, type ExploreView } from '@/lib/api';
-import { siteUrl } from '@/lib/site';
+import { SITE_URL, siteUrl } from '@/lib/site';
 import { formatFirstAppeared } from '@/lib/taxonomy';
 import { useFetch } from '@/lib/use-fetch';
 import { Bowtie } from '@/screens/item/bowtie';
 import { ChipSheet, type ChipTarget } from '@/screens/item/chip-sheet';
 import { EvidenceSheet, type EvidenceTarget } from '@/screens/item/evidence-sheet';
 import { LinkList } from '@/screens/item/link-list';
+import { NotOnTheMap } from '@/screens/item/not-found';
+
+// The shared share-text builder, by path until the app depends on @made-of/core (as screens/combine/core.ts does).
+import { itemSharePayload } from '../../../../../packages/core/src/explore/share';
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -80,10 +84,7 @@ export function ItemScreen() {
       <SiteBanner />
       {!v ? (
         view.error instanceof ApiError && view.error.status === 404 ? (
-          <View style={{ gap: 6 }}>
-            <Text variant="heading">Not found</Text>
-            <Text variant="muted">This item isn’t on the map, or it isn’t live yet.</Text>
-          </View>
+          <NotOnTheMap />
         ) : (
           <LoadState {...view} />
         )
@@ -163,6 +164,7 @@ function Origin({ item, chain }: { item: ExploreItem; chain: ExploreItem[] }) {
                 onPress={last ? undefined : () => openItem(step.code)}
                 disabled={last}
                 accessibilityRole={last ? 'text' : 'link'}
+                accessibilityLabel={`Step ${i + 1} of ${chain.length}: ${step.name}, ${formatFirstAppeared(step.firstAppeared)?.label ?? 'date not yet known'}`}
                 style={({ pressed }) => [styles.step, pressed && { backgroundColor: c.soft }]}>
                 <ItemTile name={step.name} tier={step.tier} symbol={step.symbol} kind={step.kind} px={32} flat />
                 <View style={{ flex: 1 }}>
@@ -201,13 +203,21 @@ function HeaderIcon({ label, d, onPress }: { label: string; d: string; onPress: 
   );
 }
 
+/**
+ * The public `/i/<slug>` page with the question as text, from the shared
+ * builder `/admin/share` previews. iOS takes the URL on its own (it becomes
+ * the rich link; in the message too it would show twice); Android takes one
+ * string, as Link's share does.
+ */
 function ShareButton({ item }: { item: ExploreItem }) {
-  const url = siteUrl(`/i/${item.slug}`);
+  const { text, url, title } = itemSharePayload(item, SITE_URL);
   return (
     <HeaderIcon
       label={`Share ${item.name}`}
       d={SHARE}
-      onPress={() => Share.share({ message: `What is ${item.name} made of? ${url}`, url, title: `${cap(item.name)} · Made Of` }).catch(() => undefined)}
+      onPress={() =>
+        Share.share(Platform.OS === 'ios' ? { message: text, url, title } : { message: `${text}\n${url}`, title }).catch(() => undefined)
+      }
     />
   );
 }
