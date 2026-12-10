@@ -198,7 +198,7 @@ Each prompt is one screen with one-tap options:
 | **Passkey** | Every platform (Face ID, fingerprint, Windows Hello) | Better Auth's `passkey` plugin. Needs the `.well-known` files above. Offer "add a passkey" after the first sign-in, too. |
 | **Email code** | Every platform; the fallback | Better Auth's `emailOTP` plugin, a 6-digit code (fills automatically from Mail on iOS). Covers shared computers, Android phones without Google, and people who'd rather not use Apple or Google. It's also the recovery path. |
 
-- **Magic links retire** once the app serves the web. Codes do the same job better on phones, where links open in the wrong browser.
+- **Magic links retire now** (your call, 11 Dec 2026; was "once the app serves the web"). The web and the app sign in with email codes; the magic-link plugin accepts links already sent for one week, then goes. Codes do the same job better on phones, where links open in the wrong browser.
 - **No other providers.** Facebook's tracking baggage conflicts with our analytics rules, and X, Discord and GitHub don't fit this audience. Each extra button slows the choice for little gain.
 - **Cost:** none. Apple, Google, passkey and email-code sign-in are all free, and emails go through Resend as now.
 
