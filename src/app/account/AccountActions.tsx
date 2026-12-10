@@ -67,7 +67,7 @@ export function AccountActions() {
       <ConfirmDialog
         open={confirmOpen}
         title="Delete your account?"
-        body="This removes your email and sign-in records. This can't be undone."
+        body="This deletes your account, sign-in data, collection and unfinished runs. Finished scores stay with nothing linking them to you. This can't be undone."
         confirmLabel="Delete account"
         destructive
         onConfirm={doDelete}

@@ -61,8 +61,9 @@ export default function TermsPage() {
             </li>
             <li>
               <b>Delete any time.</b> You can delete your account from the
-              account page. We&rsquo;ll remove your email, sessions and saved
-              progress.
+              account page. We&rsquo;ll delete your account, sign-in data,
+              collection and unfinished runs. Scores from finished games stay
+              with nothing linking them to you, off the leaderboards.
             </li>
           </ul>
         </section>
@@ -118,7 +119,7 @@ export default function TermsPage() {
             will land here before paid plans open.
           </p>
           <p className="small" style={{ color: "var(--muted)" }}>
-            Last updated: 2026-11-01.
+            Last updated: 2026-12-10.
           </p>
         </section>
       </div>

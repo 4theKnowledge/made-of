@@ -103,9 +103,13 @@ export default function PrivacyPage() {
           <h3>Deleting your account</h3>
           <p>
             Go to <Link href="/account">your account page</Link> and press
-            &ldquo;Delete account&rdquo;. We remove your email, your sessions,
-            your saved progress and (when billing is live) your Stripe link.
-            Deletion is immediate.
+            &ldquo;Delete account&rdquo;. We delete your account and sign-in
+            data, your collection, your unfinished runs, your settings and
+            (when billing is live) your Stripe link. Deletion is immediate.
+          </p>
+          <p>
+            Scores from games you finished stay in our records with nothing
+            linking them to you, and they come off the leaderboards.
           </p>
           <p>
             Anonymous counts (for example, how many people solved today&rsquo;s
@@ -122,7 +126,7 @@ export default function PrivacyPage() {
             within 30 days.
           </p>
           <p className="small" style={{ color: "var(--muted)" }}>
-            Last updated: 2026-11-01.
+            Last updated: 2026-12-10.
           </p>
         </section>
       </div>

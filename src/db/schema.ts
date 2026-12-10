@@ -564,6 +564,9 @@ export const progress = pgTable(
   "progress",
   {
     id: text("id").primaryKey(),
+    // NULL once the player deletes their account: the score is kept, the
+    // link to the person is not, and leaderboards/stats leave it out
+    // (T-0509, src/lib/account-delete.ts). Such rows have an `anon:` id.
     userId: text("user_id"),
     kind: text("kind").notNull(), // daily | scratch | goal
     ref: text("ref").notNull(),

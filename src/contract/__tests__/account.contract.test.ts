@@ -1,5 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { eq, like } from "drizzle-orm";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import { and, eq, inArray, like, sql } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
 import { getDb, schema } from "@/db/client";
@@ -20,24 +22,60 @@ const EMAIL = /[^\s"@]+@[^\s"@]+\.[a-z]{2,}/i;
 
 /** Feedback rows these tests create carry this URL prefix, for cleanup. */
 const FEEDBACK_MARK = `contract-account://${randomUUID().slice(0, 8)}`;
-/** Progress rows inserted as fixtures, removed in afterAll if still there. */
-const progressIds: string[] = [];
+/**
+ * Progress fixtures carry this in `result.mark`, so afterAll can find them
+ * even after account deletion has given them a new id and no user.
+ */
+const PROGRESS_MARK = `contract-account-${randomUUID().slice(0, 8)}`;
+const marked = sql`${schema.progress.result}->>'mark' = ${PROGRESS_MARK}`;
+/** Combine run owners (user or anon ids) these tests insert runs for. */
+const runOwners = new Set<string>();
 
 afterAll(async () => {
   await cleanup();
   const db = getDb();
   await db.delete(schema.feedback).where(like(schema.feedback.url, `${FEEDBACK_MARK}%`));
-  for (const id of progressIds) await db.delete(schema.progress).where(eq(schema.progress.id, id));
+  await db.delete(schema.progress).where(marked);
+  if (runOwners.size) await db.delete(schema.combineRuns).where(inArray(schema.combineRuns.ownerId, [...runOwners]));
 });
 
 /** One finished Link daily for the user, written straight to `progress`. */
-async function insertLinkResult(uid: string, day: string): Promise<string> {
-  const id = `contract-${randomUUID()}`;
-  progressIds.push(id);
+async function insertLinkResult(
+  uid: string,
+  day: string,
+  { id = `contract-${randomUUID()}`, extra = {} }: { id?: string; extra?: Record<string, unknown> } = {},
+): Promise<string> {
   await getDb()
     .insert(schema.progress)
-    .values({ id, userId: uid, kind: "link", ref: day, result: { moves: 4, par: 4, hints: 0, gaveUp: false } });
+    .values({
+      id,
+      userId: uid,
+      kind: "link",
+      ref: day,
+      result: { mark: PROGRESS_MARK, moves: 4, par: 4, hints: 0, gaveUp: false, ...extra },
+    });
   return id;
+}
+
+/** Marked fixtures with this `result.tag`. */
+const tagged = (tag: string) => and(marked, sql`${schema.progress.result}->>'tag' = ${tag}`);
+
+/** An unfinished endless Combine run for the owner. */
+async function insertRun(ownerKind: "user" | "anon", ownerId: string): Promise<string> {
+  runOwners.add(ownerId);
+  const [row] = await getDb()
+    .insert(schema.combineRuns)
+    .values({ ownerKind, ownerId, mode: "endless", theme: "everything", seed: 1, stateJson: {} })
+    .returning({ id: schema.combineRuns.id });
+  return row.id;
+}
+
+/** The orphan cleanup migration, statement by statement. */
+async function runOrphanMigration(): Promise<void> {
+  const file = fileURLToPath(new URL("../../../drizzle/0036_anonymise_deleted_players.sql", import.meta.url));
+  for (const stmt of readFileSync(file, "utf8").split("--> statement-breakpoint")) {
+    await getDb().execute(sql.raw(stmt));
+  }
 }
 
 describe("sign-in required", () => {
@@ -243,7 +281,7 @@ describe("delete account", () => {
     const fb = await c.post("/api/feedback", { type: "other", payload: { note: "contract" }, url: `${FEEDBACK_MARK}/del` });
     expect(fb.status).toBe(201);
     const feedbackId = (fb.json as { id: string }).id;
-    const progressId = await insertLinkResult(uid, "2026-01-02");
+    const progressId = await insertLinkResult(uid, "2026-01-02", { extra: { tag } });
     return { c, uid, handle: h, feedbackId, progressId };
   }
 
@@ -290,15 +328,100 @@ describe("delete account", () => {
     expectError(res, 401);
   });
 
-  // T-0509: `progress` (and `combine_runs`) key on the user id with no FK
-  // to "user" (src/db/schema.ts:567, :842), and DELETE /api/account
-  // (src/app/api/account/route.ts:15) only deletes the user row. A deleted
-  // player's game results stay behind under their id. Expected to fail
-  // until deletion removes them.
-  it.fails("T-0509: deleting the account removes the player's game results", async () => {
-    const { c, uid } = await playerWithData("del-progress");
+  // T-0509: scores are kept with nothing linking them to the player and
+  // drop off the leaderboards; runs, collection and Link tallies go.
+  it("T-0509: deleting the account removes the player's game results", async () => {
+    const { c, uid, handle, progressId } = await playerWithData("del-progress");
+    const db = getDb();
+    const day = "2026-01-02"; // the day playerWithData's Link result is for
+    const email = c.email!;
+    // A finished Combine daily (with identifying keys a writer shouldn't
+    // add, to prove they're stripped), an unfinished run, a discovery and
+    // a Link tally.
+    await db.insert(schema.progress).values({
+      id: randomUUID(),
+      userId: uid,
+      kind: "combine",
+      ref: "everything",
+      result: { mark: PROGRESS_MARK, tag: "del-progress", daily: day, manifestFound: 5, manifestSize: 5, turns: 20, score: 100, handle, email },
+    });
+    await insertRun("user", uid);
+    const [item] = await db.select({ id: schema.items.id }).from(schema.items).limit(1);
+    await db.insert(schema.combineDiscoveries).values({ userId: uid, itemId: item.id });
+    await db.insert(schema.linkRuns).values({ userId: uid, day });
+
+    const boards = async () => [
+      (await guest().get("/api/combine/daily/leaderboard", { day })).text,
+      (await guest().get("/api/link/daily/leaderboard", { day })).text,
+    ];
+    for (const board of await boards()) expect(board).toContain(handle);
+
     expectContract("DELETE /api/account", await c.req("DELETE", "/api/account"));
-    const left = await getDb().select().from(schema.progress).where(eq(schema.progress.userId, uid));
-    expect(left).toHaveLength(0);
+
+    expect(await db.select().from(schema.progress).where(eq(schema.progress.userId, uid))).toHaveLength(0);
+    // The Link result id embedded the user id; it's gone too.
+    expect(await db.select().from(schema.progress).where(eq(schema.progress.id, progressId))).toHaveLength(0);
+    const kept = await db.select().from(schema.progress).where(tagged("del-progress"));
+    expect(kept.map((r) => r.kind).sort()).toEqual(["combine", "link"]);
+    for (const row of kept) {
+      expect(row.userId).toBeNull();
+      expect(row.id).toMatch(/^anon:/);
+      const text = JSON.stringify(row);
+      expect(text).not.toContain(uid);
+      expect(text).not.toContain(handle);
+      expect(text).not.toContain(email);
+    }
+    expect(kept.find((r) => r.kind === "combine")!.result).toMatchObject({ score: 100, turns: 20 });
+
+    expect(
+      await db
+        .select()
+        .from(schema.combineRuns)
+        .where(and(eq(schema.combineRuns.ownerKind, "user"), eq(schema.combineRuns.ownerId, uid))),
+    ).toHaveLength(0);
+    expect(await db.select().from(schema.combineDiscoveries).where(eq(schema.combineDiscoveries.userId, uid))).toHaveLength(0);
+    expect(await db.select().from(schema.linkRuns).where(eq(schema.linkRuns.userId, uid))).toHaveLength(0);
+
+    for (const board of await boards()) expect(board).not.toContain(handle);
+  });
+});
+
+describe("orphan cleanup migration (0036)", () => {
+  it("anonymises results and deletes runs left by accounts deleted before T-0509, and is idempotent", async () => {
+    const db = getDb();
+    const ghost = `contract-ghost-${randomUUID()}`;
+    const live = await user("orphan-live");
+    const liveId = await userId(live);
+    const day = "2026-01-03";
+    const ghostResult = await insertLinkResult(ghost, day, {
+      id: `link:${ghost}:${day}`,
+      extra: { tag: "ghost", handle: "old-name" },
+    });
+    const liveResult = await insertLinkResult(liveId, day);
+    const ghostRun = await insertRun("user", ghost);
+    const anonRun = await insertRun("anon", ghost);
+    const liveRun = await insertRun("user", liveId);
+
+    await runOrphanMigration();
+    await runOrphanMigration();
+
+    expect(await db.select().from(schema.progress).where(eq(schema.progress.userId, ghost))).toHaveLength(0);
+    expect(await db.select().from(schema.progress).where(eq(schema.progress.id, ghostResult))).toHaveLength(0);
+    const kept = await db.select().from(schema.progress).where(tagged("ghost"));
+    expect(kept).toHaveLength(1);
+    expect(kept[0].userId).toBeNull();
+    expect(kept[0].id).toMatch(/^anon:/);
+    expect(kept[0].result).toEqual({ mark: PROGRESS_MARK, tag: "ghost", moves: 4, par: 4, hints: 0, gaveUp: false });
+
+    // A live player's result and run are untouched.
+    const [mine] = await db.select().from(schema.progress).where(eq(schema.progress.id, liveResult));
+    expect(mine.userId).toBe(liveId);
+
+    const runs = await db
+      .select({ id: schema.combineRuns.id })
+      .from(schema.combineRuns)
+      .where(inArray(schema.combineRuns.id, [ghostRun, anonRun, liveRun]));
+    // Anonymous runs are keyed on a cookie id, not a user: they stay.
+    expect(runs.map((r) => r.id).sort()).toEqual([anonRun, liveRun].sort());
   });
 });

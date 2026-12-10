@@ -12,7 +12,7 @@
  * payloads so the admin UI can confirm before proceeding.
  */
 
-import { and, count, eq, inArray, sql } from "drizzle-orm";
+import { and, count, eq, inArray, isNotNull, sql } from "drizzle-orm";
 import { schema } from "@/db/client";
 import type { DbOrTx } from "./theme-version";
 
@@ -55,6 +55,8 @@ export async function countUsersCompletedAtVersion(
         eq(schema.progress.kind, "combine-theme-complete"),
         eq(schema.progress.ref, themeCode),
         sql`(${schema.progress.result}->>'version')::int = ${version}`,
+        // Anonymised rows (deleted accounts, T-0509) are nobody's to drop.
+        isNotNull(schema.progress.userId),
       ),
     );
   return row?.n ?? 0;

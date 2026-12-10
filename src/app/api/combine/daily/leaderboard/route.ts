@@ -19,9 +19,9 @@ const THEMES = new Set(["everything"] as const);
  * — only the public handle is returned.
  *
  * Submissions are auth-only: `/api/combine/runs/[id]/finish` requires a session, so
- * every `progress` row with `kind='combine'` has a real `user_id`. The
- * `INNER JOIN "user"` below makes that guarantee structural — any orphaned
- * row (shouldn't exist but belt-and-suspenders) is silently dropped.
+ * every `progress` row with `kind='combine'` starts with a real `user_id`.
+ * Deleting an account sets it to NULL (T-0509, the score is kept
+ * anonymised), and the `INNER JOIN "user"` below leaves those rows out.
  *
  * Rate-limited per visitor (security audit M4). Not edge-cached: the
  * game-over card fetches this right after `/finish`, and a shared cache
