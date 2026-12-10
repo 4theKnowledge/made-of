@@ -6,11 +6,12 @@
  * into a shared package and this file imports them instead.
  *
  * Where requests go:
- * - Web: same origin. src/app/api/[...path]+api.ts forwards /api/* to the
- *   Next app (API_ORIGIN, default http://localhost:3000), so there's no CORS.
- * - Native: EXPO_PUBLIC_API_URL if set (e.g. http://192.168.1.20:3000).
- *   Otherwise the Metro host with port 3000, which works when the phone and
- *   the dev machine share a network and Metro runs in LAN mode.
+ * - EXPO_PUBLIC_API_URL, when set (e.g. a staging API).
+ * - Otherwise, in development, the Metro dev server itself: its
+ *   src/app/api/[...path]+api.ts route forwards /api/* to the Next app
+ *   (API_ORIGIN, default http://localhost:3000). Web uses the same origin;
+ *   native uses the Metro host, so a phone needs only Metro to be
+ *   reachable, over LAN or `expo start --tunnel`. No CORS, one port.
  */
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
@@ -74,11 +75,15 @@ export const LinkLabel: Record<LinkType, { up: string; down: string }> = {
 };
 
 export function apiBase(): string {
-  if (Platform.OS === 'web') return '';
   const fromEnv = process.env.EXPO_PUBLIC_API_URL;
   if (fromEnv) return fromEnv.replace(/\/$/, '');
-  const host = Constants.expoConfig?.hostUri?.split(':')[0];
-  return host ? `http://${host}:3000` : 'http://localhost:3000';
+  if (Platform.OS === 'web') return '';
+  const host = Constants.expoConfig?.hostUri;
+  if (!host) return 'http://localhost:8081';
+  // LAN Metro is host:port over http; the tunnel (*.on.expo.app) has no
+  // port and is https only.
+  const port = host.split(':')[1];
+  return port && port !== '443' ? `http://${host}` : `https://${host.replace(/:443$/, '')}`;
 }
 
 export class ApiError extends Error {

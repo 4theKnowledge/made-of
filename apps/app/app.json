@@ -41,6 +41,17 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
-    }
+    },
+    "extra": {
+      "router": {
+        "asyncRoutes": {
+          "web": true
+        }
+      },
+      "eas": {
+        "projectId": "3d8db0bb-2052-4a6a-aed5-8b5b8148c0e9"
+      }
+    },
+    "owner": "tylerbikauns-team"
   }
 }

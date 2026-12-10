@@ -1,8 +1,8 @@
 /**
- * Web dev proxy: forwards /api/* to the Next app so the browser build has
- * no cross-origin calls. Native builds call the API directly (src/lib/api.ts)
- * and never hit this route. Goes away when the API moves to apps/server
- * (runbook Phase 2) behind the same origin.
+ * Dev proxy: forwards /api/* to the Next app. The web build calls it on the
+ * same origin (no CORS); Expo Go calls it on the Metro host, so a phone only
+ * has to reach Metro (LAN or tunnel), not the API's port. See src/lib/api.ts.
+ * Replaced by the real API origin once apps/server exists (Phase 2).
  */
 const ORIGIN = (process.env.API_ORIGIN ?? 'http://localhost:3000').replace(/\/$/, '');
 

@@ -18,8 +18,10 @@ npm install
 npx expo start          # press w for web, or scan the QR code with Expo Go
 ```
 
-- **Phone (Expo Go):** install Expo Go, be on the same Wi-Fi as the PC, and scan the QR code. The app calls the API on the Metro host at port 3000 (e.g. `http://192.168.0.40:3000`). WSL needs `networkingMode=mirrored`, and Windows Firewall has to allow ports 8081 and 3000 on private networks.
-- **If LAN doesn't work:** run `npx expo start --tunnel`, and set `EXPO_PUBLIC_API_URL` in `.env.local` to an address the phone can reach (see `.env.example`).
+- **Phone (Expo Go):** run `npm run start:tunnel` (`expo start --tunnel`) and scan the QR code: with the Expo Go app on Android, or the Camera on iPhone. The phone reaches everything through Metro, and the API goes through Metro's `/api` dev proxy, so no firewall changes are needed. This machine needs it because Windows treats the Wi-Fi as Public, and the WSL (Hyper-V) firewall blocks inbound by default, so a LAN QR code times out.
+- **LAN instead (faster reloads):** allow inbound TCP 8081 into WSL from an admin PowerShell, then use plain `npx expo start`:
+  `New-NetFirewallHyperVRule -Name ExpoMetro -DisplayName "Expo Metro (WSL)" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8081 -Action Allow`
+  A Public network profile may still block it; on your home Wi-Fi, setting the network to Private fixes that.
 - **Web:** `npx expo start --web`. `/api/*` goes through a dev proxy (`src/app/api/[...path]+api.ts`) to the Next app, so there's no CORS.
 
 ## Checks
