@@ -3,7 +3,7 @@ import { eq, inArray, like, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
 import { getDb, schema } from "@/db/client";
-import { ENGINE_VERSION } from "@/combine/engine";
+import { ENGINE_REVISION, ENGINE_VERSION } from "@/combine/engine";
 import { MIN_APP_VERSION } from "@/lib/app-version";
 import { miscRoutes } from "@made-of/contract/misc";
 import { cleanup, expectContract, expectError, expectRateLimit, guest, user, type Client, type Res } from "./harness";
@@ -45,6 +45,7 @@ describe("health and version", () => {
   it("version names the build and the app's version gate (T-0578)", async () => {
     const body = expectContract("GET /api/version", await guest().get("/api/version"));
     expect(body.engineVersion).toBe(ENGINE_VERSION);
+    expect(body.engineRevision).toBe(ENGINE_REVISION);
     expect(body.minAppVersion).toBe(MIN_APP_VERSION);
   });
 });

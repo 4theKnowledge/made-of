@@ -6,7 +6,7 @@
  * next launch or resume.
  */
 
-import { ENGINE_VERSION } from "@/combine/engine";
+import { ENGINE_REVISION, ENGINE_VERSION } from "@/combine/engine";
 import { MIN_APP_VERSION } from "@/lib/app-version";
 import { json } from "./respond";
 
@@ -18,7 +18,7 @@ const VERSION =
 
 export async function GET(): Promise<Response> {
   return json(
-    { version: VERSION, engineVersion: ENGINE_VERSION, minAppVersion: MIN_APP_VERSION },
+    { version: VERSION, engineVersion: ENGINE_VERSION, engineRevision: ENGINE_REVISION, minAppVersion: MIN_APP_VERSION },
     200,
     { "cache-control": "no-store" },
   );

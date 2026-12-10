@@ -55,6 +55,9 @@ export const Version = {
     /** The Combine reducer's ENGINE_VERSION. An app whose runs expect
      *  another one checks for an EAS Update (T-0578). */
     engineVersion: z.number().int().positive(),
+    /** ENGINE_REVISION: additive, play-neutral engine fields (T-0580, T-0581).
+     *  Informational: nothing gates on it, and runs carry on across it. */
+    engineRevision: z.number().int().nonnegative(),
     /** Native builds below this must update from the store before playing. */
     minAppVersion: AppVersion,
   }),
