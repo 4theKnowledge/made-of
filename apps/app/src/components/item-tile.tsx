@@ -12,22 +12,31 @@ interface Props {
   symbol: string | null;
   /** The item's kind code: its pictogram stands in when the item has none. */
   kind?: string;
-  size?: 'sm' | 'md' | 'lg';
+  size?: 'xs' | 'sm' | 'md' | 'lg';
+  /** An exact edge length in points; overrides `size`. */
+  px?: number;
+  /** No drop shadow (the web's small `.ic` in chips). */
+  flat?: boolean;
+  /**
+   * Just the pictogram, no tile (the web's focus card `.fpic`): elements
+   * keep a white tile with an ink border, as there.
+   */
+  bare?: boolean;
   onPress?: () => void;
 }
 
-const SIZES = { sm: 44, md: 64, lg: 96 } as const;
+const SIZES = { xs: 36, sm: 44, md: 64, lg: 96 } as const;
 
 /**
  * An item on its tier-coloured tile with an ink border, as on the web:
  * the element symbol for elements, otherwise the item's 32x32 pictogram
  * (or its kind's), and the first letter when there's neither.
  */
-export function ItemTile({ name, tier, symbol, kind, size = 'md', onPress }: Props) {
-  const px = SIZES[size];
+export function ItemTile({ name, tier, symbol, kind, size = 'md', px: exact, flat, bare, onPress }: Props) {
+  const px = exact ?? SIZES[size];
   const svg = usePictogram(name, kind, symbol != null);
-  // Web: `.ic svg` fills 84% of the tile inside its border.
-  const art = (px - 2 * Border.width) * 0.84;
+  // Web: `.ic svg` fills 84% of the tile inside its border; bare, the whole box.
+  const art = bare ? px : (px - 2 * Border.width) * 0.84;
   let face: ReactNode = null;
   if (svg) {
     face = (
@@ -37,14 +46,19 @@ export function ItemTile({ name, tier, symbol, kind, size = 'md', onPress }: Pro
     );
   } else if (svg === null) {
     face = (
-      <Text style={{ fontFamily: Fonts.monoMedium, color: TileInk, fontSize: px * 0.34, lineHeight: px * 0.42 }}>
+      <Text style={{ fontFamily: Fonts.monoMedium, color: TileInk, fontSize: px * (bare ? 0.46 : 0.34), lineHeight: px * (bare ? 0.56 : 0.42) }}>
         {symbol ?? name.charAt(0).toUpperCase()}
       </Text>
     );
   }
   const tile = (
     <View
-      style={[styles.tile, { width: px, height: px, backgroundColor: TierFill[tier] }]}
+      style={[
+        styles.tile,
+        { width: px, height: px, backgroundColor: TierFill[tier] },
+        !flat && !bare && styles.shadow,
+        bare && (svg === null ? styles.bareElement : styles.bare),
+      ]}
       accessibilityLabel={name}>
       {face}
     </View>
@@ -102,8 +116,10 @@ const styles = StyleSheet.create({
     borderRadius: Border.radius,
     alignItems: 'center',
     justifyContent: 'center',
-    boxShadow: `2px 2px 0 ${TileInk}`,
   },
+  shadow: { boxShadow: `2px 2px 0 ${TileInk}` },
+  bare: { borderWidth: 0, backgroundColor: 'transparent' },
+  bareElement: { borderWidth: 2, backgroundColor: '#FFFFFF' },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 6, minHeight: 48 },
   chipName: { flexShrink: 1, fontFamily: Fonts.medium },
 });
