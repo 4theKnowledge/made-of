@@ -69,6 +69,7 @@ export function TopBar({
         // frozen at coreTurns while the run carries on for bonus items.
         <div
           className="cbscore"
+          data-testid="combine-score"
           aria-label={
             state.coreTurns != null
               ? `Core found in ${state.coreTurns} turns`
@@ -83,7 +84,7 @@ export function TopBar({
           </span>
         </div>
       ) : (
-        <div className="cbscore" data-tour="score">
+        <div className="cbscore" data-tour="score" data-testid="combine-score">
           <b>{state.score.toLocaleString("en")}</b>
           <span>{tutorial ? "points" : `best ${bestDisplay.toLocaleString("en")}`}</span>
         </div>

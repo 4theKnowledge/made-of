@@ -45,6 +45,7 @@ export function MoreButton({
       <button
         type="button"
         id="cbMore"
+        data-testid="combine-more"
         data-tour="more"
         className={`cbsnd${moreOpen ? " on" : ""}`}
         aria-haspopup="menu"

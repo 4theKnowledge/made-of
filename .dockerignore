@@ -11,3 +11,4 @@ docs
 !.env.example
 .DS_Store
 README.md
+e2e

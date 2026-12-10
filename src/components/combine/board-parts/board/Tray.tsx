@@ -49,6 +49,7 @@ export function Tray({
             label
             className={[sel ? "sel" : "", highlight?.has(slot) ? "hl" : ""].filter(Boolean).join(" ") || undefined}
             data-cbp={slot}
+            data-testid={`combine-tray-${slot}`}
             onPointerDown={(e) => onSlotPointerDown(slot, "tray", e)}
             onClick={() => onSlotTap("tray", slot)}
             onContextMenu={(e) => e.preventDefault()}

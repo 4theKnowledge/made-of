@@ -440,6 +440,7 @@ export function ModeThemePicker({
       <button
         type="button"
         className="cbh cbmtpConfirm"
+        data-testid="combine-mode-confirm"
         onClick={() => onConfirm(mode, theme)}
         disabled={!canConfirm || !dirty}
         style={{

@@ -136,6 +136,11 @@ Every new route, before it lands:
 - **Check light mode, dark mode and a 375px-wide phone before landing.**
   Watch for text colour on tinted backgrounds, and for anything pushing the
   tray below the fold. (T-0296: invisible text in the picker; T-0235.)
+- **Keep the end-to-end hooks working.** The Playwright suite (`e2e/`,
+  `just e2e`) finds things by accessible name and by the `data-testid`s
+  listed in `e2e/README.md`. Renaming a button's label or dropping a test
+  id breaks it, so update the test in the same change. A new player flow
+  gets a golden-path test there. (T-0497.)
 
 ## Audio
 
@@ -152,6 +157,7 @@ Every new route, before it lands:
 ## Combine changes
 
 - Bump `ENGINE_VERSION` on any change to scoring or state (see CLAUDE.md).
+- The recorded-run fixtures (`src/combine/__tests__/run-fixtures.test.ts`, T-0499) fail on any change to what the reducer produces. If the change was intended, bump `ENGINE_VERSION` and run `npm run fixtures:record` in the same commit. If it wasn't, fix the engine, not the fixtures.
 - For endless balance changes, run the career sim before and after, and put
   the numbers in the task:
   `npx tsx src/combine/__tests__/novelty-sim.ts everything 3 25 300`. It plays

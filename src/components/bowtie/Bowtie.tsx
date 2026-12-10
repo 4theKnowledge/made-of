@@ -283,6 +283,7 @@ export function Bowtie({ view, mode, daily, onChipClick }: BowtieViewProps) {
       className: chipClasses,
       style: chipStyle,
       "data-k": chipDataKey(edge),
+      "data-testid": `bowtie-chip-${edge.item.code}`,
       "data-type": edge.type,
       "data-weak": weak ? "1" : undefined,
     };

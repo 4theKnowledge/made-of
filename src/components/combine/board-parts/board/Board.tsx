@@ -230,6 +230,7 @@ function Cell({
       type="button"
       className={classes.join(" ")}
       data-cb={cell}
+      data-testid={`combine-cell-${cell}`}
       style={{
         ...(item ? fillVar(item) : {}),
         ...(inChain && fx.trace

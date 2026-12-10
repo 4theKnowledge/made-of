@@ -98,6 +98,21 @@ lint:
 test *args:
     npm test -- "$@"
 
+# Needs `just up` or `just dev` running. E2E_BASE_URL picks the target (default :3000).
+# Extra args go to playwright, e.g. `just e2e --project=desktop` or `just e2e tests/link.spec.ts`.
+# End-to-end tests (Playwright, e2e/) against the running app
+[group('check')]
+e2e *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    envval() { sed -n "s/^$1=//p" .env.local 2>/dev/null | tail -1 | sed 's/^["'\'']//; s/["'\'']$//'; }
+    export DEV_LOGIN_KEY="${DEV_LOGIN_KEY:-$(envval DEV_LOGIN_KEY)}"
+    [ -n "$DEV_LOGIN_KEY" ] || { echo "set DEV_LOGIN_KEY in .env.local (signed-in tests mint sessions with it)"; exit 1; }
+    cd e2e
+    [ -d node_modules ] || npm ci --no-audit --no-fund
+    npx playwright install chromium
+    npx playwright test "$@"
+
 # Run vitest in watch mode
 [group('check')]
 test-watch *args:

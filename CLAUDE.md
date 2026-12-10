@@ -61,7 +61,7 @@ Comments are load-bearing, not optional. A status flip + one-line changelog does
 - **No child data.** No child profiles in Phase 1. Never enable session replay or set person properties on any future child profile.
 - **Analytics go through the typed `track()` helper.** Identify users by their Better Auth user id only, never email or name.
 - **Crawlers:** allow search engines and AI search or citation crawlers on item pages; block AI training crawlers; block `/api/` and `/admin/` for all.
-- **Bump `ENGINE_VERSION` on any scoring-affecting Combine reducer change.** The constant lives in `src/combine/engine.ts`; server runs are stamped with it and replay rejects mismatches. Pure refactors that leave reducer output byte-identical don't need a bump — anything that changes scoring, dealer bias, recipe resolution, or state transitions does. Forgetting this lets a deploy silently re-score in-flight runs. Stale-engine `combine_runs` rows are auto-invalidated three ways: proactively at deploy time (`scripts/invalidate-stale-combine-runs.ts` in predeploy, T-0316), lazily on read (`getActiveRun` / `listActiveRuns`), and defensively on finish (the `/finish` route rescues a stored-over run instead of 409ing — T-0315). Together these guarantee a player who finishes a run always lands on the leaderboard, even if the engine bumped mid-run or checkpoints drifted. See T-0313 for the UX notice the client shows after a rescue.
+- **Bump `ENGINE_VERSION` on any scoring-affecting Combine reducer change.** The constant lives in `src/combine/engine.ts`; server runs are stamped with it and replay rejects mismatches. Pure refactors that leave reducer output byte-identical don't need a bump — anything that changes scoring, dealer bias, recipe resolution, or state transitions does. Forgetting this lets a deploy silently re-score in-flight runs. The recorded-run fixtures (`npm run fixtures:record`, T-0499) catch any change in reducer output; regenerate them in the same commit as the bump. Stale-engine `combine_runs` rows are auto-invalidated three ways: proactively at deploy time (`scripts/invalidate-stale-combine-runs.ts` in predeploy, T-0316), lazily on read (`getActiveRun` / `listActiveRuns`), and defensively on finish (the `/finish` route rescues a stored-over run instead of 409ing — T-0315). Together these guarantee a player who finishes a run always lands on the leaderboard, even if the engine bumped mid-run or checkpoints drifted. See T-0313 for the UX notice the client shows after a rescue.
 
 ## Content model
 
@@ -119,6 +119,7 @@ On Ubuntu 24.04+ or macOS, `sudo apt install just` / `brew install just` also wo
 - `npm run typecheck` — `tsc --noEmit`
 - `npm run lint` — Next's ESLint config
 - `npm test` — vitest run (parser + graph + validator tests, no DB needed)
+- `just e2e` — Playwright end-to-end tests in `e2e/` against the running app (own package; see `e2e/README.md`)
 - `npm run db:generate` — regenerate Drizzle migrations from `src/db/schema.ts`
 - `npm run db:migrate` — apply migrations to `DATABASE_URL`
 - `npm run db:seed` — load `src/data/*.data.ts` into the DB (idempotent on a fresh DB; destructive otherwise)
