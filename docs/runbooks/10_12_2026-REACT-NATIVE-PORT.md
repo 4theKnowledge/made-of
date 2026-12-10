@@ -607,6 +607,7 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 | C34 | Drag ✓ / ✕ badge: thin affordances carry `onOk` (for each tray and hold slot, the occupied cells where a drop combines, by the web's `matchOn`, found or not); the app applies the web's `captureOver` rule on the UI thread with the web's badge look and a light haptic on each change. No board-sourced variant (the app's Move is tap-to-tap). | Phone parity; reveals only that a drop fires, which every browser already computes. | T-0557 |
 | C35 | Link's header (D20): "Daily Link #N ⌄" / "Free play ⌄" as a MenuView title menu like Combine's; right: the compact Combine chip when a run is in progress, then ? (How to play for the mode showing). The Daily/Free switch and the board's ? leave the body. | Trial layout; one menu approach for both games. | T-0561 |
 | C36 | Combine's header title is two lines and one menu trigger: the mode (truncates first), then the score in bold mono with "· best X" (daily: turns, "N of M found", "· done"); capped at 220pt. The score counts up over 400 ms and pulses on change (skipped under reduced motion); the web's score doesn't animate. | Your layout; the pulse keeps a small score noticeable. | T-0561 |
+| C37 | Combine's wipe (web and app): unlock unchanged at Level 3; it now costs every helper charge (all set to 0) instead of a level, keeps score, level, hold capacity and discoveries, and needs at least one charge in hand, so it can't become a free repeated escape. `ENGINE_VERSION` 14 → 15 with regenerated fixtures. | Your idea (players see levels, not chapters); the guard is my addition. | T-0564 |
 | C6 | Combine on the phone drops the "Drag a tile onto the board…" tip. | Your call. | T-0557 |
 
 ### Fixes and bugs
@@ -638,6 +639,7 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 | 11 Dec 2026 | Combine's History sheet had no search (an earlier call misread D17, which bans keyboard shortcuts, not text input) and its tile grid sat off-centre (more padding on the right). | In progress: the web's search in History and Collection; grids centred from the measured sheet width. | T-0557 |
 | 11 Dec 2026 | Combine's sound options were missing: no music and no effects options, only one on/off switch (my earlier call). | In progress: the web's sound menu as a sheet, with the web's music rendered to loops and every effects option (your call, reversing C30's "effects only"). | T-0557 |
 | 11 Dec 2026 | Combine's journey sheet (level and mission details) is thinner and plainer than the web's. | In progress: side by side and match. | T-0557 |
+| 11 Dec 2026 | Combine: the hold and recipe chips overflow onto the Recipes and Helpers buttons; the Helpers sheet's text overflows its cards and has no icons. | In progress. | T-0557 |
 
 ### Waiting for you
 
