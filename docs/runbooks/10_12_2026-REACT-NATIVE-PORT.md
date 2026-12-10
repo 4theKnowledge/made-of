@@ -65,7 +65,7 @@ So we can show that the rules are right, but not that the product works. Phase 1
 | D9 | Hardening spend | Free layers first: they cover what Made Of needs today (pricing in section 11). Talsec paid tiers (from €284/mo) or Jscrambler (quote only) only if abuse shows up. **Ask before adding.** |
 | D10 | Privacy | Attestation, runtime checks, push tokens, server-stored play data for anonymous players, and names and emails from Apple and Google are new data. Update the privacy page before shipping them (CLAUDE.md: ask before changing privacy behaviour). |
 | D11 | Daily reminders | **Push replaces email for the daily** (your call, 10 Dec 2026). Section 10a. |
-| D12 | Matching today's design | **Composition, not pixels** (your call, 10 Dec 2026). Each screen keeps today's content, grouping and order. Better native affordances are welcome; pixel alignment is not a goal. |
+| D12 | Matching today's design | **Composition, not pixels** (your call, 10 Dec 2026). Each screen keeps today's content, grouping and order. Better native affordances are welcome; pixel alignment is not a goal. **Tightened 10 Dec 2026 (your call):** the experience should be as close to identical to the web version as possible: same copy, look, motion, feedback, sounds and flow, screen by screen; deviate only where a phone needs it (touch, safe areas, tab bar) or where you chose otherwise (Link layout C, D19). |
 | D13 | Craft (From scratch) | **Dropped** (your call, 10 Dec 2026; T-0514). It's already off the nav and home page. It isn't ported to the native app; `/craft` stays on the web untouched until Phase 7, then is removed with its routes (`/api/craft/*`) and `src/graph/craft.ts`. |
 | D14 | Where Combine's engine runs | **On the server; the app is a thin view** (your call, 10 Dec 2026: no offline play, more secure, less code, "as long as affordances make it feel performant"; spike T-0528). Each move is one request: the server applies it with the existing reducer, saves the run, and returns events plus a small diff and affordances (drop-target glow, promote cells, hints). The client never gets the theme's recipes, the seed or the RNG. Measured: server work ~5–10 ms typical and ~30–70 ms slow (a move that deals a new tray), in noisy dev; a phone round trip from Perth to Singapore ~214 ms typical (T-0529). Total ~220–290 ms, about the length of the merge animation that covers it. Confirm the feel on a real device with the first board prototype in Phase 6. The web keeps its current client engine until it moves over in Phase 7. |
 | D15 | The app's home | **Today's games first** (your call, 10 Dec 2026; T-0532). The native Play tab keeps the tagline "Everything is made of something." as its title (no date or "Today" heading: tried and dropped), then today's games (Link daily, Combine daily, continue a run, streaks) and a search entry to Explore. The web hero's pitch moves to first-launch onboarding: two or three swipeable cards (the hero line, then Link and Combine), skippable, shown once. The launch splash stays a static tile, no text. The web keeps its hero. A deliberate exception to D12 for the home screen only. |
@@ -218,7 +218,7 @@ Goal: a working app without the games. The screens here are low risk, so they pr
 - Platform adapters for core: storage (MMKV on native, localStorage on web), clock, fetch with auth, haptics, clipboard, share (native share sheet; Web Share API with a copy fallback), audio.
 - `track()` on PostHog for each platform, identified by the Better Auth user id only, with no session replay.
 - **App icon and splash** (T-0524): the web's big-bang starburst on F-tier lavender. The first set (iOS icon, Android adaptive and monochrome, splash tile, web favicon) is in `apps/app/assets/images`; the splash holds until fonts load. Expo Go shows its own splash, so check it in the first internal build. Before release, add a layered Icon Composer icon for iOS 26.
-- **Pull-to-refresh** on every screen that loads data (shell has it on Play, Explore and item pages; the previous result stays on screen while it reloads).
+- **Pull-to-refresh on every screen**, games included (your call, 10 Dec 2026; T-0558). The previous result stays on screen while it reloads; on a game it re-fetches the server's view and never resets the run.
 - **Haptics** (T-0525), a platform adapter of named events so the feel is tuned in one place: native uses `expo-haptics`, web is a no-op. A Haptics switch in Account settings and beside Sound in the game's sound menu, saved on the device, on by default (iOS also honours the system setting). Link uses it from Phase 5 (valid move, wrong move, solved); Combine from Phase 6.
 - CI: EAS Build profiles, Jest running the shared fixtures, **Maestro** native flows mirroring 1a, and the Phase 1 Playwright suite pointed at Expo web.
 - **Internal builds start here.** EAS builds go to TestFlight and Play internal testing from this phase on. The public store release waits for Combine (section 10c).
@@ -555,6 +555,35 @@ For one developer working with Claude. These are rough sizes, not commitments.
    - a gesture-handler drag on a 6×6 board.
 
 ---
+
+## 16. Port log: decisions and fixes made while you were away
+
+You asked (10 Dec 2026) for the port to be carried to parity with the web, with decisions made and noted here for later review, and every fix recorded here. Decisions marked **Claude's call** are open to reversal; each names its task. Anything that adds a paid service, changes pricing, privacy or what is public is not decided here: it waits for you, listed under "Waiting for you".
+
+### Decisions (Claude's call, for review)
+
+| # | Decision | Why | Task |
+| --- | --- | --- | --- |
+| C1 | Link uses layout C (vertical bowtie): goal strip pinned, "takes" row above the current item, "leads to" row below, feedback line and Undo / Hint / "Give up · show the way" at the bottom; one fixed screen, no vertical scroll. | Your pick of the three prototypes; recorded here with the large-set choices below. | T-0555 |
+| C2 | Large Link neighbourhoods: goal and latest hint pinned first in their row (a new hint scrolls back to them); a two-row sideways grid above 8 items; a "See all N" grouped sheet (also the screen-reader path); no per-type filter pills. | Fits steel (60 outputs, 3 recipes) and water (63) on one screen with the tab bar; pills cost a line steel doesn't have and hide options. | T-0555 |
+| C3 | Free-play par counts every link, like the daily; the established/strong filter is only a gate that a well-established route exists. | Makes par equal the hinted route and "show the way". Before, par could be shorter than any route hints would take. | T-0556 |
+| C4 | Free play refuses a closed hub at either end (400 `closed_hub`), and one closed-hub rule (`linkClosed`: only the puzzle's ends opened) covers par, moves, hints, neighbours and give up. | Hints were null from hub starts; normal play can never stand on a hub. | T-0556 |
+| C5 | Native requests keep their cookies in device storage and send them explicitly (`apiFetch`, `apps/app/src/lib/cookies.ts`), also as `x-cookie`, which the dev proxy turns back into `Cookie`. | Expo Go kept no guest cookie and dropped a hand-set `Cookie` header. The API server reads `x-cookie` itself once the app talks to it directly (Phase 3). | T-0547 |
+| C7 | Link layout C stays (your explicit pick) under the tightened D12; within it the copy, tiles, colours, feedback, result card and share text match the web exactly. | You chose C knowingly over a straight port; D12's tightening applies to everything else. | T-0555 |
+| C6 | Combine on the phone drops the "Drag a tile onto the board…" tip. | Your call. | T-0557 |
+
+### Fixes and bugs
+
+| Date | Bug | Fix | Task |
+| --- | --- | --- | --- |
+| 10 Dec 2026 | Combine in the app: "Couldn't start the game" (run start 200, then the view 401 "no identity"). | C5 above. | T-0547 |
+| 10 Dec 2026 | Free-play Link hints came back null for every pair starting on a closed hub; par could differ from the hinted route. | C3 and C4 above; tests in `src/graph/link.test.ts`, `apps/server/src/link.test.ts`, the Link contract. | T-0556 |
+| 10 Dec 2026 | Now-playing overlay crashed with "Rendered fewer hooks than expected": the React Compiler treated a store helper's `.use()` as React's `use` and cached it. | Replaced with a plain `useTabBarHeight()` hook; root wrapped in `SafeAreaProvider` and `GestureHandlerRootView`. | T-0552 |
+| 10 Dec 2026 | Stack headers covered the top of pushed pages; the now-playing bar overlapped the tab bar after back navigation. | `SafeArea` component; tab bar height measured by a focus-gated probe and recomputed per route; iOS 26 uses the tab bar's bottom accessory. | T-0552 |
+
+### Waiting for you
+
+- Nothing yet.
 
 ## Sources
 
