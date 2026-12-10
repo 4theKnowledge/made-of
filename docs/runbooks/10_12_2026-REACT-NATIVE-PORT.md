@@ -65,6 +65,7 @@ So we can show that the rules are right, but not that the product works. Phase 1
 | D11 | Daily reminders | **Push replaces email for the daily** (your call, 10 Dec 2026). Section 10a. |
 | D12 | Matching today's design | **Composition, not pixels** (your call, 10 Dec 2026). Each screen keeps today's content, grouping and order. Better native affordances are welcome; pixel alignment is not a goal. |
 | D13 | Craft (From scratch) | **Dropped** (your call, 10 Dec 2026; T-0514). It's already off the nav and home page. It isn't ported to the native app; `/craft` stays on the web untouched until Phase 7, then is removed with its routes (`/api/craft/*`) and `src/graph/craft.ts`. |
+| D15 | The app's home | **Today first** (your call, 10 Dec 2026; T-0532). The native Play tab opens on today's games (Link daily, Combine daily, continue a run, streaks) with a one-line tagline and a search entry to Explore. The web hero's pitch moves to first-launch onboarding: two or three swipeable cards (the hero line, then Link and Combine), skippable, shown once. The launch splash stays a static tile, no text. The web keeps its hero. A deliberate exception to D12 for the home screen only. |
 
 ---
 
@@ -215,6 +216,7 @@ Goal: a working app without the games. The screens here are low risk, so they pr
 
 **Screens:**
 
+- **Home and onboarding** (D15): Play as Today, and first-launch welcome cards.
 - Explore (the bowtie, one neighbourhood per request), leaderboards, banners, feedback.
 - Sign-in (section 5a) and account, including delete account (Apple requires in-app deletion, and the API exists).
 - **Item pages and SEO:** Expo Router server rendering with `<Head>` tags, the same canonical URLs (`/i/[slug]`, `/explore/[slug]`), JSON-LD, the sitemap, `robots.txt` and `llms.txt` (served by `apps/server` or Expo API routes), and the crawler rules from CLAUDE.md. Check search-engine HTML and Lighthouse against the Next pages before moving them.

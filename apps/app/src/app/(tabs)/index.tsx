@@ -13,49 +13,40 @@ import { useFetch } from '@/lib/use-fetch';
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
-/** Play: the web home's composition (hero, then Combine, Link, Explore). */
+/**
+ * Play, the app's home (D15): today first. The web hero's pitch moves to
+ * first-launch onboarding (Phase 4); here it's a one-line tagline.
+ */
 export default function PlayScreen() {
+  const c = useTheme();
   const today = useFetch(() => api.linkToday(), []);
+  const date = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   return (
     <Screen onRefresh={today.retry} refreshing={today.refreshing}>
-      <View style={{ gap: 8 }}>
-        <Text variant="title">Everything is made of something.</Text>
-        <Text variant="muted">
-          Made Of turns learning how the world is built into a game. Trace anything, from the big bang to the
-          internet.
-        </Text>
+      <View style={{ gap: 4 }}>
+        <Text variant="kicker">{date}</Text>
+        <Text variant="title">Today</Text>
+        <Text variant="muted">Everything is made of something.</Text>
       </View>
 
       <Card>
-        <Text variant="kicker">Game</Text>
-        <Text variant="heading">Combine</Text>
-        <Text variant="muted">
-          Drag touching things together to make a third, and watch recipes chain. Rebuilt for touch, coming to
-          the app last.
-        </Text>
-        <Button label="Coming soon" disabled />
-      </Card>
-
-      <Card>
         <Text variant="kicker">Daily puzzle</Text>
-        <Text variant="heading">Link</Text>
-        <Text variant="muted">
-          Get from one thing to another by following what each is made of. One new puzzle a day, with a par to
-          beat.
-        </Text>
+        <Text variant="heading">{today.data ? `Link #${today.data.number}` : 'Link'}</Text>
         {today.data ? (
-          <View style={styles.today}>
-            <ItemTile name={today.data.start.name} tier={today.data.start.tier} symbol={today.data.start.symbol} size="sm" />
-            <Text style={styles.arrow}>→</Text>
-            <ItemTile name={today.data.goal.name} tier={today.data.goal.tier} symbol={today.data.goal.symbol} size="sm" />
-            <View style={{ flexShrink: 1 }}>
-              <Text variant="mono">Link #{today.data.number}</Text>
-              <Text style={{ fontFamily: Fonts.bold }}>
-                {cap(today.data.start.name)} → {cap(today.data.goal.name)}
-              </Text>
-              <Text variant="mono">par {today.data.par}</Text>
+          <>
+            <View style={styles.today}>
+              <View style={styles.end}>
+                <ItemTile name={today.data.start.name} tier={today.data.start.tier} symbol={today.data.start.symbol} size="md" />
+                <Text style={styles.endName} numberOfLines={2}>{cap(today.data.start.name)}</Text>
+              </View>
+              <Text style={[styles.arrow, { color: c.muted }]}>→</Text>
+              <View style={styles.end}>
+                <ItemTile name={today.data.goal.name} tier={today.data.goal.tier} symbol={today.data.goal.symbol} size="md" />
+                <Text style={styles.endName} numberOfLines={2}>{cap(today.data.goal.name)}</Text>
+              </View>
             </View>
-          </View>
+            <Text variant="muted">Get from one to the other by what each is made of. Par {today.data.par}.</Text>
+          </>
         ) : (
           <LoadState {...today} />
         )}
@@ -63,13 +54,19 @@ export default function PlayScreen() {
       </Card>
 
       <Card>
-        <Text variant="kicker">Browse</Text>
-        <Text variant="heading">Explore</Text>
-        <Text variant="muted">
-          Pick anything and see what it takes and what it leads to. Follow a thread as far as you like.
-        </Text>
-        <Button label="Start exploring" onPress={() => router.navigate('/explore')} />
+        <Text variant="kicker">Game</Text>
+        <Text variant="heading">Combine</Text>
+        <Text variant="muted">Drag touching things together to make a third, and chase a high score. Today’s daily and endless runs.</Text>
+        <Button label="Coming soon" disabled />
       </Card>
+
+      <Pressable
+        onPress={() => router.navigate('/explore')}
+        accessibilityRole="search"
+        accessibilityLabel="Explore: find anything"
+        style={({ pressed }) => [styles.search, { borderColor: c.ink, backgroundColor: pressed ? c.soft : c.surface }]}>
+        <Text variant="muted">Find anything and see what it’s made of…</Text>
+      </Pressable>
     </Screen>
   );
 }
@@ -91,8 +88,11 @@ function Button({ label, onPress, disabled }: { label: string; onPress?: () => v
 }
 
 const styles = StyleSheet.create({
-  today: { flexDirection: 'row', alignItems: 'center', gap: 10, marginVertical: 6 },
-  arrow: { fontSize: 20 },
+  today: { flexDirection: 'row', alignItems: 'flex-start', justifyContent: 'center', gap: 16, marginVertical: 8 },
+  end: { alignItems: 'center', gap: 6, width: 110 },
+  endName: { fontFamily: Fonts.bold, textAlign: 'center' },
+  arrow: { fontSize: 24, marginTop: 18 },
+  search: { borderWidth: Border.width, borderRadius: Border.radius, paddingHorizontal: 16, minHeight: 52, justifyContent: 'center' },
   button: {
     alignSelf: 'flex-start',
     borderWidth: Border.width,
