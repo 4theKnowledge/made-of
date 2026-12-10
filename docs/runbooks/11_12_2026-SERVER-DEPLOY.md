@@ -1,6 +1,6 @@
 # Deploying apps/server as its own Railway service (Phase 2d)
 
-**Status (2026-12-11):** steps 0–4 done (Claude via the Railway CLI, with your go-ahead at each step). Step 5: the hourly reminder cron ran on `made-of-server` through the web's proxy (22:01 UTC); the signed-in checks are yours to tick. Step 6 is a later follow-up. Written for T-0568. You run every Railway step; no values appear here.
+**Status (2026-12-11):** steps 0–4 done (Claude via the Railway CLI, with your go-ahead at each step). Step 5: the hourly reminder cron ran on `made-of-server` through the web's proxy (22:01 UTC); you confirmed the signed-in site works as before (11 Dec 2026). Step 6 is a later follow-up. Written for T-0568. You run every Railway step; no values appear here.
 **Goal:** apps/server runs as a second Railway service on the private network. The web service (`made-of`, Next) proxies the moved route groups to it, the crons and predeploy run where they should, and rollback is a single variable plus a rebuild.
 
 Background: React Native port runbook (`docs/runbooks/10_12_2026-REACT-NATIVE-PORT.md`) §4, Phase 2, step 4 and the D7 decision. Railway basics: `docs/runbooks/29_10_2026-SERVICES.md`. Crons: `docs/runbooks/09_12_2026-CRON_PRIVATE_NETWORK.md`.
@@ -158,5 +158,5 @@ Today the crons reach the server through Cloudflare and Next. To cut both hops o
 - [x] Step 2: server variables set (references to `made-of` where shared)
 - [x] Step 3: server deployed alone; predeploy log clean; private health 200; direct `/api/search` 404
 - [x] Step 4: `SERVER_ORIGIN` on `made-of`, fresh build deployed
-- [ ] Step 5: every verification box above
+- [x] Step 5: every verification box above
 - [ ] Step 6 (later): crons straight to the server

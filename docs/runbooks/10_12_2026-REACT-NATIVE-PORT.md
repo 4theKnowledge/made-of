@@ -673,7 +673,6 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 
 ### Waiting for you
 
-- Phase 2 is done; if you have a moment, tick the signed-in checks in `docs/runbooks/11_12_2026-SERVER-DEPLOY.md` step 5 (search, an item page, a Link move, Combine, Account, an admin save).
 - Nothing else needs a decision yet. (ffmpeg installed 11 Dec 2026 for encoding Combine's music; the render script requires it.) When the app ships, the dev-gated thin Combine routes (move, item, book, tutorial) are ungated together, after Phase 3's mobile auth and a per-move rate limit.
 
 ### Left for Phase 3 (needs new endpoints or real sign-in)
