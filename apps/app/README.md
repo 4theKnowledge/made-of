@@ -32,6 +32,10 @@ npm run typecheck
 npx expo lint
 ```
 
+## Design
+
+The app's design rules (sheets, menus, headers, tiles, lists, motion, checks) are in `docs/11_12_2026-APP-DESIGN.md`. Read it before building a screen.
+
 ## Layout
 
 - `src/app/`: routes only (Expo Router). `(tabs)/` holds the tab screens, `item/[code].tsx` the item page, and `api/` the web dev proxy.

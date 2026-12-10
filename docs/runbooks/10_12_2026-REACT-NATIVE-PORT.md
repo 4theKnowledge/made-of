@@ -570,6 +570,8 @@ For one developer working with Claude. These are rough sizes, not commitments.
 
 ## 16. Port log: decisions and fixes made while you were away
 
+The rules these decisions add up to are kept, current, in the app design spec (`docs/11_12_2026-APP-DESIGN.md`, T-0576); this section keeps the dated history.
+
 You asked (10 Dec 2026) for the port to be carried to parity with the web, with decisions made and noted here for later review, and every fix recorded here. Decisions marked **Claude's call** are open to reversal; each names its task. Anything that adds a paid service, changes pricing, privacy or what is public is not decided here: it waits for you, listed under "Waiting for you".
 
 ### Decisions (Claude's call, for review)
