@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView, RefreshControl, ScrollView } from 'react-native-gesture-handler';
 import { useAnimatedRef, useReducedMotion, useSharedValue } from 'react-native-reanimated';
 import type Animated from 'react-native-reanimated';
@@ -21,7 +21,8 @@ import { Board } from './board';
 import { CollectionSheet, ItemDetailSheet } from './detail';
 import { cellCentre, cellSize, type DragShared } from './drag';
 import { ToastStack } from './toasts';
-import { FxPill, HistoryRow, Progress, TipLine, TopBar } from './hud';
+import { HeaderRight, ModeTitle } from './header';
+import { FxPill, helperInstruction, HistoryRow, Progress, ScoreBlock } from './hud';
 import { HowToSheet } from './howto';
 import { Spot } from './spot';
 import { CoachCard, GestureHand, markTutorialSeen, TutorialNudge, useTutorialSeen } from './tutorial';
@@ -65,7 +66,8 @@ export function CombineScreen() {
       <Stack.Screen
         options={{
           title: mode === 'daily' ? 'Daily Combine' : 'Combine',
-          headerRight: () => <NowPlayingHeaderChip exclude="combine" />,
+          headerTitleAlign: 'center',
+          headerRight: () => <NowPlayingHeaderChip exclude="combine" compact />,
         }}
       />
       <GestureHandlerRootView style={{ flex: 1 }}>
@@ -197,6 +199,12 @@ function Game({
   const [seen, dismissNudge] = useTutorialSeen(signedIn);
   // A helper mode armed is a tutorial signal (Choose Move / Shore).
   const armed = g.helperMode;
+  // The web's phone layout hides the tip line, so the board cues the mode
+  // (the helper button turns Cancel, targets ring); screen readers hear it.
+  const instruction = helperInstruction(armed, g.moveFrom);
+  useEffect(() => {
+    if (instruction) AccessibilityInfo.announceForAccessibility(instruction);
+  }, [instruction]);
   useEffect(() => {
     if (armed === 'move') tut?.signal('move-mode');
     if (armed === 'shore') tut?.signal('shore-mode');
@@ -250,9 +258,50 @@ function Game({
     </Pressable>
   ) : null;
 
+  // D20: the mode, the game switch and More live in the native header.
+  const header = (
+    <Stack.Screen
+      options={{
+        headerTitleAlign: 'center',
+        headerTitle: () => (
+          <ModeTitle
+            view={v}
+            mode={mode}
+            theme={theme}
+            themes={themes.data ?? []}
+            themeName={g.themeName}
+            colors={c}
+            inTutorial={tut != null}
+            onPick={pickMode}
+            onSheet={() => sheets.open('mode')}
+            onExitTutorial={() => tut?.exit()}
+          />
+        ),
+        headerRight: () => (
+          <HeaderRight
+            colors={c}
+            inTutorial={tut != null}
+            spotMore={spot === 'more'}
+            canEnd={!!v && !v.over && v.moves > 0}
+            onSheet={() => {
+              sheets.open('more');
+              tut?.signal('more-open');
+            }}
+            onBook={openBook}
+            onHelp={() => sheets.open('howto')}
+            onTutorial={onTutorial}
+            onFeedback={() => openFeedback('blank')}
+            onEnd={g.endRun}
+          />
+        ),
+      }}
+    />
+  );
+
   if (g.phase === 'loading' || g.phase === 'error' || g.phase === 'played' || !v) {
     return (
       <View style={[styles.fill, { backgroundColor: c.bg }]}>
+        {header}
         <SafeArea>
           <PullFrame g={g} locked={false}>
             {() => (
@@ -349,6 +398,7 @@ function Game({
   return (
     <SheetCoach.Provider value={coach}>
     <View style={[styles.fill, { backgroundColor: c.bg }]}>
+      {header}
       {/* A tab scene: the tray sits above the tab bar and home indicator, and the
           board takes whatever height is left. Hit-testing measures the board and
           hold views themselves, so the tab bar is never a drop target. */}
@@ -367,22 +417,13 @@ function Game({
                   }}
                 />
               ) : null}
-              <TopBar
-                view={v}
-                best={g.best}
-                themeName={g.themeName}
-                colors={c}
-                spot={spot}
-                onMode={() => (tut ? tut.exit() : sheets.open('mode'))}
-                onMore={() => {
-                  sheets.open('more');
-                  tut?.signal('more-open');
-                }}
-              />
               {coach}
-              <Spot on={spot === 'chapter'} colors={c} radius={6}>
-                <Progress view={v} items={g.items} colors={c} onOpen={() => sheets.open('journey')} />
-              </Spot>
+              <View style={styles.scoreRow}>
+                <ScoreBlock view={v} best={g.best} colors={c} spot={spot} />
+                <Spot on={spot === 'chapter'} colors={c} radius={6} style={styles.flex1}>
+                  <Progress view={v} items={g.items} colors={c} onOpen={() => sheets.open('journey')} />
+                </Spot>
+              </View>
               <Spot on={spot === 'shelf'} colors={c} radius={6}>
                 <HistoryRow
                   view={v}
@@ -398,18 +439,6 @@ function Game({
               <View style={styles.boardArea} onLayout={(e) => setArea({ x: e.nativeEvent.layout.x, y: e.nativeEvent.layout.y, w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
                 {spot === 'board' ? <Spot on colors={c} radius={6} style={styles.cover}>{null}</Spot> : null}
                 {g.fx.chain > 1 ? <FxPill text={`×${g.fx.chain} chain`} colors={c} /> : null}
-                {coach ? null : (
-                  <TipLine
-                    view={v}
-                    notice={g.notice}
-                    selected={active != null}
-                    preview={preview}
-                    helperMode={g.helperMode}
-                    moveFrom={g.moveFrom}
-                    colors={c}
-                    bottom={(area.h + Math.min(area.w, area.h)) / 2 + 4}
-                  />
-                )}
                 {Math.min(area.w, area.h) >= 160 ? (
                   <Board
                     view={v}
@@ -647,7 +676,10 @@ const styles = StyleSheet.create({
   center: { alignItems: 'center', justifyContent: 'center', padding: Spacing.four },
   column: { width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center' },
   game: { flex: 1, paddingHorizontal: Spacing.three, paddingTop: Spacing.two, paddingBottom: Spacing.two, gap: Spacing.two },
-  boardArea: { flex: 1, minHeight: 200, alignItems: 'center', justifyContent: 'center' },
+  // Edge to edge (D20): the board takes the screen's full width.
+  boardArea: { flex: 1, minHeight: 200, alignItems: 'center', justifyContent: 'center', marginHorizontal: -Spacing.three },
+  scoreRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  flex1: { flex: 1, minWidth: 0 },
   overlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'center' },
   cover: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   gate: { flexGrow: 1, justifyContent: 'center', paddingVertical: 8 },

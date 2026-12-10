@@ -163,7 +163,6 @@ export function useCombineRun({
   const [helperMode, setHelperMode] = useState<HelperMode | null>(null);
   const [moveFrom, setMoveFrom] = useState<number | null>(null);
   const [fx, setFx] = useState<Fx>(EMPTY_FX);
-  const [notice, setNotice] = useState<string | null>(null);
   const [hint, setHint] = useState<HintResult | null>(null);
   const [toasts, setToasts] = useState<Toasts>(NO_TOASTS);
   const [result, setResult] = useState<Result | null>(null);
@@ -241,11 +240,15 @@ export function useCombineRun({
     setItems(next);
   };
 
-  const say = (text: string, ms = 2600) => {
-    setNotice(text);
+  /** For screen readers only: the web's phone layout shows no tip line. */
+  const say = (text: string) => {
     AccessibilityInfo.announceForAccessibility(text);
-    const at = text;
-    later(ms, () => setNotice((n) => (n === at ? null : n)));
+  };
+  /** A connection problem the web never has: the banner, until it's dismissed or the next one. */
+  const warn = (text: string) => {
+    setBanner(text);
+    AccessibilityInfo.announceForAccessibility(text);
+    later(6000, () => setBanner((b) => (b === text ? null : b)));
   };
 
   const name = (id: string | null | undefined) => (id ? cap(itemsRef.current.get(id)?.name ?? 'something') : 'something');
@@ -371,7 +374,7 @@ export function useCombineRun({
       if (!r.complete) setTut(r.tutorial);
       return r;
     } catch {
-      if (alive.current) say('Couldn’t reach the server. Try again.');
+      if (alive.current) warn('Couldn’t reach the server. Try again.');
       return null;
     }
   };
@@ -393,7 +396,7 @@ export function useCombineRun({
     setTutDone((d) => new Set(d).add(t.lesson));
     if (t.lesson + 1 < t.lessons.length) {
       tutLog.current = [];
-      await loadLesson(t.lesson + 1, []).catch(() => say('Couldn’t reach the server. Try again.'));
+      await loadLesson(t.lesson + 1, []).catch(() => warn('Couldn’t reach the server. Try again.'));
     } else onTutorialEnd?.(true);
   };
 
@@ -404,7 +407,7 @@ export function useCombineRun({
     if (!t || wanted >= t.step || inFlight.current) return;
     const target = t.back[Math.max(0, wanted)] ?? 0;
     const at = tutStarts.current.get(target) ?? 0;
-    void loadLesson(t.lesson, tutLog.current.slice(0, at)).catch(() => say('Couldn’t reach the server. Try again.'));
+    void loadLesson(t.lesson, tutLog.current.slice(0, at)).catch(() => warn('Couldn’t reach the server. Try again.'));
   };
 
   /** Lesson `i` from the top (also the current one, to replay it). */
@@ -412,7 +415,7 @@ export function useCombineRun({
     if (inFlight.current) return;
     tutStarts.current = new Map();
     tutRef.current = null;
-    void loadLesson(i, []).catch(() => say('Couldn’t reach the server. Try again.'));
+    void loadLesson(i, []).catch(() => warn('Couldn’t reach the server. Try again.'));
   };
 
   /** Re-read the run's view from the server. `quiet` skips the notice on a
@@ -423,7 +426,7 @@ export function useCombineRun({
     if (!id || phaseRef.current !== 'ready' || finishingRef.current || banked.current) return;
     if (inFlight.current) return;
     if (tutorial) {
-      await loadLesson(tutLesson.current, tutLog.current).catch(() => quiet || say('Couldn’t reach the server. Pull down to try again.'));
+      await loadLesson(tutLesson.current, tutLog.current).catch(() => quiet || warn('Couldn’t reach the server. Pull down to try again.'));
       return;
     }
     clog('resync', id, 'seq', seq.current);
@@ -436,7 +439,7 @@ export function useCombineRun({
     } catch (e) {
       if (!alive.current) return;
       if (e instanceof CombineApiError && e.status === 409) return void onConflict(e);
-      if (!quiet) say('Couldn’t reach the server. Pull down to try again.');
+      if (!quiet) warn('Couldn’t reach the server. Pull down to try again.');
     }
   };
 
@@ -460,7 +463,7 @@ export function useCombineRun({
     }
     if (body.error === 'run not active') {
       if (shown.current?.over || banked.current) return;
-      say('This run ended somewhere else. Picking up where the server is.');
+      warn('This run ended somewhere else. Picking up where the server is.');
       return void load();
     }
     // A seq that isn't next, or a race: take the server's view.
@@ -469,7 +472,7 @@ export function useCombineRun({
       adopt(await combineRunApi.view(id));
     } catch (err) {
       if (err instanceof CombineApiError && err.status === 409) return void onConflict(err);
-      say('Couldn’t reach the server. Pull down to try again.');
+      warn('Couldn’t reach the server. Pull down to try again.');
     }
   };
 
@@ -606,9 +609,9 @@ export function useCombineRun({
         // Another device moved this run, it ended, or the engine changed.
         await onConflict(e);
       } else if (e instanceof CombineApiError && e.status === 429) {
-        say('Too many moves at once. Give it a second.');
+        warn('Too many moves at once. Give it a second.');
       } else {
-        say('Couldn’t reach the server, so that move didn’t happen. Try again.');
+        warn('Couldn’t reach the server, so that move didn’t happen. Try again.');
         // The move may still have landed: re-read the view once things settle.
         later(1500, () => void resync(true));
       }
@@ -1067,7 +1070,7 @@ export function useCombineRun({
       const r = await combineRunApi.startDaily(runId.current);
       setStartedAt(r.startedAt ?? new Date().toISOString());
     } catch {
-      say('Couldn’t start the clock. Try again.');
+      warn('Couldn’t start the clock. Try again.');
     }
   };
 
@@ -1155,7 +1158,7 @@ export function useCombineRun({
       clog('finish failed', e instanceof CombineApiError ? e.status : String(e));
       // Let the player try again (End run, or the Results button).
       banked.current = false;
-      say('Couldn’t bank the run. Check your connection and try again.');
+      warn('Couldn’t bank the run. Check your connection and try again.');
     } finally {
       finishingRef.current = false;
       if (alive.current) setFinishing(false);
@@ -1246,7 +1249,6 @@ export function useCombineRun({
     setHelperMode,
     moveFrom,
     fx,
-    notice,
     hint,
     dismissHint: () => setHint(null),
     toasts,

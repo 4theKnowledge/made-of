@@ -1,13 +1,13 @@
 import { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import Svg, { Circle, Path } from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 
 import { Text } from '@/components/text';
 import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
 
-import type { CatalogItem, CombineView, Preview } from './api';
-import { MISSIONS_PER_LEVEL, missionLabel, missionReward, shortDay, START_LIVES, turnsLeft, URGENT_TURNS } from './format';
+import type { CatalogItem, CombineView } from './api';
+import { MISSIONS_PER_LEVEL, missionLabel, missionReward, START_LIVES, turnsLeft, URGENT_TURNS } from './format';
 import { Spot } from './spot';
 import { TileFace } from './tile';
 import type { HelperMode } from './use-combine-run';
@@ -18,163 +18,53 @@ import type { HelperMode } from './use-combine-run';
  * strip (or the daily's progress), then the run's history.
  */
 
-export function TopBar({
-  view,
-  best,
-  themeName,
-  colors,
-  onMode,
-  onMore,
-  spot = null,
-}: {
-  /** The tutorial's spotlight: score or more. */
-  spot?: string | null;
-  view: CombineView;
-  best: number;
-  themeName: string;
-  colors: Palette;
-  onMode: () => void;
-  onMore: () => void;
-}) {
+/** The score (or the daily's turns) at the start of the level and missions row (D20). */
+export function ScoreBlock({ view, best, colors, spot = null }: { view: CombineView; best: number; colors: Palette; spot?: string | null }) {
   const daily = view.mode === 'daily';
   const turns = view.coreTurns ?? view.moves;
   const shownBest = Math.max(best, view.over ? view.score : 0);
-  return (
-    <View style={styles.top}>
-      {daily ? (
-        <View
-          style={styles.score}
-          accessible
-          accessibilityLabel={view.coreTurns != null ? `Core found in ${view.coreTurns} turns` : `${view.moves} turns so far, fewer ranks higher`}
-          testID="combine-score">
-          <Text style={[styles.big, { color: colors.ink }]}>{turns.toLocaleString('en')}</Text>
-          <Text variant="muted" style={styles.small}>
-            {view.coreTurns != null ? 'turns · core done' : `turn${view.moves === 1 ? '' : 's'} · fewer wins`}
-          </Text>
-        </View>
-      ) : (
-        <Spot on={spot === 'score'} colors={colors} radius={6} style={styles.score}>
-          <View accessible accessibilityLabel={`Score ${view.score}, best ${shownBest}`} testID="combine-score">
-            <Text style={[styles.big, { color: colors.ink }]}>{view.score.toLocaleString('en')}</Text>
-            <Text variant="muted" style={styles.small}>
-              best {shownBest.toLocaleString('en')}
-            </Text>
-          </View>
-        </Spot>
-      )}
-      <Pressable
-        onPress={onMode}
-        accessibilityRole="button"
-        accessibilityLabel={`Theme: ${daily ? `Daily, ${view.daily}` : `Endless, ${themeName}`}. Change theme`}
-        style={({ pressed }) => [
-          styles.chip,
-          { borderColor: daily ? colors.accent : colors.ink, backgroundColor: pressed ? colors.soft : colors.surface },
-        ]}>
-        <Svg width={14} height={14} viewBox="0 0 24 24" aria-hidden>
-          <Path
-            d={
-              daily
-                ? 'M4 6h16v14H4zM4 10h16M8 3v4M16 3v4'
-                : 'M8 8c-2.76 0-5 1.79-5 4s2.24 4 5 4c1.75 0 3.19-.72 4-1.84C12.81 15.28 14.25 16 16 16c2.76 0 5-1.79 5-4s-2.24-4-5-4c-1.75 0-3.19.72-4 1.84C11.19 8.72 9.75 8 8 8z'
-            }
-            fill="none"
-            stroke={daily ? colors.accent : colors.ink}
-            strokeWidth={2}
-            strokeLinecap="round"
-            strokeLinejoin="round"
-          />
-        </Svg>
-        <Text style={[styles.chipText, { color: colors.ink }]} numberOfLines={1}>
-          {daily ? 'Daily' : view.mode === 'fast' ? 'Fast' : 'Endless'}
+  if (daily) {
+    return (
+      <View
+        style={styles.scoreBlock}
+        accessible
+        accessibilityLabel={view.coreTurns != null ? `Core found in ${view.coreTurns} turns` : `${view.moves} turns so far, fewer ranks higher`}
+        testID="combine-score">
+        <Text style={[styles.big, { color: colors.ink }]}>{turns.toLocaleString('en')}</Text>
+        <Text variant="muted" style={styles.small} numberOfLines={1}>
+          {view.coreTurns != null ? 'turns · done' : `turn${view.moves === 1 ? '' : 's'}`}
         </Text>
-        {daily && view.daily ? (
-          <Text variant="mono" style={[styles.day, { color: colors.accent }]}>
-            {shortDay(view.daily).toUpperCase()}
-          </Text>
-        ) : null}
-        <Svg width={14} height={14} viewBox="0 0 24 24" aria-hidden>
-          <Path d="M6 9l6 6 6-6" fill="none" stroke={colors.ink} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-        </Svg>
-      </Pressable>
-      <Spot on={spot === 'more'} colors={colors} radius={6}>
-      <Pressable
-        onPress={onMore}
-        accessibilityRole="button"
-        accessibilityLabel="More"
-        style={({ pressed }) => [styles.more, { borderColor: colors.ink, backgroundColor: pressed ? colors.soft : colors.surface }]}>
-        <Svg width={18} height={18} viewBox="0 0 24 24" aria-hidden>
-          <Circle cx={12} cy={5} r={1.8} fill={colors.ink} />
-          <Circle cx={12} cy={12} r={1.8} fill={colors.ink} />
-          <Circle cx={12} cy={19} r={1.8} fill={colors.ink} />
-        </Svg>
-      </Pressable>
-      </Spot>
-    </View>
+      </View>
+    );
+  }
+  return (
+    <Spot on={spot === 'score'} colors={colors} radius={6} style={styles.scoreBlock}>
+      <View accessible accessibilityLabel={`Score ${view.score}, best ${shownBest}`} testID="combine-score">
+        <Text style={[styles.big, { color: colors.ink }]}>{view.score.toLocaleString('en')}</Text>
+        <Text variant="muted" style={styles.small} numberOfLines={1}>
+          best {shownBest.toLocaleString('en')}
+        </Text>
+      </View>
+    </Spot>
   );
 }
 
-export function TipLine({
-  view,
-  notice,
-  selected,
-  preview,
-  helperMode,
-  moveFrom,
-  colors,
-  bottom,
-}: {
-  /** Distance from the board area's bottom to just above the board. */
-  bottom?: number;
-  view: CombineView;
-  notice: string | null;
-  selected: boolean;
-  preview: Record<string, Preview> | null;
-  helperMode: HelperMode | null;
-  moveFrom: number | null;
-  colors: Palette;
-}) {
-  let tip: string;
-  if (notice) tip = notice;
-  else if (view.over) tip = 'Game over.';
-  else if (view.choosing) tip = 'These make more than one thing. Pick one.';
-  else if (helperMode === 'clear') tip = 'Tap a tile to clear it.';
-  else if (helperMode === 'shore') tip = 'Tap a crumbling tile to steady it.';
-  else if (helperMode === 'pluck') tip = 'Tap a tile to pull it into hold.';
-  else if (helperMode === 'pull') tip = 'Tap something in your history to pull it into hold.';
-  else if (helperMode === 'move') tip = moveFrom == null ? 'Tap a tile to move. Moving isn’t a turn.' : 'Now tap where it should go.';
-  else if (selected) {
-    tip =
-      preview && Object.keys(preview).length > 0
-        ? 'Glowing squares make things you’ve found before. New combos don’t glow: try things.'
-        : view.found.length
-          ? 'No combo you know of. Try somewhere new, or place it where it can wait.'
-          : 'Nothing glows until you’ve found it. Drop it on, or beside, things that might go with it.';
-  } else tip = '';
-  // A pill floating just above the board: it takes no layout space, so the
-  // board never shifts under a held tile (drops hit-test its measured frame),
-  // and the idle board has no empty row.
-  return (
-    <View pointerEvents="none" style={[styles.tipWrap, bottom != null && { bottom }]}>
-      {tip ? (
-        <Text
-          accessibilityLiveRegion="polite"
-          aria-live="polite"
-          numberOfLines={2}
-          style={[
-            styles.tip,
-            {
-              color: notice ? colors.ink : colors.muted,
-              fontFamily: notice ? Fonts.medium : Fonts.body,
-              backgroundColor: colors.surface,
-              borderColor: colors.ink,
-              boxShadow: `2px 2px 0 ${colors.ink}`,
-            },
-          ]}>
-          {tip}
-        </Text>
-      ) : null}
-    </View>
-  );
+/** What a helper mode asks for: spoken to screen readers (the web's phone layout shows no tip). */
+export function helperInstruction(mode: HelperMode | null, moveFrom: number | null): string | null {
+  switch (mode) {
+    case 'clear':
+      return 'Tap a tile to clear it.';
+    case 'shore':
+      return 'Tap a crumbling tile to steady it.';
+    case 'pluck':
+      return 'Tap a tile to pull it into hold.';
+    case 'pull':
+      return 'Tap something in your history to pull it into hold.';
+    case 'move':
+      return moveFrom == null ? 'Tap a tile to move. Moving isn’t a turn.' : 'Now tap where it should go.';
+    default:
+      return null;
+  }
 }
 
 /**
@@ -357,6 +247,7 @@ const styles = StyleSheet.create({
   tallyOpen: { fontFamily: Fonts.mono, fontSize: 15, lineHeight: 17 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
   score: { marginRight: 'auto' },
+  scoreBlock: { minWidth: 52, justifyContent: 'center' },
   big: { fontFamily: Fonts.monoMedium, fontSize: 28, lineHeight: 30 },
   small: { fontSize: 12, lineHeight: 15 },
   chip: {
@@ -377,8 +268,6 @@ const styles = StyleSheet.create({
   pillCentre: { position: 'absolute', top: '40%', left: 0, right: 0, alignItems: 'center', zIndex: 90 },
   pill: { paddingHorizontal: 9, paddingVertical: 3, borderWidth: 1.5, borderRadius: 3 },
   pillText: { fontFamily: Fonts.bold, fontSize: 14, lineHeight: 18, color: TileInk },
-  tipWrap: { position: 'absolute', left: 0, right: 0, bottom: '100%', alignItems: 'center', zIndex: 20 },
-  tip: { fontSize: 13, lineHeight: 17, maxWidth: '100%', paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1.5, borderRadius: 4, overflow: 'hidden', textAlign: 'center' },
   missions: { flexDirection: 'row', gap: 4, height: 40 },
   level: { borderWidth: 1.5, borderRadius: 5, paddingHorizontal: 7, alignItems: 'center', justifyContent: 'center', gap: 3 },
   levelText: { fontFamily: Fonts.bold, fontSize: 12 },
