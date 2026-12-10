@@ -1112,9 +1112,11 @@ export function CombineBoard({
       dailyStartRef.current = parsed;
     }
   }, [state.daily, state.over, serverStartedAt]);
+  // C43: set by Restart on a scored run (see the effect after restartTheme).
+  const restartAfterFinishRef = useRef(false);
   const prevOverRef = useRef(false);
   useEffect(() => {
-    if (state.over && !prevOverRef.current && !state.debug && state.mode !== "tutorial") {
+    if (state.over && !prevOverRef.current && !state.debug && state.mode !== "tutorial" && !restartAfterFinishRef.current) {
       setOverCardOpen(true);
     }
     prevOverRef.current = state.over;
@@ -1841,6 +1843,17 @@ export function CombineBoard({
     [bundles, fastBundles, resetTransient, endlessStarterPool, endlessLifetime],
   );
 
+  // C43: Restart on a scored run banks it first; once /finish has
+  // settled, start the fresh run without showing the end card.
+  const wasFinishingRef = useRef(false);
+  useEffect(() => {
+    if (restartAfterFinishRef.current && wasFinishingRef.current && !run.finishing && state.over) {
+      restartAfterFinishRef.current = false;
+      setOverCardOpen(false);
+      restartTheme(state.theme, state.mode);
+    }
+    wasFinishingRef.current = run.finishing;
+  }, [run.finishing, state.over, state.theme, state.mode, restartTheme]);
   const startFast = useCallback(
     (which: ThemeKey) => {
       // Save the current game first so switching from classic → fast
@@ -3537,8 +3550,21 @@ export function CombineBoard({
             onShareDaily={shareDaily}
             onStartTutorial={startTutorial}
             tutorialSeen={userHasSeenTutorial || hasSeenTutorialLocal()}
+            currentScore={state.score}
             onRestart={() => {
               setThemeOpen(false);
+              // C43: bank a run that has a score before restarting, so a
+              // restart never throws points away. Server-backed runs wait
+              // for /finish to land (the effect below) so the new run
+              // can't race the old one's finish.
+              if (state.score > 0 && !state.over) {
+                if (run.serverBacked) {
+                  restartAfterFinishRef.current = true;
+                  act({ type: "finish" });
+                  return;
+                }
+                act({ type: "finish" });
+              }
               restartTheme(state.theme, state.mode);
             }}
             onDismiss={() => setThemeOpen(false)}

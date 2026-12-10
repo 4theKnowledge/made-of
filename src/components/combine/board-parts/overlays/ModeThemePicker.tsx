@@ -111,6 +111,8 @@ interface Props {
   /** Restart the current run (current mode + theme). Only shown when the
    *  player hasn't changed their selection away from what's running. */
   onRestart?: () => void;
+  /** The running run's score: Restart banks it first when above 0 (C43). */
+  currentScore?: number;
   /** Share today's daily result. Only shown while viewing Daily mode and
    *  the daily is actually done. */
   onShareDaily?: () => void;
@@ -137,6 +139,7 @@ export function ModeThemePicker({
   onDismiss,
   onConfirm,
   onRestart,
+  currentScore = 0,
   onShareDaily,
   dailyDone,
   onStartTutorial,
@@ -463,8 +466,12 @@ export function ModeThemePicker({
             if (
               await confirm({
                 title: "Restart this run?",
-                body: "Score and board will be lost.",
-                confirmLabel: "Restart",
+                // C43: a run with a score is banked before the restart.
+                body:
+                  currentScore > 0
+                    ? `Your ${currentScore.toLocaleString()} points will be saved.`
+                    : "Your board will be cleared.",
+                confirmLabel: currentScore > 0 ? "Save and restart" : "Restart",
                 destructive: true,
               })
             ) {
