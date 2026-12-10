@@ -642,6 +642,7 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 | 11 Dec 2026 | Combine: the hold and recipe chips overflow onto the Recipes and Helpers buttons; the Helpers sheet's text overflows its cards and has no icons. | In progress. | T-0557 |
 | 11 Dec 2026 | Combine's header mode menu lacked Fast and Tutorial, theme choice and restarting a run (the web's mode sheet has them). | In progress: modes plus a Theme submenu in the title menu; Restart and End run in ⋮ More with native confirms (your call). | T-0557 |
 | 11 Dec 2026 | Web and app: Combine's result card said "Board full" even when the player ended the run early. | Headline is "Out of lives" (no lives), "Board full" only when every cell is taken, else "Run banked" (score above 0) or "Run ended". Web fixed in `GameOverCard.tsx`; app in the next Combine batch. | T-0557 |
+| 11 Dec 2026 | Combine's "New to Combine?" nudge sat in the board column and squashed the board. | In progress: a modal sheet over the game; only the tutorial's coach card keeps a slot in the column (your call). | T-0557 |
 
 ### Waiting for you
 
