@@ -1,11 +1,12 @@
 # Made Of
 
-Made Of is a web app that shows what anything is made of, traced all the way back to the big bang, with sourced evidence for every link. It has four modes:
+Made Of is a web app that shows what anything is made of, traced all the way back to the big bang, with sourced evidence for every link. It has three modes:
 
 - **Daily link** puzzle (`/link`)
 - **Explore** — bowtie view at `/i/[slug]` and `/explore/[slug]`
-- **From scratch** / Craft (`/craft`)
 - **Combine** (`/combine`), a tile-combining mode
+
+**From scratch / Craft (`/craft`) is dropped** (T-0514): unlinked from the nav and home, not ported to the native app, removed in the runbook's Phase 7. Don't build on it.
 
 ### Combine, in short
 

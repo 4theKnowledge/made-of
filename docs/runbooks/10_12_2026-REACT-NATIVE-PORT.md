@@ -19,7 +19,7 @@ Build **one Expo Router app** (`apps/app`) for iOS, Android and web. Web uses Ex
 | `src/combine/` (engine, missions, dealer, share, daily window, rng) | ~26k lines, 29 test files | Pure parts move to `packages/core`. The `*-db.ts`, `run-store.ts`, `*-writer.ts` and `server-engine.ts` files move to `apps/server`. The `use*.ts` hooks are rewritten against platform adapters. |
 | `src/graph/` (snapshot, link, explore, craft) | ~2.5k lines | Snapshot and queries go to the server. Pure Link and Explore rules go to core. |
 | `src/components/combine/` | **12.4k lines**; `CombineBoard.tsx` alone is 4k | **Rebuilt** native-first, keeping today's composition. The game logic is pulled into a pure controller in core (section 8). |
-| Other components (link, bowtie, craft, home, common) | ~7k lines | Rebuilt as React Native components with the same composition. |
+| Other components (link, bowtie, craft, home, common) | ~7k lines | Rebuilt as React Native components with the same composition. Craft isn't rebuilt (D13). |
 | `src/app/` pages | 23 public pages, 21 admin pages | Public pages become Expo Router routes. Admin moves in last (section 9). |
 | `src/app/api/` | 101 route handlers | Move to `apps/server` with little change. |
 | `src/app/globals.css` | 4k lines, light and dark tokens | Tokens become a TS theme. The rules are rewritten as component styles. |
@@ -54,7 +54,7 @@ So we can show that the rules are right, but not that the product works. Phase 1
 | --- | --- | --- |
 | D1 | One universal app, or native beside the web? | **One universal Expo app** (your call, 10 Dec 2026). Next.js is retired once the web has moved over. |
 | D2 | Platforms | iOS 16+, Android 10+, and evergreen desktop and mobile browsers. Phone, tablet and desktop layouts. |
-| D3 | Order | **A working app without the games first** (your call, 10 Dec 2026). The shell with Explore, item pages (SEO), account, sign-in, leaderboards and share pages (Phase 4), then Link (Phase 5), then Combine (Phase 6), then admin. Internal builds from Phase 4; the public store release waits for Combine. Craft stays off until it's revived. |
+| D3 | Order | **A working app without the games first** (your call, 10 Dec 2026). The shell with Explore, item pages (SEO), account, sign-in, leaderboards and share pages (Phase 4), then Link (Phase 5), then Combine (Phase 6), then admin. Internal builds from Phase 4; the public store release waits for Combine. |
 | D4 | Patron payments | **Yes, with the fewest taps on each platform** (your call, 10 Dec 2026). App Store and Play in-app purchase on native (one tap plus Face ID or fingerprint), Stripe wallet buttons on web (one tap plus Apple Pay or Google Pay), and RevenueCat as the one record of who is a Patron. Costs and flows in section 10b. **Still open: the Patron price.** |
 | D5 | Sign-in | **No sign-in to start playing** (your call, 10 Dec 2026). A silent anonymous account on first launch; upgrade with Sign in with Apple, Google or a passkey; email one-time code as the fallback and recovery path. Magic links retire. No other providers. Section 5a. |
 | D6 | Build and release service | Expo EAS: start on Free ($0), move to Starter ($19/mo plus usage) when we need more builds or update reach. Prices in section 12. **Confirm.** |
@@ -64,6 +64,7 @@ So we can show that the rules are right, but not that the product works. Phase 1
 | D10 | Privacy | Attestation, runtime checks, push tokens, server-stored play data for anonymous players, and names and emails from Apple and Google are new data. Update the privacy page before shipping them (CLAUDE.md: ask before changing privacy behaviour). |
 | D11 | Daily reminders | **Push replaces email for the daily** (your call, 10 Dec 2026). Section 10a. |
 | D12 | Matching today's design | **Composition, not pixels** (your call, 10 Dec 2026). Each screen keeps today's content, grouping and order. Better native affordances are welcome; pixel alignment is not a goal. |
+| D13 | Craft (From scratch) | **Dropped** (your call, 10 Dec 2026; T-0514). It's already off the nav and home page. It isn't ported to the native app; `/craft` stays on the web untouched until Phase 7, then is removed with its routes (`/api/craft/*`) and `src/graph/craft.ts`. |
 
 ---
 
@@ -147,7 +148,7 @@ Exit: one server service, the Next app as a thin UI that calls it, and every tes
   - `GET /api/account/collections`
 - **Sign-in.** Build section 5a: anonymous accounts, Apple, Google, passkeys and email codes, with `@better-auth/expo` for native sessions. Serve `/.well-known/apple-app-site-association` and `assetlinks.json`, so links open the app when it's installed and the web otherwise. They're also needed for passkeys.
 - **Version gate.** Native builds lag behind deploys, and replay rejects a mismatched `ENGINE_VERSION`. `/api/version` returns `{ engineVersion, minAppVersion }`. The app checks it at launch and on resume, then pulls an EAS Update (engine changes are JS-only, so they ship over the air in minutes) or asks the player to update. Policy for the ways-of-working doc: **an engine bump ships an EAS Update in the same release.** The run start response should also carry the run's `engineVersion` (today only the database row has it, so a client can't tell which engine a resumed run expects).
-- **One id scheme in the contract.** Link, items, search and path use the opaque 8-character codes; Combine (collection, reactions, theme completion) and Craft (recipe ids in `craft/state`) ship raw database UUIDs. Pick one for the native app's contract before Phase 3 freezes it, and move the stragglers.
+- **One id scheme in the contract.** Link, items, search and path use the opaque 8-character codes; Combine (collection, reactions, theme completion) ships raw database UUIDs (Craft does too, but it's dropped, D13). Pick one for the native app's contract before Phase 3 freezes it, and move the stragglers.
 - **Cloudflare.** App traffic goes through Cloudflare too. Make sure bot protection doesn't challenge app API calls (a scoped WAF rule, then attestation tokens; section 11).
 
 ### 5a. Sign-in and accounts: play first, sign in only when it helps
@@ -267,6 +268,7 @@ The rebuild is a chance to design for mobile properly rather than port the DOM b
 
 - **Move path by path, as each phase lands.** Run Expo web on a staging host and point the Phase 1 suite at it. Then use Cloudflare origin rules to send one path at a time to the Expo web service, with everything else still on Next: `/i/*` and `/explore/*` once Phase 4 is in, then `/link` and `/link/s` after Phase 5, then `/combine` and `/combine/s` after Phase 6. Roll back by flipping the rule. This phase finishes the move.
 - **Admin** (21 pages of dense tables and forms) moves last, as web-only routes (`app/admin/*.web.tsx`), so it never ships in the native binary. To get there sooner, wrap the existing admin React components as Expo DOM components (`"use dom"`) and rewrite them piece by piece later. Expo says DOM components are no silver bullet, but performance matters little for admin. Server Functions don't work inside DOM components, so admin calls the API.
+- **Remove Craft** (D13): `/craft`, `/api/craft/*`, `src/graph/craft.ts` and its contract entries go rather than move.
 - When no path routes to Next, delete `apps/web`.
 
 ## 10. Phases 8 to 10: push, payments, release
