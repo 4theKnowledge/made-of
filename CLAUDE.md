@@ -37,6 +37,7 @@ Made Of is a web app that shows what anything is made of, traced all the way bac
 4. Do the work.
 5. **`add_comment` with the landing summary** — what actually changed (files:lines), notable follow-ups, any tests skipped/blocked.
 6. `update_task` → `done` + `append_changelog` (if user-visible or a decision).
+7. **If the task finishes a runbook step or phase**, append ` [DONE]` to that heading in the runbook and update its `Status:` line, in the same change. A phase gets `[DONE]` only when its exit criteria are met.
 
 Comments are load-bearing, not optional. A status flip + one-line changelog does not carry enough context — future work reads the task record. File the task from the first message of the request; do not start work and file retroactively.
 
@@ -122,6 +123,7 @@ On Ubuntu 24.04+ or macOS, `sudo apt install just` / `brew install just` also wo
 - `npm run test:coverage` (`just coverage`) — unit tests with the v8 coverage gate: per-area floors (core run, share, graph, auth) in `vitest.config.ts`, HTML report in `coverage/`. CI runs this instead of `npm test`. Raise a floor in the commit that lifts an area; never lower one to go green
 - `just contract` — API contract tests (`src/contract/`) over HTTP against the running app, inside the app container
 - `just e2e` — Playwright end-to-end tests in `e2e/` against the running app (own package; see `e2e/README.md`)
+- `apps/app` — the Expo app (iOS, Android, web; T-0523), its own npm package for now: `cd apps/app && npx expo start` with the Next app running. See `apps/app/README.md`
 - `just screens` — on-demand screen captures (9 views × 375/768/1280 × light/dark) into gitignored `e2e/screens/out/`, for composition checks against the native build; nothing committed or compared
 - `npm run db:generate` — regenerate Drizzle migrations from `src/db/schema.ts`
 - `npm run db:migrate` — apply migrations to `DATABASE_URL`

@@ -1,6 +1,6 @@
 # Runbook: Made Of as one universal Expo app
 
-Status: plan, not started. Tasks T-0491 (first draft), T-0492 (universal app plus hardening), T-0493 (payments, push, pricing) and T-0494 (sign-in). Written 10 Dec 2026 from a read of the codebase at `fc745f3`, plus research on Expo and app hardening (sources at the end).
+Status: in progress. Phase 1 build steps 1a–1e are [DONE]; the Phase 1 exit criteria (contract and e2e in CI, T-0522) are in progress, and the Expo app shell (T-0523) has started. Sections and steps are marked [DONE] as they're finished. Planning tasks T-0491 (first draft), T-0492 (universal app plus hardening), T-0493 (payments, push, pricing) and T-0494 (sign-in). Written 10 Dec 2026 from a read of the codebase at `fc745f3`, plus research on Expo and app hardening (sources at the end).
 
 This runbook moves the **whole** Made Of experience (games, Explore, item pages, share pages, account and eventually admin) onto one Expo (React Native) codebase. That one app runs on iOS, Android and the web, and works with touch, mouse, keyboard and screen readers. Next.js is retired at the end. Phase 1 makes the current app well enough tested that we can tell when the move breaks something; no app code is written until it's done.
 
@@ -71,7 +71,7 @@ So we can show that the rules are right, but not that the product works. Phase 1
 
 Goal: a suite that pins down behaviour so every later phase is checked against it. **Write it so it runs against both the current Next app and the new Expo web app**: select on `data-testid`, which React Native's `testID` renders as on web. The same Playwright suite then proves web parity during the move. Each item is its own pm task.
 
-### 1a. End-to-end golden paths (Playwright, checked in)
+### 1a. End-to-end golden paths (Playwright, checked in) [DONE]
 
 - Add `@playwright/test` and `e2e/`, run against the compose stack with a seeded DB, and sign in through `POST /api/dev/login`. Add `just e2e` to `just ci`. Make the base URL configurable, so the same suite targets Next or Expo web.
 - Flows:
@@ -87,7 +87,7 @@ Goal: a suite that pins down behaviour so every later phase is checked against i
   10. SEO: item pages return server-rendered HTML with title, description, canonical and JSON-LD; `robots.txt`, `sitemap.xml` and `llms.txt` match the current rules.
 - Keyboard-only and screen-reader smoke checks with `@axe-core/playwright` on the main screens.
 
-### 1b. API contract tests
+### 1b. API contract tests [DONE]
 
 - Write zod request and response schemas for every player-facing route. They live in `src/contract/` for now and move to `packages/contract` in Phase 2, where they become the app's typed client. Tests check responses against them.
 - Routes start parsing their input with the schemas when they move to `apps/server` in Phase 2, not in Phase 1. That changes error behaviour in ~45 handlers, so each is touched once, during the move.
@@ -96,11 +96,11 @@ Goal: a suite that pins down behaviour so every later phase is checked against i
 - A unit test (`src/contract/routes.test.ts`, in `npm test` and CI) fails when a route under `src/app/api` has no contract entry and isn't admin, dev, internal or Better Auth's own.
 - Known gaps a test documents as an expected failure (`it.fails`) carry their task id, so the test fails loudly once the gap is fixed.
 
-### 1c. Recorded-run fixtures for the engine
+### 1c. Recorded-run fixtures for the engine [DONE]
 
 - Record about 20 real action logs (guest, signed-in, daily, fast, missions, helpers, game over) with their expected final state hash and score at the current `ENGINE_VERSION`. A test replays them through `packages/core`. The native build runs the same test with Jest, so every client is checked against the same engine. Regenerate the fixtures in the same commit as an `ENGINE_VERSION` bump.
 
-### 1d. Screen captures
+### 1d. Screen captures [DONE]
 
 Built (T-0500):
 
@@ -109,7 +109,7 @@ Built (T-0500):
 - Runs repeat. Combine starts from a fixed seed through a dev-only `x-dev-seed` header on `runs/start`, honoured only behind the `/api/dev/login` gates (`src/lib/dev-gate.ts`). Link uses free play with a fixed pair. `Math.random`, timezone and locale are fixed. Masked: the home hero animation, today's Link line, and the account's address and join date.
 - Point `E2E_BASE_URL` at the Expo web build to capture the same views there, for a side-by-side composition check (D12).
 
-### 1e. Coverage gate
+### 1e. Coverage gate [DONE]
 
 Built (T-0501):
 
