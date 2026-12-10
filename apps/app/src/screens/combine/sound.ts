@@ -13,8 +13,10 @@ import { SFX_SOURCES } from './sound-sources';
  * offline from that same code (scripts/render-combine-sfx.mjs) for every
  * pack on both palettes; music is the web's five generative tracks
  * (music.ts), rendered to seamless loops (scripts/render-combine-music.mjs).
- * The settings are the web's: a music track or off, an effects pack or off,
- * one volume. As on the web, the effects' palette follows the music: under
+ * The settings are the web's: a music track or off, an effects pack or off.
+ * The web's volume slider isn't here: the phone's own volume buttons set
+ * the loudness, and the mix sits at the web's default (MIX). As on the
+ * web, the effects' palette follows the music: under
  * Calm piano and Hearth the piano voice in D major, under the rest the
  * handpan in D Kurd. Same event to voice table as the web board
  * (CombineBoard's playFx calls):
@@ -61,12 +63,14 @@ const SAMPLES = [
 type Sample = (typeof SAMPLES)[number];
 
 /** The saved choices, checked (the store only checks types). Defaults are the web's. */
-export function soundChoices(s: Settings = getSettings()): { on: boolean; music: MusicTrack; sfxPack: SfxPack; volume: number } {
+/** The web's default volume (80 of 100), fixed: the phone's volume buttons do the rest. A volume saved by an earlier build is ignored. */
+const MIX = 0.8;
+
+export function soundChoices(s: Settings = getSettings()): { on: boolean; music: MusicTrack; sfxPack: SfxPack } {
   return {
     on: s.sound,
     music: (MUSIC_TRACKS as readonly string[]).includes(s.music) ? (s.music as MusicTrack) : 'piano',
     sfxPack: (SFX_PACKS as readonly string[]).includes(s.sfxPack) ? (s.sfxPack as SfxPack) : 'classic',
-    volume: Number.isFinite(s.volume) ? Math.max(0, Math.min(100, s.volume)) : 80,
   };
 }
 
@@ -154,17 +158,17 @@ function duckFor(kind: Sfx): { db: number; hold: number; release: number } {
 export function sfx(kind: Sfx, arg = 1): void {
   const c = soundChoices();
   if (!c.on || c.sfxPack === 'off') return;
-  playEffect(c.sfxPack, paletteFor(c.music), kind, arg, c.volume);
+  playEffect(c.sfxPack, paletteFor(c.music), kind, arg);
 }
 
 /** A sample of a pack (the sheet's tiles; the web plays `place` when the pack changes). */
 export function previewPack(pack: SfxPack): void {
   const c = soundChoices();
   if (!c.on || pack === 'off') return;
-  playEffect(pack, paletteFor(c.music), 'place', 1, c.volume);
+  playEffect(pack, paletteFor(c.music), 'place', 1);
 }
 
-function playEffect(pack: Exclude<SfxPack, 'off'>, palette: Palette, kind: Sfx, arg: number, volume: number) {
+function playEffect(pack: Exclude<SfxPack, 'off'>, palette: Palette, kind: Sfx, arg: number) {
   audioMode();
   const sample: Sample =
     kind === 'place'
@@ -173,7 +177,7 @@ function playEffect(pack: Exclude<SfxPack, 'off'>, palette: Palette, kind: Sfx, 
         ? (`fuse-${Math.max(1, Math.min(4, Math.round(arg)))}` as Sample)
         : kind;
   safe(() => {
-    playSample(loadFx(pack, palette), sample, volume / 100);
+    playSample(loadFx(pack, palette), sample, MIX);
     const d = duckFor(kind);
     if (d.db > 0) duck(d.db, d.hold, d.release);
   });
@@ -233,7 +237,7 @@ const music = {
   duckFloor: 1,
   duckHoldUntil: 0,
   duckBackAt: 0,
-  volume: 0.8,
+  volume: MIX,
   applied: -1,
   timer: null as ReturnType<typeof setInterval> | null,
 };
@@ -338,19 +342,13 @@ function dropMusic() {
  */
 export function syncSound(s: Settings, active: boolean): void {
   const c = soundChoices(s);
-  setMusic(active && c.on && c.music !== 'off' ? c.music : null, c.volume / 100);
+  setMusic(active && c.on && c.music !== 'off' ? c.music : null, MIX);
   if (active && c.on && c.sfxPack !== 'off') {
     // Preload the pack so the first tap plays at once.
     safe(() => loadFx(c.sfxPack as Exclude<SfxPack, 'off'>, paletteFor(c.music)));
   } else if (!c.on || c.sfxPack === 'off') {
     releaseFx();
   }
-}
-
-/** The volume slider while it moves (0..100): the music follows at once; the setting is saved when it settles. */
-export function setLiveVolume(v: number): void {
-  music.volume = Math.max(0, Math.min(100, v)) / 100;
-  if (music.player) run();
 }
 
 /** Combine left for good: stop the music and let every player go. */

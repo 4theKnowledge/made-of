@@ -89,6 +89,7 @@ How this relates to other docs:
 
 - **Motion** follows the web's timings (C31): fuse 300 ms, pop 420 ms with the web's overshoot, ship 380 ms, chain arcs, floats. Every animation runs on the UI thread (Reanimated) and has a Reduce Motion fallback.
 - **Haptics** come from one map, `apps/app/src/lib/haptics.ts` (`FEEL`): add an event there rather than calling the haptics API directly. Light ticks for scrubbing and drag verdicts; stronger for discoveries and losses.
+- **Settings sheets** show each choice as tiles that apply at once (no Done button), and there's no volume control: loudness is the phone's buttons. The active music tile shows a playing indicator, held still under Reduce Motion (C47).
 - **Sound** (C16, C30, T-0575): the web's synth rendered offline to compressed samples by `scripts/render-combine-sfx.mjs` (requires ffmpeg); the same packs, palettes and music tracks as the web; the Sound switch mutes everything; music fades out (0.4 s) and pauses in the background and off the game screen, and fades back in (1.2 s) on return; sound follows the silent switch and mixes with the player's own music (C47); no microphone or background-audio permission.
 
 ## 8. Words, colour and type

@@ -1,24 +1,27 @@
-import { Host, Slider } from '@expo/ui';
+import { BottomSheet, RNHostView } from '@expo/ui';
 import { useIsFocused } from 'expo-router';
-import { useEffect, useRef, useState, type ComponentType, type ReactNode } from 'react';
-import { AppState, Pressable, ScrollView, StyleSheet, Switch, useWindowDimensions, View } from 'react-native';
+import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
+import { AppState, Pressable, StyleSheet, Switch, View } from 'react-native';
+import Animated, { cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Ellipse, G, Line, Path, Polygon, Polyline, Rect } from 'react-native-svg';
 
 import { Text } from '@/components/text';
 import { Fonts, TierFill, TileInk, type Palette, type Tier } from '@/constants/theme';
+import { haptic } from '@/lib/haptics';
 import { parsePictogram, type PictoNode, type PictoTag } from '@/lib/pictograms';
 import { setSetting, useSettings } from '@/lib/settings';
 
-import { Sheet } from './sheets';
-import { closeSoundSheet, previewPack, releaseSound, setLiveVolume, soundChoices, syncSound, useSoundSheetOpen, type MusicTrack, type SfxPack } from './sound';
+import { closeSoundSheet, previewPack, releaseSound, soundChoices, syncSound, useSoundSheetOpen, type MusicTrack, type SfxPack } from './sound';
 
 /**
  * The web's Sound menu (SoundMenu.tsx) as a native bottom sheet (D21,
- * T-0575): Music, six track tiles; Sound effects, four pack tiles; one
- * Volume slider. Tapping a track switches the music at once (that is its
- * sample); tapping a pack plays a placement in it, as the web does. No
- * Done button: the web's only closed the menu, and every pick applies at
- * once (design spec section 2).
+ * T-0575): "Music", six track tiles, and "Sound effects", four pack tiles,
+ * each a 3-column grid of the web's `.cbsoundtile`. Tapping a track
+ * switches the music at once (that is its sample) and the picked tile shows
+ * a small equaliser while it plays; tapping a pack plays a placement in it,
+ * as the web does. No volume slider (the phone's volume buttons) and no
+ * Done button (the web's only closed the menu; every pick applies at once,
+ * design spec section 2). Sized to fit a 390x844 phone's medium height.
  *
  * `SoundHost` also drives the sound's life: music plays while Combine is
  * focused and the app is in front, and fades out and pauses otherwise.
@@ -79,71 +82,63 @@ export function SoundHost({ colors }: { colors: Palette }) {
 
 function SoundSheet({ open, onClose, colors }: { open: boolean; onClose: () => void; colors: Palette }) {
   const choices = soundChoices(useSettings());
-  // The slider moves the volume live; the device store is written once it settles.
-  const [volume, setVolume] = useState(choices.volume);
-  const save = useRef<ReturnType<typeof setTimeout> | null>(null);
-  useEffect(() => {
-    if (!save.current) setVolume(choices.volume);
-  }, [choices.volume]);
-  useEffect(() => () => void (save.current && clearTimeout(save.current)), []);
-  const onVolume = (v: number) => {
-    const next = Math.round(v);
-    setVolume(next);
-    setLiveVolume(next);
-    if (save.current) clearTimeout(save.current);
-    save.current = setTimeout(() => {
-      save.current = null;
-      setSetting('volume', next);
-    }, 250);
+  const pick = <K extends string>(k: K, cur: K, set: () => void) => {
+    if (k !== cur) haptic('pick');
+    set();
   };
-  // About 640pt of content: a small phone (iPhone SE) gets a full-height sheet that scrolls.
-  const short = useWindowDimensions().height < 760;
-  const body = (
-    <>
-      {choices.on ? null : (
-        <View style={[styles.toggle, { borderColor: colors.ink, backgroundColor: colors.soft }]}>
-          <Text style={{ flex: 1, fontFamily: Fonts.bold, fontSize: 15, color: colors.ink }}>Sound</Text>
-          <Switch value={false} onValueChange={(on) => setSetting('sound', on)} accessibilityLabel="Sound" trackColor={{ true: colors.accent }} />
-        </View>
-      )}
-      <Text style={[styles.k, { color: colors.ink }]}>Music</Text>
-      <TileGrid
-        label="Music track"
-        colors={colors}
-        value={choices.music}
-        options={TRACKS.map((t) => ({ ...t, picto: TRACK_PICTO[t.k] }))}
-        onPick={(k) => setSetting('music', k)}
-      />
-      <Text style={[styles.k, { color: colors.ink }]}>Sound effects</Text>
-      <TileGrid
-        label="Sound effects pack"
-        colors={colors}
-        value={choices.sfxPack}
-        options={PACKS.map((p) => ({ ...p, picto: PACK_PICTO[p.k] }))}
-        onPick={(k) => {
-          setSetting('sfxPack', k);
-          // The web plays a placement in the new pack; here a tap on the current one plays it too.
-          previewPack(k);
-        }}
-      />
-      <View style={styles.vol}>
-        <Text style={{ fontFamily: Fonts.bold, fontSize: 13, color: colors.ink }}>Volume</Text>
-        <Host style={styles.slider} matchContents={{ vertical: true }} seedColor={colors.ink}>
-          <Slider value={volume} min={0} max={100} step={1} onValueChange={onVolume} testID="combine-sound-volume" />
-        </Host>
-      </View>
-    </>
-  );
+  const trackName = TRACKS.find((t) => t.k === choices.music)?.name ?? '';
+  const packName = PACKS.find((p) => p.k === choices.sfxPack)?.name ?? '';
   return (
-    <Sheet open={open} onClose={onClose} colors={colors} label="Music and sound" snapPoints={short ? ['full'] : undefined}>
-      {short ? (
-        <ScrollView style={styles.scroll} contentContainerStyle={styles.scrollBody} showsVerticalScrollIndicator={false}>
-          {body}
-        </ScrollView>
-      ) : (
-        body
-      )}
-    </Sheet>
+    <BottomSheet isPresented={open} onDismiss={onClose} containerColor={colors.surface}>
+      <RNHostView matchContents={{ vertical: true }}>
+        <View style={styles.sheet} accessibilityLabel="Music and sound" accessibilityViewIsModal onAccessibilityEscape={onClose}>
+          {choices.on ? null : (
+            <View style={[styles.toggle, { borderColor: colors.ink, backgroundColor: colors.soft }]}>
+              <Text style={[styles.toggleLabel, { color: colors.ink }]}>Sound</Text>
+              <Switch value={false} onValueChange={(on) => setSetting('sound', on)} accessibilityLabel="Sound" trackColor={{ true: colors.accent }} />
+            </View>
+          )}
+          <SectionHead label="Music" value={trackName} colors={colors} />
+          <TileGrid
+            label="Music track"
+            colors={colors}
+            value={choices.music}
+            playing={choices.on && choices.music !== 'off' ? choices.music : null}
+            options={TRACKS.map((t) => ({ ...t, picto: TRACK_PICTO[t.k] }))}
+            onPick={(k) => pick(k, choices.music, () => setSetting('music', k))}
+          />
+          <SectionHead label="Sound effects" value={packName} colors={colors} style={styles.secondHead} />
+          <TileGrid
+            label="Sound effects pack"
+            colors={colors}
+            value={choices.sfxPack}
+            playing={null}
+            options={PACKS.map((p) => ({ ...p, picto: PACK_PICTO[p.k] }))}
+            onPick={(k) =>
+              pick(k, choices.sfxPack, () => {
+                setSetting('sfxPack', k);
+                // The web plays a placement in the new pack; a tap on the current one plays it too.
+                previewPack(k);
+              })
+            }
+          />
+        </View>
+      </RNHostView>
+    </BottomSheet>
+  );
+}
+
+/** A compact section head: the web's kicker on the left, the current pick on the right. */
+function SectionHead({ label, value, colors, style }: { label: string; value: string; colors: Palette; style?: object }) {
+  return (
+    <View style={[styles.head, style]}>
+      <Text style={[styles.k, { color: colors.ink }]} accessibilityRole="header">
+        {label}
+      </Text>
+      <Text style={[styles.kValue, { color: colors.muted }]} numberOfLines={1}>
+        {value}
+      </Text>
+    </View>
   );
 }
 
@@ -151,12 +146,15 @@ function TileGrid<K extends string>({
   label,
   options,
   value,
+  playing,
   onPick,
   colors,
 }: {
   label: string;
   options: { k: K; name: string; tag: string; tier: Tier; picto: string }[];
   value: K;
+  /** The tile whose music is playing (gets the equaliser). */
+  playing: K | null;
   onPick: (k: K) => void;
   colors: Palette;
 }) {
@@ -171,7 +169,11 @@ function TileGrid<K extends string>({
       {rows.map((row, r) => (
         <View key={r} style={styles.gridRow}>
           {row.map((o, i) =>
-            o ? <SoundTile key={o.k} {...o} on={o.k === value} colors={colors} onPress={() => onPick(o.k)} /> : <View key={`gap${i}`} style={styles.cell} />,
+            o ? (
+              <SoundTile key={o.k} {...o} on={o.k === value} playing={o.k === playing} colors={colors} onPress={() => onPick(o.k)} />
+            ) : (
+              <View key={`gap${i}`} style={styles.cell} />
+            ),
           )}
         </View>
       ))}
@@ -179,7 +181,7 @@ function TileGrid<K extends string>({
   );
 }
 
-/** The web's `.cbsoundtile`: 2px ink border, 3px hard shadow, ink fill when picked. */
+/** The web's `.cbsoundtile`: 2px ink border, 3px hard shadow; picked, it's ink-filled and pressed in. */
 function SoundTile({
   k,
   name,
@@ -187,6 +189,7 @@ function SoundTile({
   tier,
   picto,
   on,
+  playing,
   colors,
   onPress,
 }: {
@@ -196,6 +199,7 @@ function SoundTile({
   tier: Tier;
   picto: string;
   on: boolean;
+  playing: boolean;
   colors: Palette;
   onPress: () => void;
 }) {
@@ -204,27 +208,64 @@ function SoundTile({
       onPress={onPress}
       accessibilityRole="radio"
       accessibilityState={{ checked: on }}
-      accessibilityLabel={`${name}. ${tag}`}
+      accessibilityLabel={`${name}. ${tag}${playing ? '. Playing' : ''}`}
       testID={`combine-sound-${k}`}
-      style={({ pressed }) => [
-        styles.cell,
-        styles.tile,
-        {
-          borderColor: colors.ink,
-          backgroundColor: on ? colors.selected : colors.surface,
-          boxShadow: `${pressed ? 1 : 3}px ${pressed ? 1 : 3}px 0 ${colors.ink}`,
-          transform: [{ translateX: pressed ? 1 : 0 }, { translateY: pressed ? 1 : 0 }],
-        },
-      ]}>
+      style={({ pressed }) => {
+        const down = on || pressed;
+        return [
+          styles.cell,
+          styles.tile,
+          {
+            borderColor: colors.ink,
+            backgroundColor: on ? colors.selected : pressed ? colors.soft : colors.surface,
+            boxShadow: `${down ? 1 : 3}px ${down ? 1 : 3}px 0 ${colors.ink}`,
+            transform: [{ translateX: down ? 2 : 0 }, { translateY: down ? 2 : 0 }],
+          },
+        ];
+      }}>
       <View style={[styles.ic, { backgroundColor: TierFill[tier] }]}>
-        <Svg width={34} height={34} viewBox="0 0 32 32" aria-hidden>
+        <Svg width={28} height={28} viewBox="0 0 32 32" aria-hidden>
           {renderNodes(parsePictogram(picto))}
         </Svg>
       </View>
-      <Text style={[styles.name, { color: on ? colors.onSelected : colors.ink }]}>{name}</Text>
-      <Text style={[styles.tag, { color: on ? colors.onSelected : colors.muted, opacity: on ? 0.75 : 1 }]}>{tag}</Text>
+      <Text style={[styles.name, { color: on ? colors.onSelected : colors.ink }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+        {name}
+      </Text>
+      <Text style={[styles.tag, { color: on ? colors.onSelected : colors.muted, opacity: on ? 0.75 : 1 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+        {tag}
+      </Text>
+      {playing ? <Equaliser color={on ? colors.onSelected : colors.ink} /> : null}
     </Pressable>
   );
+}
+
+/** Three small bars bouncing out of step while the music plays; still under Reduce Motion. */
+function Equaliser({ color }: { color: string }) {
+  return (
+    <View style={styles.eq} aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {[0, 1, 2].map((i) => (
+        <Bar key={i} i={i} color={color} />
+      ))}
+    </View>
+  );
+}
+
+const BAR_MS = [420, 340, 500];
+const BAR_REST = [0.45, 0.8, 0.6];
+
+function Bar({ i, color }: { i: number; color: string }) {
+  const reduce = useReducedMotion();
+  const h = useSharedValue(BAR_REST[i]);
+  useEffect(() => {
+    if (reduce) {
+      h.value = BAR_REST[i];
+      return;
+    }
+    h.value = withDelay(i * 90, withRepeat(withSequence(withTiming(1, { duration: BAR_MS[i] }), withTiming(0.3, { duration: BAR_MS[i] })), -1, true));
+    return () => cancelAnimation(h);
+  }, [reduce, i, h]);
+  const style = useAnimatedStyle(() => ({ transform: [{ scaleY: h.value }] }));
+  return <Animated.View style={[styles.bar, { backgroundColor: color }, style]} />;
 }
 
 const SHAPES: Record<PictoTag, ComponentType<any>> = { path: Path, circle: Circle, ellipse: Ellipse, rect: Rect, line: Line, polyline: Polyline, polygon: Polygon, g: G };
@@ -241,17 +282,20 @@ function renderNodes(nodes: PictoNode[]): ReactNode[] {
 }
 
 const styles = StyleSheet.create({
-  scroll: { flex: 1 },
-  scrollBody: { gap: 10, paddingBottom: 12 },
-  k: { fontFamily: Fonts.monoMedium, fontSize: 11, letterSpacing: 0.9, textTransform: 'uppercase' },
-  grid: { gap: 10, marginBottom: 6 },
-  gridRow: { flexDirection: 'row', gap: 10 },
+  sheet: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 24, gap: 8 },
+  toggle: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1.5, borderRadius: 6, paddingVertical: 6, paddingHorizontal: 12, marginBottom: 4 },
+  toggleLabel: { flex: 1, fontFamily: Fonts.bold, fontSize: 15 },
+  head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
+  secondHead: { marginTop: 8 },
+  k: { fontFamily: Fonts.monoMedium, fontSize: 11, lineHeight: 14, letterSpacing: 0.9, textTransform: 'uppercase' },
+  kValue: { fontFamily: Fonts.mono, fontSize: 11, lineHeight: 14, flexShrink: 1 },
+  grid: { gap: 8 },
+  gridRow: { flexDirection: 'row', gap: 8 },
   cell: { flex: 1, minWidth: 0 },
-  tile: { alignItems: 'center', gap: 4, paddingTop: 10, paddingBottom: 8, paddingHorizontal: 6, borderWidth: 2, borderRadius: 4, minHeight: 44 },
-  ic: { width: 40, height: 40, borderRadius: 3, borderWidth: 1.5, borderColor: TileInk, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
+  tile: { alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: 74, paddingVertical: 7, paddingHorizontal: 4, borderWidth: 2, borderRadius: 4 },
+  ic: { width: 32, height: 32, borderRadius: 3, borderWidth: 1.5, borderColor: TileInk, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   name: { fontFamily: Fonts.bold, fontSize: 13, lineHeight: 15, textAlign: 'center' },
   tag: { fontFamily: Fonts.body, fontSize: 11, lineHeight: 13, textAlign: 'center' },
-  vol: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 44 },
-  slider: { flex: 1 },
-  toggle: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1.5, borderRadius: 6, paddingVertical: 8, paddingHorizontal: 12 },
+  eq: { position: 'absolute', top: 6, right: 6, height: 12, flexDirection: 'row', alignItems: 'flex-end', gap: 2 },
+  bar: { width: 3, height: 12, borderRadius: 1, transformOrigin: 'bottom' },
 });

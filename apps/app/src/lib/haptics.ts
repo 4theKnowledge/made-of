@@ -75,6 +75,8 @@ export const FEEL = {
   // Lists
   /** Explore's letter index moved to another letter (T-0563). */
   scrub: { ios: 'select', android: [A.Segment_Tick, A.Clock_Tick], gapMs: 30 },
+  /** A different option picked in a chooser (sound tiles, segmented choices). */
+  pick: { ios: 'select', android: [A.Segment_Tick, A.Clock_Tick] },
 } satisfies Record<string, Feel>;
 
 export type HapticEvent = keyof typeof FEEL;

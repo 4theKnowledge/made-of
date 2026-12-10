@@ -16,8 +16,6 @@ export interface Settings {
   music: string;
   /** Combine's sound-effects pack ('off' for none). Checked in screens/combine/sound.ts. */
   sfxPack: string;
-  /** Combine's volume, 0..100 (the web's slider). */
-  volume: number;
   /** The first-launch welcome cards were finished or skipped (D15). */
   welcomeSeen: boolean;
 }
@@ -27,7 +25,6 @@ export const DEFAULT_SETTINGS: Settings = {
   sound: true,
   music: 'piano',
   sfxPack: 'classic',
-  volume: 80,
   welcomeSeen: false,
 };
 
