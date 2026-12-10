@@ -14,6 +14,7 @@ import {
   shareHeadline,
   shareQuery,
   shareSquares,
+  shareStars,
   shareStats,
   shareTitle,
   shareUrl,
@@ -31,9 +32,6 @@ export interface DailyShareSummary {
   key: string;
   score: number;
   made: number;
-  chapter: number;
-  chapterName: string;
-  chapterCount: number;
   best: string | null;
   found?: number;
   longest?: number;
@@ -63,8 +61,17 @@ function payloadFor(card: ShareCard, emojiLine: string | null): SharePayload {
 
 const squaresLine = (card: ShareCard) => {
   const sq = shareSquares(card);
-  return sq.length ? sq.map((on) => (on ? "🟩" : "⬜")).join("") : null;
+  if (!sq.length) return null;
+  const stars = shareStars(card);
+  const row = sq.map((on) => (on ? "🟩" : "⬜")).join("");
+  return stars.length ? `${row} ${stars.map((on) => (on ? "⭐" : "☆")).join("")}` : row;
 };
+
+/** Share payload for a parsed card, as the in-game Share button builds
+ *  it: dailies add the squares line. Used by /admin/share (T-0484). */
+export function cardSharePayload(card: ShareCard): SharePayload {
+  return payloadFor(card, card.mode === "daily" ? squaresLine(card) : null);
+}
 
 export function dailyShare(r: DailyShareSummary): SharePayload {
   const card: ShareCard = {
@@ -77,14 +84,15 @@ export function dailyShare(r: DailyShareSummary): SharePayload {
     found: r.found ?? 0,
     longest: r.longest ?? 0,
     shelf: r.shelf ?? 0,
-    chapter: r.chapter,
-    chapterName: r.chapterName,
-    chapterCount: r.chapterCount,
     coreFound: r.coreFound ?? 0,
     coreSize: r.coreSize ?? 0,
     bonusFound: r.bonusFound ?? 0,
     bonusSize: r.bonusSize ?? 0,
     turns: r.turns ?? 0,
+    level: 0,
+    missions: 0,
+    outOfLives: false,
+    bestSlug: "",
   };
   return payloadFor(card, squaresLine(card));
 }
@@ -94,14 +102,10 @@ export function dailySummary(
   state: GameState,
   bundle: ThemeBundle,
 ): DailyShareSummary {
-  const chapters = bundle.theme.ages;
   return {
     key: dayKey,
     score: state.score,
     made: state.made,
-    chapter: state.chapter,
-    chapterName: chapters[state.chapter] ?? "",
-    chapterCount: chapters.length,
     best: bestShelfItem(state, bundle),
     found: state.found.length,
     longest: state.longest,
@@ -127,25 +131,29 @@ function modeCard(
   state: GameState,
   bundle: ThemeBundle,
 ): ShareCard {
-  const chapters = bundle.theme.ages;
+  // Missions endless (T-0484): `chapter` is the level, so the card shows
+  // level + missions.
+  const missions = mode === "endless" && state.missions != null;
+  const bestId = bestShelfId(state, bundle) ?? (missions ? bestFoundId(state, bundle) : null);
   return {
     mode,
     day: "",
     themeName: bundle.theme.name,
     score: state.score,
     made: state.made,
-    best: bestShelfItem(state, bundle) ?? "",
+    best: resolveItemName(bestId, bundle) ?? "",
     found: state.found.length,
     longest: state.longest,
     shelf: state.shelf.length,
-    chapter: state.chapter,
-    chapterName: mode === "endless" ? chapters[state.chapter] ?? "" : "",
-    chapterCount: chapters.length,
     coreFound: 0,
     coreSize: 0,
     bonusFound: 0,
     bonusSize: 0,
     turns: 0,
+    level: missions ? state.chapter + 1 : 0,
+    missions: missions ? state.missionsDone : 0,
+    outOfLives: missions && state.lives === 0,
+    bestSlug: missions && bestId ? bundle.items.get(bestId)?.slug ?? "" : "",
   };
 }
 
@@ -174,19 +182,29 @@ export function resolveItemName(
   return cap(item?.name ?? id);
 }
 
-/** The highest-tier item on the shelf (prototype's "top: shelf.slice().sort(...)[0]"). */
-function bestShelfItem(
-  state: GameState,
-  bundle: ThemeBundle,
-): string | null {
-  if (state.shelf.length === 0) return null;
-  const sorted = [...state.shelf].sort((a, b) => {
+/** Highest-tier id in `ids` (first wins on ties), or null. */
+function highestTier(ids: readonly string[], bundle: ThemeBundle): string | null {
+  if (ids.length === 0) return null;
+  const sorted = [...ids].sort((a, b) => {
     const ta = bundle.items.get(a)?.tier ?? "M";
     const tb = bundle.items.get(b)?.tier ?? "M";
     return (TIER_VALUE[tb] ?? 2) - (TIER_VALUE[ta] ?? 2);
   });
-  const id = sorted[0];
-  return resolveItemName(id, bundle);
+  return sorted[0];
+}
+
+/** The highest-tier item on the shelf (prototype's "top: shelf.slice().sort(...)[0]"). */
+function bestShelfId(state: GameState, bundle: ThemeBundle): string | null {
+  return highestTier(state.shelf, bundle);
+}
+
+/** Highest-tier thing made this run, for runs that shipped nothing. */
+function bestFoundId(state: GameState, bundle: ThemeBundle): string | null {
+  return highestTier(state.found.filter((id) => bundle.items.has(id)), bundle);
+}
+
+function bestShelfItem(state: GameState, bundle: ThemeBundle): string | null {
+  return resolveItemName(bestShelfId(state, bundle), bundle);
 }
 
 /** Fire the native share sheet if available, else write to clipboard.

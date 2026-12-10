@@ -48,6 +48,7 @@ Comments are load-bearing, not optional. A status flip + one-line changelog does
 ## How to work
 
 - Match the app's existing look, copy, and interactions when adding features; don't redesign without reason.
+- **Follow `docs/10_12_2026-WAYS-OF-WORKING.md`** for app conventions. In particular, anything a player sees outside the app (share text, link previews, emails, email images) gets a preview in admin, in the same task: `/admin/share` for shares and OG images, `/admin/email` for emails.
 - Write tests for graph functions (neighbours, path, everything-it-takes, recipe switching, daily moves) before porting UI, using cases the tests already cover.
 - Ask before adding a paid service, or before changing pricing, privacy behaviour, or what is publicly visible.
 

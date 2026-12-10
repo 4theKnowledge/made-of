@@ -1,4 +1,5 @@
-import React from "react";
+import React, { useEffect, useState } from "react";
+import { createPortal } from "react-dom";
 import { Pictogram } from "@/pictograms/Pictogram";
 import type { HintResult } from "@/combine/hint";
 import type { ThemeBundle } from "@/combine/types";
@@ -6,6 +7,33 @@ import type { ReactionState } from "@/combine/useReactions";
 import { cap } from "@/lib/taxonomy";
 import { fillVar } from "@/components/combine/board-parts/util";
 import { ReactionButtons } from "@/components/combine/board-parts/ReactionButtons";
+
+/** Most toasts shown at once; the rest wait in their parent state. */
+const MAX_VISIBLE_TOASTS = 3;
+
+/**
+ * One host for every board toast (T-0486). Toasts used to share one
+ * absolute slot over the board, so two firing together (chapter-up and
+ * discovery on the same move) covered each other. Here they stack in a
+ * column centred on screen, scrolling past half the screen height.
+ *
+ * Pass toasts as children in priority order (top first); falsy children
+ * are skipped. The host ignores pointer events so the board stays
+ * playable around it; the toasts themselves still take taps.
+ */
+export function ToastStack({ children }: { children: React.ReactNode }) {
+  // Portal only after mount so server and first client render match.
+  const [mounted, setMounted] = useState(false);
+  useEffect(() => setMounted(true), []);
+  const toasts = React.Children.toArray(children).slice(0, MAX_VISIBLE_TOASTS);
+  if (!mounted || toasts.length === 0) return null;
+  return createPortal(
+    <div className="cbtoasts">
+      <div className="cbtoasts-col">{toasts}</div>
+    </div>,
+    document.body,
+  );
+}
 
 export function AgePromoToast({
   ageName,

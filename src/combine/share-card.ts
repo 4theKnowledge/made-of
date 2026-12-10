@@ -27,10 +27,6 @@ export interface ShareCard {
   found: number;
   longest: number;
   shelf: number;
-  /** Endless (and legacy daily) chapter progress. */
-  chapter: number;
-  chapterName: string;
-  chapterCount: number;
   /** Daily core list: items found / list size. 0 size = legacy daily. */
   coreFound: number;
   coreSize: number;
@@ -40,6 +36,15 @@ export interface ShareCard {
   /** Daily turns: at core completion when the core was finished,
    *  otherwise total turns. 0 when unknown. */
   turns: number;
+  /** Endless (T-0484): level reached (1-based). 0 when unknown. */
+  level: number;
+  /** Missions completed. */
+  missions: number;
+  /** The run ended on lives. */
+  outOfLives: boolean;
+  /** Best item's slug, drawn as a tile on the card when it resolves to a
+   *  live item. Empty when not sent. */
+  bestSlug: string;
 }
 
 /** Query keys. `/combine` reads `t` (theme) and `m` (mode), so the old
@@ -47,7 +52,8 @@ export interface ShareCard {
  *  share page has no such clash, but legacy links still carry them. */
 const KEYS = [
   "d", "mo", "tn", "s", "m", "b", "f", "lc", "sh",
-  "c", "cn", "cc", "cf", "cs", "bf", "bs", "t", "tg",
+  "cf", "cs", "bf", "bs", "t", "tg",
+  "lv", "ms", "ol", "bi",
 ] as const;
 
 const clampInt = (v: string | null, max: number): number => {
@@ -58,6 +64,7 @@ const clampStr = (v: string | null, max: number): string =>
   (v ?? "").replace(/[\u0000-\u001f]/g, "").trim().slice(0, max);
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+const SLUG_RE = /^[a-z0-9][a-z0-9-]{0,79}$/;
 
 /** True when the params describe a result (vs. a bare /combine visit). */
 export function hasShareResult(sp: URLSearchParams): boolean {
@@ -74,7 +81,6 @@ export function parseShareCard(sp: URLSearchParams): ShareCard | null {
       ? "fast"
       : "endless";
   if (mode === "daily" && !day) return null;
-  const chapter = clampInt(sp.get("c"), 10);
   const coreSize = clampInt(sp.get("cs"), 24);
   const bonusSize = clampInt(sp.get("bs"), 12);
   return {
@@ -87,14 +93,15 @@ export function parseShareCard(sp: URLSearchParams): ShareCard | null {
     found: clampInt(sp.get("f"), 9_999),
     longest: clampInt(sp.get("lc"), 999),
     shelf: clampInt(sp.get("sh"), 9_999),
-    chapter,
-    chapterName: clampStr(sp.get("cn"), 24),
-    chapterCount: Math.max(chapter + 1, clampInt(sp.get("cc"), 10) || 6),
     coreFound: Math.min(coreSize, clampInt(sp.get("cf"), 24)),
     coreSize,
     bonusFound: Math.min(bonusSize, clampInt(sp.get("bf"), 12)),
     bonusSize,
     turns: clampInt(sp.get("t"), 9_999),
+    level: mode === "endless" ? clampInt(sp.get("lv"), 999) : 0,
+    missions: mode === "endless" ? clampInt(sp.get("ms"), 9_999) : 0,
+    outOfLives: mode === "endless" && sp.get("ol") === "1",
+    bestSlug: SLUG_RE.test(sp.get("bi") ?? "") ? (sp.get("bi") as string) : "",
   };
 }
 
@@ -110,18 +117,19 @@ export function shareQuery(c: Partial<ShareCard> & { mode: ShareMode; score: num
   if (c.found) q.set("f", String(c.found));
   if (c.longest && c.longest > 1) q.set("lc", String(c.longest));
   if (c.shelf) q.set("sh", String(c.shelf));
-  if (c.coreSize) {
+  if (c.bestSlug) q.set("bi", c.bestSlug);
+  if (c.mode === "endless" && c.level) {
+    // Missions endless (T-0484): level + missions replace chapters.
+    q.set("lv", String(c.level));
+    if (c.missions) q.set("ms", String(c.missions));
+    if (c.outOfLives) q.set("ol", "1");
+  } else if (c.coreSize) {
     q.set("cf", String(c.coreFound ?? 0));
     q.set("cs", String(c.coreSize));
     if (c.bonusSize) {
       q.set("bf", String(c.bonusFound ?? 0));
       q.set("bs", String(c.bonusSize));
     }
-  } else if (c.mode !== "fast" && c.chapterName) {
-    // Chapter progress: endless, and dailies from before the core list.
-    q.set("c", String(c.chapter ?? 0));
-    q.set("cn", c.chapterName);
-    if (c.chapterCount) q.set("cc", String(c.chapterCount));
   }
   if (c.turns) q.set("t", String(c.turns));
   return q.toString();
@@ -143,11 +151,12 @@ export function pickShareParams(sp: URLSearchParams): URLSearchParams {
 
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
-/** Card title, e.g. "Daily Combine · 2026-12-09". */
+/** Card title: game, mode, then theme or day, e.g.
+ *  "Combine · Endless (Everything)", "Combine · Daily (2026-12-09)". */
 export function shareTitle(c: ShareCard): string {
-  if (c.mode === "daily") return `Daily Combine · ${c.day}`;
-  const theme = c.themeName ? ` · ${c.themeName}` : "";
-  return c.mode === "fast" ? `Fast Combine${theme}` : `Combine${theme}`;
+  const mode = c.mode === "daily" ? "Daily" : c.mode === "fast" ? "Fast" : "Endless";
+  const detail = c.mode === "daily" ? c.day : c.themeName;
+  return `Combine · ${mode}${detail ? ` (${detail})` : ""}`;
 }
 
 /** The result in one line. Dailies lead with the core list and turns
@@ -166,14 +175,13 @@ export function shareHeadline(c: ShareCard): string {
 /** Secondary stats, in display order. */
 export function shareStats(c: ShareCard): string[] {
   const out: string[] = [];
-  if (c.mode === "daily" && c.bonusSize > 0 && c.bonusFound > 0) {
-    out.push(`${c.bonusFound}/${c.bonusSize} bonus`);
-  }
   if (c.mode === "daily" && c.coreSize > 0) {
     out.push(`${c.score.toLocaleString("en")} points`);
   }
-  if (c.mode !== "daily" || c.coreSize === 0) {
-    if (c.chapterName && c.mode !== "fast") out.push(`reached ${c.chapterName}`);
+  if (c.level > 0) {
+    out.push(`level ${c.level}`);
+    if (c.missions) out.push(plural(c.missions, "mission"));
+    if (c.outOfLives) out.push("out of lives");
   }
   if (c.made) out.push(`${c.made} made`);
   if (c.best) out.push(`best: ${c.best}`);
@@ -184,18 +192,22 @@ export function shareStats(c: ShareCard): string[] {
   return out;
 }
 
+/** Stars after the squares: the daily bonus row, found or not
+ *  (T-0484). Empty when the daily has no bonus row. */
+export function shareStars(c: ShareCard): boolean[] {
+  if (c.mode !== "daily" || c.coreSize === 0) return [];
+  return Array.from({ length: c.bonusSize }, (_, k) => k < c.bonusFound);
+}
+
 /** Meta description for link previews. */
 export function shareDescription(c: ShareCard): string {
   return `${shareTitle(c)}: ${shareHeadline(c)}. Can you beat it?`;
 }
 
-/** Squares for the card and the share text: the core list for dailies,
- *  chapters otherwise. Fast has none. */
+/** Squares for the card and the share text: the daily core list. Endless
+ *  and fast have none (endless shows the best item's tile instead).
+ *  Chapter-era links are no longer supported (T-0484, beta). */
 export function shareSquares(c: ShareCard): boolean[] {
-  if (c.mode === "fast") return [];
-  if (c.mode === "daily" && c.coreSize > 0) {
-    return Array.from({ length: c.coreSize }, (_, k) => k < c.coreFound);
-  }
-  if (!c.chapterName) return [];
-  return Array.from({ length: c.chapterCount }, (_, k) => k <= c.chapter);
+  if (c.mode !== "daily" || c.coreSize === 0) return [];
+  return Array.from({ length: c.coreSize }, (_, k) => k < c.coreFound);
 }
