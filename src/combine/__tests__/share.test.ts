@@ -1,0 +1,148 @@
+/**
+ * Share text built from real finished runs (T-0501). Replays the recorded
+ * run fixtures, builds the share payload each mode's Share button sends,
+ * and checks the link round-trips to the same numbers the run ended on.
+ * The card wording itself is covered in share-card.test.ts.
+ */
+
+import { afterEach, describe, expect, it, vi } from "vitest";
+import { newGame, type GameState } from "../engine";
+import { replayActions } from "../server-engine";
+import {
+  dailyShareText,
+  dailySummary,
+  dailyTurns,
+  endlessShareText,
+  fastShareText,
+  resolveItemName,
+  shareText,
+} from "../share";
+import { parseShareCard } from "../share-card";
+import type { ThemeBundle } from "../types";
+import { loadBundle, loadFixtures } from "./run-fixtures/format";
+
+const fixtures = loadFixtures();
+
+function finished(name: string): { state: GameState; bundle: ThemeBundle } {
+  const f = fixtures.find((x) => x.name === name);
+  if (!f) throw new Error(`no fixture ${name}`);
+  const bundle = loadBundle(f.bundle);
+  const start = newGame(f.start.theme, bundle, f.start).state;
+  return { state: replayActions(start, bundle, f.actions).state, bundle };
+}
+
+const cardOf = (url: string) => parseShareCard(new URL(url).searchParams)!;
+
+describe("daily share", () => {
+  it("summarises the run and round-trips through the link", () => {
+    const { state, bundle } = finished("daily-core-and-bonus");
+    const s = dailySummary("2026-12-09", state, bundle);
+    expect(s).toMatchObject({
+      key: "2026-12-09",
+      score: state.score,
+      made: state.made,
+      coreFound: state.manifestFound.length,
+      coreSize: state.manifest!.length,
+      bonusFound: state.bonusFound.length,
+      bonusSize: state.bonus!.length,
+      turns: dailyTurns(state),
+    });
+    expect(s.coreSize).toBeGreaterThan(0);
+
+    const p = dailyShareText("2026-12-09", state, bundle);
+    expect(p.title).toBe("Made Of · Combine · Daily (2026-12-09)");
+    // Squares line: one green per core item found, stars for the bonus row.
+    const squares = p.text.split("\n")[1];
+    expect([...squares.matchAll(/🟩/g)].length).toBe(s.coreFound);
+    expect([...squares.matchAll(/⭐/g)].length).toBe(s.bonusFound);
+
+    const card = cardOf(p.url);
+    expect(card.mode).toBe("daily");
+    expect(card.score).toBe(state.score);
+    expect(card.coreFound).toBe(s.coreFound);
+    expect(card.turns).toBe(s.turns);
+  });
+
+  it("ranks turns at core completion, falling back to total moves", () => {
+    const { state } = finished("daily-core-and-bonus");
+    expect(dailyTurns({ ...state, coreTurns: 7 })).toBe(7);
+    expect(dailyTurns({ ...state, coreTurns: null, moves: 31 } as GameState)).toBe(31);
+  });
+});
+
+describe("endless and fast share", () => {
+  it.each(["endless-fresh-a", "endless-to-game-over-a"])("%s leads with points", (name) => {
+    const { state, bundle } = finished(name);
+    const p = endlessShareText(state, bundle);
+    expect(p.title).toBe(`Made Of · Combine · Endless (${bundle.theme.name})`);
+    expect(p.text).toContain(`${state.score.toLocaleString("en")} points`);
+    const card = cardOf(p.url);
+    expect(card.mode).toBe("endless");
+    expect(card.score).toBe(state.score);
+    expect(card.made).toBe(state.made);
+    if (state.missions != null) {
+      expect(card.level).toBe(state.chapter + 1);
+      expect(card.missions).toBe(state.missionsDone);
+      expect(card.outOfLives).toBe(state.lives === 0);
+    }
+  });
+
+  it("fast runs carry no squares or level", () => {
+    const { state, bundle } = finished("fast-a");
+    const p = fastShareText(state, bundle);
+    expect(p.text).not.toMatch(/🟩|⬜/);
+    const card = cardOf(p.url);
+    expect(card.mode).toBe("fast");
+    expect(card.level).toBe(0);
+    expect(card.score).toBe(state.score);
+  });
+});
+
+describe("resolveItemName", () => {
+  it("names ids from the bundle and passes legacy names through", () => {
+    const { bundle } = finished("fast-a");
+    const [id, item] = bundle.items.entries().next().value!;
+    expect(resolveItemName(id, bundle)?.toLowerCase()).toBe(item.name.toLowerCase());
+    expect(resolveItemName("Bread", bundle)).toBe("Bread");
+    expect(resolveItemName(null, bundle)).toBeNull();
+  });
+});
+
+describe("shareText", () => {
+  const payload = { title: "Made Of", text: "Found all 8", url: "https://example.test/s?d=1" };
+
+  afterEach(() => vi.unstubAllGlobals());
+
+  it("fails without a browser", async () => {
+    vi.stubGlobal("navigator", undefined);
+    expect(await shareText(payload)).toBe("failed");
+  });
+
+  it("shares the URL alone so the OS renders the rich preview", async () => {
+    const share = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", { share });
+    expect(await shareText(payload)).toBe("shared");
+    expect(share).toHaveBeenCalledWith({ title: "Made Of", url: payload.url });
+  });
+
+  it("falls back to the clipboard when sharing is refused or cancelled", async () => {
+    const writeText = vi.fn().mockResolvedValue(undefined);
+    vi.stubGlobal("navigator", {
+      share: vi.fn().mockRejectedValue(new Error("cancelled")),
+      clipboard: { writeText },
+    });
+    expect(await shareText(payload)).toBe("copied");
+    expect(writeText).toHaveBeenCalledWith(`${payload.text}\n${payload.url}`);
+
+    vi.stubGlobal("navigator", { share: vi.fn(), canShare: () => false, clipboard: { writeText } });
+    expect(await shareText("plain text")).toBe("copied");
+    expect(writeText).toHaveBeenLastCalledWith("plain text");
+  });
+
+  it("reports failure when the clipboard is blocked too", async () => {
+    vi.stubGlobal("navigator", {
+      clipboard: { writeText: vi.fn().mockRejectedValue(new Error("denied")) },
+    });
+    expect(await shareText(payload)).toBe("failed");
+  });
+});

@@ -111,7 +111,12 @@ Built (T-0500):
 
 ### 1e. Coverage gate
 
-- `vitest --coverage` in CI, with a floor on the server's core run, share and auth code that ratchets upward.
+Built (T-0501):
+
+- `npm run test:coverage` (`just coverage`) runs the unit suite with v8 coverage, and CI runs it in place of `npm test`. Per-area floors in `vitest.config.ts` cover the core run (`src/combine`), share, the graph and Link rules (`src/graph`), and auth and request gating (middleware, dev gate, anon sessions, rate limits). Measured 10 Dec 2026: 92% of lines overall, from 84% (graph) to 99% (share).
+- Database-bound modules (`*-db.ts`, run store, graph load) and Better Auth wiring are left to the contract suite. Client-only hooks and storage are left out, since the native app brings its own.
+- Floors are raised by hand, in the commit that lifts an area, and never lowered to turn a build green.
+- Weakest in scope: `graph/link-puzzle.ts` and `combine/server-engine.ts` (the rest is database code), and `middleware.ts`'s production origin-lock branch, which is worth a test.
 
 **Exit criteria:** `just ci` runs unit, contract and e2e tests and passes on main. A planted scoring bug, a leaked answer path, a broken share page or a missing canonical tag each fail a test.
 

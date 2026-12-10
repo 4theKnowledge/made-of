@@ -30,8 +30,10 @@ jobs:
       - name: Lint
         run: npm run lint
 
-      - name: Test
-        run: npm test
+      # Unit tests with the coverage gate (T-0501): fails if the core run,
+      # share, graph or auth floors in vitest.config.ts drop.
+      - name: Test (with coverage)
+        run: npm run test:coverage
 
       - name: Build
         run: npm run build

@@ -77,9 +77,9 @@ login email="":
 
 # ── Checks ────────────────────────────────────────────────────────────
 
-# Everything CI runs: typecheck, lint, test, build
+# Everything CI runs: typecheck, lint, unit tests with the coverage gate, build
 [group('check')]
-ci: typecheck lint test build
+ci: typecheck lint coverage build
 
 # Fast pre-commit checks: typecheck, lint, test
 [group('check')]
@@ -92,6 +92,11 @@ typecheck:
 [group('check')]
 lint:
     npm run lint
+
+# Unit tests with the coverage gate (floors in vitest.config.ts; HTML report in coverage/)
+[group('check')]
+coverage:
+    npm run test:coverage
 
 # Run vitest once; extra args go to vitest (e.g. `just test src/combine`)
 [group('check')]
