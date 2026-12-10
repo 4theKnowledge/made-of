@@ -342,7 +342,7 @@ export function HoldRow({
     <View style={styles.holdRow}>
       {showChips ? (
         <View style={[styles.hold, styles.holdSolid, { borderColor: colors.line }]} accessibilityLabel="Recipes ready now">
-          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll} contentContainerStyle={styles.chips}>
             {ready.map((r) => {
               const it = r.out ? items.get(r.out) : undefined;
               const on = activeReady === r.id;
@@ -376,7 +376,7 @@ export function HoldRow({
           </ScrollView>
           <View style={[styles.holdTally, { borderLeftColor: colors.line }]}>
             <Icon d={RECIPES_ICON} color={colors.muted} size={14} />
-            <Text style={[styles.tallyText, { color: colors.muted }]}>
+            <Text numberOfLines={1} style={[styles.tallyText, { color: colors.muted }]}>
               {n} recipe{n === 1 ? '' : 's'}
             </Text>
           </View>
@@ -415,13 +415,13 @@ export function HoldRow({
             })}
             <View style={[styles.holdTally, { borderLeftColor: colors.line }]}>
               <Icon d="M6 3h12v18l-6-4-6 4z" color={colors.muted} size={14} />
-              <Text style={[styles.tallyText, { color: colors.muted }]}>{held === 0 ? 'Hold' : `${held} held`}</Text>
+              <Text numberOfLines={1} style={[styles.tallyText, styles.shrink, { color: colors.muted }]}>{held === 0 ? 'Hold' : `${held} held`}</Text>
             </View>
           </Pressable>
         </Animated.View>
         </Spot>
       )}
-      <Spot on={spot === 'recipes'} colors={colors} radius={8}>
+      <Spot on={spot === 'recipes'} colors={colors} radius={8} style={styles.keep}>
       <Pressable
         onPress={() => (open ? close() : setOpen(true))}
         disabled={n === 0}
@@ -436,7 +436,7 @@ export function HoldRow({
         <Badge n={n} colors={colors} inverted={open} dim={n === 0} />
       </Pressable>
       </Spot>
-      <Spot on={spot === 'helpers'} colors={colors} radius={8}>
+      <Spot on={spot === 'helpers'} colors={colors} radius={8} style={styles.keep}>
       <Pressable
         onPress={onHelpers}
         disabled={helpersOff}
@@ -525,16 +525,19 @@ const styles = StyleSheet.create({
   tool: { position: 'absolute', top: -8, right: -8, borderRadius: 2, paddingHorizontal: 5, paddingVertical: 1 },
   toolText: { fontFamily: Fonts.mono, fontSize: 9, lineHeight: 12, letterSpacing: 0.5, textTransform: 'uppercase' },
   holdRow: { flexDirection: 'row', alignItems: 'stretch', gap: 6 },
-  hold: { flex: 1, minWidth: 0, minHeight: HOLD_TILE + 10, borderWidth: 1.5, borderRadius: 4 },
+  hold: { flex: 1, minWidth: 0, minHeight: HOLD_TILE + 10, borderWidth: 1.5, borderRadius: 4, overflow: 'hidden' },
+  chipScroll: { flex: 1, minWidth: 0 },
+  keep: { flexShrink: 0 },
+  shrink: { flexShrink: 1, minWidth: 0 },
   holdSolid: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6 },
-  holdInner: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 6 },
+  holdInner: { flex: 1, minWidth: 0, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 6 },
   holdEmpty: { width: HOLD_TILE, height: HOLD_TILE, borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 3 },
-  holdTally: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 8, borderLeftWidth: 1.5 },
+  holdTally: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 8, borderLeftWidth: 1.5, flexShrink: 1, minWidth: 0 },
   tallyText: { fontFamily: Fonts.mono, fontSize: 12, letterSpacing: 0.5, textTransform: 'uppercase' },
   chips: { gap: 5, alignItems: 'center', paddingVertical: 4, paddingRight: 6 },
   chipQ: { width: HOLD_TILE, height: HOLD_TILE, borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
   chipQText: { fontFamily: Fonts.monoMedium, fontSize: 15 },
-  iconBtn: { minWidth: 52, borderWidth: 1.5, borderRadius: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 8 },
+  iconBtn: { flex: 1, minWidth: 52, borderWidth: 1.5, borderRadius: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 8 },
   badge: { minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
   badgeText: { fontFamily: Fonts.bold, fontSize: 11, lineHeight: 14 },
   helpText: { fontFamily: Fonts.bold, fontSize: 12 },

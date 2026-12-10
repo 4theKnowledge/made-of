@@ -56,7 +56,7 @@ import { useCombineRun, type CombineRun } from './use-combine-run';
  */
 export function CombineScreen() {
   const params = useLocalSearchParams<{ mode?: string; theme?: string }>();
-  const mode: RunMode = params.mode === 'daily' ? 'daily' : 'endless';
+  const mode: RunMode = params.mode === 'daily' ? 'daily' : params.mode === 'fast' ? 'fast' : 'endless';
   const theme = mode === 'daily' ? 'everything' : params.theme || 'everything';
   const signedIn = !!useSession().user;
   /** The guided tutorial replaces the board until it's finished or exited. */
@@ -65,7 +65,7 @@ export function CombineScreen() {
     <>
       <Stack.Screen
         options={{
-          title: mode === 'daily' ? 'Daily Combine' : 'Combine',
+          title: mode === 'daily' ? 'Daily Combine' : mode === 'fast' ? 'Fast Combine' : 'Combine',
           headerTitleAlign: 'center',
           headerRight: () => <NowPlayingHeaderChip exclude="combine" compact />,
         }}
@@ -294,6 +294,8 @@ function Game({
             inTutorial={tut != null}
             best={g.best}
             spotScore={spot === 'score'}
+            tutorialSeen={seen === true}
+            onTutorial={onTutorial}
             onPick={pickMode}
             onSheet={() => sheets.open('mode')}
             onExitTutorial={() => tut?.exit()}
@@ -305,6 +307,10 @@ function Game({
             inTutorial={tut != null}
             spotMore={spot === 'more'}
             canEnd={!!v && !v.over && v.moves > 0}
+            canRestart={mode !== 'daily'}
+            canShare={mode === 'daily' && !!v?.over}
+            onRestart={g.playAgain}
+            onShare={() => void g.share()}
             onSheet={() => {
               sheets.open('more');
               tut?.signal('more-open');

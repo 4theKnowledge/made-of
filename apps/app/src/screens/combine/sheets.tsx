@@ -94,6 +94,19 @@ export function Sheet({
 
 type HelperKey = 'hint' | 'swap' | 'undo' | 'wipe' | HelperMode;
 
+/** The web's HelpersButton icons (24-unit strokes). */
+const HELPER_ICON: Record<HelperKey, string> = {
+  hint: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z',
+  move: 'M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3',
+  swap: 'M7 7h11l-3-3M17 17H6l3 3',
+  clear: 'M14 6l4 4M12 8l6-6 4 4-6 6M13 11 4 20',
+  shore: 'M4 20h16M6 20V11l6-6 6 6v9M9 20v-6h6v6',
+  pluck: 'M12 3v10M9 10l3 3 3-3M5 15v5h14v-5',
+  pull: 'M4 4h16v6H4zM8 10v4h8v-4M12 14v6M9 17l3 3 3-3',
+  wipe: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
+  undo: 'M9 14l-5-5 5-5M4 9h10a6 6 0 0 1 0 12h-4',
+};
+
 export function HelpersSheet({
   open,
   onClose,
@@ -113,26 +126,27 @@ export function HelpersSheet({
   const holdFull = !view.hold.some((h) => h == null);
   const boardEmpty = !view.board.some((b) => b != null);
   const wipe = view.chapter >= WIPE_UNLOCK_CHAPTER;
+  const anyHelper = view.swaps + view.clears + view.hints + view.mv + view.shore + view.pluck + view.pulls > 0;
   const rows: { k: HelperKey; name: string; what: string; count: number | null; off: boolean }[] = [
     { k: 'hint', name: 'Hint', what: 'Point out a combo, new ones first. If nothing fits, it teaches a recipe.', count: view.hints, off: view.hints === 0 },
     { k: 'move', name: 'Move', what: 'Pick up a tile on the board and put it somewhere else. Not a turn.', count: view.mv, off: view.mv === 0 },
     { k: 'swap', name: 'Swap', what: 'Trade your three tiles for three new ones', count: view.swaps, off: view.swaps === 0 },
     { k: 'clear', name: 'Clear', what: 'Remove one tile from the board', count: view.clears, off: view.clears === 0 },
-    { k: 'shore', name: 'Shore', what: 'Anchor a crumbling tile: it won’t crumble again.', count: view.shore, off: view.shore === 0 },
+    { k: 'shore', name: 'Shore', what: 'Anchor a crumbling tile — it won’t crumble again.', count: view.shore, off: view.shore === 0 },
     { k: 'pluck', name: 'Pluck', what: 'Pull a tile off the board into hold. Not a turn.', count: view.pluck, off: view.pluck === 0 || holdFull || boardEmpty },
     {
       k: 'pull',
       name: 'Pull',
-      what: 'Bring anything you’ve had this run into your hold. Uses a turn.',
+      what: 'Bring anything you’ve had this run into your hold. Uses a turn. Making new things earns more.',
       count: view.pulls,
       off: view.pulls === 0 || holdFull || view.history.length === 0,
     },
     {
       k: 'wipe',
       name: 'Wipe',
-      what: wipe ? 'Clear the board and hold. Costs one chapter.' : `Unlocks at chapter ${WIPE_UNLOCK_CHAPTER + 1}.`,
+      what: !wipe ? `Unlocks at level ${WIPE_UNLOCK_CHAPTER + 1}.` : anyHelper ? 'Wipe the board. Costs all your helpers.' : 'Needs at least one helper.',
       count: null,
-      off: !wipe,
+      off: !wipe || !anyHelper,
     },
     { k: 'undo', name: 'Undo', what: 'Take back your last tile. Can’t undo past a new discovery.', count: view.undos, off: !view.canUndo },
   ];
@@ -151,13 +165,18 @@ export function HelpersSheet({
           accessibilityLabel={`${r.name}. ${r.what}${r.count != null ? ` ${r.count} left.` : ''}`}
           accessibilityState={{ disabled: r.off }}
           style={({ pressed }) => [
-            styles.row,
-            { borderColor: colors.line, opacity: r.off ? 0.4 : 1, backgroundColor: pressed ? colors.soft : 'transparent' },
+            styles.helperRow,
+            { borderColor: pressed ? colors.ink : colors.line, opacity: r.off ? 0.4 : 1, backgroundColor: colors.soft },
             only === r.k && { borderColor: colors.accent, borderWidth: 2 },
           ]}>
-          <View style={{ flex: 1, gap: 1 }}>
-            <Text style={{ fontFamily: Fonts.bold, fontSize: 15, color: colors.ink }}>{r.name}</Text>
-            <Text variant="muted" style={{ fontSize: 12.5, lineHeight: 17 }}>
+          <View style={[styles.helperIcon, { backgroundColor: colors.bg }]}>
+            <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={colors.ink} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+              <Path d={HELPER_ICON[r.k]} />
+            </Svg>
+          </View>
+          <View style={styles.helperText}>
+            <Text style={{ fontFamily: Fonts.bold, fontSize: 15, lineHeight: 18, color: colors.ink }}>{r.name}</Text>
+            <Text variant="muted" style={styles.helperWhat}>
               {r.what}
             </Text>
           </View>
@@ -181,7 +200,7 @@ export function ModeSheet({
   themes: CombineTheme[];
   current: { mode: string; theme: string };
   colors: Palette;
-  onPick: (mode: 'daily' | 'endless', theme: string) => void;
+  onPick: (mode: 'daily' | 'endless' | 'fast', theme: string) => void;
 }) {
   const row = (key: string, title: string, detail: string, on: boolean, pick: () => void) => (
     <Pressable
@@ -218,6 +237,12 @@ export function ModeSheet({
           current.mode === 'endless' && current.theme === t.code,
           () => onPick('endless', t.code),
         ),
+      )}
+      <Text variant="kicker" style={{ marginTop: 6 }}>
+        Fast
+      </Text>
+      {themes.map((t) =>
+        row(`fast:${t.code}`, `${t.label} · Fast`, 'Score-only, 2-part recipes', current.mode === 'fast' && current.theme === t.code, () => onPick('fast', t.code)),
       )}
     </Sheet>
   );
@@ -937,7 +962,7 @@ const styles = StyleSheet.create({
     borderWidth: 1.5,
     borderRadius: 6,
   },
-  count: { fontFamily: Fonts.monoMedium, fontSize: 16 },
+  count: { fontFamily: Fonts.monoMedium, fontSize: 15, minWidth: 24, textAlign: 'right' },
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   resSheet: { alignItems: 'center', gap: 12 },
@@ -971,6 +996,10 @@ const styles = StyleSheet.create({
   histCountText: { fontFamily: Fonts.monoMedium, fontSize: 10.5, lineHeight: 13, color: '#fff' },
   gridItem: { width: 64, alignItems: 'center', gap: 3 },
   gridName: { fontFamily: Fonts.medium, fontSize: 10.5, lineHeight: 13, textAlign: 'center' },
+  helperRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, paddingVertical: 8, paddingLeft: 6, paddingRight: 10, borderWidth: 1.5, borderRadius: 8, alignSelf: 'stretch' },
+  helperIcon: { width: 32, height: 32, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  helperText: { flex: 1, minWidth: 0, flexShrink: 1, gap: 1 },
+  helperWhat: { fontSize: 12, lineHeight: 15, flexShrink: 1 },
   bare: { borderWidth: 0, backgroundColor: 'transparent', boxShadow: 'none', paddingHorizontal: 0 },
   chooseK: { fontFamily: Fonts.monoMedium, fontSize: 10.5, lineHeight: 14, letterSpacing: 0.6, textTransform: 'uppercase', textAlign: 'center', fontWeight: '700' },
   opts: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, padding: 2 },

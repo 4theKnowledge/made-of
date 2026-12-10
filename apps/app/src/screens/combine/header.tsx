@@ -112,6 +112,8 @@ export function ModeTitle({
   inTutorial,
   best,
   spotScore,
+  tutorialSeen,
+  onTutorial,
   onPick,
   onSheet,
   onExitTutorial,
@@ -126,7 +128,9 @@ export function ModeTitle({
   best: number;
   /** The tutorial's spotlight on the score. */
   spotScore: boolean;
-  onPick: (mode: 'daily' | 'endless', theme: string) => void;
+  tutorialSeen: boolean;
+  onTutorial: () => void;
+  onPick: (mode: 'daily' | 'endless' | 'fast', theme: string) => void;
   /** The web harness: the mode sheet. */
   onSheet: () => void;
   onExitTutorial: () => void;
@@ -164,18 +168,33 @@ export function ModeTitle({
     );
   }
   const on = (yes: boolean) => (yes ? ('on' as const) : ('off' as const));
+  // The web's mode sheet (ModeThemePicker): the modes, then the theme
+  // (fixed to today's for the daily), then the tutorial.
+  const themeMode = mode === 'fast' ? 'fast' : 'endless';
+  const current = themes.find((t) => t.code === theme)?.label ?? themeName;
   const actions: MenuAction[] = [
     {
-      id: 'daily',
-      title: 'Daily',
+      id: 'modes',
+      title: 'Mode',
       displayInline: true,
-      subactions: [{ id: 'daily:everything', title: 'Today’s daily', image: 'calendar', state: on(mode === 'daily') }],
+      subactions: [
+        { id: `endless:${theme}`, title: 'Endless', image: 'infinity', state: on(mode === 'endless') },
+        { id: `fast:${theme}`, title: 'Fast', image: 'bolt', state: on(mode === 'fast') },
+        { id: 'daily:everything', title: 'Daily', image: 'calendar', state: on(mode === 'daily') },
+      ],
     },
     {
-      id: 'endless',
-      title: 'Endless',
+      id: 'theme',
+      title: mode === 'daily' ? 'Theme — fixed to today’s daily' : `Theme: ${current}`,
+      image: 'square.stack',
+      attributes: { disabled: mode === 'daily' },
+      subactions: themes.map((t) => ({ id: `${themeMode}:${t.code}`, title: t.label, state: on(mode !== 'daily' && theme === t.code) })),
+    },
+    {
+      id: 'more',
+      title: '',
       displayInline: true,
-      subactions: themes.map((t) => ({ id: `endless:${t.code}`, title: t.label, state: on(mode === 'endless' && theme === t.code) })),
+      subactions: [{ id: 'tutorial', title: tutorialSeen ? 'Replay the tutorial' : 'New here? Play the tutorial', image: 'book' }],
     },
   ];
   return (
@@ -183,8 +202,9 @@ export function ModeTitle({
       title="Choose a mode"
       actions={actions}
       onPressAction={({ nativeEvent }) => {
+        if (nativeEvent.event === 'tutorial') return onTutorial();
         const [m, t] = nativeEvent.event.split(':');
-        if (m !== 'daily' && m !== 'endless') return;
+        if (m !== 'daily' && m !== 'endless' && m !== 'fast') return;
         if (m === mode && (m === 'daily' || t === theme)) return;
         onPick(m, t);
       }}
@@ -202,6 +222,10 @@ export function HeaderRight({
   inTutorial,
   spotMore,
   canEnd,
+  canRestart,
+  canShare,
+  onRestart,
+  onShare,
   onSheet,
   onBook,
   onHelp,
@@ -213,6 +237,12 @@ export function HeaderRight({
   inTutorial: boolean;
   spotMore: boolean;
   canEnd: boolean;
+  /** Endless or Fast, not the daily: Restart current run, as the web's mode sheet offers. */
+  canRestart: boolean;
+  /** The daily is done: Share today's result. */
+  canShare: boolean;
+  onRestart: () => void;
+  onShare: () => void;
   /** The More sheet: the web harness and the tutorial. */
   onSheet: () => void;
   onBook: () => void;
@@ -265,10 +295,14 @@ export function HeaderRight({
         ],
       },
       {
-        id: 'end',
-        title: 'End run',
-        image: 'flag.checkered',
-        attributes: { destructive: true, disabled: !canEnd },
+        id: 'runs',
+        title: '',
+        displayInline: true,
+        subactions: [
+          ...(canShare ? [{ id: 'share', title: 'Share today’s result', image: 'square.and.arrow.up' } as MenuAction] : []),
+          ...(canRestart ? [{ id: 'restart', title: 'Restart current run', image: 'arrow.counterclockwise', attributes: { destructive: true } } as MenuAction] : []),
+          { id: 'end', title: 'End run', image: 'flag.checkered', attributes: { destructive: true, disabled: !canEnd } },
+        ],
       },
     ];
     more = (
@@ -291,6 +325,13 @@ export function HeaderRight({
               return;
             case 'haptics':
               return setHaptics(!haptics);
+            case 'share':
+              return onShare();
+            case 'restart':
+              return Alert.alert('Restart this run?', 'Score and board will be lost.', [
+                { text: 'Cancel', style: 'cancel' },
+                { text: 'Restart', style: 'destructive', onPress: onRestart },
+              ]);
             case 'end':
               return Alert.alert('End this run?', 'Your score is banked as it stands.', [
                 { text: 'Keep playing', style: 'cancel' },

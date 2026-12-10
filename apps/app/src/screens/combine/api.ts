@@ -18,7 +18,7 @@ import { apiBase } from '@/lib/api';
 import { apiFetch } from '@/lib/cookies';
 import type { Tier } from '@/constants/theme';
 
-export type RunMode = 'endless' | 'daily';
+export type RunMode = 'endless' | 'daily' | 'fast';
 export type TileSource = 'tray' | 'hold';
 
 /** One item as the board draws it. Never recipes. */
@@ -69,7 +69,7 @@ export interface CrumbleCounter {
 /** The run's client view: the state minus rng, seed and dealer internals. */
 export interface CombineView {
   theme: string;
-  mode: RunMode | 'fast' | 'tutorial';
+  mode: RunMode | 'tutorial';
   daily: string | null;
   n: number;
   board: (string | null)[];
