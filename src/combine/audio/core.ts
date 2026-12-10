@@ -15,7 +15,7 @@ export interface AudioSettings {
   music: "piano" | "chimes" | "drift" | "hearth" | "rainfall" | "off";
   /** Which sfx voice palette to use. `"off"` silences all effects — the
    *  pack name doubles as the on/off switch, so a boolean isn't needed. */
-  sfxPack: "classic" | "wood" | "chime" | "off";
+  sfxPack: "classic" | "wood" | "chime" | "kalimba" | "glass" | "off";
   /** 0..1. The prototype's localStorage stores 0..100; translate at the
    *  settings boundary. */
   vol: number;
@@ -420,6 +420,110 @@ export function playKnock(
   nf.connect(ng);
   ng.connect(out);
   ns.start(t);
+}
+
+/** Kalimba tine: a plucked steel tongue. A sine that rings briefly, a
+ *  quiet inharmonic overtone (~5.4×, the tine's second mode) that dies in
+ *  80 ms, and a 6 ms thumb click through a bandpass. Shorter and rounder
+ *  than the handpan: a soft pluck rather than a strike. */
+export function playKalimba(
+  core: AudioCore,
+  freq: number,
+  t: number,
+  vel: number,
+  bus: AudioNode,
+  len = 1,
+): void {
+  const { ctx } = core;
+  const out = ctx.createGain();
+  out.gain.value = vel;
+  const lp = ctx.createBiquadFilter();
+  lp.type = "lowpass";
+  lp.frequency.value = Math.min(4800, freq * 6);
+  lp.Q.value = 0.5;
+  out.connect(lp);
+  lp.connect(bus);
+  const partials: Array<[number, number, number]> = [
+    [1, 1, 0.9],
+    [2.01, 0.12, 0.3],
+    [5.4, 0.16, 0.08],
+  ];
+  for (const [m, g, dec] of partials) {
+    const o = ctx.createOscillator();
+    const e = ctx.createGain();
+    o.type = "sine";
+    o.frequency.value = freq * m;
+    e.gain.setValueAtTime(0.0001, t);
+    e.gain.exponentialRampToValueAtTime(g, t + 0.002);
+    e.gain.exponentialRampToValueAtTime(0.0001, t + dec * len);
+    o.connect(e);
+    e.connect(out);
+    o.start(t);
+    o.stop(t + dec * len + 0.05);
+  }
+  // Thumb click.
+  const nLen = Math.floor(ctx.sampleRate * 0.006);
+  const nb = ctx.createBuffer(1, nLen, ctx.sampleRate);
+  const nd = nb.getChannelData(0);
+  for (let i = 0; i < nLen; i++) nd[i] = (Math.random() * 2 - 1) * (1 - i / nLen);
+  const ns = ctx.createBufferSource();
+  const nf = ctx.createBiquadFilter();
+  const ng = ctx.createGain();
+  ns.buffer = nb;
+  nf.type = "bandpass";
+  nf.frequency.value = Math.min(3200, freq * 3);
+  nf.Q.value = 1.2;
+  ng.gain.value = 0.18;
+  ns.connect(nf);
+  nf.connect(ng);
+  ng.connect(out);
+  ns.start(t);
+}
+
+/** Glass: a struck wine glass. An FM sine whose modulation index falls
+ *  from bright to pure in ~250 ms (the "ting"), a quiet rim partial at
+ *  2.76× and a clean sine tail. Clear and bell-like, but purer and shorter
+ *  than the handpan chime. */
+export function playGlass(
+  core: AudioCore,
+  freq: number,
+  t: number,
+  vel: number,
+  bus: AudioNode,
+  len = 1,
+): void {
+  const { ctx } = core;
+  const out = ctx.createGain();
+  out.gain.setValueAtTime(0.0001, t);
+  out.gain.exponentialRampToValueAtTime(vel, t + 0.003);
+  out.gain.exponentialRampToValueAtTime(0.0001, t + 1.1 * len);
+  out.connect(bus);
+  const car = ctx.createOscillator();
+  car.type = "sine";
+  car.frequency.value = freq;
+  const mod = ctx.createOscillator();
+  mod.type = "sine";
+  mod.frequency.value = freq * 3.5;
+  const idx = ctx.createGain();
+  idx.gain.setValueAtTime(freq * 1.6, t);
+  idx.gain.exponentialRampToValueAtTime(freq * 0.02, t + 0.25);
+  mod.connect(idx);
+  idx.connect(car.frequency);
+  car.connect(out);
+  const rim = ctx.createOscillator();
+  const rg = ctx.createGain();
+  rim.type = "sine";
+  rim.frequency.value = freq * 2.76;
+  rg.gain.setValueAtTime(0.0001, t);
+  rg.gain.exponentialRampToValueAtTime(0.18, t + 0.003);
+  rg.gain.exponentialRampToValueAtTime(0.0001, t + 0.45 * len);
+  rim.connect(rg);
+  rg.connect(out);
+  const end = t + 1.1 * len + 0.05;
+  for (const o of [car, mod, rim]) {
+    o.start(t);
+    o.stop(end);
+  }
 }
 
 /** A soft noise whoosh for the crumble effect: a band-passed burst that

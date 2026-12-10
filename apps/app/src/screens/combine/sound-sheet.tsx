@@ -15,7 +15,7 @@ import { closeSoundSheet, previewPack, releaseSound, soundChoices, syncSound, us
 
 /**
  * The web's Sound menu (SoundMenu.tsx) as a native bottom sheet (D21,
- * T-0575): "Music", six track tiles, and "Sound effects", four pack tiles,
+ * T-0575): "Music", six track tiles, and "Sound effects", six pack tiles,
  * each a 3-column grid of the web's `.cbsoundtile`. Tapping a track
  * switches the music at once (that is its sample) and the picked tile shows
  * a small equaliser while it plays; tapping a pack plays a placement in it,
@@ -48,12 +48,16 @@ const PACK_PICTO: Record<SfxPack, string> = {
   classic: `<path class="b" d="M4 15c0-5 6-8 12-8s12 3 12 8-6 10-12 10S4 20 4 15z"/><path class="l" d="M12 13v4M20 13v4"/>`,
   wood: `<path class="b" d="M3 11h26v10H3z"/><path class="l" d="M3 11l3-2h20l3 2M3 21l3 2h20l3-2"/><circle class="k" cx="9" cy="16" r="1.4"/><circle class="k" cx="23" cy="16" r="1.4"/>`,
   chime: `<path class="b" d="M16 5c-5 0-8 3-8 8v6l-2 2h20l-2-2v-6c0-5-3-8-8-8z"/><circle class="k" cx="16" cy="24" r="1.8"/><path class="l" d="M3 10c1-3 3-5 6-6M29 10c-1-3-3-5-6-6"/>`,
+  kalimba: `<rect class="b" x="5" y="3" width="22" height="26" rx="4"/><circle class="k" cx="16" cy="7.5" r="1.6"/><path class="l" d="M8 12h16"/><path class="l" d="M10 12v8M13 12v11M16 12v13M19 12v11M22 12v8"/>`,
+  glass: `<path class="b" d="M9 4h12c0 7-2 12-6 12S9 11 9 4z"/><path class="l" d="M15 16v9M10 27h10"/><path class="l" d="M24 7c1.5 1 2.4 2.6 2.4 4.4M25 3c2.6 1.6 4 4.3 4 7.6"/>`,
   off: `<path class="b" d="M4 13h5l6-5v18l-6-5H4z"/><path class="l" d="M20 12l7 8M27 12l-7 8"/>`,
 };
 const PACKS: { k: SfxPack; name: string; tag: string; tier: Tier }[] = [
   { k: 'classic', name: 'Classic', tag: 'Matches music', tier: 'F' },
   { k: 'wood', name: 'Wood', tag: 'Dry taps', tier: 'P' },
   { k: 'chime', name: 'Chime', tag: 'Bells & tails', tier: 'N' },
+  { k: 'kalimba', name: 'Kalimba', tag: 'Soft plucks', tier: 'C' },
+  { k: 'glass', name: 'Glass', tag: 'Bright & clear', tier: 'S' },
   { k: 'off', name: 'No effects', tag: 'Silent', tier: 'M' },
 ];
 
@@ -228,10 +232,10 @@ function SoundTile({
           {renderNodes(parsePictogram(picto))}
         </Svg>
       </View>
-      <Text style={[styles.name, { color: on ? colors.onSelected : colors.ink }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+      <Text style={[styles.name, { color: on ? colors.onSelected : colors.ink }]} numberOfLines={1} ellipsizeMode="tail">
         {name}
       </Text>
-      <Text style={[styles.tag, { color: on ? colors.onSelected : colors.muted, opacity: on ? 0.75 : 1 }]} numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.85}>
+      <Text style={[styles.tag, { color: on ? colors.onSelected : colors.muted, opacity: on ? 0.75 : 1 }]} numberOfLines={1} ellipsizeMode="tail">
         {tag}
       </Text>
       {playing ? <Equaliser color={on ? colors.onSelected : colors.ink} /> : null}
@@ -281,6 +285,9 @@ function renderNodes(nodes: PictoNode[]): ReactNode[] {
   });
 }
 
+/** 8 + 32 pictogram + 3 + 15 name + 3 + 13 description + 8, inside the 2pt border. */
+const TILE_H = 86;
+
 const styles = StyleSheet.create({
   sheet: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 24, gap: 8 },
   toggle: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1.5, borderRadius: 6, paddingVertical: 6, paddingHorizontal: 12, marginBottom: 4 },
@@ -292,10 +299,11 @@ const styles = StyleSheet.create({
   grid: { gap: 8 },
   gridRow: { flexDirection: 'row', gap: 8 },
   cell: { flex: 1, minWidth: 0 },
-  tile: { alignItems: 'center', justifyContent: 'center', gap: 3, minHeight: 74, paddingVertical: 7, paddingHorizontal: 4, borderWidth: 2, borderRadius: 4 },
+  // One size for all twelve tiles: three equal columns, one fixed height, the pictogram pinned at the top.
+  tile: { alignItems: 'center', justifyContent: 'flex-start', gap: 3, height: TILE_H, paddingTop: 8, paddingHorizontal: 4, borderWidth: 2, borderRadius: 4, overflow: 'hidden' },
   ic: { width: 32, height: 32, borderRadius: 3, borderWidth: 1.5, borderColor: TileInk, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
-  name: { fontFamily: Fonts.bold, fontSize: 13, lineHeight: 15, textAlign: 'center' },
-  tag: { fontFamily: Fonts.body, fontSize: 11, lineHeight: 13, textAlign: 'center' },
+  name: { fontFamily: Fonts.bold, fontSize: 13, lineHeight: 15, textAlign: 'center', alignSelf: 'stretch' },
+  tag: { fontFamily: Fonts.body, fontSize: 11, lineHeight: 13, textAlign: 'center', alignSelf: 'stretch' },
   eq: { position: 'absolute', top: 6, right: 6, height: 12, flexDirection: 'row', alignItems: 'flex-end', gap: 2 },
   bar: { width: 3, height: 12, borderRadius: 1, transformOrigin: 'bottom' },
 });

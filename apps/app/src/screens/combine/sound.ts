@@ -43,7 +43,7 @@ export type Sfx = 'place' | 'fuse' | 'discover' | 'unlock' | 'age' | 'ship' | 'n
 
 export const MUSIC_TRACKS = ['drift', 'hearth', 'piano', 'rainfall', 'chimes', 'off'] as const;
 export type MusicTrack = (typeof MUSIC_TRACKS)[number];
-export const SFX_PACKS = ['classic', 'wood', 'chime', 'off'] as const;
+export const SFX_PACKS = ['classic', 'wood', 'chime', 'kalimba', 'glass', 'off'] as const;
 export type SfxPack = (typeof SFX_PACKS)[number];
 type Palette = 'piano' | 'handpan';
 

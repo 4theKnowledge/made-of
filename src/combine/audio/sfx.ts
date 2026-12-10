@@ -1,8 +1,9 @@
 /**
  * Combine's sound effects. Each pack re-skins the same nine game events
  * with a different voice: Classic (piano/handpan matching the music),
- * Wood (dry damped knocks), Chime (handpan always, higher register), or
- * Off. The pack doubles as the on/off switch.
+ * Wood (dry damped knocks), Chime (handpan always, higher register),
+ * Kalimba (soft plucked tines), Glass (struck-glass FM bells), or Off.
+ * The pack doubles as the on/off switch.
  */
 
 import {
@@ -12,6 +13,8 @@ import {
   openVerb,
   playHandpan,
   playHush,
+  playGlass,
+  playKalimba,
   playKnock,
   playPiano,
   strike,
@@ -88,6 +91,10 @@ export function fx(kind: SfxKind, arg?: number): void {
     playWood(core, kind, t, S, bus, arg);
   } else if (pack === "chime") {
     playChime(core, kind, t, S, bus, arg);
+  } else if (pack === "kalimba") {
+    playKalimbaPack(core, kind, t, S, bus, arg);
+  } else if (pack === "glass") {
+    playGlassPack(core, kind, t, S, bus, arg);
   } else {
     playClassic(core, kind, t, S, bus, arg);
   }
@@ -168,7 +175,7 @@ function playFuseRamp(
   S: number[],
   bus: AudioNode,
   arg: number | undefined,
-  pack: "classic" | "wood" | "chime",
+  pack: "classic" | "wood" | "chime" | "kalimba" | "glass",
 ): void {
   const n = Math.min(5, 1 + (arg ?? 1));
   const startIdx = 2 + Math.floor(Math.random() * 2);
@@ -189,6 +196,10 @@ function playFuseRamp(
     const when = t + k * spacing;
     if (pack === "wood") {
       playKnock(core, freq, when, vel + 0.1, bus, 0.16 + (isLast ? 0.04 : 0));
+    } else if (pack === "kalimba") {
+      playKalimba(core, freq * 2, when, vel, bus, 0.8 + (isLast ? 0.4 : 0));
+    } else if (pack === "glass") {
+      playGlass(core, freq * 2, when, vel * 0.9, bus, 1 + (isLast ? 0.5 : 0));
     } else if (pack === "chime") {
       // Chime's palette is an octave up; keep that here.
       playHandpan(core, freq * 2, when, vel, bus, 1.4 + (isLast ? 0.4 : 0));
@@ -335,6 +346,113 @@ function playChime(
       [9, 7, 5, 3, 0].forEach((s, k) =>
         ring(high[s], t + k * 0.24, 0.4, 2.0),
       );
+      return;
+  }
+}
+
+/* ========================================================================
+ * Kalimba pack — soft plucked tines an octave up, quick decay. Lighter
+ * than Classic, rounder than Wood; rolls read as a little thumb-piano run.
+ * ====================================================================== */
+function playKalimbaPack(
+  core: AudioCore,
+  kind: SfxKind,
+  t: number,
+  S: number[],
+  bus: AudioNode,
+  arg?: number,
+): void {
+  const high = S.map((f) => f * 2);
+  const pluck = (freq: number, when: number, vel: number, len = 1) =>
+    playKalimba(core, freq, when, vel, bus, len);
+  switch (kind) {
+    case "place":
+      pluck(pick(high.slice(3, 8)), t, 0.42, 0.8);
+      return;
+    case "fuse":
+      playFuseRamp(core, t, S, bus, arg, "kalimba");
+      return;
+    case "discover":
+      [3, 5, 7, 9].forEach((s, k) => pluck(high[s], t + k * 0.1, 0.5, 1.1));
+      return;
+    case "unlock":
+      // A longer run that lands on a doubled top note.
+      [0, 3, 5, 7, 9].forEach((s, k) => pluck(high[s], t + k * 0.1, 0.6, 1.3));
+      pluck(high[9], t + 0.5, 0.5, 1.6);
+      pluck(high[7], t + 0.52, 0.35, 1.6);
+      return;
+    case "age":
+      [0, 4, 6, 7, 8, 9].forEach((s, k) => pluck(high[s], t + k * 0.12, 0.52, 1.2));
+      return;
+    case "ship":
+      // Two quick plucks, a grace note into the top.
+      pluck(high[7], t, 0.3, 0.7);
+      pluck(high[9], t + 0.06, 0.34, 0.9);
+      return;
+    case "nope":
+      // Damped: short `len` mutes the tine.
+      pluck(high[2], t, 0.38, 0.25);
+      pluck(high[1], t + 0.1, 0.32, 0.25);
+      return;
+    case "crumble":
+      playHush(core, t, 0.5);
+      return;
+    case "over":
+      // A low pluck under a slow descending run.
+      pluck(S[0], t, 0.55, 2.2);
+      [9, 7, 5, 3, 0].forEach((s, k) => pluck(high[s], t + k * 0.2, 0.42, 1.4));
+      return;
+  }
+}
+
+/* ========================================================================
+ * Glass pack — struck glass, an octave up: a bright "ting" that settles
+ * into a pure tone. Clearer and shorter than Chime's handpan bells.
+ * ====================================================================== */
+function playGlassPack(
+  core: AudioCore,
+  kind: SfxKind,
+  t: number,
+  S: number[],
+  bus: AudioNode,
+  arg?: number,
+): void {
+  const high = S.map((f) => f * 2);
+  const ting = (freq: number, when: number, vel: number, len = 1) =>
+    playGlass(core, freq, when, vel, bus, len);
+  switch (kind) {
+    case "place":
+      ting(pick(high.slice(5)), t, 0.3, 0.9);
+      return;
+    case "fuse":
+      playFuseRamp(core, t, S, bus, arg, "glass");
+      return;
+    case "discover":
+      [3, 5, 7, 9].forEach((s, k) => ting(high[s], t + k * 0.14, 0.42, 1.4));
+      return;
+    case "unlock":
+      // Climbing glasses; the last one an octave higher for a sparkle.
+      [0, 3, 5, 7, 9].forEach((s, k) => ting(high[s], t + k * 0.13, 0.5, 1.6));
+      ting(high[9] * 2, t + 0.65, 0.3, 1.8);
+      return;
+    case "age":
+      [0, 4, 6, 7, 8, 9].forEach((s, k) => ting(high[s], t + k * 0.15, 0.45, 1.5));
+      return;
+    case "ship":
+      // A clink: two glasses touching.
+      ting(high[9] * 2, t, 0.22, 0.8);
+      ting(high[6] * 2, t + 0.03, 0.16, 0.7);
+      return;
+    case "nope":
+      ting(high[2], t, 0.3, 0.25);
+      ting(high[1], t + 0.1, 0.26, 0.25);
+      return;
+    case "crumble":
+      playHush(core, t, 0.5);
+      return;
+    case "over":
+      ting(high[0], t, 0.4, 2.6);
+      [9, 7, 5, 3, 0].forEach((s, k) => ting(high[s], t + k * 0.22, 0.36, 1.6));
       return;
   }
 }

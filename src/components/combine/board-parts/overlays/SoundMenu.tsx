@@ -51,6 +51,10 @@ const PACK_PICTO: Record<SfxPack, string> = {
   wood: `<path class="b" d="M3 11h26v10H3z"/><path class="l" d="M3 11l3-2h20l3 2M3 21l3 2h20l3-2"/><circle class="k" cx="9" cy="16" r="1.4"/><circle class="k" cx="23" cy="16" r="1.4"/>`,
   // A single ringing bell with a clapper and radiating arcs.
   chime: `<path class="b" d="M16 5c-5 0-8 3-8 8v6l-2 2h20l-2-2v-6c0-5-3-8-8-8z"/><circle class="k" cx="16" cy="24" r="1.8"/><path class="l" d="M3 10c1-3 3-5 6-6M29 10c-1-3-3-5-6-6"/>`,
+  // Thumb piano: a board with a bridge and five tines of different lengths.
+  kalimba: `<rect class="b" x="5" y="3" width="22" height="26" rx="4"/><circle class="k" cx="16" cy="7.5" r="1.6"/><path class="l" d="M8 12h16"/><path class="l" d="M10 12v8M13 12v11M16 12v13M19 12v11M22 12v8"/>`,
+  // Wine glass with two ringing arcs.
+  glass: `<path class="b" d="M9 4h12c0 7-2 12-6 12S9 11 9 4z"/><path class="l" d="M15 16v9M10 27h10"/><path class="l" d="M24 7c1.5 1 2.4 2.6 2.4 4.4M25 3c2.6 1.6 4 4.3 4 7.6"/>`,
   // Muted speaker (same as music off; a visual rhyme).
   off: `<path class="b" d="M4 13h5l6-5v18l-6-5H4z"/><path class="l" d="M20 12l7 8M27 12l-7 8"/>`,
 };
@@ -59,6 +63,8 @@ const PACK_TIER: Record<SfxPack, Tier> = {
   classic: "F",
   wood: "P",
   chime: "N",
+  kalimba: "C",
+  glass: "S",
   off: "M",
 };
 
@@ -66,6 +72,8 @@ const PACK_META: Array<{ k: SfxPack; name: string; tag: string }> = [
   { k: "classic", name: "Classic", tag: "Matches music" },
   { k: "wood", name: "Wood", tag: "Dry taps" },
   { k: "chime", name: "Chime", tag: "Bells & tails" },
+  { k: "kalimba", name: "Kalimba", tag: "Soft plucks" },
+  { k: "glass", name: "Glass", tag: "Bright & clear" },
   { k: "off", name: "No effects", tag: "Silent" },
 ];
 

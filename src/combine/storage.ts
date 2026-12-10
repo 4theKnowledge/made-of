@@ -66,7 +66,7 @@ export type MusicTrack =
   | "hearth"
   | "rainfall"
   | "off";
-export type SfxPack = "classic" | "wood" | "chime" | "off";
+export type SfxPack = "classic" | "wood" | "chime" | "kalimba" | "glass" | "off";
 export interface SoundSettings {
   music: MusicTrack;
   sfxPack: SfxPack;
@@ -118,6 +118,8 @@ export interface StoredGame {
   /** T-0393: pull charges + run history. Optional for older saves. */
   pulls?: number;
   history?: string[];
+  /** T-0580: history id → level first had at. Optional for older saves. */
+  historyLevel?: Record<string, number>;
   /** Legacy name for `history`; read-only, never written. */
   pantry?: string[];
   over: boolean;
@@ -222,6 +224,7 @@ function toStored(state: GameState): StoredGame {
     pluck: state.pluck,
     pulls: state.pulls,
     history: state.history.slice(),
+    ...(state.historyLevel ? { historyLevel: { ...state.historyLevel } } : {}),
     over: state.over,
     newBest: state.newBest,
     moves: state.moves,
@@ -464,6 +467,7 @@ export function hydrateGame(s: StoredGame): GameState {
     pulls: s.pulls ?? 0,
     // Saves from before the pantry → history rename carry `pantry`.
     history: (s.history ?? s.pantry ?? []).slice(),
+    ...(s.historyLevel ? { historyLevel: { ...s.historyLevel } } : {}),
     over: s.over,
     newBest: s.newBest,
     moves: s.moves,
@@ -621,6 +625,8 @@ export function loadSound(): SoundSettings {
       sfxPack === "classic" ||
       sfxPack === "wood" ||
       sfxPack === "chime" ||
+      sfxPack === "kalimba" ||
+      sfxPack === "glass" ||
       sfxPack === "off"
     ) {
       resolvedPack = sfxPack;
