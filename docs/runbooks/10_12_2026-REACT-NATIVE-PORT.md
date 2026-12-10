@@ -1,0 +1,501 @@
+# Runbook: Made Of as one universal Expo app
+
+Status: plan, not started. Tasks T-0491 (first draft), T-0492 (universal app plus hardening), T-0493 (payments, push, pricing) and T-0494 (sign-in). Written 10 Dec 2026 from a read of the codebase at `fc745f3`, plus research on Expo and app hardening (sources at the end).
+
+This runbook moves the **whole** Made Of experience (games, Explore, item pages, share pages, account and eventually admin) onto one Expo (React Native) codebase. That one app runs on iOS, Android and the web, and works with touch, mouse, keyboard and screen readers. Next.js is retired at the end. Phase 1 makes the current app well enough tested that we can tell when the move breaks something; no app code is written until it's done.
+
+---
+
+## 0. The plan in one paragraph
+
+Build **one Expo Router app** (`apps/app`) for iOS, Android and web. Web uses Expo's server output: as of SDK 58, server rendering, data loaders and middleware are stable, so item pages and share pages still get real HTML for search engines and link previews. Split the backend out of Next.js into a **long-running Node service** (`apps/server`, Hono). It owns the graph snapshot, the job scheduler, the API, emails and OG images. Next's route handlers are already `Request → Response` functions, so they move across nearly unchanged. Pure game logic (the Combine engine, missions, share cards, day keys, Link rules) lives in `packages/core` and is shared by the app and the server, which still replays every run. **Rebuild Combine** native-first with better mobile affordances, rather than porting the DOM board. Move the web over path by path behind Cloudflare, so Next keeps serving whatever hasn't moved yet. Harden the app and the API against cloning and tampering (section 11). The main defence remains what Made Of already does: the server decides what counts.
+
+---
+
+## 1. What we have today (the investigation)
+
+| Area | Size | Fate |
+| --- | --- | --- |
+| `src/combine/` (engine, missions, dealer, share, daily window, rng) | ~26k lines, 29 test files | Pure parts move to `packages/core`. The `*-db.ts`, `run-store.ts`, `*-writer.ts` and `server-engine.ts` files move to `apps/server`. The `use*.ts` hooks are rewritten against platform adapters. |
+| `src/graph/` (snapshot, link, explore, craft) | ~2.5k lines | Snapshot and queries go to the server. Pure Link and Explore rules go to core. |
+| `src/components/combine/` | **12.4k lines**; `CombineBoard.tsx` alone is 4k | **Rebuilt** native-first. The game logic is pulled into a pure controller in core (section 7). |
+| Other components (link, bowtie, craft, home, common) | ~7k lines | Rebuilt as React Native components. |
+| `src/app/` pages | 23 public pages, 21 admin pages | Public pages become Expo Router routes. Admin moves in last (section 9). |
+| `src/app/api/` | 101 route handlers | Move to `apps/server` with little change. |
+| `src/app/globals.css` | 4k lines, light and dark tokens | Tokens become a TS theme. The rules are rewritten as component styles. |
+| `src/pictograms/` | 32×32 SVG paths | `react-native-svg` (`SvgXml`) everywhere. The sanitiser is shared. |
+| `src/combine/audio/` | Live Web Audio synth (piano, chimes, pad, reverb) | Web keeps Web Audio. Native gets `react-native-audio-api` (a Web Audio implementation for RN), or pre-rendered samples. Spike it early. |
+| Auth (`src/lib/auth.ts`, `src/lib/anon-session.ts`) | Better Auth with magic links and cookie sessions, plus a signed `madeof_anon` cookie id for guest Combine runs that merges into the account on sign-in (T-0175) | Better Auth on Hono. **Every player gets a silent account on first launch**, upgraded by Apple, Google, passkey or email code (section 5a). Magic links retire. |
+| Analytics | `posthog-js` behind typed `track()` | Same `track()` signature: `posthog-js` on web, `posthog-react-native` on native. |
+| OG images | `next/og` (satori) at `/combine/og`, `/i/[slug]/opengraph-image` | Satori plus `@resvg/resvg-js` on the server. Same designs, same `/admin/share` previews. |
+| Payments | None yet; Patron is copy only | Greenfield (D4). |
+| Notifications | Email daily reminder (hourly job, `notification_prefs` and `notification_sends` with a `channel` column) | **Push becomes the main daily channel** (section 10). Email stays as the sign-in fallback, for Patron receipts, and for web-only players who opt in. |
+
+### How data reaches the browser today, and why it matters
+
+The Combine, Link, home, account, leaderboard and collection pages load their data in **Server Components**; for example, `CombinePageBody.tsx` builds theme bundles, daily payloads, seasons and active runs and passes them to the board as props. There are no Server Actions. In the universal app, each of those loads becomes a JSON endpoint on `apps/server`. The app reads it through Expo Router data loaders on web (for server rendering) and through the typed client on native. This is the main backend work.
+
+### Web-only browser features the client uses (counts are files)
+
+`localStorage` 23, `document.*` 25, `getBoundingClientRect` 8, `visibilitychange` 6, `ResizeObserver` 4, `matchMedia` 4, `requestAnimationFrame` 5, `dangerouslySetInnerHTML` 6, `navigator.clipboard` 2, `navigator.vibrate` 1, Web Audio 1. Each gets a cross-platform equivalent: MMKV (web: localStorage), `onLayout`, `AppState`, `useColorScheme`, Reanimated, `SvgXml`, `expo-clipboard`, `expo-haptics`, Web Audio or `react-native-audio-api`.
+
+### Test coverage today
+
+- **58 vitest files.** Strong on the engine, missions, share cards, the graph, Link scheduling, bulk upload and notifications.
+- **Zero end-to-end tests**, almost no API route tests, and no component tests or screenshot baselines.
+
+So we can show that the rules are right, but not that the product works. Phase 1 closes that gap.
+
+---
+
+## 2. Decisions
+
+| # | Decision | Recommendation |
+| --- | --- | --- |
+| D1 | One universal app, or native beside the web? | **One universal Expo app** (your call, 10 Dec 2026). Next.js is retired once the web has moved over. |
+| D2 | Platforms | iOS 16+, Android 10+, and evergreen desktop and mobile browsers. Phone, tablet and desktop layouts. |
+| D3 | Order | Combine, then sign-in and account, then Link, then Explore and item pages (SEO), then share pages, then admin. Craft stays off until it's revived. |
+| D4 | Patron payments | **Yes, with the fewest taps on each platform** (your call, 10 Dec 2026). App Store and Play in-app purchase on native (one tap plus Face ID or fingerprint), Stripe wallet buttons on web (one tap plus Apple Pay or Google Pay), and RevenueCat as the one record of who is a Patron. Costs and flows in section 10b. **Still open: the Patron price.** |
+| D5 | Sign-in | **No sign-in to start playing** (your call, 10 Dec 2026). A silent anonymous account on first launch; upgrade with Sign in with Apple, Google or a passkey; email one-time code as the fallback and recovery path. Magic links retire. No other providers. Section 5a. |
+| D6 | Build and release service | Expo EAS: start on Free ($0), move to Starter ($19/mo plus usage) when we need more builds or update reach. Prices in section 12. **Confirm.** |
+| D7 | Backend shape | `apps/server`: Hono on Node, one long-running Railway service (it keeps the in-memory snapshot, scheduler and rate limits, as CLAUDE.md requires). The Expo web server is a second Railway service that calls it over the private network. |
+| D8 | Repository | npm workspaces: `apps/server`, `apps/app`, `apps/web` (the current Next app, during the move), `packages/core`, `packages/contract`, `packages/ui` (design tokens and primitives). |
+| D9 | Hardening spend | Free layers first: they cover what Made Of needs today (pricing in section 11). Talsec paid tiers (from €284/mo) or Jscrambler (quote only) only if abuse shows up. **Ask before adding.** |
+| D10 | Privacy | Attestation, runtime checks, push tokens, server-stored play data for anonymous players, and names and emails from Apple and Google are new data. Update the privacy page before shipping them (CLAUDE.md: ask before changing privacy behaviour). |
+| D11 | Daily reminders | **Push replaces email for the daily** (your call, 10 Dec 2026). Section 10a. |
+
+---
+
+## 3. Phase 1: harden the tests first (before anything else)
+
+Goal: a suite that pins down behaviour so every later phase is checked against it. **Write it so it runs against both the current Next app and the new Expo web app**: select on `data-testid`, which React Native's `testID` renders as on web. The same Playwright suite then proves web parity during the move. Each item is its own pm task.
+
+### 1a. End-to-end golden paths (Playwright, checked in)
+
+- Add `@playwright/test` and `e2e/`, run against the compose stack with a seeded DB, and sign in through `POST /api/dev/login`. Add `just e2e` to `just ci`. Make the base URL configurable, so the same suite targets Next or Expo web.
+- Flows:
+  1. Guest Combine endless: deal, combine, a mission completes, level up, game over, share text.
+  2. Signed-in endless: the run registers, checkpoints, finishes, appears on the leaderboard, and discoveries persist on reload (T-0462).
+  3. Combine daily: core list, then bonus, then banked. A reload resumes. The local-midnight day key is right in two time zones (fake the clock).
+  4. Combine fast mode.
+  5. Link daily (move, hint, finish, share, leaderboard) and Link free play.
+  6. Explore and item pages: open an item, follow a link, view evidence.
+  7. Account: handle change, notification settings, delete account.
+  8. Sign-in through a magic link (read the token from dev logs).
+  9. Share pages: `/combine/s?…` and `/link/s?…` render with the right OG tags, and the images return 200.
+  10. SEO: item pages return server-rendered HTML with title, description, canonical and JSON-LD; `robots.txt`, `sitemap.xml` and `llms.txt` match the current rules.
+- Keyboard-only and screen-reader smoke checks with `@axe-core/playwright` on the main screens.
+
+### 1b. API contract tests
+
+- Write zod request and response schemas for every player-facing route in `packages/contract`. Routes parse their input with them; tests check responses against them. They become the app's typed client.
+- Integration tests against a test Postgres: happy path, sign-in required, bad input, rate limit, and canary and draft content never appearing.
+- Cover the hard rules explicitly: no whole graph, no Link daily path, `live` content only, entitlements checked on the server.
+
+### 1c. Recorded-run fixtures for the engine
+
+- Record about 20 real action logs (guest, signed-in, daily, fast, missions, helpers, game over) with their expected final state hash and score at the current `ENGINE_VERSION`. A test replays them through `packages/core`. The native build runs the same test with Jest, so every client is checked against the same engine. Regenerate the fixtures in the same commit as an `ENGINE_VERSION` bump.
+
+### 1d. Screenshot baselines
+
+- Playwright `toHaveScreenshot` of home, the Combine board mid-run, game over, collection book, journey sheet, Link board and result, an item page and account. Take each at 375, 768 and 1280 px, in light and dark. They're the design reference for the rebuild, not something to match pixel for pixel.
+
+### 1e. Coverage gate
+
+- `vitest --coverage` in CI, with a floor on the server's core run, share and auth code that ratchets upward.
+
+**Exit criteria:** `just ci` runs unit, contract and e2e tests and passes on main. A planted scoring bug, a leaked answer path, a broken share page or a missing canonical tag each fail a test.
+
+---
+
+## 4. Phase 2: workspaces, shared core, server split
+
+1. Convert to npm workspaces. Move the current app to `apps/web` with no behaviour change; Phase 1 stays green. Update the Dockerfile, the Railway paths, `justfile`, drizzle config and docs.
+2. `packages/core`: the pure modules (engine, missions, deal, match, parts, levels, progression, rng, daily-window, share-card, share, hint, filters, tutorial, types, the pure half of serialise, Link and Explore rules, taxonomy, the pictogram sanitiser). An ESLint `no-restricted-imports` rule bans `next/*`, `react-dom`, `@/db`, `node:*`, `window` and `document` there. Platform needs (storage, clock, fetch, audio, haptics) sit behind interfaces.
+3. `packages/contract`: zod schemas plus a typed `apiClient(baseUrl, auth)`.
+4. `apps/server` (Hono on Node):
+   - Move the 101 route handlers, the snapshot, the scheduler and cron jobs, email, Better Auth, the middleware rules (origin lock, `CF-Connecting-IP`, stealth mode) and the OG image routes.
+   - `apps/web` proxies `/api/*` to it during the move.
+   - Move the predeploy scripts with it.
+   - The Phase 1 contract and e2e suites must pass unchanged against the new server.
+
+Exit: one server service, the Next app as a thin UI that calls it, and every test green.
+
+## 5. Phase 3: data endpoints, mobile auth, version gate
+
+- Turn each Server Component load into an endpoint, shared by any remaining Next pages and the app's data loaders:
+  - `GET /api/combine/bootstrap?theme=&mode=`
+  - `GET /api/link/daily?days=` (never the path)
+  - `GET /api/home`
+  - `GET /api/items/:slug/page` (the item page: one neighbourhood, per the hard rule)
+  - `GET /api/account/combine`
+  - `GET /api/leaderboard`
+  - `GET /api/account/collections`
+- **Sign-in.** Build section 5a: anonymous accounts, Apple, Google, passkeys and email codes, with `@better-auth/expo` for native sessions. Serve `/.well-known/apple-app-site-association` and `assetlinks.json`, so links open the app when it's installed and the web otherwise. They're also needed for passkeys.
+- **Version gate.** Native builds lag behind deploys, and replay rejects a mismatched `ENGINE_VERSION`. `/api/version` returns `{ engineVersion, minAppVersion }`. The app checks it at launch and on resume, then pulls an EAS Update (engine changes are JS-only, so they ship over the air in minutes) or asks the player to update. Policy for the ways-of-working doc: **an engine bump ships an EAS Update in the same release.**
+- **Cloudflare.** App traffic goes through Cloudflare too. Make sure bot protection doesn't challenge app API calls (a scoped WAF rule, then attestation tokens; section 11).
+
+### 5a. Sign-in and accounts: play first, sign in only when it helps
+
+Players shouldn't have to sign in to play. Email shouldn't be needed for sign-in either, but it stays as a fallback.
+
+**1. A silent account on first launch.**
+
+- Use Better Auth's `anonymous` plugin to create a real user row (flagged anonymous) the first time the app or site opens, with no screen at all.
+- From the first tile, everything saves on the server: runs, discoveries (today guests keep them only on the device, T-0462), daily results, notification prefs and the push token.
+- It replaces the hand-rolled `madeof_anon` cookie id (T-0175). The existing merge hook becomes Better Auth's `onLinkAccount`, which moves runs, discoveries and progress onto the full account when the player upgrades.
+- Native keeps the session in secure storage (`@better-auth/expo`); web keeps the cookie.
+- Clean up: anonymous accounts with no activity for 12 months (and no purchase) are deleted by a scheduled job (advisory lock, dry-run mode, admin trigger, per the ways-of-working doc).
+- Abuse: creating anonymous accounts is rate-limited per IP, and on native tied to attestation (section 11).
+
+**2. Ask to sign in only when it's worth it to the player:**
+
+- to play on a second device ("Keep your collection on all your devices");
+- after a Patron purchase ("Save your Patron perks");
+- to appear on leaderboards under a chosen handle;
+- after a few days' streak.
+
+Each prompt is one screen with one-tap options:
+
+| Option | Where | Notes |
+| --- | --- | --- |
+| **Sign in with Apple** | iOS (native sheet, `expo-apple-authentication`) and web (Apple JS) | Apple requires it in the app once Google is offered. Uses Better Auth's `apple` provider with the ID-token flow. |
+| **Sign in with Google** | Android (Credential Manager account picker) and web (Google One Tap); also offered on iOS | Better Auth's `google` provider with the ID-token flow. |
+| **Passkey** | Every platform (Face ID, fingerprint, Windows Hello) | Better Auth's `passkey` plugin. Needs the `.well-known` files above. Offer "add a passkey" after the first sign-in, too. |
+| **Email code** | Every platform; the fallback | Better Auth's `emailOTP` plugin, a 6-digit code (fills automatically from Mail on iOS). Covers shared computers, Android phones without Google, and people who'd rather not use Apple or Google. It's also the recovery path. |
+
+- **Magic links retire** once the app serves the web. Codes do the same job better on phones, where links open in the wrong browser.
+- **No other providers.** Facebook's tracking baggage conflicts with our analytics rules, and X, Discord and GitHub don't fit this audience. Each extra button slows the choice for little gain.
+- **Cost:** none. Apple, Google, passkey and email-code sign-in are all free, and emails go through Resend as now.
+
+**Details to get right:**
+
+- **Account linking.** Turn on Better Auth's account linking with Apple and Google as trusted providers, so the same verified email across providers becomes one account, not two. An anonymous account upgrading to an email that already has an account merges into the existing one; show the player what's being combined before it happens.
+- **Apple's private relay.** Players can hide their email behind an `@privaterelay.appleid.com` address. Register our sending domain (Resend) with Apple's private email relay service, or mail to those players is dropped. That matters for Patron receipts and the email-code fallback.
+- **Leaderboards.** Anonymous players play and see their rank privately. Appearing on public boards needs an upgraded account. That also cuts down on throwaway cheating accounts.
+- **Delete account.** It stays in the app (Apple requires it). For Sign in with Apple accounts, also revoke the Apple token through Apple's REST API. Anonymous accounts can be deleted too ("Reset everything").
+- **Analytics.** Still identified by the Better Auth user id only. An anonymous account keeps its id when it upgrades, so funnels stay joined, and we never send email or name.
+- **No child data.** Unchanged: no child profiles. Apple and Google sign-in don't change that.
+- **Admin.** The magic-link and email-code emails keep previews in `/admin/email`. `/admin` user lists show the account type (anonymous or upgraded) and the linked providers.
+
+**Can start before the port.** The anonymous-account half also fixes guest progress on today's web app. It's filed as its own task so it can ship on Next first, then carry straight into the universal app.
+
+## 6. Phase 4: the app shell (iOS, Android, web)
+
+- `apps/app`: Expo SDK (latest, 58 or later) and Expo Router with `web.output: "server"`. Native layout: tabs (Play, Collection, Leaderboard, Account). Web layout: the current header and footer. Use platform files (`_layout.web.tsx`) where the two differ.
+- `packages/ui`: theme tokens generated from the `:root` light and dark variables in `globals.css`, Chivo and Chivo Mono through `expo-font`, plus tile, pictogram, button, sheet, toast and banner primitives.
+- Platform adapters for core: storage (MMKV on native, localStorage on web), clock, fetch with auth, haptics, clipboard, share (native share sheet; Web Share API with a copy fallback), audio.
+- `track()` on PostHog for each platform, identified by the Better Auth user id only, with no session replay.
+- CI: EAS Build profiles, Jest running the shared fixtures, **Maestro** native flows mirroring 1a, and the Phase 1 Playwright suite pointed at Expo web.
+
+### Designing for every platform and input
+
+The app has to be good on all of these, not merely work on them:
+
+- **Touch:** big targets (at least 44 pt), haptics on combine, level-up and mistakes, gestures with tap alternatives, bottom sheets, one-handed reach (main actions in the bottom third), safe areas.
+- **Mouse and trackpad:** hover states, a cursor that shows what can be dragged, right-click and long-press giving the same detail card.
+- **Keyboard:** arrow-key focus across the board, Enter or Space to pick and combine, Esc to close, and shortcuts for helpers. This matters on desktop web and on iPads with keyboards.
+- **Screen readers:** each tile announces its name and tier, there's a tap-to-select then tap-to-combine path, and results are announced through a live region. VoiceOver, TalkBack, and NVDA on web.
+- **Size:** phone portrait, phone landscape, tablet (two panes: board plus collection or journey) and desktop.
+- **Settings:** honour reduced motion (Reanimated), larger text and dark mode.
+
+## 7. Phase 5: Combine, rebuilt
+
+The rebuild is a chance to design for mobile properly rather than port the DOM board.
+
+1. **Controller first.** Pull the game logic out of `CombineBoard.tsx` into a pure controller in `packages/core`: run lifecycle, drag and selection state machine, combine resolution, missions, helpers, saves, checkpoints. Test it against the 1c fixtures and with unit tests before writing any views.
+2. **Board:** Reanimated for deal, crumble, merge and level-up. Drag with `react-native-gesture-handler` Pan, hit-testing against `onLayout` geometry. On web it supports mouse and keyboard as well.
+3. **Mobile affordances to design in:**
+   - haptic feedback on drop, combine and mission complete;
+   - a drop-target highlight while dragging;
+   - long-press for item detail;
+   - a thumb-reach helper tray;
+   - bottom-sheet journey and collection;
+   - pause and resume through `AppState` (a backgrounded run is saved straight away);
+   - optional landscape and tablet layouts.
+4. **HUD:** score, turns, lives, missions, helpers.
+5. **Overlays:** game over, detail card, journey sheet, collection book, mode and theme picker, onboarding and tutorial.
+6. **Audio:** the same synth design. Spike `react-native-audio-api` in the first week. If latency on mid-range Android isn't good enough, render the voices to samples played with `expo-audio`.
+7. **Saves:** the current storage format, over the platform adapter. Server runs use the existing endpoints.
+8. **Share:** the same `share.ts` text, a link to `/combine/s?…`, and the native share sheet or Web Share API.
+9. **Playtesting:** log each round in `09_12_2026-COMBINE-ENDLESS-FUN.md`, per the ways-of-working doc.
+
+## 8. Phase 6: Link, Explore, item pages, share pages, account
+
+- Link board and result, Explore (the bowtie, one neighbourhood per request), leaderboards, banners, feedback.
+- Account, including delete account (Apple requires in-app deletion, and the API exists).
+- **Item pages and SEO:** Expo Router server rendering with `<Head>` tags, the same canonical URLs (`/i/[slug]`, `/explore/[slug]`), JSON-LD, the sitemap, `robots.txt` and `llms.txt` (served by `apps/server` or Expo API routes), and the crawler rules from CLAUDE.md. Check search-engine HTML and Lighthouse against the Next pages before moving them.
+- **Share pages** `/combine/s` and `/link/s`: server-rendered with OG tags pointing at the server's image routes. `/admin/share` keeps previewing them.
+
+## 9. Phase 7: move the web over, then admin
+
+- **Move path by path.** Run Expo web on a staging host and point the Phase 1 suite at it. Then use Cloudflare origin rules to send one path at a time (`/combine`, then `/link`, `/i/*`, `/explore/*`, `/combine/s` and so on) to the Expo web service, with everything else still on Next. Roll back by flipping the rule.
+- **Admin** (21 pages of dense tables and forms) moves last, as web-only routes (`app/admin/*.web.tsx`), so it never ships in the native binary. To get there sooner, wrap the existing admin React components as Expo DOM components (`"use dom"`) and rewrite them piece by piece later. Expo says DOM components are no silver bullet, but performance matters little for admin. Server Functions don't work inside DOM components, so admin calls the API.
+- When no path routes to Next, delete `apps/web`.
+
+## 10. Phases 8 to 10: push, payments, release
+
+### 10a. Push notifications: the daily reminder without email
+
+Today the daily reminder is an email: an hourly job sends between 10:00 and 12:59 in the player's time zone, one per player per day, logged in `notification_sends` (which already has a `channel` column). In the app, **push becomes the default channel for the daily**, and email becomes the fallback for players who only use the web and opt in.
+
+**Three ways to deliver, for three kinds of player:**
+
+| Player | How | Why |
+| --- | --- | --- |
+| Signed in, app installed | **Server push** through the Expo push service | The server knows if they've played on any device, so it never nags someone who played on the web this morning. |
+| Not signed in, app installed | **Server push** too: everyone has an anonymous account (section 5a), so the server knows their play state. **Local notifications** (`expo-notifications`) are the backup when offline or before the first sync. | Reminders with no sign-up. Playing today cancels today's local reminder and schedules tomorrow's. |
+| Web only | Email (opt-in, as today). Later, optionally **Web Push** (free, VAPID keys) on desktop browsers. | iPhone browsers only get web push for sites added to the home screen, so email stays the safe fallback. |
+
+**Asking for permission with as few taps as possible:**
+
+- Never ask at launch. Ask at the moment it makes sense: after the first daily is finished ("Want a nudge when tomorrow's is ready?"). That is one tap on our button, then one on the system prompt.
+- On iOS, use **provisional authorisation** (`allowProvisional`): notifications go quietly to Notification Centre with no prompt at all, and iOS lets the player "Keep" or "Turn off" from the notification itself. Upgrade to full alerts when they say yes to our prompt.
+- Android 13 and later needs the runtime permission, so use the same post-daily moment.
+- Settings: one switch per kind in Account, the same `notification_prefs` rows the email uses, and the system settings link.
+
+**What to send (keep it small; a reminder players resent becomes an uninstall):**
+
+| Kind | When | Example |
+| --- | --- | --- |
+| `daily_ready` (replaces the email) | Once a day in the player's morning, or at the hour they usually play (learned from their run history), only if a daily is waiting | "Combine #128 and Link #46 are ready. Today's Link: Flax fibre → Molybdenite." |
+| `daily_streak` | Evening, only if they have a streak and haven't played | "Keep your 6-day streak: today's daily closes at midnight." |
+| `run_rescued` (optional) | After a deploy rescues an in-flight run (T-0313) | "Your run was saved and scored." |
+
+- At most one push a day by default.
+- Only public puzzle facts go in the text (start, goal, number), never answers.
+- Tapping opens the right screen through a deep link (`/combine?mode=daily`, `/link`).
+
+**Server work:**
+
+- A `push_tokens` table: user id, Expo push token, platform, app version, created, last seen and revoked.
+- Endpoints: `POST` and `DELETE /api/account/push-token`.
+- The hourly reminder job picks one channel per player: push if they have a live token and push is on, otherwise email if they've opted in. Make the send log unique on `(user, kind, day)` **across channels**, so nobody gets both.
+- Send in batches of 100 through the Expo push API (free; 600 notifications a second per project). Check push receipts afterwards, and revoke tokens that come back `DeviceNotRegistered`.
+- Same advisory lock, same dry-run and audience switches (`DAILY_REMINDER_*`), extended with `DAILY_REMINDER_PUSH_ENABLED`.
+- **Admin preview**, per the ways-of-working doc: `/admin/notifications` shows each kind's title and body as it would render on iOS and Android, with a "send a test push to my devices" button.
+- Update `09_12_2026-DAILY_NOTIFICATIONS.md` and the notification-kind registry.
+
+**Cost:** none. The Expo push service is free, and APNs and FCM underneath it are free.
+
+### 10b. Payments: Patron with the fewest taps
+
+Patron (monthly or yearly; perks on `/pricing`: early access, extra collections, deeper stats, a badge) is the product. **No price is set yet.** The examples below use $4.99 a month and $39.99 a year only to show the fees.
+
+#### The flow on each platform
+
+| Platform | What the player does | Taps |
+| --- | --- | --- |
+| iPhone and iPad | Tap "Become a Patron", then the App Store sheet, then Face ID | **2** |
+| Android | Tap "Become a Patron", then the Play sheet, then fingerprint | **2** |
+| Web | Tap the Apple Pay or Google Pay button (Stripe Express Checkout Element, on our page with no redirect), then confirm on the device | **2** |
+| Web, no wallet | Stripe Link autofills a saved card, or the player types one in Stripe's embedded form | 3 or more |
+
+Design rules:
+
+- **No sign-in needed to pay.** The purchase attaches to the player's account, anonymous or not (section 5a), so it's safe from the first tap.
+- RevenueCat's app user id is the Better Auth user id from launch, so upgrading the account never orphans a purchase. Straight after buying, prompt "Save your Patron perks" (Apple, Google or passkey in one tap), so a lost phone doesn't lose the perks. Store restores still work as a backstop.
+- **Restore purchases** in Account (Apple requires it).
+- Manage or cancel: native goes to the store's subscription page; web goes to the Stripe customer portal.
+- **One entitlement:** RevenueCat tracks App Store, Play and Stripe purchases against the Better Auth user id. `apps/server` checks entitlements against RevenueCat's API and its webhooks, cached in a `entitlements` table. The app only hides what the server already blocks.
+- Admin: `/admin/patrons` lists entitlements, and the Patron receipt email gets a preview in `/admin/email`.
+
+#### What it costs
+
+| Service | Price | Notes |
+| --- | --- | --- |
+| Apple App Store | **15%** of each sale under the Small Business Program (under $1M a year in proceeds); otherwise 30% (15% after a subscriber's first year) | Apple collects and pays sales tax and VAT for us. |
+| Google Play | **15%** on auto-renewing subscriptions from day one | Google handles tax. |
+| RevenueCat | **Free until $2,500 a month in tracked revenue**, then 1% of tracked revenue (measured before store fees) | Saves building receipt checks, store webhooks and cross-platform syncing ourselves. Worth it. |
+| Stripe (web) | US: **2.9% + 30¢** per card payment, plus 1.5% for international cards and 1% if currency converts. Billing (subscriptions) adds about **0.7%**. Apple Pay, Google Pay and Link cost nothing extra. | Rates vary by country; check Stripe's page for ours. Stripe does **not** handle sales tax or VAT unless we add Stripe Tax or Managed Payments (merchant of record, extra fee). |
+| US iOS link-out to web checkout | Apple can't currently take a commission on US purchases made through an external link (court order). Apple has asked a court to allow 5% for small businesses; undecided. | It saves about 12% per US sale, but adds steps: leave the app, pay in the browser, come back. Not the fewest-taps path. Revisit once the rate is settled. |
+
+Worked example per sale, before tax and RevenueCat's 1%:
+
+| | $4.99 monthly | $39.99 yearly |
+| --- | --- | --- |
+| App Store or Play (15%) | we keep **$4.24** | we keep **$33.99** |
+| Stripe, US card (2.9% + 30¢ + 0.7%) | we keep **$4.51** | we keep **$38.25** |
+
+Takeaways:
+
+- The stores cost about 5 percentage points more than Stripe on the monthly plan and about 10 more on the yearly one, but they convert better on phones (two taps, saved payment, no form).
+- Push yearly plans: the fixed 30¢ matters less, and yearly is easier for players.
+- Once revenue passes $2,500 a month, RevenueCat takes 1% (about 5¢ on the monthly plan).
+
+**Is paid worth it?** RevenueCat costs nothing until revenue is real, and saves weeks of fiddly receipt and webhook work per store, so yes. Stripe is pay-as-you-go with no monthly fee, so yes. A merchant of record (Stripe Managed Payments, or Paddle or Lemon Squeezy at roughly 5% + 50¢) is worth it only if handling sales tax and VAT ourselves becomes a burden. The stores already do it for native sales.
+
+### 10c. Release
+
+- Apple developer account (**$99 a year**) and Google Play Console (**$25 once**); confirm before buying.
+- Store listings and screenshots from Maestro.
+- Privacy labels, updated for attestation, push tokens and purchases (D10).
+- TestFlight and Play internal testing with the playtesters, then a staged rollout.
+- Don't opt into the kids category ("no child data" stands).
+
+---
+
+## 11. Hardening against reverse engineering and tampering
+
+### What's worth protecting, and from whom
+
+| Asset | Threat |
+| --- | --- |
+| The knowledge graph and its sourced evidence (the real product) | Bulk scraping by people or AI agents, and cloned apps built on the content |
+| Leaderboards and daily results | Bots and tampered clients submitting fake runs |
+| The Combine design and code | Decompiled and cloned, now faster with LLM-assisted tools |
+| Paid perks (later) | Entitlement bypass |
+
+### The honest limit
+
+Anything shipped to a device can be read. **Hermes bytecode is a speed feature, not protection.** Open-source decompilers cover every Hermes bytecode version, and the JS-to-native bridge can be hooked. Obfuscation raises the cost of copying but doesn't prevent it. The goal is to make copying and cheating expensive, detect it, and **keep the valuable decisions on the server**.
+
+### Finding from this investigation
+
+The Combine theme bundle sent to the browser (`serialiseBundle`) holds **every recipe in the theme**. For the Everything theme that is much of the graph's recipe layer, and it means a daily's core list can be solved on the client.
+
+- The server still checks every run by replay, so leaderboards hold.
+- But the bundle is the easiest thing to scrape, and it bends the spirit of "daily answers stay on the server".
+- Options, in rising cost:
+  1. Send recipes as opaque per-session ids, with names resolved only for items the player has found.
+  2. Send only the recipes reachable from the current deal and expand them as the run goes (the dealer already tracks reachability).
+  3. Resolve combines on the server, which adds round-trip latency to every move.
+- Recommend option 2 for the daily, and option 1 or 2 for endless. Make it a pm task in Phase 3, with an `ENGINE_VERSION` review.
+
+### The layers, cheapest and most effective first
+
+1. **The server decides** (have it; keep it).
+   - Replay every run with the shared engine.
+   - Keep daily answers server-side; one neighbourhood per response; entitlements on the server; `live` content only.
+   - Apply the same rule to every new endpoint: return only what the screen needs (a checklist item in the ways-of-working doc).
+2. **API abuse controls.**
+   - Move rate limits from memory to Postgres, as CLAUDE.md requires before replicas exist anyway.
+   - Add per-account and per-device quotas on content endpoints (`view`, `items`, `search`, `evidence`).
+   - Log scraping patterns: enumeration of sequential codes, high fan-out.
+   - Use **canary items** (`is_canary`) as honeytokens. They already appear only in API responses, so a canary showing up in someone else's product proves a scrape. Seed per-account or per-day variants to trace the source.
+3. **Prove the request comes from our real app.**
+   - **Native:** App Attest (iOS) and Play Integrity (Android) through Expo's `@expo/app-integrity`. Attest a hardware-backed key once per device, then sign sensitive requests (run finish, leaderboard submit, sign-in, purchases); `apps/server` verifies them.
+     - It's **alpha** in Expo's docs, so wrap it behind our own interface.
+     - The attestation services are rate-limited, so roll out in stages.
+     - Start in "log only" mode, then require it for leaderboard eligibility. Never block guest play on it.
+   - **Web:** Cloudflare Turnstile on sign-in and on run finish for leaderboard submits; Cloudflare bot management on the content APIs.
+4. **Runtime protection on the device.**
+   - freeRASP (Talsec, free tier) detects root and jailbreak, hooking frameworks (Frida), debuggers, emulators, tampering and repackaging.
+   - **Report to the server; don't crash.** Flag the session so its scores are held for review. Crashing just tells attackers where to patch.
+5. **Make the shipped code harder to read.**
+   - Obfuscate **before** Hermes compiles: a Metro transformer running `javascript-obfuscator` on `packages/core` and the controller only (string encoding, control-flow flattening). Whole-app obfuscation hurts startup and debugging. Do the same for the web build.
+   - Android: R8/ProGuard with minification and resource shrinking. iOS: strip symbols.
+   - **No public source maps.** Upload them privately to the error tracker only.
+   - No secrets in the bundle: `EXPO_PUBLIC_*` values are public by definition.
+   - Admin code is web-only, so it's never in the native binary. Consider serving it from a separate admin host so its JS never reaches players.
+   - Commercial obfuscation (Jscrambler and similar, with anti-debugging and polymorphic code aimed at LLM-assisted analysis) only if D9 says so.
+6. **Network.**
+   - TLS everywhere through Cloudflare.
+   - Certificate pinning (e.g. `react-native-ssl-public-key-pinning`) only with **backup pins at the CA level**, because Cloudflare rotates edge certificates and a wrong pin bricks the app. It's optional; attestation covers most of the same risk.
+7. **Watermarking and detection.**
+   - Per-account canaries (above) and subtle per-build markers in the app.
+   - Watch the app stores and the web for clones.
+8. **Legal.**
+   - Terms of service that forbid scraping, reverse engineering and automated play; copyright notices on content.
+   - Store takedown requests for cloned apps, and DMCA notices.
+   - Keep blocking AI training crawlers (already in `robots.ts`).
+
+### What the hardening tools cost
+
+| Tool | Layer | Price |
+| --- | --- | --- |
+| Server replay, quotas, canaries, Postgres rate limits | 1, 2 | Free (our own code) |
+| Apple App Attest and Google Play Integrity, through `@expo/app-integrity` | 3 | Free. Play Integrity has a daily request quota we can ask Google to raise. |
+| Cloudflare Turnstile | 3 | Free (up to 20 widgets on the free plan) |
+| Cloudflare Bot Fight Mode / Super Bot Fight Mode | 2 | Free plan / included in Cloudflare Pro (about $20–25 a month) |
+| Cloudflare Bot Management (per-request bot scores) | 2 | Enterprise only, by quote. Not needed now. |
+| freeRASP (Talsec) | 4 | **Free**, under a fair-use policy, up to about 100,000 downloads, no support promise |
+| Talsec RASP+ Starter / Full App Safety Suite Starter | 4, 5 | **€284 / €648 a month** (up to 10k downloads); Business plans by quote |
+| `javascript-obfuscator` (Metro transformer) | 5 | Free (open source) |
+| Jscrambler | 5 | **Quote only.** No public prices; third-party figures disagree. Free trial. |
+| R8/ProGuard, symbol stripping, private source maps | 5 | Free |
+| Certificate pinning (`react-native-ssl-public-key-pinning`) | 6 | Free (open source) |
+
+**Recommendation:** every free layer covers what Made Of needs now, for $0 a month (or about $20–25 with Cloudflare Pro). Talsec's paid tiers and Jscrambler only earn their cost if we see tampered clients or clones that the free layers miss.
+
+### Where each layer lands in the phases
+
+| Phase | Hardening work |
+| --- | --- |
+| 3 | Rate limits in Postgres, quotas, bundle minimisation, canary seeding |
+| 4 | No public source maps, obfuscation on `core`, R8 and symbol stripping, attestation in log-only mode |
+| 5 to 6 | freeRASP reporting, Turnstile on web, attestation required for leaderboard eligibility |
+| 10 | Privacy page and store labels updated (D10), terms updated |
+
+## 12. Running costs at a glance
+
+| Item | Cost |
+| --- | --- |
+| Apple developer | $99 a year |
+| Google Play Console | $25 once |
+| Expo EAS | Free $0 → Starter $19/mo + usage → Production $199/mo + usage |
+| Expo push service | Free |
+| RevenueCat | Free under $2,500/mo tracked revenue, then 1% |
+| Store fees | 15% (small business, subscriptions) |
+| Stripe | 2.9% + 30¢ (US cards) + about 0.7% Billing |
+| Hardening (recommended free set) | $0 (Cloudflare Pro optional, about $20–25/mo) |
+| Railway | As now, plus one service for Expo web |
+
+Prices were checked on 10 Dec 2026 from the sources at the end. Several come from third-party summaries, so confirm each on the vendor's page before signing up.
+
+---
+
+## 13. Effort, roughly
+
+For one developer working with Claude. These are rough sizes, not commitments.
+
+| Phase | Estimate |
+| --- | --- |
+| 1 Test hardening | 2–3 weeks |
+| 2 Workspaces, core, server split | 2–3 weeks |
+| 3 Endpoints, sign-in (anonymous, Apple, Google, passkey, code), version gate, bundle minimisation | 3–4 weeks |
+| 4 Shell plus every-platform groundwork | 2 weeks |
+| 5 Combine rebuild | 5–7 weeks |
+| 6 Link, Explore, item pages, share, account | 4–5 weeks |
+| 7 Web move and admin | 3–4 weeks |
+| 8 Push (server, local, admin preview) | 1–2 weeks |
+| 9 Payments (RevenueCat, Stripe, entitlements) | 2–3 weeks |
+| 10 Release | 1–2 weeks, plus review time |
+| Hardening (spread across phases) | 2 weeks |
+| **Total** | **about 6–9 months** |
+
+## 14. Risks
+
+- **SEO on Expo web.** Server rendering became stable only in SDK 58 (Nov 2026). Prove item pages against search-engine HTML and Lighthouse before moving `/i/*`. Keep those paths on Next until they pass.
+- **Engine drift between clients.** Mitigated by the shared core, fixtures on every client and the version gate.
+- **Audio** may not feel the same on native. Spike it early; samples are the fallback.
+- **Drag feel on Android.** Use gesture-handler and Reanimated on the UI thread, and test on a low-end device from day one.
+- **Alpha dependencies:** `@expo/app-integrity`, and DOM components for admin. Wrap both behind our own interfaces.
+- **App review:** payments (D4), account deletion (exists; add Apple token revoke), Sign in with Apple offered alongside Google (D5).
+- **Account merges** when an anonymous player upgrades into an email that already has an account. Test it in 1b and 1a before it ships, because a bad merge loses collections.
+- **A long double-running period.** Next and Expo serve the web side by side during Phase 7. Keep it short by moving whole paths, not single features.
+
+## 15. First steps
+
+1. Set the Patron price and perks (D4). Confirm D6 (EAS), D9 (hardening spend) and D10 (privacy page).
+2. File Phase 1 (1a to 1e) under a parent "Universal app" task. Start with 1a and 1c.
+3. Spike in parallel, each time-boxed to a few days and thrown away afterwards:
+   - Expo web server rendering of one item page, compared with Next's HTML;
+   - `react-native-audio-api` running the Combine synth on a mid-range Android;
+   - a gesture-handler drag on a 6×6 board.
+
+---
+
+## Sources
+
+- Expo Router: [static rendering](https://docs.expo.dev/router/web/static-rendering/), [server rendering](https://docs.expo.dev/router/web/server-rendering/), [SDK 58 router post](https://expo.dev/blog/expo-router-sdk-58-even-more-native), [v55 post](https://expo.dev/blog/expo-router-v55-more-native-navigation-more-powerful-web), [API routes](https://docs.expo.dev/router/web/api-routes/), [expo-server](https://docs.expo.dev/versions/latest/sdk/server/), [server components (preview)](https://docs.expo.dev/guides/server-components/)
+- DOM components: [guide](https://docs.expo.dev/guides/dom-components/), [Expo blog](https://expo.dev/blog/the-magic-of-expo-dom-components)
+- Attestation: [`@expo/app-integrity` docs](https://docs.expo.dev/versions/latest/sdk/app-integrity/), [Expo blog](https://expo.dev/blog/expo-app-integrity), [community `expo-app-integrity`](https://www.npmjs.com/package/expo-app-integrity)
+- Runtime protection: [freeRASP for React Native](https://www.Github.com/talsec/Free-RASP-ReactNative)
+- Hermes isn't protection: [Safeguard](https://safeguard.sh/resources/blog/react-native-hermes-bytecode-is-not-protection), [hermes-decomp (Symbiotic)](https://symbioticsec.ai/blog/we-built-a-decompiler-for-react-native-apps-heres-how-we-tested-it-at-insomnihack), [OWASP M7 overview](https://dev.to/bariskandemir/owasp-mobile-top-10-m7-insufficient-binary-protections-21j7)
+- RN hardening guides (vendor blogs, read with care): [Jscrambler](https://blog.jscrambler.com/securing-react-native-applications/), [OneUptime](https://oneuptime.com/blog/post/2026-01-15-react-native-prevent-reverse-engineering/view), [JS bridge hooking](https://www.iqcrafter.com/blog/securing-react-native-apps-against-reverse-engineering)
+- Sign-in: [Better Auth anonymous plugin](https://www.better-auth.com/docs/plugins/anonymous), [passkey plugin](https://www.better-auth.com/docs/plugins/passkey), [email OTP plugin](https://www.better-auth.com/docs/plugins/email-otp), [Expo integration](https://www.better-auth.com/docs/integrations/expo), [Apple App Review 4.8 (login services)](https://developer.apple.com/app-store/review/guidelines/#login-services), [Apple private email relay](https://developer.apple.com/help/account/configure-app-capabilities/configure-private-email-relay-service/)
+- Payments: [RevenueCat pricing](https://www.revenuecat.com/pricing), [Apple Small Business Program](https://developer.apple.com/app-store/small-business-program/), [Google Play service fees](https://support.google.com/googleplay/android-developer/answer/112622), [Stripe pricing](https://stripe.com/pricing), [US link-out ruling (RevenueCat)](https://www.revenuecat.com/blog/growth/apple-anti-steering-ruling-monetization-strategy), [Apple's proposed link-out rates (AppleInsider)](https://appleinsider.com/articles/26/08/13/apples-latest-commission-rates-for-external-app-store-purchases-havent-satisfied-epic)
+- Expo: [pricing](https://expo.dev/pricing), [push FAQ (free, 600/s)](https://docs.expo.dev/push-notifications/faq/), [sending notifications](https://docs.expo.dev/push-notifications/sending-notifications)
+- Hardening prices: [Talsec plans](https://www.talsec.app/plans-comparison), [Talsec starter](https://www.talsec.app/starter), [freeRASP vs RASP+](https://docs.talsec.app/freerasp/features-and-pricing-plans/the-key-differences-freerasp-vs.-rasp+), [Jscrambler pricing is quote-based](https://www.scriptmonitoring.com/blog/jscrambler-pricing/), [Turnstile plans](https://developers.cloudflare.com/turnstile/plans), [Cloudflare bots on Pro](https://developers.cloudflare.com/bots/plans/pro), [Bot Management (Enterprise)](https://developers.cloudflare.com/bots/plans/biz-and-ent/)
+- AI-era cloning (vendor or opinion): [Jscrambler LLM-resilient protection](https://jscrambler.com/llm-resilient-code-protection/), [make cloning expensive](https://dev.to/rishabh_singh_e8cb1a6d2e9/stop-trying-to-hide-your-code-make-cloning-too-expensive-instead-for-reverse-engineering-46h9), [Anubis proof-of-work](https://en.wikipedia.org/wiki/Anubis_(software))
