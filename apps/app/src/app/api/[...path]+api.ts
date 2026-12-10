@@ -15,6 +15,10 @@ async function forward(req: Request): Promise<Response> {
     const v = req.headers.get(name);
     if (v) headers.set(name, v);
   }
+  // Native clients also send their cookies as x-cookie, since a hand-set
+  // Cookie header can be dropped on the device (see src/lib/cookies.ts).
+  const xCookie = req.headers.get('x-cookie');
+  if (xCookie && !headers.get('cookie')) headers.set('cookie', xCookie);
   // Combine's per-move endpoint is dev-gated on the server (T-0528). The
   // proxy holds the key (DEV_LOGIN_KEY in Metro's env), so it never reaches
   // the bundle, and adds it for that one route only (T-0547).

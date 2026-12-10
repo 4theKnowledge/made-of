@@ -103,7 +103,13 @@ export async function apiFetch(url: string, init: RequestInit = {}): Promise<Res
   if (!native) return fetch(url, { ...init, credentials: 'include' });
   const headers = new Headers(init.headers);
   const cookie = cookieHeader();
-  if (cookie) headers.set('cookie', cookie);
+  if (cookie) {
+    headers.set('cookie', cookie);
+    // Some native fetch implementations drop a hand-set Cookie header (it's a
+    // forbidden header in the Fetch spec). The dev proxy turns this back into
+    // a Cookie header; the API server will read it directly in Phase 3.
+    headers.set('x-cookie', cookie);
+  }
   const res = await fetch(url, { ...init, headers, credentials: 'omit' });
   remember(res);
   return res;
