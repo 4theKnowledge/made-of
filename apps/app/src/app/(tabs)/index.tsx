@@ -31,12 +31,12 @@ export default function PlayScreen() {
           <>
             <View style={styles.today}>
               <View style={styles.end}>
-                <ItemTile name={today.data.start.name} tier={today.data.start.tier} symbol={today.data.start.symbol} size="md" />
+                <ItemTile name={today.data.start.name} tier={today.data.start.tier} symbol={today.data.start.symbol} kind={today.data.start.kind} size="md" />
                 <Text style={styles.endName} numberOfLines={2}>{cap(today.data.start.name)}</Text>
               </View>
               <Text style={[styles.arrow, { color: c.muted }]}>→</Text>
               <View style={styles.end}>
-                <ItemTile name={today.data.goal.name} tier={today.data.goal.tier} symbol={today.data.goal.symbol} size="md" />
+                <ItemTile name={today.data.goal.name} tier={today.data.goal.tier} symbol={today.data.goal.symbol} kind={today.data.goal.kind} size="md" />
                 <Text style={styles.endName} numberOfLines={2}>{cap(today.data.goal.name)}</Text>
               </View>
             </View>

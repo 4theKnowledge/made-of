@@ -36,7 +36,7 @@ export default function ItemScreen() {
       ) : (
         <>
           <View style={styles.hero}>
-            <ItemTile name={v.item.name} tier={v.item.tier} symbol={v.item.symbol} size="lg" />
+            <ItemTile name={v.item.name} tier={v.item.tier} symbol={v.item.symbol} kind={v.item.kind} size="lg" />
             <View style={{ flexShrink: 1, gap: 4 }}>
               <Text variant="title">{v.item.name}</Text>
               <Text variant="kicker" style={{ color: c.tierText[v.item.tier] }}>
@@ -91,6 +91,7 @@ function Groups({ title, edges, dir }: { title: string; edges: ExploreEdge[]; di
                 key={e.linkCode}
                 name={e.item.name}
                 tier={e.item.tier}
+                kind={e.item.kind}
                 symbol={e.item.symbol}
                 onPress={() => router.push({ pathname: '/item/[code]', params: { code: e.item.code } })}
               />

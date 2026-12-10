@@ -66,6 +66,7 @@ export default function ExploreScreen() {
               key={r.code}
               name={r.name}
               tier={r.tier}
+              kind={r.kind}
               symbol={r.symbol}
               onPress={() => router.push({ pathname: '/item/[code]', params: { code: r.code } })}
             />

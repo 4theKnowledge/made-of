@@ -1,0 +1,169 @@
+/**
+ * Item pictograms, read from the API the web already uses as its fallback:
+ * GET /api/pictograms/item/<name> and /api/pictograms/kind/<code>
+ * (src/contract/misc.ts). Pictograms live in the DB and admins edit them,
+ * so the app asks for them rather than bundling a snapshot that would go
+ * stale. Answers are cached in memory for the session, requests are
+ * deduped, and a tile re-renders when its answer lands.
+ *
+ * Lookup order matches the web's Pictogram.tsx: the item's own pictogram,
+ * else its kind's. (Elements with a symbol never get here: they draw the
+ * letter tile.)
+ *
+ * The markup is parsed by a small allowlist parser mirroring the web's
+ * sanitiser (src/pictograms/sanitise.ts): only the shape elements and
+ * attributes a pictogram may hold survive, and the style classes
+ * (.b .l .k .w in globals.css) become presentation props.
+ */
+import { useEffect, useSyncExternalStore } from 'react';
+
+import { TileInk } from '@/constants/theme';
+import { apiBase } from '@/lib/api';
+
+/** Inner SVG markup, `null` when there is none, `undefined` while unknown. */
+type Answer = string | null | undefined;
+
+const items = new Map<string, string | null>();
+const kinds = new Map<string, string | null>();
+const inFlight = new Map<string, Promise<void>>();
+/** Requests that failed (offline, 5xx): treated as "none" until a tile remounts. */
+const failed = new Set<string>();
+const listeners = new Set<() => void>();
+
+function subscribe(cb: () => void) {
+  listeners.add(cb);
+  return () => {
+    listeners.delete(cb);
+  };
+}
+
+function load(bucket: 'item' | 'kind', key: string) {
+  const id = `${bucket}:${key}`;
+  const cache = bucket === 'item' ? items : kinds;
+  if (cache.has(key) || inFlight.has(id)) return;
+  failed.delete(id);
+  const p = fetch(`${apiBase()}/api/pictograms/${bucket}/${encodeURIComponent(key)}`, {
+    headers: { accept: 'application/json' },
+  })
+    .then(async (res) => {
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      const { svg } = (await res.json()) as { svg: string | null };
+      cache.set(key, svg || null);
+    })
+    .catch(() => {
+      failed.add(id);
+    })
+    .finally(() => {
+      inFlight.delete(id);
+      for (const cb of listeners) cb();
+    });
+  inFlight.set(id, p);
+}
+
+function answer(bucket: 'item' | 'kind', key: string): Answer {
+  const cache = bucket === 'item' ? items : kinds;
+  if (cache.has(key)) return cache.get(key);
+  return failed.has(`${bucket}:${key}`) ? null : undefined;
+}
+
+function resolve(name: string, kind: string | undefined): Answer {
+  const own = answer('item', name);
+  if (own) return own;
+  const fallback = kind ? answer('kind', kind) : null;
+  // While the item's answer is pending, show the kind's art if we have it
+  // (as the web does); only call it "none" once both are known.
+  if (own === undefined) return fallback || undefined;
+  return fallback;
+}
+
+/**
+ * The pictogram markup for an item: a string once found, `null` when it has
+ * none (draw the letter tile), `undefined` while loading. Pass `skip` for
+ * element tiles, which never show a pictogram.
+ */
+export function usePictogram(name: string, kind: string | undefined, skip: boolean): Answer {
+  const svg = useSyncExternalStore(
+    subscribe,
+    () => (skip ? null : resolve(name, kind)),
+    () => (skip ? null : resolve(name, kind)),
+  );
+  useEffect(() => {
+    if (skip) return;
+    load('item', name);
+    if (kind) load('kind', kind);
+  }, [name, kind, skip]);
+  return svg;
+}
+
+// ---------------------------------------------------------------------------
+// Parsing
+
+export type PictoTag = 'path' | 'circle' | 'ellipse' | 'rect' | 'line' | 'polyline' | 'polygon' | 'g';
+
+export interface PictoNode {
+  tag: PictoTag;
+  props: Record<string, string | number>;
+  children: PictoNode[];
+}
+
+const TAGS = new Set<string>(['path', 'circle', 'ellipse', 'rect', 'line', 'polyline', 'polygon', 'g']);
+const ATTRS = new Set([
+  'cx', 'cy', 'r', 'rx', 'ry', 'x', 'y', 'x1', 'y1', 'x2', 'y2', 'width', 'height', 'd', 'points', 'transform',
+]);
+
+/** globals.css `.ic svg .b/.l/.k/.w`, in stylesheet order (later wins). */
+const CLASS_PROPS: [string, Record<string, string | number>][] = [
+  ['b', { fill: '#fff', stroke: TileInk, strokeWidth: 2.2, strokeLinejoin: 'round', strokeLinecap: 'round' }],
+  ['l', { fill: 'none', stroke: TileInk, strokeWidth: 2.2, strokeLinejoin: 'round', strokeLinecap: 'round' }],
+  ['k', { fill: TileInk }],
+  ['w', { fill: 'none', stroke: '#fff', strokeWidth: 2, strokeLinecap: 'round' }],
+];
+
+const parsed = new Map<string, PictoNode[]>();
+
+/** Parse pictogram inner markup into a tree, keeping only allowlisted
+ *  elements and attributes. Unknown elements are dropped with their
+ *  children. Cached per string. */
+export function parsePictogram(svg: string): PictoNode[] {
+  const hit = parsed.get(svg);
+  if (hit) return hit;
+  const root: PictoNode[] = [];
+  // Open elements; `null` marks a dropped (unknown) element, whose
+  // children are dropped too.
+  const stack: (PictoNode | null)[] = [];
+  const tagRe = /<\s*(\/?)\s*([a-zA-Z][a-zA-Z0-9-]*)\b([^>]*?)(\/?)\s*>/g;
+  let m: RegExpExecArray | null;
+  while ((m = tagRe.exec(svg)) !== null) {
+    const [, closing, rawTag, rest, selfClosing] = m;
+    if (closing) {
+      stack.pop();
+      continue;
+    }
+    const tag = rawTag.toLowerCase();
+    const parent = stack.length ? stack[stack.length - 1] : undefined;
+    const keep = TAGS.has(tag) && parent !== null;
+    let node: PictoNode | null = null;
+    if (keep) {
+      node = { tag: tag as PictoTag, props: attrsToProps(rest), children: [] };
+      (parent ? parent.children : root).push(node);
+    }
+    if (!selfClosing) stack.push(node);
+  }
+  parsed.set(svg, root);
+  return root;
+}
+
+function attrsToProps(rest: string): Record<string, string | number> {
+  const props: Record<string, string | number> = {};
+  const classes: string[] = [];
+  const attrRe = /([a-zA-Z_:][a-zA-Z0-9_.:-]*)\s*=\s*("([^"]*)"|'([^']*)')/g;
+  let a: RegExpExecArray | null;
+  while ((a = attrRe.exec(rest)) !== null) {
+    const name = a[1].toLowerCase();
+    const value = a[3] ?? a[4] ?? '';
+    if (name === 'class') classes.push(...value.split(/\s+/));
+    else if (ATTRS.has(name) && !/url\s*\(|data:|javascript:/i.test(value)) props[name] = value;
+  }
+  for (const [cls, style] of CLASS_PROPS) if (classes.includes(cls)) Object.assign(props, style);
+  return props;
+}

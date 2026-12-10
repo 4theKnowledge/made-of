@@ -37,3 +37,4 @@ npx expo lint
 - `src/components/`: text, tiles, cards, the screen frame, and the tab bars (`app-tabs.tsx` native, `app-tabs.web.tsx` web header).
 - `src/constants/theme.ts`: tokens copied from the web's `globals.css`. Keep them in step until the shared ui package exists.
 - `src/lib/api.ts`: the read-only API client. Its types mirror `src/contract` at the repo root.
+- `src/lib/pictograms.ts`: item tiles draw the web's 32x32 pictograms with `react-native-svg`. They come from the API (`/api/pictograms/item/<name>`, then `/api/pictograms/kind/<code>`) and are cached in memory, not bundled, because admins edit them in the DB. The markup goes through a small allowlist parser that mirrors the web's sanitiser.
