@@ -309,6 +309,31 @@ describe("POST /api/link/freeplay/start", () => {
     expect((await post("/api/link/freeplay/start", { start: "x", goal: "y" })).status).toBe(400);
   });
 
+  it("refuses a closed hub at either end with 400 closed_hub, on start and on every route (T-0556)", async () => {
+    const hub = codeOf([...live.closed].find((id) => live.snapshot.nodes.get(id)!.tier !== "F")!);
+    for (const pair of [
+      { start: hub, goal: puzzle.goal },
+      { start: puzzle.start, goal: hub },
+    ]) {
+      const res = await post("/api/link/freeplay/start", pair);
+      expect(res.status).toBe(400);
+      expect(await res.json()).toEqual({ ok: false, error: "closed_hub" });
+      const hint = await post("/api/link/hint", { from: pair.start, free: pair });
+      expect(hint.status).toBe(400);
+      expect(await hint.json()).toEqual({ error: "closed_hub" });
+    }
+  });
+
+  it("hints walk a free pair to the goal in exactly par, and the give-up route is par long (T-0556)", async () => {
+    const start = await (await post("/api/link/freeplay/start", { start: puzzle.start, goal: puzzle.goal })).json();
+    const path = await solve({ free: true });
+    expect(path.length - 1).toBe((start as { par: number }).par);
+    const steps = ((await (await post("/api/link/giveup", { free: { start: puzzle.start, goal: puzzle.goal } })).json()) as {
+      steps: unknown[];
+    }).steps;
+    expect(steps.length - 1).toBe((start as { par: number }).par);
+  });
+
   it("free-play errors on the move route", async () => {
     const res = await post("/api/link/move", { from: puzzle.start, to: puzzle.goal, free: { start: "x", goal: puzzle.goal } });
     expect(res.status).toBe(400);

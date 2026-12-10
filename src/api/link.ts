@@ -15,7 +15,14 @@ import { sql } from "drizzle-orm";
 import { isDayKey } from "@made-of/core/combine/daily-window";
 import { getDb } from "@/db/client";
 import { isValidCode } from "@/graph/codes";
-import { bfsOpen, freeplayPar, isLegalMove, nextHint, shortestPathClosed } from "@/graph/link";
+import {
+  bfsOpen,
+  freeplayPair,
+  isLegalMove,
+  linkClosed,
+  nextHint,
+  shortestPathClosed,
+} from "@/graph/link";
 import {
   dailyPuzzleFor,
   linkDayFor,
@@ -49,8 +56,9 @@ function card(live: LiveSnapshot, node: GraphNode) {
   };
 }
 
-/** One item's neighbours, hubs flagged closed (the goal never is). */
-function neighboursOf(live: LiveSnapshot, node: GraphNode, goalId: string) {
+/** One item's neighbours, flagged closed under the puzzle's rule
+ *  (`linkClosed`: hubs are, the puzzle's ends never). */
+function neighboursOf(live: LiveSnapshot, node: GraphNode, rule: Set<string>, goalId: string) {
   return node.neighbours.map((nbId) => {
     const nb = live.snapshot.nodes.get(nbId)!;
     return {
@@ -59,7 +67,7 @@ function neighboursOf(live: LiveSnapshot, node: GraphNode, goalId: string) {
       tier: nb.tier,
       kind: nb.kind,
       symbol: nb.symbol,
-      closed: live.closed.has(nbId) && nbId !== goalId,
+      closed: rule.has(nbId),
       isGoal: nbId === goalId,
     };
   });
@@ -115,18 +123,16 @@ export function linkMoveHandler(req: Request): Promise<Response> {
     const puzzle = await resolvePuzzle(live, body);
     if (!puzzle.ok) return json({ error: puzzle.error }, puzzle.status);
 
-    if (live.closed.has(toId) && toId !== puzzle.goalId) {
+    // One closed-hub rule for moves, delta, hints, give-up and par (T-0556).
+    const rule = linkClosed(live.closed, puzzle.startId, puzzle.goalId);
+    if (rule.has(toId)) {
       return json({
         ok: false,
         reason: "closed",
         name: live.snapshot.nodes.get(toId)?.name ?? toId,
       });
     }
-    // The goal may be a closed hub (free play allows hub endpoints); it
-    // was refused above as "closed" only when it isn't the goal.
-    const moveClosed = new Set(live.closed);
-    moveClosed.delete(puzzle.goalId);
-    if (!isLegalMove(live.snapshot, moveClosed, fromId, toId)) {
+    if (!isLegalMove(live.snapshot, rule, fromId, toId)) {
       return json({ ok: false, reason: "not_adjacent" });
     }
 
@@ -136,13 +142,7 @@ export function linkMoveHandler(req: Request): Promise<Response> {
       if (uid) await tallyMove(uid, puzzle.day);
     }
 
-    // Delta uses the daily CLOSED set so hub nodes stay un-walkable except as
-    // endpoints. For free play that lets the player feel closed-hub traps the
-    // same way daily does — the only extra freedom is that start/goal
-    // themselves may be hubs.
-    const effectiveClosed = new Set(live.closed);
-    effectiveClosed.delete(puzzle.goalId);
-    const distToGoal = bfsOpen(live.snapshot, puzzle.goalId, effectiveClosed);
+    const distToGoal = bfsOpen(live.snapshot, puzzle.goalId, rule);
     const dBefore = distToGoal.get(fromId) ?? Infinity;
     const dAfter = distToGoal.get(toId) ?? Infinity;
     const delta = dAfter < dBefore ? "closer" : dAfter === dBefore ? "same" : "further";
@@ -153,7 +153,7 @@ export function linkMoveHandler(req: Request): Promise<Response> {
       done: toId === puzzle.goalId,
       delta,
       arrived: card(live, node),
-      neighbours: neighboursOf(live, node, puzzle.goalId),
+      neighbours: neighboursOf(live, node, rule, puzzle.goalId),
     });
   });
 }
@@ -173,7 +173,8 @@ export function linkHintHandler(req: Request): Promise<Response> {
     const puzzle = await resolvePuzzle(live, body);
     if (!puzzle.ok) return json({ error: puzzle.error }, puzzle.status);
 
-    const hintId = nextHint(live.snapshot, live.closed, fromNode.id, puzzle.goalId);
+    const rule = linkClosed(live.closed, puzzle.startId, puzzle.goalId);
+    const hintId = nextHint(live.snapshot, rule, fromNode.id, puzzle.goalId);
     if (!hintId) return json({ hint: null });
 
     // Signed-in daily: hints count toward the result (T-0471).
@@ -228,7 +229,12 @@ export function linkNeighboursHandler(req: Request): Promise<Response> {
     if (!puzzle.ok) return json({ error: puzzle.error }, puzzle.status);
     return json({
       arrived: card(live, node),
-      neighbours: neighboursOf(live, node, puzzle.goalId),
+      neighbours: neighboursOf(
+        live,
+        node,
+        linkClosed(live.closed, puzzle.startId, puzzle.goalId),
+        puzzle.goalId,
+      ),
     });
   });
 }
@@ -252,11 +258,8 @@ export function linkGiveUpHandler(req: Request): Promise<Response> {
       if (uid) await recordGiveUp(uid, puzzle.day, puzzle.par);
     }
 
-    // Allow start/goal through CLOSED so free-play's hub endpoints work.
-    const effectiveClosed = new Set(live.closed);
-    effectiveClosed.delete(puzzle.startId);
-    effectiveClosed.delete(puzzle.goalId);
-    const path = shortestPathClosed(live.snapshot, effectiveClosed, puzzle.startId, puzzle.goalId);
+    const rule = linkClosed(live.closed, puzzle.startId, puzzle.goalId);
+    const path = shortestPathClosed(live.snapshot, rule, puzzle.startId, puzzle.goalId);
     if (!path) return json({ steps: [] });
 
     const steps = path.map((p) => ({
@@ -273,9 +276,15 @@ export function linkGiveUpHandler(req: Request): Promise<Response> {
  * returns: { ok, par, start, goal } | { ok: false, error }
  *
  * Validates a free-play pair before the client starts a game. Rejects:
- * - same start and goal (nothing to solve)
- * - either side unknown
- * - no path exists under the established/strong confidence filter
+ * - same start and goal (nothing to solve): 422 same_item
+ * - either side unknown: 404 not_found
+ * - either side a closed hub, which normal play can never stand on:
+ *   400 closed_hub (T-0556)
+ * - no path exists under the established/strong confidence filter: 422
+ *   no_path
+ *
+ * Par is the daily's (`freeplayPair`): what the hints walk and "show the
+ * way" shows, under the same closed-hub rule as every other route.
  *
  * The response contains par and the full item details for both ends, so the
  * client can seed its board without a second round-trip.
@@ -291,13 +300,14 @@ export function linkFreeplayStartHandler(req: Request): Promise<Response> {
     const startNode = live.nodeByCode(body.start);
     const goalNode = live.nodeByCode(body.goal);
     if (!startNode || !goalNode) return json({ ok: false, error: "not_found" }, 404);
-    if (startNode.id === goalNode.id) return json({ ok: false, error: "same_item" }, 422);
-    const par = freeplayPar(live.snapshot, startNode.id, goalNode.id, live.closed);
-    if (par === null) return json({ ok: false, error: "no_path" }, 422);
+    const check = freeplayPair(live.snapshot, live.closed, startNode.id, goalNode.id);
+    if (!check.ok) {
+      return json({ ok: false, error: check.error }, check.error === "closed_hub" ? 400 : 422);
+    }
 
     return json({
       ok: true,
-      par,
+      par: check.par,
       start: card(live, startNode),
       goal: card(live, goalNode),
     });

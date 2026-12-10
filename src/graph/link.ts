@@ -190,8 +190,8 @@ export function isLegalMove(
 
 /**
  * Check a finished Link path (T-0471): it starts at the start, ends at the
- * goal, and every step is a direct link to an open item. The goal may be a
- * closed hub, the same rule the move route uses. Returns the number of
+ * goal, and every step is a direct link to an open item, under the same
+ * `linkClosed` rule the move route uses. Returns the number of
  * moves, or null if the path isn't a real solution. Revisiting items is
  * allowed: the path is the player's final route, after any undos.
  */
@@ -205,8 +205,7 @@ export function checkLinkPath(
   if (path.length < 2 || path[0] !== startId || path[path.length - 1] !== goalId) {
     return null;
   }
-  const open = new Set(closed);
-  open.delete(goalId);
+  const open = linkClosed(closed, startId, goalId);
   for (let i = 1; i < path.length; i++) {
     if (!isLegalMove(snap, open, path[i - 1], path[i])) return null;
   }
@@ -312,34 +311,65 @@ export function bfsOpenFiltered(
 }
 
 /**
- * Does a path exist from `startId` to `goalId` using only established/strong
- * links, respecting the daily CLOSED set? Returns null if not. On success,
- * returns the par (shortest distance) along the filtered graph.
- *
- * Used by Free Play to reject unsolvable or dubious start/goal pairs before
- * the game begins. The CLOSED set is applied to intermediate nodes but not
- * to start or goal: the player can start on a hub and finish on one.
+ * The one closed-hub rule every Link route plays by (T-0556): every closed
+ * hub blocks every step, except the puzzle's own two ends. A generated daily
+ * never puts a hub at either end and free play refuses one
+ * (`freeplayPair`), so in practice this is the CLOSED set as it stands; the
+ * ends are opened only so an admin-set daily on a hub still plays. Par,
+ * moves, the closer/further delta, hints, "show the way" and the finish
+ * check all use this, so par is always the length of the route the hints
+ * walk and the give-up shows.
  */
+export function linkClosed(
+  closed: Set<string>,
+  startId: string,
+  goalId: string,
+): Set<string> {
+  if (!closed.has(startId) && !closed.has(goalId)) return closed;
+  const rule = new Set(closed);
+  rule.delete(startId);
+  rule.delete(goalId);
+  return rule;
+}
+
+export type FreeplayPairError = "not_found" | "same_item" | "closed_hub" | "no_path";
+
+/**
+ * Check a free-play pair and work out its par (T-0501, T-0556).
+ *
+ * - Neither end may be a closed hub: normal play can never stand on one, so
+ *   free play can't start or finish there either (`closed_hub`).
+ * - Some route must use only established/strong links, so a pair isn't held
+ *   together by a debated claim alone (`no_path`).
+ * - Par is the daily's: the shortest route over every link, hubs closed.
+ *   It's what the hints walk and "show the way" shows, so a player who
+ *   follows them always lands on par.
+ */
+export function freeplayPair(
+  snap: Snapshot,
+  closed: Set<string>,
+  startId: string,
+  goalId: string,
+): { ok: true; par: number } | { ok: false; error: FreeplayPairError } {
+  if (!snap.nodes.has(startId) || !snap.nodes.has(goalId)) {
+    return { ok: false, error: "not_found" };
+  }
+  if (startId === goalId) return { ok: false, error: "same_item" };
+  if (closed.has(startId) || closed.has(goalId)) return { ok: false, error: "closed_hub" };
+  if (!bfsOpenFiltered(snap, startId, closed, FREEPLAY_ALLOWED_CONFIDENCE).has(goalId)) {
+    return { ok: false, error: "no_path" };
+  }
+  const par = bfsOpen(snap, startId, closed).get(goalId);
+  return par === undefined ? { ok: false, error: "no_path" } : { ok: true, par };
+}
+
+/** `freeplayPair`'s par, or null when the pair can't be played. */
 export function freeplayPar(
   snap: Snapshot,
   startId: string,
   goalId: string,
   closed: Set<string>,
 ): number | null {
-  if (!snap.nodes.has(startId) || !snap.nodes.has(goalId)) return null;
-  if (startId === goalId) return null;
-  // Treat start/goal as open even if the daily CLOSED set lists them, so the
-  // player can pick a hub as either endpoint. Intermediate hops still respect
-  // CLOSED.
-  const effectiveClosed = new Set(closed);
-  effectiveClosed.delete(startId);
-  effectiveClosed.delete(goalId);
-  const d = bfsOpenFiltered(
-    snap,
-    startId,
-    effectiveClosed,
-    FREEPLAY_ALLOWED_CONFIDENCE,
-  );
-  const par = d.get(goalId);
-  return par === undefined ? null : par;
+  const check = freeplayPair(snap, closed, startId, goalId);
+  return check.ok ? check.par : null;
 }

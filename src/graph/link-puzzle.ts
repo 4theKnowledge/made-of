@@ -1,7 +1,7 @@
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import type { LiveSnapshot } from "./live";
-import { dayNumber, freeplayPar, generatePuzzle } from "./link";
+import { dayNumber, freeplayPair, generatePuzzle } from "./link";
 import { isValidCode } from "./codes";
 import { isOpenDay } from "@made-of/core/combine/daily-window";
 import { utcDayKey } from "@made-of/core/combine/daily-window";
@@ -26,6 +26,7 @@ export interface ResolvedPuzzle {
 export type ResolveError =
   | { ok: false; status: 400; error: "bad_request" }
   | { ok: false; status: 400; error: "closed_day" }
+  | { ok: false; status: 400; error: "closed_hub" }
   | { ok: false; status: 404; error: "no_puzzle" }
   | { ok: false; status: 422; error: "no_path" };
 
@@ -106,8 +107,9 @@ export async function dailyPuzzleFor(
  * Daily mode: look up today's row in `daily_puzzles`, or generate on the fly
  * (same behaviour as the home page).
  *
- * Free play: validate both codes, then check a path exists using the
- * established/strong confidence filter. Reject unsolvable pairs with 422.
+ * Free play: validate both codes, refuse a closed hub at either end (400
+ * closed_hub), then check a path exists using the established/strong
+ * confidence filter. Reject unsolvable pairs with 422.
  * The answer path is never returned — only its length (par).
  */
 export async function resolvePuzzle(
@@ -124,16 +126,15 @@ export async function resolvePuzzle(
     if (!startNode || !goalNode) {
       return { ok: false, status: 404, error: "no_puzzle" };
     }
-    const par = freeplayPar(
-      live.snapshot,
-      startNode.id,
-      goalNode.id,
-      live.closed,
-    );
-    if (par === null) {
-      return { ok: false, status: 422, error: "no_path" };
+    // The same check /api/link/freeplay/start makes, so a client can't skip
+    // it by sending a hub pair straight to the move or hint route.
+    const check = freeplayPair(live.snapshot, live.closed, startNode.id, goalNode.id);
+    if (!check.ok) {
+      return check.error === "closed_hub"
+        ? { ok: false, status: 400, error: "closed_hub" }
+        : { ok: false, status: 422, error: "no_path" };
     }
-    return { ok: true, day: null, startId: startNode.id, goalId: goalNode.id, par };
+    return { ok: true, day: null, startId: startNode.id, goalId: goalNode.id, par: check.par };
   }
 
   const day = linkDayFor(body?.date);

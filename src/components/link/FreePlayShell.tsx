@@ -22,6 +22,8 @@ const ERRORS: Record<string, string> = {
   bad_request: "Pick a start and a goal.",
   not_found: "That item isn't in the live set yet.",
   same_item: "Pick two different things.",
+  closed_hub:
+    "Busy hubs like water and steel, and the elements, are closed in puzzles, so you can't start or finish on one. Pick something else.",
   no_path: "No path between those on well-established links. Try another pair.",
 };
 

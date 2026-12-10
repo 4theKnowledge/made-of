@@ -75,6 +75,15 @@ describe("resolvePuzzle: free play", () => {
   });
 });
 
+describe("resolvePuzzle: free play on a closed hub (T-0556)", () => {
+  it("refuses a hub at either end with 400 closed_hub, as the start route does", async () => {
+    const hub = [...live.closed].find((id) => live.snapshot.nodes.get(id)!.tier !== "F")!;
+    const bad = { ok: false, status: 400, error: "closed_hub" };
+    expect(await resolvePuzzle(live, { free: { start: code(hub), goal: code(pair.goalId) } })).toEqual(bad);
+    expect(await resolvePuzzle(live, { free: { start: code(pair.startId), goal: code(hub) } })).toEqual(bad);
+  });
+});
+
 describe("resolvePuzzle: daily", () => {
   it("refuses a day that isn't open anywhere without touching the DB", async () => {
     expect(await resolvePuzzle(live, { date: "1999-01-01" })).toEqual({

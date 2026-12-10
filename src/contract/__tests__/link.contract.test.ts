@@ -223,6 +223,37 @@ describe("Link free play", () => {
     expectError(await guest().post("/api/link/freeplay/start", { start: "x" }), 400);
   });
 
+  it("refuses a closed hub at either end with 400 closed_hub (T-0556)", async () => {
+    // Elements (tier F) are always closed hubs.
+    const { results } = expectContract("GET /api/search", await guest().get("/api/search", { q: "hydrogen" }));
+    const hub = results.find((r) => r.tier === "F")!.code;
+    for (const pair of [
+      { start: hub, goal: today.goal },
+      { start: today.start, goal: hub },
+    ]) {
+      const res = await guest().post("/api/link/freeplay/start", pair);
+      expectError(res, 400);
+      expect(res.json).toEqual({ ok: false, error: "closed_hub" });
+      const hint = await guest().post("/api/link/hint", { from: pair.start, free: pair });
+      expectError(hint, 400);
+      expect(hint.json).toEqual({ error: "closed_hub" });
+    }
+  });
+
+  it("hints walk a free pair to the goal in exactly par (T-0556)", async () => {
+    const free = { start: today.start, goal: today.goal };
+    const { par } = expectContract("POST /api/link/freeplay/start", await guest().post("/api/link/freeplay/start", free));
+    const c = guest();
+    const path = [free.start];
+    for (let i = 0; i < 40 && path.at(-1) !== free.goal; i++) {
+      const hint = expectContract("POST /api/link/hint", await c.post("/api/link/hint", { from: path.at(-1), free })).hint;
+      expect(hint).not.toBeNull();
+      path.push(hint!.code);
+    }
+    expect(path.at(-1)).toBe(free.goal);
+    expect(path.length - 1).toBe(par);
+  });
+
   it("moves and hints work against a free puzzle", async () => {
     const free = { start: today.start, goal: today.goal };
     const hint = expectContract("POST /api/link/hint", await guest().post("/api/link/hint", { from: today.start, free })).hint;
