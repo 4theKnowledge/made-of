@@ -640,6 +640,7 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 | 11 Dec 2026 | Combine's sound options were missing: no music and no effects options, only one on/off switch (my earlier call). | In progress: the web's sound menu as a sheet, with the web's music rendered to loops and every effects option (your call, reversing C30's "effects only"). | T-0557 |
 | 11 Dec 2026 | Combine's journey sheet (level and mission details) is thinner and plainer than the web's. | In progress: side by side and match. | T-0557 |
 | 11 Dec 2026 | Combine: the hold and recipe chips overflow onto the Recipes and Helpers buttons; the Helpers sheet's text overflows its cards and has no icons. | In progress. | T-0557 |
+| 11 Dec 2026 | Combine's header mode menu lacked Fast and Tutorial, theme choice and restarting a run (the web's mode sheet has them). | In progress: modes plus a Theme submenu in the title menu; Restart and End run in ⋮ More with native confirms (your call). | T-0557 |
 
 ### Waiting for you
 
