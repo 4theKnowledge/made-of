@@ -5,7 +5,6 @@
  * the pure views are in thin-view.ts.
  */
 
-import { NextResponse } from "next/server";
 import { and, eq, inArray } from "drizzle-orm";
 import { bundleForRun, isEngineVersionCurrent, type ServerMode } from "@/combine/server-engine";
 import { upgradeState, type GameState } from "@/combine/engine";
@@ -13,8 +12,7 @@ import type { ThemeBundle } from "@/combine/types";
 import { getRunForOwner } from "@/combine/run-store";
 import type { CombineRun } from "@/db/schema";
 import { scopeForRun } from "@/combine/discoveries-writer";
-import { readAnonId, type RunOwner } from "@/lib/anon-session";
-import { getSession } from "@/lib/session";
+import { requestRunOwner } from "@/api/combine/request";
 import { devHooksAllowed } from "@/lib/dev-gate";
 import { getDb, schema } from "@/db/client";
 import { getLiveSnapshot } from "@/graph/live";
@@ -49,26 +47,24 @@ export async function openThinRun(
   req: Request,
   id: string,
 ): Promise<Response | { run: CombineRun; state: GameState; bundle: ThemeBundle; userId: string | null }> {
-  if (!devHooksAllowed(req)) return new NextResponse(null, { status: 404 });
-  const session = await getSession();
-  const userId = session?.user?.id ?? null;
-  const anonId = userId ? null : await readAnonId();
-  const owner: RunOwner | null = userId ? { kind: "user", id: userId } : anonId ? { kind: "anon", id: anonId } : null;
-  if (!owner) return NextResponse.json({ error: "no identity" }, { status: 401 });
+  if (!devHooksAllowed(req)) return new Response(null, { status: 404 });
+  const owner = await requestRunOwner(req);
+  const userId = owner?.kind === "user" ? owner.id : null;
+  if (!owner) return Response.json({ error: "no identity" }, { status: 401 });
   const run = await getRunForOwner(id, owner);
-  if (!run) return NextResponse.json({ error: "run not found" }, { status: 404 });
+  if (!run) return Response.json({ error: "run not found" }, { status: 404 });
   if (run.status === "invalidated") {
-    return NextResponse.json({ error: "run not active", status: run.status, epoch: run.epoch }, { status: 409 });
+    return Response.json({ error: "run not active", status: run.status, epoch: run.epoch }, { status: 409 });
   }
   if (!isEngineVersionCurrent(run.engineVersion)) {
-    return NextResponse.json({ error: "engine version mismatch", engineVersionMismatch: true }, { status: 409 });
+    return Response.json({ error: "engine version mismatch", engineVersionMismatch: true }, { status: 409 });
   }
   let bundle: ThemeBundle;
   try {
     bundle = await cachedBundle(run.mode as ServerMode, run.theme, run.dailyKey || null);
   } catch (err) {
     console.error("[runs/thin] bundle build failed:", err);
-    return NextResponse.json({ error: "bundle unavailable" }, { status: 500 });
+    return Response.json({ error: "bundle unavailable" }, { status: 500 });
   }
   return { run, state: upgradeState(run.stateJson as unknown as GameState), bundle, userId };
 }

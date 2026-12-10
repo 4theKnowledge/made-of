@@ -30,7 +30,7 @@ vi.mock("@/lib/invites", () => ({
   checkInvite: async () => ({ ok: false, reason: "invalid" }),
   normalizeCode: (c: string) => c.trim().toUpperCase(),
 }));
-vi.mock("@/lib/anon-session", () => ({ readAnonId: async () => null }));
+vi.mock("@/lib/anon-cookie", () => ({ readAnonIdFrom: () => null }));
 
 const { POST } = await import("./route");
 

@@ -16,61 +16,19 @@
  * per-request header stores.
  */
 
-import { createHmac, randomUUID, timingSafeEqual } from "node:crypto";
+import { randomUUID } from "node:crypto";
 import { cookies } from "next/headers";
+import {
+  ANON_COOKIE_MAX_AGE_SEC,
+  ANON_COOKIE_NAME as COOKIE_NAME,
+  parseAnonCookie as parse,
+  signAnonId as sign,
+} from "./anon-cookie";
 import { getSession } from "./session";
 
-const COOKIE_NAME = "madeof_anon";
-// One year — the anon id is long-lived by design (it's how guests resume
-// across sessions). The HMAC lets us rotate secrets without invalidating
-// every cookie at once if we ever need to (ship a rotation path that
-// accepts both the old and new secret for a window).
-const COOKIE_MAX_AGE_SEC = 365 * 24 * 60 * 60;
-
-/** The signing secret. Required at runtime; the app refuses to issue
- *  anon cookies without one so we never fall back to an unsigned id.
- *  Set this in production env; dev uses a well-known default via
- *  `.env.local`. */
-function signingSecret(): string {
-  const s = process.env.COMBINE_SIGNING_SECRET;
-  if (!s || s.length < 16) {
-    throw new Error(
-      "COMBINE_SIGNING_SECRET must be set to a 16+ char value before anon sessions can be issued",
-    );
-  }
-  return s;
-}
-
-function sign(id: string): string {
-  const mac = createHmac("sha256", signingSecret()).update(id).digest();
-  return mac.toString("base64url");
-}
-
-function verify(id: string, mac: string): boolean {
-  try {
-    const expected = Buffer.from(sign(id), "base64url");
-    const given = Buffer.from(mac, "base64url");
-    if (expected.length !== given.length) return false;
-    return timingSafeEqual(expected, given);
-  } catch {
-    return false;
-  }
-}
-
-/** Parse a cookie value shaped `<uuid>.<base64url-hmac>`. Returns the
- *  uuid if the signature checks out, else null. */
-function parse(value: string | undefined): string | null {
-  if (!value) return null;
-  const dot = value.indexOf(".");
-  if (dot < 0) return null;
-  const id = value.slice(0, dot);
-  const mac = value.slice(dot + 1);
-  // Loose UUID shape check — the signature is the real guard, this just
-  // keeps garbage out of logs if someone edits the cookie by hand.
-  if (!/^[0-9a-f-]{32,36}$/i.test(id)) return null;
-  if (!verify(id, mac)) return null;
-  return id;
-}
+// The cookie's name, signing and parsing live in ./anon-cookie, framework
+// free, so apps/server can read it from a request's headers (T-0567).
+const COOKIE_MAX_AGE_SEC = ANON_COOKIE_MAX_AGE_SEC;
 
 /** Read the current request's anon id, or null if none is set. Does
  *  NOT mint a new one — use `getOrMintAnonId()` when you need identity

@@ -1,13 +1,8 @@
-import { NextResponse } from "next/server";
-import { getSession } from "@/lib/session";
-import { loadAccountStats } from "@/lib/stats/load";
+import * as handlers from "@/api/account/stats";
 
-export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
+export const dynamic = "force-dynamic";
 
-export async function GET() {
-  const session = await getSession();
-  if (!session) return new NextResponse("Unauthorized", { status: 401 });
-  const stats = await loadAccountStats(session.user.id);
-  return NextResponse.json(stats);
-}
+/** Shared with apps/server, which serves this path when SERVER_ORIGIN is
+ *  set (T-0567); see @/api/account/stats. */
+export const { GET } = handlers;

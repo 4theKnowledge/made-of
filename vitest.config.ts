@@ -44,18 +44,19 @@ const GRAPH = "src/graph/*.ts";
 /** Auth and request gating: origin lock, dev login gate, anon sessions,
  *  client IP, safe redirects, unsubscribe tokens, rate limits. */
 const AUTH =
-  "src/{middleware,lib/request-rules,lib/dev-gate,lib/auth-ip,lib/anon-session,lib/safe-next,lib/notifications/token,api/rate-limit}.ts";
+  "src/{middleware,lib/request-rules,lib/dev-gate,lib/auth-ip,lib/anon-session,lib/anon-cookie,lib/safe-next,lib/notifications/token,api/rate-limit}.ts";
 /** Leaderboard stats (Combine/Craft/Link). Counted in the global floor only. */
 const STATS = "src/lib/stats/{combine,craft,link}.ts";
 /** The API server (apps/server) and the route handlers it shares with the
  *  Next route files (src/api, T-0548), the cron handlers (src/api/internal)
- *  and the admin gate (T-0553). Its entry (index.ts: listen, signals) and
+ *  and the admin gate (T-0553), and the account, sign-in, dev sign-in and
+ *  small routes (T-0567). Its entry (index.ts: listen, signals) and
  *  test fixture are left out. The admin handler bodies (src/api/admin) are
  *  DB-bound like the modules below: their role checks are unit-tested route
  *  by route (apps/server/src/admin.test.ts), their queries run in the
  *  contract and admin e2e suites. */
 const SERVER =
-  "{apps/server/src/{app,forward,gates,proxied,routes/*},src/api/{link,path-evidence,respond,account/*,items/*,internal/**/*},src/lib/{request-session,admin-guard}}.ts";
+  "{apps/server/src/{app,forward,gates,proxied,routes/*},src/api/{link,path-evidence,respond,account,account/*,items/*,internal/**/*,feedback,version,banners/*,notifications/*,sign-in/*,dev/*,auth/*,me/**/*},src/lib/{request-session,admin-guard}}.ts";
 
 const floor = (lines: number, functions: number, branches: number) => ({
   lines,

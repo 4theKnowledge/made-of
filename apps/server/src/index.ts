@@ -10,7 +10,9 @@
  * Auth's (BETTER_AUTH_SECRET, BETTER_AUTH_URL; the same values as the Next
  * app's) for the routes that read the session (Link since T-0548, admin
  * since T-0553), and the admin and cron routes' own (CRON_SECRET, RESEND_*
- * and the rest the Next app sets for them).
+ * and the rest the Next app sets for them). Combine (T-0566) needs
+ * COMBINE_SIGNING_SECRET, the same as the Next app's, to read and mint the
+ * guest cookie; DEV_LOGIN_KEY only in dev, for the thin-client routes.
  */
 
 import { serve } from "@hono/node-server";

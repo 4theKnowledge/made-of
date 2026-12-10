@@ -9,9 +9,12 @@ import { forwardTo } from "./forward";
 import { gates, securityHeaders } from "./gates";
 import { accountRoutes } from "./routes/account";
 import { adminRoutes } from "./routes/admin";
+import { authRoutes } from "./routes/auth";
+import { combineRoutes } from "./routes/combine";
 import { internalRoutes } from "./routes/internal";
 import { itemRoutes } from "./routes/items";
 import { linkRoutes } from "./routes/link";
+import { miscRoutes } from "./routes/misc";
 import { pathEvidenceRoutes } from "./routes/path-evidence";
 
 export interface AppOptions {
@@ -32,6 +35,9 @@ export function createApp({ nextOrigin }: AppOptions = {}) {
   app.route("/", pathEvidenceRoutes);
   app.route("/", linkRoutes);
   app.route("/", accountRoutes);
+  app.route("/", authRoutes);
+  app.route("/", miscRoutes);
+  app.route("/", combineRoutes);
   app.route("/", adminRoutes);
   app.route("/", internalRoutes);
 

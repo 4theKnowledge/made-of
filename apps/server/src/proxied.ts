@@ -29,10 +29,45 @@ export const PROXIED_SOURCES = [
   "/api/link/daily/finish",
   "/api/link/daily/status",
   "/api/link/daily/leaderboard",
-  // Account pages as data (routes/account.ts, T-0560). Only these two: the
-  // other /api/account/* routes are still Next's.
+  // Combine (routes/combine.ts, T-0566): every /api/combine/* route.
+  "/api/combine/collection",
+  "/api/combine/daily/leaderboard",
+  "/api/combine/daily/status",
+  "/api/combine/reactions",
+  "/api/combine/runs/active",
+  "/api/combine/runs/stale-daily",
+  "/api/combine/runs/start",
+  "/api/combine/runs/:id/book",
+  "/api/combine/runs/:id/checkpoint",
+  "/api/combine/runs/:id/finalize-legacy",
+  "/api/combine/runs/:id/finalize-stale",
+  "/api/combine/runs/:id/finish",
+  "/api/combine/runs/:id/item",
+  "/api/combine/runs/:id/move",
+  "/api/combine/runs/:id/start-daily",
+  "/api/combine/themes",
+  "/api/combine/tutorial",
+  "/api/combine/tutorial-seen",
+  // Account (routes/account.ts, T-0560, T-0567): every /api/account/* route.
+  "/api/account",
   "/api/account/collections",
   "/api/account/combine",
+  "/api/account/handle",
+  "/api/account/notifications",
+  "/api/account/stats",
+  "/api/account/timezone",
+  // Sign-in (routes/auth.ts, T-0567): Better Auth's catch-all, the
+  // magic-link request and the dev sign-ins, together (in-memory stashes).
+  "/api/auth/:path*",
+  "/api/sign-in/request",
+  "/api/dev/login",
+  "/api/dev/sign-in",
+  // Small routes (routes/misc.ts, T-0567).
+  "/api/banners/active",
+  "/api/feedback",
+  "/api/me/combine/theme-completion",
+  "/api/notifications/unsubscribe",
+  "/api/version",
   // Admin (routes/admin.ts, T-0553): every /api/admin/* route, one by one.
   "/api/admin/banners",
   "/api/admin/banners/:id",

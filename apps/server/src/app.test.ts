@@ -56,7 +56,10 @@ describe("routes Next proxies here", () => {
     const served = new Set(
       app.routes.filter((r) => r.method !== "ALL").map((r) => r.path),
     );
-    for (const source of PROXIED_SOURCES) expect(served, source).toContain(source);
+    // Next's `:path*` catch-all is Hono's `*` (routes/auth.ts).
+    for (const source of PROXIED_SOURCES) {
+      expect(served, source).toContain(source.replace(/:\w+\*$/, "*"));
+    }
   });
 });
 
@@ -157,7 +160,7 @@ describe("gates (parity with src/middleware.ts)", () => {
 
   it("CSRF: cross-origin writes to /api are refused, same-origin and no-Origin pass the gate", async () => {
     const post = (origin?: string) =>
-      app.request("http://madeof.test/api/feedback", {
+      app.request("http://madeof.test/api/not-served", {
         method: "POST",
         headers: { host: "madeof.test", ...(origin ? { origin } : {}) },
       });
@@ -204,7 +207,7 @@ describe("fallback forward to Next", () => {
 
   it("forwards unserved paths with method, query, body, client IP and every Set-Cookie", async () => {
     const fwd = createApp({ nextOrigin: origin });
-    const res = await fwd.request("http://localhost:4000/api/feedback?x=1", {
+    const res = await fwd.request("http://localhost:4000/api/not-served?x=1", {
       method: "POST",
       headers: { "cf-connecting-ip": "10.3.0.1", "content-type": "application/json" },
       body: JSON.stringify({ hi: true }),
@@ -212,7 +215,7 @@ describe("fallback forward to Next", () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ from: "next" });
     expect(res.headers.getSetCookie()).toEqual(["a=1; Path=/", "b=2; Path=/"]);
-    expect(seen.url).toBe("/api/feedback?x=1");
+    expect(seen.url).toBe("/api/not-served?x=1");
     expect(seen.body).toBe('{"hi":true}');
     expect(seen.headers?.["cf-connecting-ip"]).toBe("10.3.0.1");
     expect(seen.headers?.[FORWARDED_HEADER]).toBe("1");

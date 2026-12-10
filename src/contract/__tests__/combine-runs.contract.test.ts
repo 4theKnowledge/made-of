@@ -103,6 +103,14 @@ async function makeStale(id: string) {
     .where(eq(schema.combineRuns.id, id));
 }
 
+/** Every helper charge spent, so a score-0 run has no "last chance"
+ *  finish (engine `finish`: last chance needs a helper move). */
+async function withoutHelpers(id: string) {
+  const state = (await runRow(id)).stateJson as Record<string, unknown>;
+  const spent = { ...state, mv: 0, swaps: 0, clears: 0, hints: 0, shore: 0, pluck: 0, pulls: 0 };
+  await getDb().update(schema.combineRuns).set({ stateJson: spent }).where(eq(schema.combineRuns.id, id));
+}
+
 /** What midnight does to a daily run. */
 async function backdate(id: string, day: string) {
   await getDb().update(schema.combineRuns).set({ dailyKey: day }).where(eq(schema.combineRuns.id, id));
@@ -446,8 +454,12 @@ describe("POST /api/combine/runs/[id]/finish", () => {
   it("422 when the replay doesn't end the run", async () => {
     const c = guest();
     const { runId } = await start(c, { mode: "fast", theme: "everything" });
+    // A fresh deal can leave the tray with nothing to make, and with helpers
+    // in hand that's the "last chance" state, where `finish` is allowed at
+    // score 0. Spend the helpers so the run is plainly not over.
+    await withoutHelpers(runId);
     expectError(await c.post(at(runId, "finish"), { baseEventCount: 0, actions: [] }), 422);
-    // `finish` with nothing scored is refused by the reducer, so still not over.
+    // `finish` with nothing scored and no last chance is refused by the reducer, so still not over.
     expectError(await c.post(at(runId, "finish"), { baseEventCount: 0, actions: [{ type: "finish" }] }), 422);
     expect((await runRow(runId)).status).toBe("active");
   });

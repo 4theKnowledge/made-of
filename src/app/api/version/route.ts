@@ -1,14 +1,8 @@
-import { NextResponse } from "next/server";
+import * as handlers from "@/api/version";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-const VERSION =
-  process.env.RAILWAY_GIT_COMMIT_SHA ||
-  process.env.VERCEL_GIT_COMMIT_SHA ||
-  process.env.GIT_COMMIT_SHA ||
-  "dev";
-
-export function GET() {
-  return NextResponse.json({ version: VERSION });
-}
+/** Shared with apps/server, which serves this path when SERVER_ORIGIN is
+ *  set (T-0567); see @/api/version. */
+export const { GET } = handlers;

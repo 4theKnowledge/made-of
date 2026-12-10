@@ -34,3 +34,15 @@ export function mount(app: Hono, table: RouteTable): Hono {
   }
   return app;
 }
+
+/**
+ * `mount`, plus a 405 with an empty body for the other methods on each
+ * path, as Next answers a route file that doesn't export the method
+ * (T-0567). Without it a wrong method would fall through to the forward to
+ * Next, which proxies the path straight back, and end as a 404.
+ */
+export function mountWith405(app: Hono, table: RouteTable): Hono {
+  mount(app, table);
+  for (const [path] of table) app.all(path, () => new Response(null, { status: 405 }));
+  return app;
+}

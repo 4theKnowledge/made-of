@@ -66,7 +66,7 @@ const tiers = (n: Partial<Record<"F" | "N" | "M" | "C" | "P" | "S", number>> = {
 });
 
 it("both paths are served and proxied", () => {
-  expect(ACCOUNT_ROUTES.map(([p]) => p)).toEqual([COLLECTIONS, COMBINE]);
+  expect(ACCOUNT_ROUTES.map(([p]) => p)).toEqual(expect.arrayContaining([COLLECTIONS, COMBINE]));
   for (const p of [COLLECTIONS, COMBINE]) expect(PROXIED_SOURCES).toContain(p);
 });
 
@@ -79,9 +79,9 @@ describe.each([COLLECTIONS, COMBINE])("%s", (path) => {
     expect(loadCombineRunHistory).not.toHaveBeenCalled();
   });
 
-  it("POST is not served", async () => {
+  it("POST is not served: 405, as Next answers (T-0567)", async () => {
     const res = await app.request(path, { method: "POST", headers: { "x-test-user": "u1" } });
-    expect(res.status).toBe(404);
+    expect(res.status).toBe(405);
   });
 });
 
