@@ -153,9 +153,9 @@ Exit: one server service, the Next app as a thin UI that calls it, and every tes
 
 ## 5. Phase 3: data endpoints, mobile auth, version gate
 
-**Started 11 Dec 2026 (your call):** sign-in core (T-0577: anonymous accounts behind `ANON_ACCOUNTS_ENABLED`, email codes, Expo sessions, the app's sign-in sheet) and data endpoints, version gate, one id scheme and the app's typed client (T-0578). Apple, Google and passkeys wait for your Apple Developer and Google OAuth setup.
+**In progress (11 Dec 2026).** Done: data endpoints, version gate, id scheme (T-0578); anonymous accounts behind a flag, email codes everywhere with magic links retired, native sessions and the app's sign-in sheet (T-0577). Left: Apple, Google and passkey sign-in, `.well-known` files, the Cloudflare rule for app traffic, the anonymous-account clean-up job, the stealth-mode fix, and turning the flag on. **Started 11 Dec 2026 (your call):** sign-in core (T-0577: anonymous accounts behind `ANON_ACCOUNTS_ENABLED`, email codes, Expo sessions, the app's sign-in sheet) and data endpoints, version gate, one id scheme and the app's typed client (T-0578). Apple, Google and passkeys wait for your Apple Developer and Google OAuth setup.
 
-- Turn each Server Component load into an endpoint, shared by any remaining Next pages and the app's data loaders:
+- Turn each Server Component load into an endpoint, shared by any remaining Next pages and the app's data loaders: [DONE] (T-0578: `/api/home`, `/api/leaderboard`, `/api/link/daily`, `/api/link/daily/rank`, the thin active-runs summary; the others already existed; `/api/combine/bootstrap` isn't needed, since the thin start, move and item routes plus `/api/home` cover it)
   - `GET /api/combine/bootstrap?theme=&mode=`
   - `GET /api/link/daily?days=` (never the path)
   - `GET /api/home`
@@ -163,17 +163,17 @@ Exit: one server service, the Next app as a thin UI that calls it, and every tes
   - `GET /api/account/combine`
   - `GET /api/leaderboard`
   - `GET /api/account/collections`
-- **Sign-in.** Build section 5a: anonymous accounts, Apple, Google, passkeys and email codes, with `@better-auth/expo` for native sessions. Serve `/.well-known/apple-app-site-association` and `assetlinks.json`, so links open the app when it's installed and the web otherwise. They're also needed for passkeys.
+- **Sign-in.** Email codes and native sessions [DONE] (T-0577); Apple, Google and passkeys still to do (they need the Apple Developer account, OAuth clients and a dev build). Build section 5a: anonymous accounts, Apple, Google, passkeys and email codes, with `@better-auth/expo` for native sessions. Serve `/.well-known/apple-app-site-association` and `assetlinks.json`, so links open the app when it's installed and the web otherwise. They're also needed for passkeys.
 - **One guest identity for every game.** The anonymous accounts in 5a replace the Combine-only guest cookie (`madeof_anon`, signed with `COMBINE_SIGNING_SECRET`): every player gets an account on first play, for every game, and signing in upgrades it. Existing guest Combine runs merge into it as they do on sign-in today; the cookie and its secret retire with it (your question, 11 Dec 2026).
-- **Version gate.** Native builds lag behind deploys, and replay rejects a mismatched `ENGINE_VERSION`. `/api/version` returns `{ engineVersion, minAppVersion }`. The app checks it at launch and on resume, then pulls an EAS Update (engine changes are JS-only, so they ship over the air in minutes) or asks the player to update. Policy for the ways-of-working doc: **an engine bump ships an EAS Update in the same release.** The run start response should also carry the run's `engineVersion` (today only the database row has it, so a client can't tell which engine a resumed run expects).
-- **One id scheme in the contract.** Link, items, search and path use the opaque 8-character codes; Combine (collection, reactions, theme completion) ships raw database UUIDs (Craft does too, but it's dropped, D13). Pick one for the native app's contract before Phase 3 freezes it, and move the stragglers.
+- **Version gate.** [DONE] (T-0578: `/api/version` sends `engineVersion` and `minAppVersion`; the app checks at launch and on resume, blocks builds below the minimum, and pulls an EAS Update when the engines differ, once EAS Update is live.) Native builds lag behind deploys, and replay rejects a mismatched `ENGINE_VERSION`. `/api/version` returns `{ engineVersion, minAppVersion }`. The app checks it at launch and on resume, then pulls an EAS Update (engine changes are JS-only, so they ship over the air in minutes) or asks the player to update. Policy for the ways-of-working doc: **an engine bump ships an EAS Update in the same release.** The run start response should also carry the run's `engineVersion` (today only the database row has it, so a client can't tell which engine a resumed run expects).
+- **One id scheme in the contract.** [DONE] (T-0578: items by 8-character code, runs by UUID, run-local handles opaque; enforced in `src/contract/routes.test.ts`; written up in `packages/contract/src/common.ts`.) Link, items, search and path use the opaque 8-character codes; Combine (collection, reactions, theme completion) ships raw database UUIDs (Craft does too, but it's dropped, D13). Pick one for the native app's contract before Phase 3 freezes it, and move the stragglers.
 - **Cloudflare.** App traffic goes through Cloudflare too. Make sure bot protection doesn't challenge app API calls (a scoped WAF rule, then attestation tokens; section 11).
 
 ### 5a. Sign-in and accounts: play first, sign in only when it helps
 
 Players shouldn't have to sign in to play. Email shouldn't be needed for sign-in either, but it stays as a fallback.
 
-**1. A silent account on first launch.**
+**1. A silent account on first launch.** [DONE in code, off in production] (T-0577: behind `ANON_ACCOUNTS_ENABLED`, on in dev and CI. Still to do: the 12-month clean-up job, attestation, and the web's switch from `madeof_anon`. Turning it on in production waits on the stealth-mode fix below.)
 
 - Use Better Auth's `anonymous` plugin to create a real user row (flagged anonymous) the first time the app or site opens, with no screen at all.
 - From the first tile, everything saves on the server: runs, discoveries (today guests keep them only on the device, T-0462), daily results, notification prefs and the push token.
