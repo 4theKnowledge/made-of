@@ -425,7 +425,8 @@ export const RunItemDetail = {
     /** Found this run or in the player's collection for the run's scope. */
     known: z.boolean(),
     /** Known recipes only (every ingredient known or raw). */
-    recipes: z.array(z.strictObject({ all: z.array(z.string()), used: z.boolean(), made: z.boolean() })),
+    /** recipeId: the authored row, for reactions (null for a run recipe the bundle no longer has). */
+    recipes: z.array(z.strictObject({ all: z.array(z.string()), used: z.boolean(), made: z.boolean(), recipeId: z.string().nullable() })),
     /** The knowledge base's story when no recipe can be shown. */
     lore: z.array(z.string()).nullable(),
     /** Found outputs this goes into (up to six), and how many are still hidden. */
@@ -454,6 +455,8 @@ export const RunBook = {
     /** Found this run. */
     thisRun: z.array(z.string()),
     madeCounts: z.record(z.string(), z.number()),
+    /** Found item → recipes made of those it can see (the book's mastery badges). */
+    mastery: z.record(z.string(), z.strictObject({ made: NonNegInt, available: NonNegInt, mastered: z.boolean() })),
     /** Outputs only, for the end card's "N of M things discovered" line. */
     discovered: z.strictObject({ got: NonNegInt, total: NonNegInt, theme: z.string().min(1) }),
     items: z.record(z.string(), MoveItem),

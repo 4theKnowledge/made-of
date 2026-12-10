@@ -160,6 +160,18 @@ describe("collection book", () => {
     expect(book.discovered).toEqual({ got: [simple.out, simple.all[0]].filter((x) => bundle.outputs.has(x)).length, total: bundle.outputs.size, theme: bundle.theme.name });
   });
 
+  it("counts mastery from the signatures made, over the recipes the player can see", () => {
+    const state = fresh();
+    const sig = [...simple.all].sort().join("+");
+    const none2 = collectionBook(bundle, state, { found: new Map([[simple.out, 1]]) });
+    expect(none2.mastery[simple.out]).toMatchObject({ made: 0, mastered: false });
+    const made = collectionBook(bundle, state, { found: new Map([[simple.out, 1]]), signatures: new Map([[simple.out, new Set([sig])]]) });
+    const m = made.mastery[simple.out];
+    expect(m.made).toBe(1);
+    expect(m.mastered).toBe(m.available === 1);
+    expect(made.mastery).not.toHaveProperty(simple.all[0]);
+  });
+
   it("leaves out a fast run's finds, and calls a daily's book Daily", () => {
     const state = fresh();
     state.found = [simple.out];

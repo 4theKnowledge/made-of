@@ -234,7 +234,7 @@ export interface FinishResponse {
 export interface ItemDetail {
   item: CatalogItem & { id: string; fact: string | null };
   known: boolean;
-  recipes: { all: string[]; used: boolean; made: boolean }[];
+  recipes: { all: string[]; used: boolean; made: boolean; recipeId: string | null }[];
   lore: string[] | null;
   goesInto: string[];
   goesIntoMore: number;
@@ -255,6 +255,7 @@ export interface Book {
   thisRun: string[];
   madeCounts: Record<string, number>;
   discovered: { got: number; total: number; theme: string };
+  mastery: Record<string, { made: number; available: number; mastered: boolean }>;
   items: Record<string, CatalogItem>;
   signedIn: boolean;
 }

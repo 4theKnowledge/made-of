@@ -28,6 +28,8 @@ export function ReactionButtons({
   labels,
   onReport,
   onSignInNeeded,
+  onDownPick,
+  version = 0,
 }: {
   target: 'recipe' | 'item';
   id: string;
@@ -38,6 +40,10 @@ export function ReactionButtons({
   labels?: boolean;
   onReport?: () => void;
   onSignInNeeded?: () => void;
+  /** The detail card: a thumbs-down asks what it's about first (the web's picker). */
+  onDownPick?: () => void;
+  /** Bump to re-read the counts after a vote made elsewhere (the picker). */
+  version?: number;
 }) {
   const [state, setState] = useState<Reaction | null>(null);
   const [why, setWhy] = useState(false);
@@ -50,7 +56,7 @@ export function ReactionButtons({
     return () => {
       live = false;
     };
-  }, [target, id]);
+  }, [target, id, version]);
   const mine = state?.mine ?? null;
   const color = ink ?? colors.ink;
   const vote = (value: -1 | 0 | 1) => {
@@ -87,7 +93,13 @@ export function ReactionButtons({
     <View style={[styles.wrap, labels && { alignItems: 'center' }]} accessibilityLabel={`React to ${what}`}>
       <View style={styles.row}>
         {btn(UP, mine === 1, colors.good, `Thumbs up for ${what}`, 'Good', () => vote(mine === 1 ? 0 : 1))}
-        {btn(DOWN, mine === -1, '#cc8844', `Thumbs down for ${what}`, 'Issue', () => vote(mine === -1 ? 0 : -1))}
+        {btn(DOWN, mine === -1, '#cc8844', `Thumbs down for ${what}`, 'Issue', () => {
+          if (mine !== -1 && onDownPick) {
+            if (!signedIn) return onSignInNeeded?.();
+            return onDownPick();
+          }
+          vote(mine === -1 ? 0 : -1);
+        })}
         {onReport
           ? btn(FLAG, false, color, `Report ${what}`, 'Report', () => {
               setWhy(false);

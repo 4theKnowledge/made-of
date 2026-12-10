@@ -5,7 +5,7 @@ import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'reac
 import { Text } from '@/components/text';
 import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
 
-import type { Book, CatalogItem, ItemDetail } from './api';
+import { combineRunApi, type Book, type CatalogItem, type ItemDetail } from './api';
 import { Chip, RecipeChip } from './chips';
 import { cap } from './format';
 import { ReactionButtons } from './reactions';
@@ -55,6 +55,28 @@ export function ItemDetailSheet({
   const d = detail?.data ?? null;
   const head = d ? d.item : detail ? items.get(detail.id) : undefined;
   const label = head ? cap(head.name) : 'Item';
+  const [pickerFor, setPickerFor] = useState<{ id: string; action: 'down' | 'report' } | null>(null);
+  // Only for the card it was opened on.
+  const picker = pickerFor && pickerFor.id === detail?.id && open ? pickerFor.action : null;
+  const setPicker = (a: 'down' | 'report' | null) => setPickerFor(a && detail ? { id: detail.id, action: a } : null);
+  const [rxVersion, setRxVersion] = useState(0);
+  // The web's ReactionTargetPicker: a thumbs-down or a report first asks
+  // whether it's about the item or one of its recipes.
+  const pick = (d: ItemDetail, row: ItemDetail['recipes'][number] | null) => {
+    const action = picker;
+    setPicker(null);
+    if (action === 'down') {
+      void (row ? combineRunApi.react('recipe', row.recipeId!, -1) : combineRunApi.react('item', d.item.id, -1))
+        .catch(() => {})
+        .then(() => setRxVersion((n) => n + 1));
+    } else if (row) {
+      onReport({ category: 'recipe_wrong', itemId: d.item.id, recipeInputs: row.all.map((p) => items.get(p)?.name ?? p), itemName: d.item.name });
+    } else {
+      onReport({ category: 'item_wrong', itemId: d.item.id, recipeInputs: [d.item.name], itemName: d.item.name });
+    }
+  };
+  // The web's mastery: recipes made of those the player can see.
+  const mastery = d && d.known && d.recipes.length ? { made: d.recipes.filter((r) => r.made).length, available: d.recipes.length, mastered: d.recipes.every((r) => r.made) } : null;
   // The web's DetailCard, same order: tile and kind, name, reactions, fact,
   // how it's made, what it goes into, pull, then the way back.
   return (
@@ -67,6 +89,17 @@ export function ItemDetailSheet({
               <View style={[styles.kind, { backgroundColor: colors.ink }]}>
                 <Text style={[styles.kindText, { color: colors.bg }]}>{cap(head.kind)}</Text>
               </View>
+              {mastery?.mastered ? (
+                <View style={[styles.hdMastered, { backgroundColor: colors.good }]} accessibilityLabel="Mastered">
+                  <Text style={{ fontSize: 13, lineHeight: 16, color: '#fff' }}>◆</Text>
+                </View>
+              ) : mastery && mastery.available > 1 && mastery.made > 0 ? (
+                <View style={[styles.kind, styles.kindMastery, { backgroundColor: colors.ink }]} accessibilityLabel={`${mastery.made} of ${mastery.available} recipes made`}>
+                  <Text style={[styles.kindText, { color: colors.bg }]}>
+                    {mastery.made}/{mastery.available} recipes
+                  </Text>
+                </View>
+              ) : null}
             </View>
             <Text style={[styles.name, { color: colors.ink }]}>{label}</Text>
           </>
@@ -78,9 +111,54 @@ export function ItemDetailSheet({
             signedIn={signedIn}
             colors={colors}
             labels
-            onReport={() => onReport({ category: 'item_wrong', itemId: d.item.id, recipeInputs: [d.item.name], itemName: d.item.name })}
+            version={rxVersion}
+            onDownPick={() => setPicker('down')}
+            onReport={() => setPicker('report')}
             onSignInNeeded={onSignIn}
           />
+        ) : null}
+        {d && picker ? (
+          <View style={[styles.picker, { borderColor: colors.ink, backgroundColor: colors.surface }]} accessibilityLabel="What are you rating?">
+            <Text style={[styles.pickerK, { color: colors.muted }]}>{picker === 'down' ? 'What’s off?' : 'Report what?'}</Text>
+            <Pressable
+              onPress={() => pick(d, null)}
+              accessibilityRole="button"
+              style={({ pressed }) => [styles.pickerOpt, { borderColor: colors.line, backgroundColor: pressed ? colors.soft : 'transparent' }]}>
+              <TileFace item={d.item} size={28} label={false} />
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontFamily: Fonts.bold, color: colors.ink }}>This item</Text>
+                <Text style={{ fontSize: 12, color: colors.muted }}>{cap(d.item.name)}</Text>
+              </View>
+            </Pressable>
+            {d.recipes
+              .filter((r) => r.recipeId)
+              .map((r) => (
+                <Pressable
+                  key={r.recipeId!}
+                  onPress={() => pick(d, r)}
+                  accessibilityRole="button"
+                  style={({ pressed }) => [styles.pickerOpt, { borderColor: colors.line, backgroundColor: pressed ? colors.soft : 'transparent' }]}>
+                  <View style={styles.pickerRecipe}>
+                    {r.all.map((p, k) => {
+                      const it = items.get(p);
+                      return it ? (
+                        <View key={`${p}-${k}`} style={styles.pickerRecipe}>
+                          {k > 0 ? <Text style={{ fontFamily: Fonts.bold, color: colors.ink }}>+</Text> : null}
+                          <TileFace item={it} size={22} label={false} />
+                        </View>
+                      ) : null;
+                    })}
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontFamily: Fonts.bold, color: colors.ink }}>This recipe</Text>
+                    <Text style={{ fontSize: 12, color: colors.muted }}>{r.all.map((p) => cap(items.get(p)?.name ?? p)).join(' + ')}</Text>
+                  </View>
+                </Pressable>
+              ))}
+            <Pressable onPress={() => setPicker(null)} accessibilityRole="button" hitSlop={8} style={{ alignSelf: 'center', paddingVertical: 4 }}>
+              <Text style={{ fontFamily: Fonts.mono, fontSize: 12, color: colors.muted, textDecorationLine: 'underline' }}>Cancel</Text>
+            </Pressable>
+          </View>
         ) : null}
         {detail?.error ? (
           <View style={{ gap: 8, alignSelf: 'stretch' }}>
@@ -189,6 +267,7 @@ export function CollectionSheet({
     return ids.sort((x, y) => b.foundAt[y] - b.foundAt[x]);
   }, [b, sort]);
   const pct = b ? Math.round((100 * b.got) / Math.max(1, b.total)) : 0;
+  const mastered = b ? Object.values(b.mastery).filter((m) => m.mastered).length : 0;
   return (
     <BottomSheet isPresented={open} onDismiss={onClose} containerColor={colors.surface} snapPoints={['full']}>
       <RNHostView matchContents={{ vertical: false }}>
@@ -210,6 +289,11 @@ export function CollectionSheet({
               <View style={[styles.bar, { borderColor: colors.ink, backgroundColor: colors.surface }]}>
                 <View style={[styles.barFill, { width: `${pct}%`, backgroundColor: TierFill.N }]} />
               </View>
+              {mastered > 0 ? (
+                <View style={[styles.masteryPill, { borderColor: colors.good }]} accessibilityLabel={`Mastered: ${mastered}`}>
+                  <Text style={{ fontFamily: Fonts.bold, fontSize: 12, color: colors.good }}>◆ {mastered} mastered</Text>
+                </View>
+              ) : null}
               {!b.signedIn ? (
                 <Text variant="muted" style={{ fontSize: 12.5 }}>
                   Sign in to keep your collection across runs and devices.
@@ -267,6 +351,15 @@ export function CollectionSheet({
                               {thisRun.has(id) ? ' · this round' : ''}
                             </Text>
                           </View>
+                          {b.mastery[id]?.mastered ? (
+                            <Text accessibilityLabel="Mastered" style={{ fontSize: 12, color: colors.good }}>
+                              ◆
+                            </Text>
+                          ) : b.mastery[id] && b.mastery[id].available > 1 ? (
+                            <Text variant="mono" accessibilityLabel={`${b.mastery[id].made} of ${b.mastery[id].available} recipes`} style={{ fontSize: 11, color: colors.muted }}>
+                              {b.mastery[id].made}/{b.mastery[id].available}
+                            </Text>
+                          ) : null}
                           {made ? (
                             <Text variant="mono" style={{ fontSize: 12 }}>
                               ×{made}
@@ -314,6 +407,17 @@ export function CollectionSheet({
                             </Text>
                             <Text style={[styles.bkSmall, { color: TileInk }]}>{relativeTime(at)}</Text>
                             {thisRun.has(id) ? <View style={[styles.dot, { backgroundColor: colors.accent }]} /> : null}
+                            {b.mastery[id]?.mastered ? (
+                              <View style={[styles.masteryBadge, { backgroundColor: colors.good }]}>
+                                <Text style={styles.masteryText}>◆</Text>
+                              </View>
+                            ) : b.mastery[id] && b.mastery[id].available > 1 ? (
+                              <View style={[styles.progressBadge, { backgroundColor: colors.ink }]}>
+                                <Text style={[styles.madeText, { color: colors.bg }]}>
+                                  {b.mastery[id].made}/{b.mastery[id].available}
+                                </Text>
+                              </View>
+                            ) : null}
                             {made > 0 ? (
                               <View style={[styles.madeBadge, { backgroundColor: colors.ink }]}>
                                 <Text style={[styles.madeText, { color: colors.bg }]}>×{made}</Text>
@@ -363,12 +467,22 @@ const styles = StyleSheet.create({
   bkPic: { borderWidth: 0, boxShadow: 'none', backgroundColor: 'transparent' },
   bkName: { fontFamily: Fonts.bold, fontSize: 9.5, lineHeight: 11, textAlign: 'center', maxWidth: '100%' },
   bkSmall: { fontFamily: Fonts.monoMedium, fontSize: 8, lineHeight: 9, opacity: 0.7 },
+  masteryBadge: { position: 'absolute', bottom: -6, left: -6, width: 15, height: 15, borderRadius: 8, alignItems: 'center', justifyContent: 'center' },
+  masteryText: { fontSize: 9, lineHeight: 11, color: '#fff' },
+  progressBadge: { position: 'absolute', bottom: -6, right: -6, minWidth: 19, height: 14, paddingHorizontal: 3, borderRadius: 7, alignItems: 'center', justifyContent: 'center', opacity: 0.85 },
+  masteryPill: { alignSelf: 'center', borderWidth: 1.5, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 1 },
   madeBadge: { position: 'absolute', top: -6, right: -6, minWidth: 19, height: 14, paddingHorizontal: 3, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
   madeText: { fontFamily: Fonts.monoMedium, fontSize: 9, lineHeight: 11 },
   sheet: { padding: 20, paddingBottom: 32, gap: 10 },
   center: { alignItems: 'center', gap: 7 },
   hdTile: { borderWidth: 2, boxShadow: `3px 3px 0 ${TileInk}` },
   kind: { position: 'absolute', top: -6, right: -8, borderRadius: 3, paddingHorizontal: 5, paddingVertical: 1, boxShadow: `1px 1px 0 ${TileInk}` },
+  kindMastery: { top: 16 },
+  picker: { alignSelf: 'stretch', gap: 6, borderWidth: 1.5, borderRadius: 4, padding: 10 },
+  pickerK: { fontFamily: Fonts.monoMedium, fontSize: 11, letterSpacing: 0.6, textTransform: 'uppercase' },
+  pickerOpt: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 4, padding: 8 },
+  pickerRecipe: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  hdMastered: { position: 'absolute', bottom: -6, left: -6, width: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', boxShadow: `1px 1px 0 ${TileInk}` },
   kindText: { fontFamily: Fonts.bold, fontSize: 8.5, letterSpacing: 0.5, textTransform: 'uppercase' },
   name: { fontFamily: Fonts.bold, fontSize: 24, lineHeight: 27, textAlign: 'center' },
   fact: { marginTop: 2, fontSize: 13.5, lineHeight: 19, textAlign: 'center' },

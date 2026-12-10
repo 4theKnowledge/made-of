@@ -12,7 +12,9 @@
  */
 
 import { clientView } from "@made-of/core/combine/move-view";
-import { computePreview, type Preview } from "@/components/combine/board-parts/types";
+import { computeMastery, computePreview, type Preview } from "@/components/combine/board-parts/types";
+
+const NO_SIGS: ReadonlySet<string> = new Set();
 import { hasHistory, type GameState } from "@/combine/engine";
 import type { ThemeBundle } from "@/combine/types";
 import { catalogueByKind } from "@/combine/data";
@@ -170,7 +172,7 @@ export function itemDetail(
   const base = new Set(bundle.base);
   const isKnown = known.has(id);
   const madeSigs = collection.signatures.get(id);
-  const rows: { all: string[]; used: boolean; made: boolean }[] = [];
+  const rows: { all: string[]; used: boolean; made: boolean; recipeId: string | null }[] = [];
   const seen = new Set<string>();
   if (isKnown) {
     for (const r of bundle.recipes) {
@@ -178,7 +180,7 @@ export function itemDetail(
       const sig = sigOf(r.all);
       if (seen.has(sig)) continue;
       seen.add(sig);
-      rows.push({ all: r.all.slice(), used: false, made: !!madeSigs?.has(sig) });
+      rows.push({ all: r.all.slice(), used: false, made: !!madeSigs?.has(sig), recipeId: r.id || null });
     }
   }
   const playerRecipe = state.howMade?.[id];
@@ -188,7 +190,7 @@ export function itemDetail(
     if (row) {
       row.used = true;
       row.made = true;
-    } else rows.push({ all: playerRecipe.slice(), used: true, made: true });
+    } else rows.push({ all: playerRecipe.slice(), used: true, made: true, recipeId: null });
   }
   const lore = isKnown && item.lore && rows.length === 0 ? item.lore.filter((p) => bundle.items.has(p)) : null;
   const madeFrom = playerRecipe ?? rows[0]?.all ?? lore;
@@ -234,7 +236,7 @@ export function itemDetail(
 export function collectionBook(
   bundle: ThemeBundle,
   state: GameState,
-  collection: { found: ReadonlyMap<string, number> },
+  collection: { found: ReadonlyMap<string, number>; signatures?: ReadonlyMap<string, ReadonlySet<string>> },
 ) {
   const collectables = new Set<string>([...bundle.outputs, ...bundle.base]);
   const finds = new Map<string, number>();
@@ -243,6 +245,7 @@ export function collectionBook(
     const now = Date.now();
     for (const k of state.found) if (!finds.has(k) && collectables.has(k)) finds.set(k, now);
   }
+  const known = new Set<string>([...finds.keys(), ...bundle.base]);
   const kinds = catalogueByKind(bundle).kinds.map(({ kind, items }) => ({
     kind,
     total: items.length,
@@ -259,6 +262,14 @@ export function collectionBook(
     foundAt: Object.fromEntries(finds),
     thisRun: state.found.filter((x) => collectables.has(x)),
     madeCounts: state.madeCounts,
+    /** The web book's mastery (computeMastery): per found item with any
+     *  recipe the player can see, how many of those they've made. */
+    mastery: Object.fromEntries(
+      [...finds.keys()].flatMap((id) => {
+        const m = computeMastery(bundle, id, known, collection.signatures?.get(id) ?? NO_SIGS);
+        return m.available > 0 ? [[id, m]] : [];
+      }),
+    ),
     /** The end card's "N of M things discovered in <theme> so far": outputs only. */
     discovered: { got: [...finds.keys()].filter((k) => bundle.outputs.has(k)).length, total: bundle.outputs.size, theme: bundle.theme.name },
     items: catalog(bundle, collectables),
