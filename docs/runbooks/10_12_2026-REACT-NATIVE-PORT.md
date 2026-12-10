@@ -655,8 +655,7 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 
 ### Waiting for you
 
-- ffmpeg on the dev machine (WSL) for encoding Combine's music to AAC; until then music stays silent in the app.
-- Nothing else needs a decision yet. When the app ships, the dev-gated thin Combine routes (move, item, book, tutorial) are ungated together, after Phase 3's mobile auth and a per-move rate limit.
+- Nothing needs a decision yet. (ffmpeg installed 11 Dec 2026 for encoding Combine's music; the render script requires it.) When the app ships, the dev-gated thin Combine routes (move, item, book, tutorial) are ungated together, after Phase 3's mobile auth and a per-move rate limit.
 
 ### Left for Phase 3 (needs new endpoints or real sign-in)
 
