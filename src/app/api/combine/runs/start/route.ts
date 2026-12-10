@@ -13,6 +13,10 @@ import { createRun, getActiveRun, endRun } from "@/combine/run-store";
 import { utcDayKey } from "@made-of/core/combine/daily-window";
 import { isOpenDay } from "@made-of/core/combine/daily-window";
 import { devSeedOverride } from "@/lib/dev-gate";
+import { thinView, wantsThinView } from "@/combine/thin-view";
+import { cachedBundle } from "@/combine/thin-view-db";
+import { upgradeState, type GameState } from "@/combine/engine";
+import { SCORE_SEASON } from "@/combine/score-season";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -29,6 +33,11 @@ export const runtime = "nodejs";
  *   when present, so a refresh doesn't erase in-flight play.
  *
  * Returns 400 on bad body; 500 on bundle-build errors.
+ *
+ * `?view=thin` (T-0557, the native app): the same run, answered with the
+ * client view (no seed, rng or undo snapshot), its affordances and the
+ * items to draw, plus `scoreSeason` for the device's best-score key. A thin
+ * client runs no reducer, so it never needs the full state.
  */
 export async function POST(req: Request) {
   const owner = await getRunOwner();
@@ -65,7 +74,26 @@ export async function POST(req: Request) {
 
   // Resume path: an active run already exists for this slot.
   const existing = await getActiveRun(owner, mode, theme, dailyKey);
+  const thin = wantsThinView(req);
   if (existing && !restart) {
+    if (thin) {
+      let resumedBundle;
+      try {
+        resumedBundle = await cachedBundle(mode, theme, dailyKey);
+      } catch (err) {
+        console.error("[runs/start] bundle build failed:", err);
+        return NextResponse.json({ error: "bundle unavailable" }, { status: 500 });
+      }
+      return NextResponse.json({
+        runId: existing.id,
+        eventCount: existing.eventCount,
+        epoch: existing.epoch,
+        startedAt: existing.startedAt?.toISOString() ?? null,
+        resumed: true,
+        ...thinView(resumedBundle, upgradeState(existing.stateJson as unknown as GameState)),
+        scoreSeason: SCORE_SEASON,
+      });
+    }
     return NextResponse.json({
       runId: existing.id,
       seed: existing.seed,
@@ -137,6 +165,17 @@ export async function POST(req: Request) {
     state,
   });
 
+  if (thin) {
+    return NextResponse.json({
+      runId: row.id,
+      eventCount: row.eventCount,
+      epoch: row.epoch,
+      startedAt: row.startedAt?.toISOString() ?? null,
+      resumed: false,
+      ...thinView(bundle, state),
+      scoreSeason: SCORE_SEASON,
+    });
+  }
   return NextResponse.json({
     runId: row.id,
     seed: row.seed,

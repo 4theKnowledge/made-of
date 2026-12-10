@@ -118,7 +118,44 @@ export const RunAction = z.discriminatedUnion("type", [
 /** A batch of actions after `baseEventCount`. Over 100 is a 413. */
 const ActionBatch = z.array(RunAction).max(100);
 
+/** One item as a thin client draws it (T-0547): never recipes. */
+export const MoveItem = z.strictObject({
+  name: z.string().min(1),
+  slug: z.string(),
+  tier: z.enum(["F", "N", "M", "C", "P", "S"]),
+  kind: z.string().min(1),
+  symbol: z.string().nullable(),
+  tool: z.literal(true).optional(),
+});
+
+/** The client view a thin client (the native app, D14) draws: the run
+ *  state minus rng, seed, the undo snapshot and dealer bookkeeping, plus
+ *  `canUndo`. Loose past what the board reads, like `RunState`. */
+export const ThinState = z.looseObject({
+  theme: z.string().min(1),
+  mode: RunMode,
+  board: z.array(Slot),
+  tray: z.array(Slot),
+  hold: z.array(Slot),
+  score: z.number().nonnegative(),
+  moves: NonNegInt,
+  over: z.boolean(),
+  canUndo: z.boolean(),
+});
+
+/** Drop-target glow per tray/hold tile and the promotable cells. */
+export const ThinAffordances = z.strictObject({
+  targets: z.record(z.string(), z.record(z.string(), z.looseObject({}))),
+  promote: z.array(NonNegInt),
+});
+
+/** `?view=thin` (T-0557): the web's /runs/start and /runs/[id]/finish answer
+ *  with the full state its local reducer needs; the app asks for the client
+ *  view instead. */
+export const ThinViewQuery = z.object({ view: z.literal("thin").optional() });
+
 export const RunStart = {
+  query: ThinViewQuery,
   body: z.strictObject({
     mode: RunMode,
     theme: z.string().min(1),
@@ -127,16 +164,31 @@ export const RunStart = {
     /** End the slot's active run and mint a fresh one. */
     restart: z.boolean().optional(),
   }),
-  response: z.strictObject({
-    runId: RunId,
-    seed: z.number().int(),
-    state: RunState,
-    eventCount: NonNegInt,
-    epoch: z.number().int().positive(),
-    startedAt: IsoTime.nullable(),
-    /** True when an active run for the slot was returned instead of a new one. */
-    resumed: z.boolean(),
-  }),
+  response: z.union([
+    z.strictObject({
+      runId: RunId,
+      seed: z.number().int(),
+      state: RunState,
+      eventCount: NonNegInt,
+      epoch: z.number().int().positive(),
+      startedAt: IsoTime.nullable(),
+      /** True when an active run for the slot was returned instead of a new one. */
+      resumed: z.boolean(),
+    }),
+    /** `?view=thin`: no seed; the client view, its affordances and items. */
+    z.strictObject({
+      runId: RunId,
+      eventCount: NonNegInt,
+      epoch: z.number().int().positive(),
+      startedAt: IsoTime.nullable(),
+      resumed: z.boolean(),
+      state: ThinState,
+      affordances: ThinAffordances,
+      items: z.record(z.string(), MoveItem),
+      /** Endless score season (T-0459): the app keys its device best by it. */
+      scoreSeason: z.number().int().positive(),
+    }),
+  ]),
 };
 
 export const RunsActive = {
@@ -214,7 +266,11 @@ export const CheckpointConflict = z.union([
 /** 422 from /checkpoint or /finish: an action the replay refused. */
 export const ReplayRefused = z.object({ error: z.string(), at: NonNegInt });
 
+/** With `?view=thin` every `state` from /finish is the client view. */
+const FinishState = z.union([RunState, ThinState]);
+
 export const RunFinish = {
+  query: ThinViewQuery,
   body: z.strictObject({
     baseEventCount: NonNegInt,
     /** Trailing actions that end the run; may be empty. */
@@ -225,7 +281,7 @@ export const RunFinish = {
   response: z.union([
     /** Replayed to `over` and banked. */
     z.strictObject({
-      state: RunState,
+      state: FinishState,
       eventCount: NonNegInt,
       events: z.array(RunEvent),
       ended: z.literal(true),
@@ -234,13 +290,13 @@ export const RunFinish = {
     }),
     /** T-0315: the stored state was already over; banked from it. */
     z.strictObject({
-      state: RunState,
+      state: FinishState,
       eventCount: NonNegInt,
       ended: z.literal(true),
       rescued: z.enum(["engine-version", "event-count"]),
     }),
     /** Idempotent repeat on a run that is no longer active. */
-    z.strictObject({ state: RunState, eventCount: NonNegInt, alreadyEnded: z.literal(true) }),
+    z.strictObject({ state: FinishState, eventCount: NonNegInt, alreadyEnded: z.literal(true) }),
   ]),
 };
 
@@ -250,12 +306,12 @@ export const FinishConflict = z.union([
     error: z.literal("engine version mismatch"),
     engineVersionMismatch: z.literal(true),
     serverEventCount: NonNegInt,
-    state: RunState,
+    state: FinishState,
   }),
   z.strictObject({
     error: z.literal("event count mismatch"),
     serverEventCount: NonNegInt,
-    state: RunState,
+    state: FinishState,
   }),
 ]);
 
@@ -295,16 +351,6 @@ export const RunStartDaily = {
   response: z.strictObject({ runId: RunId, startedAt: IsoTime.nullable() }),
 };
 
-/** One item as a thin client draws it (T-0547): never recipes. */
-export const MoveItem = z.strictObject({
-  name: z.string().min(1),
-  slug: z.string(),
-  tier: z.enum(["F", "N", "M", "C", "P", "S"]),
-  kind: z.string().min(1),
-  symbol: z.string().nullable(),
-  tool: z.literal(true).optional(),
-});
-
 /**
  * DEV ONLY spike (T-0528): one move applied on the server, for measuring a
  * server-authoritative Combine. 404 unless the dev-hook gates pass
@@ -336,14 +382,64 @@ export const RunMoveView = {
     seq: NonNegInt,
     /** The client view: the run state minus rng, seed, the undo snapshot
      *  and dealer bookkeeping, plus `canUndo`. */
-    state: z.looseObject({ board: z.array(Slot), tray: z.array(Slot), hold: z.array(Slot), canUndo: z.boolean() }),
-    affordances: z.strictObject({
-      targets: z.record(z.string(), z.record(z.string(), z.looseObject({}))),
-      promote: z.array(NonNegInt),
-    }),
+    state: ThinState,
+    affordances: ThinAffordances,
     /** Every item id in the view, keyed by id. */
     items: z.record(z.string(), MoveItem),
     startedAt: IsoTime.nullable(),
+    /** Endless score season (T-0459), for the device best's key. */
+    scoreSeason: z.number().int().positive(),
+  }),
+};
+
+/** DEV ONLY (T-0557): the detail card for one item in a run, revealing
+ *  only what the player has earned (the web card's rules). */
+export const RunItemDetail = {
+  query: z.object({ item: z.string().min(1) }),
+  response: z.strictObject({
+    item: z.strictObject({
+      id: z.string().min(1),
+      name: z.string().min(1),
+      slug: z.string(),
+      tier: z.enum(["F", "N", "M", "C", "P", "S"]),
+      kind: z.string().min(1),
+      symbol: z.string().nullable(),
+      fact: z.string().nullable(),
+    }),
+    /** Found this run or in the player's collection for the run's scope. */
+    known: z.boolean(),
+    /** Known recipes only (every ingredient known or raw). */
+    recipes: z.array(z.strictObject({ all: z.array(z.string()), used: z.boolean(), made: z.boolean() })),
+    /** The knowledge base's story when no recipe can be shown. */
+    lore: z.array(z.string()).nullable(),
+    /** Found outputs this goes into (up to six), and how many are still hidden. */
+    goesInto: z.array(z.string()),
+    goesIntoMore: NonNegInt,
+    /** Every neighbour is known, so Explore can't spoil a discovery. */
+    canExplore: z.boolean(),
+    /** The item page's code when `canExplore` (and the item is public), else null. */
+    code: z.string().min(1).nullable(),
+    /** History pull for this item, when it can be pulled; `blocked` says why not now. */
+    pull: z.strictObject({ left: NonNegInt, blocked: z.string().nullable() }).nullable(),
+    items: z.record(z.string(), MoveItem),
+  }),
+};
+
+/** DEV ONLY (T-0557): the collection book for a run's theme. Finds are
+ *  named; the rest are only counted. */
+export const RunBook = {
+  response: z.strictObject({
+    theme: z.strictObject({ code: z.string().min(1), name: z.string().min(1) }),
+    total: NonNegInt,
+    got: NonNegInt,
+    kinds: z.array(z.strictObject({ kind: z.string(), total: NonNegInt, found: z.array(z.string()) })),
+    /** Item id → first found (epoch ms). */
+    foundAt: z.record(z.string(), z.number()),
+    /** Found this run. */
+    thisRun: z.array(z.string()),
+    madeCounts: z.record(z.string(), z.number()),
+    items: z.record(z.string(), MoveItem),
+    signedIn: z.boolean(),
   }),
 };
 
@@ -360,11 +456,23 @@ export const combineRunRoutes = {
     notes:
       "DEV ONLY (T-0528 spike): 404 unless the dev-hook gates pass (x-dev-key). Applies one action server-side; Server-Timing header. 409 on a seq that isn't next (same seq + same action as the last move replays its answer).",
   },
+  "GET /api/combine/runs/[id]/item": {
+    auth: "player",
+    ...RunItemDetail,
+    notes:
+      "DEV ONLY (T-0557): 404 unless the dev-hook gates pass (x-dev-key). The detail card for one item in the caller's run: recipes and neighbours only as far as the player has found them. 400 without ?item, 404 for an item outside the theme, 409 on an invalidated run or stale engine.",
+  },
+  "GET /api/combine/runs/[id]/book": {
+    auth: "player",
+    ...RunBook,
+    notes:
+      "DEV ONLY (T-0557): 404 unless the dev-hook gates pass (x-dev-key). The collection book for the run's theme and scope: finds named, the rest counted per kind.",
+  },
   "POST /api/combine/runs/start": {
     auth: "player",
     ...RunStart,
     notes:
-      "Mints the anonymous player cookie when there's no identity, so it never 401s. Resumes the (mode, theme, day) slot's active run unless restart. Dev only: x-dev-seed with x-dev-key pins a non-daily seed. Stamps ENGINE_VERSION on the row. 400 bad body or closed day; 409 { reason: 'empty_manifest' } for a daily without a list.",
+      "Mints the anonymous player cookie when there's no identity, so it never 401s. Resumes the (mode, theme, day) slot's active run unless restart. ?view=thin answers with the client view, affordances, items and scoreSeason instead of seed and state (T-0557). Dev only: x-dev-seed with x-dev-key pins a non-daily seed. Stamps ENGINE_VERSION on the row. 400 bad body or closed day; 409 { reason: 'empty_manifest' } for a daily without a list.",
   },
   "GET /api/combine/runs/active": {
     auth: "optional",
@@ -388,7 +496,7 @@ export const combineRunRoutes = {
     ...RunFinish,
     limiter: "combineRun",
     notes:
-      "Writes the progress row (signed in only) from server-replayed totals. 409 FinishConflict; 422 when the replay doesn't end the run.",
+      "Writes the progress row (signed in only) from server-replayed totals. 409 FinishConflict; 422 when the replay doesn't end the run. ?view=thin: every state is the client view (T-0557).",
   },
   "POST /api/combine/runs/[id]/finalize-legacy": {
     auth: "player",

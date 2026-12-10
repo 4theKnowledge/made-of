@@ -31,8 +31,10 @@ export function shortDay(day: string): string {
   return new Date(y, m - 1, d).toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
 }
 
-/** The device's best score per mode and theme (the web keeps it in localStorage too). */
-export const bestKey = (theme: string, mode: string) => `combine:best:${mode}:${theme}`;
+/** The device's best score per mode, theme and endless score season (the
+ *  web keys its localStorage best by season too, T-0459). The season comes
+ *  from the server with the run. */
+export const bestKey = (theme: string, mode: string, season: number) => `combine:best:${mode}:${theme}:s${season}`;
 
 export function turnsLeft(m: Mission, moves: number): number | null {
   return m.turns == null ? null : Math.max(0, m.dealtAt + m.turns - moves);

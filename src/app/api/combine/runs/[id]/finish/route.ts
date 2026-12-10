@@ -17,7 +17,9 @@ import { getDb, schema } from "@/db/client";
 import { loadSeason } from "@/combine/season";
 import { writeDiscoveriesFromState } from "@/combine/discoveries-writer";
 import { finalizeFromStoredState } from "@/combine/progress-writer";
-import { ENGINE_VERSION, SCORE_SEASON, type Action, type GameState } from "@/combine/engine";
+import { ENGINE_VERSION, SCORE_SEASON, upgradeState, type Action, type GameState } from "@/combine/engine";
+import { clientView } from "@made-of/core/combine/move-view";
+import { wantsThinView } from "@/combine/thin-view";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -109,6 +111,11 @@ export async function POST(
     parsed.push(a as Action);
   }
 
+  // `?view=thin` (T-0557): every state in the answer is the client view
+  // (no rng, seed or undo snapshot), for a client that runs no reducer.
+  const thin = wantsThinView(req);
+  const shape = (s: unknown) => (thin ? clientView(upgradeState(s as GameState)) : s);
+
   const run = await getRunForOwner(id, owner);
   if (!run) {
     return NextResponse.json({ error: "run not found" }, { status: 404 });
@@ -117,7 +124,7 @@ export async function POST(
     // Idempotent finish: a second POST after end is a no-op that
     // returns the stored state for completeness.
     return NextResponse.json({
-      state: run.stateJson,
+      state: shape(run.stateJson),
       eventCount: run.eventCount,
       alreadyEnded: true,
     });
@@ -143,7 +150,7 @@ export async function POST(
         clientDurationMs,
       });
       return NextResponse.json({
-        state: stored,
+        state: shape(stored),
         eventCount: run.eventCount,
         ended: true,
         rescued: "engine-version",
@@ -154,7 +161,7 @@ export async function POST(
         error: "engine version mismatch",
         engineVersionMismatch: true,
         serverEventCount: run.eventCount,
-        state: run.stateJson,
+        state: shape(run.stateJson),
       },
       { status: 409 },
     );
@@ -166,7 +173,7 @@ export async function POST(
         clientDurationMs,
       });
       return NextResponse.json({
-        state: stored,
+        state: shape(stored),
         eventCount: run.eventCount,
         ended: true,
         rescued: "event-count",
@@ -186,7 +193,7 @@ export async function POST(
         {
           error: "event count mismatch",
           serverEventCount: run.eventCount,
-          state: run.stateJson,
+          state: shape(run.stateJson),
         },
         { status: 409 },
       );
@@ -301,7 +308,7 @@ export async function POST(
   }
 
   return NextResponse.json({
-    state: final,
+    state: shape(final),
     eventCount: run.eventCount + result.appliedCount,
     events: result.events,
     ended: true,

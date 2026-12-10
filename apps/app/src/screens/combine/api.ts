@@ -169,11 +169,18 @@ export interface ViewDiff {
   unset: string[];
 }
 
+/** `/runs/start?view=thin` (T-0557): the run and its client view in one
+ *  answer, so the board draws without a second request. */
 export interface RunStartResponse {
   runId: string;
   eventCount: number;
   startedAt: string | null;
   resumed: boolean;
+  state: CombineView;
+  affordances: Affordances;
+  items: Record<string, CatalogItem>;
+  /** Endless score season (T-0459): the device best is keyed by it. */
+  scoreSeason: number;
 }
 
 export interface MoveViewResponse {
@@ -182,6 +189,7 @@ export interface MoveViewResponse {
   affordances: Affordances;
   items: Record<string, CatalogItem>;
   startedAt: string | null;
+  scoreSeason: number;
 }
 
 export interface MoveResponse {
@@ -196,12 +204,50 @@ export interface MoveResponse {
 }
 
 export interface FinishResponse {
-  /** The final run state (over): read for totals only. */
+  /** The final run's client view (over): read for totals only. */
   state: CombineView;
   eventCount: number;
   durationMs?: number | null;
   ended?: true;
   alreadyEnded?: true;
+  /** T-0315: the stored state was already over and was banked from it. */
+  rescued?: 'engine-version' | 'event-count';
+}
+
+/** The detail card for one item (GET /runs/[id]/item), by the web card's
+ *  rules: only what the player has found is named. */
+export interface ItemDetail {
+  item: CatalogItem & { id: string; fact: string | null };
+  known: boolean;
+  recipes: { all: string[]; used: boolean; made: boolean }[];
+  lore: string[] | null;
+  goesInto: string[];
+  goesIntoMore: number;
+  canExplore: boolean;
+  /** The item page's code, once the card may link out. */
+  code: string | null;
+  pull: { left: number; blocked: string | null } | null;
+  items: Record<string, CatalogItem>;
+}
+
+/** The collection book for a run's theme (GET /runs/[id]/book). */
+export interface Book {
+  theme: { code: string; name: string };
+  total: number;
+  got: number;
+  kinds: { kind: string; total: number; found: string[] }[];
+  foundAt: Record<string, number>;
+  thisRun: string[];
+  madeCounts: Record<string, number>;
+  items: Record<string, CatalogItem>;
+  signedIn: boolean;
+}
+
+export interface DailyStatus {
+  /** Null signed out: only the device knows a guest's finish. */
+  finished: boolean | null;
+  /** The daily's host theme. */
+  theme: string;
 }
 
 export interface CombineTheme {
@@ -232,29 +278,50 @@ export class CombineApiError extends Error {
   }
 }
 
+/** How long a request may take before it counts as dropped. A phone on a
+ *  bad connection can leave a fetch hanging for minutes; a move that never
+ *  answers used to leave the board stuck "in flight" (T-0557). A timed-out
+ *  move is retried with the same seq, which the server answers from its
+ *  stored result if the first one did land. */
+const TIMEOUT_MS = 8000;
+
+/** Dev-only trace of move sequencing, queued drops and finish (T-0557). */
+export function clog(...args: unknown[]) {
+  if (__DEV__) console.log('[combine]', ...args);
+}
+
 async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Promise<T> {
   let res: Response;
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), TIMEOUT_MS);
+  const t0 = Date.now();
   try {
     res = await apiFetch(`${apiBase()}${path}`, {
       method,
       headers: body === undefined ? { accept: 'application/json' } : { accept: 'application/json', 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
+      signal: abort.signal,
     });
-  } catch {
+  } catch (e) {
+    clearTimeout(timer);
+    clog(method, path, 'no answer after', Date.now() - t0, 'ms:', abort.signal.aborted ? 'timeout' : String(e));
     throw new CombineApiError(0, null);
   }
   const json = (await res.json().catch(() => null)) as Record<string, unknown> | null;
-  if (!res.ok) throw new CombineApiError(res.status, json);
+  clearTimeout(timer);
+  if (!res.ok) {
+    clog(method, path, res.status, json?.error ?? '', `${Date.now() - t0}ms`);
+    throw new CombineApiError(res.status, json);
+  }
   return json as T;
 }
 
 const run = (id: string, what: string) => `/api/combine/runs/${encodeURIComponent(id)}/${what}`;
 
 export const combineRunApi = {
-  /** Start, or resume the slot's active run. The response's state (which
-   *  still carries rng and seed) is ignored: the board loads `view`. */
+  /** Start, or resume the slot's active run, with its client view. */
   start: (mode: RunMode, theme: string, dailyKey: string | null, restart = false) =>
-    call<RunStartResponse>('POST', '/api/combine/runs/start', {
+    call<RunStartResponse>('POST', '/api/combine/runs/start?view=thin', {
       mode,
       theme,
       ...(mode === 'daily' && dailyKey ? { dailyKey } : {}),
@@ -264,21 +331,32 @@ export const combineRunApi = {
   move: (runId: string, seq: number, action: Action) => call<MoveResponse>('POST', run(runId, 'move'), { seq, action }),
   /** Bank the run. `actions` is `[{type:'finish'}]` to end it early. */
   finish: (runId: string, baseEventCount: number, actions: Action[]) =>
-    call<FinishResponse>('POST', run(runId, 'finish'), { baseEventCount, actions }),
+    call<FinishResponse>('POST', `${run(runId, 'finish')}?view=thin`, { baseEventCount, actions }),
+  /** Bank a run left on an older engine from its last stored state (T-0313). */
+  finalizeLegacy: (runId: string) =>
+    call<{ finalized?: true; alreadyEnded?: true }>('POST', run(runId, 'finalize-legacy'), {}),
+  item: (runId: string, item: string) => call<ItemDetail>('GET', `${run(runId, 'item')}?item=${encodeURIComponent(item)}`),
+  book: (runId: string) => call<Book>('GET', run(runId, 'book')),
+  /** Signed-in endless bests per theme, this score season (null signed out). */
+  serverBests: () =>
+    call<{ combine?: { bestByTheme?: Record<string, { bestScore: number }> } }>('GET', '/api/account/stats').then(
+      (r) => r.combine?.bestByTheme ?? {},
+      () => null,
+    ),
   /** Starts the daily's server clock (idempotent). */
   startDaily: (runId: string) => call<{ runId: string; startedAt: string | null }>('POST', run(runId, 'start-daily')),
   themes: () => call<{ themes: CombineTheme[] }>('GET', '/api/combine/themes').then((r) => r.themes),
-  /** Null signed out: only the device knows a guest's finish. */
-  dailyStatus: (day: string) =>
-    call<{ finished: boolean | null }>('GET', `/api/combine/daily/status?day=${encodeURIComponent(day)}`).then((r) => r.finished),
-  leaderboard: (day: string) =>
-    call<{ rows: LeaderboardRow[] }>('GET', `/api/combine/daily/leaderboard?day=${encodeURIComponent(day)}&theme=everything`).then(
-      (r) => r.rows,
-    ),
-  /** The signed-in player's public handle, or null for a guest. */
-  handle: () =>
-    call<{ user?: { handle?: string | null } } | null>('GET', '/api/auth/get-session').then(
-      (r) => r?.user?.handle ?? null,
-      () => null,
+  /** Whether today's daily is finished (null signed out) and its host theme. */
+  dailyStatus: (day: string) => call<DailyStatus>('GET', `/api/combine/daily/status?day=${encodeURIComponent(day)}`),
+  leaderboard: (day: string, theme: string) =>
+    call<{ rows: LeaderboardRow[] }>(
+      'GET',
+      `/api/combine/daily/leaderboard?day=${encodeURIComponent(day)}&theme=${encodeURIComponent(theme)}`,
+    ).then((r) => r.rows),
+  /** Whether someone is signed in, and their public handle (null for none). */
+  session: () =>
+    call<{ user?: { id?: string; handle?: string | null } } | null>('GET', '/api/auth/get-session').then(
+      (r) => ({ signedIn: !!r?.user?.id, handle: r?.user?.handle ?? null }),
+      () => ({ signedIn: false, handle: null }),
     ),
 };

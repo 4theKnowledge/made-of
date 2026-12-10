@@ -47,6 +47,7 @@ function DragTile({
   onDrop,
   onHoldDrop,
   onRelease,
+  onInfo,
   accessibilityLabel,
   badge,
 }: {
@@ -63,10 +64,13 @@ function DragTile({
   reduceMotion: boolean;
   onTap: () => void;
   onPickup: (source: TileSource, slot: number) => void;
-  onDrop: (source: TileSource, slot: number, cell: number) => void;
+  /** False when the drop wasn't taken: the tile springs home. */
+  onDrop: (source: TileSource, slot: number, cell: number) => boolean;
   onHoldDrop: (slot: number) => void;
   /** The drag ended anywhere but a cell. */
   onRelease: () => void;
+  /** Long-press: the item's detail card. */
+  onInfo: () => void;
   accessibilityLabel: string;
   badge?: string;
 }) {
@@ -93,6 +97,15 @@ function DragTile({
     markDragged();
     haptic('pickup');
     onPickup(source, slot);
+  };
+  /** Hand the drop to the controller; a refused one (a move in flight with
+   *  one already queued, or the board busy) goes home instead of staying
+   *  parked over the cell (T-0557: the "empty tray" stall). */
+  const dropped = (s: TileSource, sl: number, cell: number) => {
+    if (onDrop(s, sl, cell)) return;
+    tx.set(withSpring(0, SPRING));
+    ty.set(withSpring(0, SPRING));
+    lift.set(withSpring(0, SPRING));
   };
 
   const pan = usePanGesture({
@@ -133,7 +146,7 @@ function DragTile({
         ty.set(withTiming(dy, { duration: d }));
         tx.set(
           withTiming(dx, { duration: d }, (done) => {
-            if (done) scheduleOnRN(onDrop, source, slot, target);
+            if (done) scheduleOnRN(dropped, source, slot, target);
           }),
         );
         return;
@@ -171,6 +184,12 @@ function DragTile({
           onPressIn={() => {
             dragged.current = false;
           }}
+          onLongPress={() => {
+            if (dragged.current) return;
+            dragged.current = true;
+            onInfo();
+          }}
+          delayLongPress={450}
           accessibilityRole="button"
           accessibilityLabel={accessibilityLabel}
           accessibilityState={{ selected }}
@@ -206,9 +225,10 @@ interface RackProps {
   hintIds: ReadonlySet<string> | null;
   onSlotTap: (source: TileSource, slot: number) => void;
   onPickup: (source: TileSource, slot: number) => void;
-  onDrop: (source: TileSource, slot: number, cell: number) => void;
+  onDrop: (source: TileSource, slot: number, cell: number) => boolean;
   onHoldDrop: (slot: number) => void;
   onRelease: () => void;
+  onInfo: (id: string) => void;
 }
 
 /** The hold zone, then the Helpers button (the web's `.cbholdrow`). */
@@ -252,6 +272,7 @@ export function HoldRow({
                 selected={selected?.source === 'hold' && selected.slot === slot}
                 highlight={p.hintIds?.has(id) ?? false}
                 onTap={() => p.onSlotTap('hold', slot)}
+                onInfo={() => p.onInfo(id)}
                 accessibilityLabel={`Held: ${cap(it.name)}`}
               />
             );
@@ -304,6 +325,7 @@ export function Tray({ width, ...p }: RackProps & { width: number }) {
             selected={selected?.source === 'tray' && selected.slot === slot}
             highlight={p.hintIds?.has(id) ?? false}
             onTap={() => p.onSlotTap('tray', slot)}
+            onInfo={() => p.onInfo(id)}
             accessibilityLabel={`Tray ${slot + 1}: ${cap(it.name)}`}
             badge={it.tool ? 'tool' : undefined}
           />

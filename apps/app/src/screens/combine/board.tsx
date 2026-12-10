@@ -45,6 +45,7 @@ export function Board({
   colors,
   reduceMotion,
   onCellTap,
+  onCellInfo,
 }: {
   view: CombineView;
   items: ReadonlyMap<string, CatalogItem>;
@@ -62,6 +63,8 @@ export function Board({
   colors: Palette;
   reduceMotion: boolean;
   onCellTap: (cell: number) => void;
+  /** Long-press a tile: its detail card. */
+  onCellInfo: (cell: number) => void;
 }) {
   const n = view.n;
   const cell = cellSize(size, n);
@@ -101,6 +104,7 @@ export function Board({
             colors={colors}
             reduceMotion={reduceMotion}
             onTap={onCellTap}
+            onInfo={onCellInfo}
           />
         );
       })}
@@ -131,6 +135,7 @@ const Cell = memo(function Cell({
   colors,
   reduceMotion,
   onTap,
+  onInfo,
 }: {
   index: number;
   n: number;
@@ -154,6 +159,7 @@ const Cell = memo(function Cell({
   colors: Palette;
   reduceMotion: boolean;
   onTap: (cell: number) => void;
+  onInfo: (cell: number) => void;
 }) {
   const scale = useSharedValue(1);
   const shake = useSharedValue(0);
@@ -254,6 +260,8 @@ const Cell = memo(function Cell({
   return (
     <Pressable
       onPress={() => onTap(index)}
+      onLongPress={item && !empty ? () => onInfo(index) : undefined}
+      delayLongPress={450}
       accessibilityRole="button"
       accessibilityLabel={label}
       accessibilityState={{ selected: moving }}

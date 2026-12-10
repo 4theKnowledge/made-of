@@ -1,18 +1,21 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, Share } from 'react-native';
+import { AccessibilityInfo, AppState, Share } from 'react-native';
 
 import { deviceStore } from '@/lib/device-store';
 import { haptic } from '@/lib/haptics';
 import { clearNowPlaying, setNowPlaying } from '@/lib/now-playing';
 
 import {
+  clog,
   CombineApiError,
   combineRunApi,
   type Action,
   type Affordances,
   type CatalogItem,
   type CombineView,
+  type Book,
   type HintResult,
+  type ItemDetail,
   type MoveResponse,
   type RunEvent,
   type RunMode,
@@ -33,8 +36,19 @@ import { bestKey, cap, dailyKeyFor, missionLabel } from './format';
  * is in flight, the player can still pick up a tile and drop it: that one
  * drop is queued and sent when the answer lands, if its tile is still in
  * the same slot and its cell is still free (for a place). Anything else
- * during the flight is ignored. Queuing more than one, or other actions,
+ * during the flight is ignored.
+ * Queuing more than one, or other actions,
  * would mean guessing the next tray and board, which only the server knows.
+ * A drop that can't be queued is refused (`dropTile` returns false) and the
+ * tile springs home rather than staying parked over the board.
+ *
+ * Staying in step with the server (T-0557): every request times out (see
+ * api.ts), a dropped move is retried with the same seq, and the view is
+ * re-read from the server after a network error, when the app comes back
+ * to the foreground, and on pull to refresh. A 409 means the server knows
+ * better: a seq mismatch re-reads the view, an ended run resumes or starts
+ * the slot's run, and a run left on an older engine is banked from its last
+ * stored state before a fresh run starts (T-0313's notice).
  */
 
 export type HelperMode = 'clear' | 'move' | 'shore' | 'pluck' | 'pull';
@@ -73,9 +87,15 @@ interface Optimistic {
 const EMPTY_FX: Fx = { key: 0, cells: {}, ghosts: {}, floats: {} };
 const STEP_MS = 260;
 
-export function useCombineRun({ mode, theme, reduceMotion }: { mode: RunMode; theme: string; reduceMotion: boolean }) {
+export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode: RunMode; theme: string; reduceMotion: boolean }) {
   const [day] = useState(dailyKeyFor);
-  const [phase, setPhase] = useState<Phase>('loading');
+  /** The run's theme: the param for endless, the server's host theme for the daily. */
+  const [theme, setTheme] = useState(themeParam);
+  const [best, setBest] = useState(0);
+  const [banner, setBanner] = useState<string | null>(null);
+  const [detail, setDetail] = useState<{ id: string; data: ItemDetail | null; error: boolean } | null>(null);
+  const [book, setBook] = useState<{ data: Book | null; error: boolean } | null>(null);
+  const [phase, setPhaseState] = useState<Phase>('loading');
   const [error, setError] = useState<string | null>(null);
   const [view, setView] = useState<CombineView | null>(null);
   const [items, setItems] = useState<ReadonlyMap<string, CatalogItem>>(new Map());
@@ -92,7 +112,7 @@ export function useCombineRun({ mode, theme, reduceMotion }: { mode: RunMode; th
   const [played, setPlayed] = useState<DailyShareSummary | null>(null);
   const [finishing, setFinishing] = useState(false);
   const [handle, setHandle] = useState<string | null>(null);
-  const [themeName, setThemeName] = useState(cap(theme));
+  const [themeName, setThemeName] = useState(cap(themeParam));
 
   const runId = useRef<string | null>(null);
   const seq = useRef(0);
@@ -100,7 +120,19 @@ export function useCombineRun({ mode, theme, reduceMotion }: { mode: RunMode; th
   const shown = useRef<CombineView | null>(null);
   const itemsRef = useRef<Map<string, CatalogItem>>(new Map());
   const inFlight = useRef(false);
+  /** The move in flight, so finish can wait for it to land. */
+  const flight = useRef<Promise<void> | null>(null);
   const queued = useRef<{ action: Action; opt: Optimistic } | null>(null);
+  const finishingRef = useRef(false);
+  /** The phase, readable from callbacks without waiting for a render. */
+  const phaseRef = useRef<Phase>('loading');
+  const setPhase = (p: Phase) => {
+    phaseRef.current = p;
+    setPhaseState(p);
+  };
+  const themeRef = useRef(themeParam);
+  const season = useRef(0);
+  const signedIn = useRef<Promise<boolean>>(Promise.resolve(false));
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const fxKey = useRef(0);
   const alive = useRef(true);
@@ -147,6 +179,7 @@ export function useCombineRun({ mode, theme, reduceMotion }: { mode: RunMode; th
   /* ---------- loading ---------- */
 
   const adopt = (r: { seq: number; state: CombineView; affordances: Affordances; items: Record<string, CatalogItem>; startedAt: string | null }) => {
+    clog('adopt seq', r.seq, 'tray', r.state.tray.filter(Boolean).length, 'over', r.state.over);
     seq.current = r.seq;
     confirmed.current = r.state;
     mergeItems(r.items);
@@ -155,7 +188,23 @@ export function useCombineRun({ mode, theme, reduceMotion }: { mode: RunMode; th
     show(r.state);
   };
 
+  /** The device best for this theme and season, raised to the account's
+   *  (signed in), like the web's in-game best (T-0459 seasons). */
+  const loadBest = (t: string) => {
+    if (mode === 'daily' || !season.current) return;
+    const key = bestKey(t, mode, season.current);
+    const local = Number(deviceStore.get(key) ?? 0) || 0;
+    setBest(local);
+    void signedIn.current.then((yes) => (yes ? combineRunApi.serverBests() : null)).then((bests) => {
+      const server = bests?.[t]?.bestScore ?? 0;
+      if (!alive.current || server <= local) return;
+      deviceStore.set(key, String(server));
+      setBest(server);
+    });
+  };
+
   const load = async (restart = false) => {
+    clog('load', mode, themeRef.current, restart ? '(restart)' : '');
     setPhase('loading');
     setError(null);
     setResult(null);
@@ -163,33 +212,50 @@ export function useCombineRun({ mode, theme, reduceMotion }: { mode: RunMode; th
     setSelected(null);
     setHelperMode(null);
     setMoveFrom(null);
+    setDetail(null);
+    setBook(null);
     queued.current = null;
     inFlight.current = false;
+    flight.current = null;
+    finishingRef.current = false;
+    setFinishing(false);
     setPendingCell(null);
     try {
-      void combineRunApi.handle().then((h) => alive.current && setHandle(h));
-      void combineRunApi.themes().then(
-        (ts) => {
-          const t = ts.find((x) => x.code === theme);
-          if (t && alive.current) setThemeName(t.label);
-        },
-        () => {},
-      );
-      if (mode === 'daily' && !restart) {
-        const local = readDailyRecord(day);
-        const server = local ? null : await combineRunApi.dailyStatus(day).catch(() => null);
-        if (local || server === true) {
+      const session = combineRunApi.session();
+      signedIn.current = session.then((x) => x.signedIn);
+      void session.then((x) => alive.current && setHandle(x.handle));
+      let t = themeRef.current;
+      if (mode === 'daily') {
+        // The daily's host theme comes from the server (the active daily
+        // config); a failed status read keeps the default theme.
+        const status = await combineRunApi.dailyStatus(day).catch(() => null);
+        if (status?.theme && status.theme !== t) {
+          t = status.theme;
+          themeRef.current = t;
+          setTheme(t);
+        }
+        const local = restart ? null : readDailyRecord(day);
+        if (!restart && (local || status?.finished === true)) {
           setPlayed(local);
           setPhase('played');
           return;
         }
       }
-      const started = await combineRunApi.start(mode, theme, mode === 'daily' ? day : null, restart);
-      runId.current = started.runId;
-      const v = await combineRunApi.view(started.runId);
+      void combineRunApi.themes().then(
+        (ts) => {
+          const found = ts.find((x) => x.code === t);
+          if (found && alive.current) setThemeName(found.label);
+        },
+        () => {},
+      );
+      const started = await combineRunApi.start(mode, t, mode === 'daily' ? day : null, restart);
       if (!alive.current) return;
+      runId.current = started.runId;
+      season.current = started.scoreSeason;
       banked.current = false;
-      adopt(v);
+      clog('run', started.runId, started.resumed ? 'resumed' : 'new', 'seq', started.eventCount);
+      adopt({ ...started, seq: started.eventCount });
+      loadBest(t);
       setPhase('ready');
     } catch (e) {
       if (!alive.current) return;
@@ -198,14 +264,87 @@ export function useCombineRun({ mode, theme, reduceMotion }: { mode: RunMode; th
     }
   };
 
-  const resync = async () => {
-    if (!runId.current) return;
+  /** Re-read the run's view from the server. `quiet` skips the notice on a
+   *  network failure (the foreground resync). Never starts a new run itself:
+   *  only a 409 that says the run is gone does, through `onConflict`. */
+  const resync = async (quiet = false) => {
+    const id = runId.current;
+    if (!id || phaseRef.current !== 'ready' || finishingRef.current || banked.current) return;
+    if (inFlight.current) return;
+    clog('resync', id, 'seq', seq.current);
     try {
-      adopt(await combineRunApi.view(runId.current));
+      const r = await combineRunApi.view(id);
+      if (!alive.current || id !== runId.current || inFlight.current) return;
+      queued.current = null;
+      setSelected(null);
+      adopt(r);
     } catch (e) {
-      if (e instanceof CombineApiError && e.status === 409) return void load();
-      say('Couldn’t reach the server. Pull the board up again in a moment.');
+      if (!alive.current) return;
+      if (e instanceof CombineApiError && e.status === 409) return void onConflict(e);
+      if (!quiet) say('Couldn’t reach the server. Pull down to try again.');
     }
+  };
+
+  /** A 409 from the move or view endpoint: the server's run isn't the one
+   *  on screen. */
+  const onConflict = async (e: CombineApiError) => {
+    const body = e.body ?? {};
+    const id = runId.current;
+    clog('409', body.error, 'seq', seq.current, 'expected', body.expected);
+    if (body.engineVersionMismatch === true && id) {
+      // The game was updated under this run: bank what the server last
+      // stored, then start fresh on the new rules (T-0313).
+      banked.current = true;
+      const ok = await combineRunApi.finalizeLegacy(id).then(
+        () => true,
+        () => false,
+      );
+      if (!alive.current) return;
+      if (ok) setBanner('Your run was banked: the game got an update. Starting a fresh run on the new rules.');
+      return void load();
+    }
+    if (body.error === 'run not active') {
+      if (shown.current?.over || banked.current) return;
+      say('This run ended somewhere else. Picking up where the server is.');
+      return void load();
+    }
+    // A seq that isn't next, or a race: take the server's view.
+    if (!id) return;
+    try {
+      adopt(await combineRunApi.view(id));
+    } catch (err) {
+      if (err instanceof CombineApiError && err.status === 409) return void onConflict(err);
+      say('Couldn’t reach the server. Pull down to try again.');
+    }
+  };
+
+  // Back from the background: another device may have played, or a move
+  // may have been lost with the connection. Re-read the view (T-0557).
+  useEffect(() => {
+    let last = AppState.currentState;
+    const sub = AppState.addEventListener('change', (next) => {
+      if (next === 'active' && last !== 'active') {
+        clog('foreground');
+        void resync(true);
+      }
+      last = next;
+    });
+    return () => sub.remove();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  /** Pull to refresh (T-0558): re-read what the server holds, never a reset
+   *  or a new run. On the result screen only the rank and best refresh. */
+  const refresh = async () => {
+    const p = phaseRef.current;
+    if (p === 'loading') return;
+    if (p === 'error' || p === 'played') return load();
+    loadBest(themeRef.current);
+    if (result || shown.current?.over) {
+      if (result?.final.mode === 'daily' && result.final.daily) fetchRank(result.final.daily);
+      return;
+    }
+    await resync();
   };
 
   useEffect(() => {
@@ -225,6 +364,7 @@ export function useCombineRun({ mode, theme, reduceMotion }: { mode: RunMode; th
         // Dropped connection: send the same seq again. If the first one did
         // land, the server answers with that move's stored result.
         if (e instanceof CombineApiError && e.status === 0 && attempt < 2) {
+          clog('move seq', next, 'retry', attempt + 1);
           await new Promise((r) => setTimeout(r, 400 * (attempt + 1)));
           continue;
         }
@@ -233,19 +373,26 @@ export function useCombineRun({ mode, theme, reduceMotion }: { mode: RunMode; th
     }
   };
 
-  const submit = (action: Action, opt?: Optimistic) => {
-    if (!runId.current || phase !== 'ready') return;
+  /** Send now, or queue one drop behind the move in flight. False when the
+   *  action was dropped (so a dragged tile can spring home). */
+  const submit = (action: Action, opt?: Optimistic): boolean => {
+    if (!runId.current || phaseRef.current !== 'ready' || finishingRef.current) return false;
     if (inFlight.current) {
       if (opt && !queued.current) {
+        clog('queue', action.type, 'behind seq', seq.current + 1);
         queued.current = { action, opt };
         if (shown.current) show(optimistic(shown.current, opt));
+        return true;
       }
-      return;
+      clog('refused', action.type, '(a move is in flight and one is queued)');
+      return false;
     }
-    void send(action, opt);
+    flight.current = send(action, opt);
+    return true;
   };
 
   const send = async (action: Action, opt?: Optimistic) => {
+    clog('send seq', seq.current + 1, action.type);
     inFlight.current = true;
     setPendingCell(opt ? opt.cell : null);
     if (opt && confirmed.current) show(optimistic(confirmed.current, opt));
@@ -253,6 +400,7 @@ export function useCombineRun({ mode, theme, reduceMotion }: { mode: RunMode; th
       const r = await moveWithRetry(action);
       if (!alive.current) return;
       const prev = confirmed.current!;
+      clog('answer seq', r.seq, r.noop ? 'noop' : '', r.replayed ? 'replayed' : '', r.events.map((e) => e.type).join(','));
       if (r.noop) {
         show(prev);
         const nope = r.events.find((e) => e.type === 'nope');
@@ -276,14 +424,17 @@ export function useCombineRun({ mode, theme, reduceMotion }: { mode: RunMode; th
       if (!alive.current) return;
       if (confirmed.current) show(confirmed.current);
       queued.current = null;
+      inFlight.current = false;
       haptic('mistake');
       if (e instanceof CombineApiError && e.status === 409) {
-        // Another device or tab moved this run, or it ended: take the server's view.
-        await resync();
+        // Another device moved this run, it ended, or the engine changed.
+        await onConflict(e);
       } else if (e instanceof CombineApiError && e.status === 429) {
         say('Too many moves at once. Give it a second.');
       } else {
         say('Couldn’t reach the server, so that move didn’t happen. Try again.');
+        // The move may still have landed: re-read the view once things settle.
+        later(1500, () => void resync(true));
       }
     } finally {
       inFlight.current = false;
@@ -296,6 +447,7 @@ export function useCombineRun({ mode, theme, reduceMotion }: { mode: RunMode; th
     const q = queued.current;
     queued.current = null;
     if (!q) return;
+    if (finishingRef.current) return void (confirmed.current && show(confirmed.current));
     const v = confirmed.current;
     const ok =
       v &&
@@ -303,7 +455,8 @@ export function useCombineRun({ mode, theme, reduceMotion }: { mode: RunMode; th
       !v.choosing &&
       (q.opt.source === 'hold' ? v.hold : v.tray)[q.opt.slot] === q.opt.tile &&
       (q.opt.place ? v.board[q.opt.cell] == null : v.board[q.opt.cell] != null);
-    if (ok) void send(q.action, q.opt);
+    clog('flush queued', q.action.type, ok ? 'send' : 'drop (board changed)');
+    if (ok) flight.current = send(q.action, q.opt);
     else if (v) show(v);
   };
 
@@ -416,18 +569,21 @@ export function useCombineRun({ mode, theme, reduceMotion }: { mode: RunMode; th
   };
 
   /** Drop a tray or hold tile on a cell (drag or tap). */
-  const dropTile = (source: TileSource, slot: number, cell: number) => {
+  /** Drop a tray or hold tile on a cell (drag or tap). False when it
+   *  wasn't taken, so the dragged tile goes home. */
+  const dropTile = (source: TileSource, slot: number, cell: number): boolean => {
     const v = shown.current;
-    if (!v || busy()) return;
+    if (!v || busy()) return false;
     const tile = (source === 'hold' ? v.hold : v.tray)[slot];
-    if (!tile) return;
+    if (!tile) return false;
     const place = v.board[cell] == null;
-    haptic('drop');
     setSelected(null);
-    submit(
+    const ok = submit(
       place ? { type: 'place', slot, cell, source } : { type: 'drop-on', slot, cell, source },
       { source, slot, cell, tile, place },
     );
+    if (ok) haptic('drop');
+    return ok;
   };
 
   const toHold = (slot: number) => {
@@ -482,14 +638,14 @@ export function useCombineRun({ mode, theme, reduceMotion }: { mode: RunMode; th
       haptic('drop');
       return submitIdle({ type: 'move', from, to: cell });
     }
-    if (selected) return dropTile(selected.source, selected.slot, cell);
+    if (selected) return void dropTile(selected.source, selected.slot, cell);
     if (id != null && aff.promote.includes(cell)) submitIdle({ type: 'promote', cell });
   };
 
   /** Non-placement actions wait for the board to settle rather than queue. */
   const submitIdle = (action: Action) => {
     if (inFlight.current) return;
-    submit(action);
+    void submit(action);
   };
 
   const helper = (which: 'hint' | 'swap' | 'undo' | 'wipe' | HelperMode) => {
@@ -504,11 +660,44 @@ export function useCombineRun({ mode, theme, reduceMotion }: { mode: RunMode; th
     setHelperMode((m) => (m === which ? null : which));
   };
 
-  const pull = (item: string) => {
-    if (helperMode !== 'pull') return;
+  /** Pull from history: from the pull helper, or the detail card's button. */
+  const pull = (item: string, fromCard = false) => {
+    if (!fromCard && helperMode !== 'pull') return;
     setHelperMode(null);
     submitIdle({ type: 'pull', item });
   };
+
+  /* ---------- detail card and collection (server-read, T-0557) ---------- */
+
+  const openItem = (id: string) => {
+    const rid = runId.current;
+    if (!rid) return;
+    haptic('pickup');
+    setDetail({ id, data: null, error: false });
+    combineRunApi.item(rid, id).then(
+      (d) => {
+        if (!alive.current) return;
+        mergeItems(d.items);
+        setDetail((cur) => (cur?.id === id ? { id, data: d, error: false } : cur));
+      },
+      () => alive.current && setDetail((cur) => (cur?.id === id ? { id, data: null, error: true } : cur)),
+    );
+  };
+
+  const openBook = () => {
+    const rid = runId.current;
+    if (!rid) return;
+    setBook({ data: null, error: false });
+    combineRunApi.book(rid).then(
+      (b) => {
+        if (!alive.current) return;
+        mergeItems(b.items);
+        setBook({ data: b, error: false });
+      },
+      () => alive.current && setBook({ data: null, error: true }),
+    );
+  };
+
 
   const choose = (i: number) => submitIdle({ type: 'choose', outputIndex: i });
   const cancelChoice = () => submitIdle({ type: 'cancel-choice' });
@@ -528,28 +717,63 @@ export function useCombineRun({ mode, theme, reduceMotion }: { mode: RunMode; th
   const catalog = () => ({ theme: { name: themeName }, items: itemsRef.current });
 
 
+  const fetchRank = (daily: string) => {
+    const me = handle;
+    if (!me) return;
+    combineRunApi.leaderboard(daily, themeRef.current).then(
+      (rows) => {
+        const i = rows.findIndex((x) => x.handle === me);
+        setResult((res) => res && { ...res, rank: i < 0 ? 'unranked' : { position: i + 1, total: rows.length } });
+      },
+      () => setResult((res) => res && { ...res, rank: 'error' }),
+    );
+  };
+
   const finishRun = async (early: boolean) => {
-    if (!runId.current || finishing) return;
-    if (early && inFlight.current) return;
+    const id = runId.current;
+    if (!id || finishingRef.current) return;
+    finishingRef.current = true;
     banked.current = true;
     setFinishing(true);
+    // Let the move in flight land first (its answer moves the seq), and
+    // drop any queued drop: the run is ending.
+    queued.current = null;
+    if (inFlight.current && flight.current) {
+      clog('finish waits for the move in flight');
+      await flight.current.catch(() => {});
+    }
+    clog('finish', early ? 'early' : 'over', 'seq', seq.current);
     try {
       let r;
       try {
-        r = await combineRunApi.finish(runId.current, seq.current, early ? [{ type: 'finish' }] : []);
+        r = await combineRunApi.finish(id, seq.current, early ? [{ type: 'finish' }] : []);
       } catch (e) {
-        // Our seq was behind: take the server's view and bank from there.
         if (!(e instanceof CombineApiError && e.status === 409)) throw e;
-        await resync();
-        r = await combineRunApi.finish(runId.current, seq.current, early ? [{ type: 'finish' }] : []);
+        if (e.body?.engineVersionMismatch === true) {
+          // Not over and on an old engine: bank the last stored state (T-0313).
+          await combineRunApi.finalizeLegacy(id).catch(() => null);
+          if (!alive.current) return;
+          setBanner('Your run was banked: the game got an update. Starting a fresh run on the new rules.');
+          finishingRef.current = false;
+          return void load();
+        }
+        // Our seq was behind: take the server's count and bank from there.
+        adopt(await combineRunApi.view(id));
+        r = await combineRunApi.finish(id, seq.current, early ? [{ type: 'finish' }] : []);
       }
       if (!alive.current) return;
+      clog('finished', r.rescued ? `rescued (${r.rescued})` : r.alreadyEnded ? 'already ended' : 'banked', 'score', r.state.score);
+      if (r.rescued === 'engine-version') setBanner('Your run was banked: the game got an update.');
       const final = r.state;
-      const key = bestKey(final.theme, final.mode);
-      const before = Number(deviceStore.get(key) ?? 0) || 0;
+      const key = bestKey(final.theme, final.mode, season.current);
+      const before = Math.max(best, Number(deviceStore.get(key) ?? 0) || 0);
       const newBest = final.mode !== 'daily' && final.score > before;
-      if (newBest) deviceStore.set(key, String(final.score));
-      if (early) show({ ...(shown.current as CombineView), over: true });
+      if (newBest) {
+        deviceStore.set(key, String(final.score));
+        setBest(final.score);
+      }
+      confirmed.current = final;
+      show({ ...(shown.current ?? final), ...final, over: true });
       const isDaily = final.mode === 'daily' && !!final.daily;
       if (isDaily) {
         const summary = dailySummary(final.daily!, final, catalog());
@@ -562,18 +786,14 @@ export function useCombineRun({ mode, theme, reduceMotion }: { mode: RunMode; th
         durationMs: r.durationMs ?? null,
         rank: isDaily ? (handle ? 'loading' : null) : null,
       });
-      if (isDaily && handle) {
-        combineRunApi.leaderboard(final.daily!).then(
-          (rows) => {
-            const i = rows.findIndex((x) => x.handle === handle);
-            setResult((res) => res && { ...res, rank: i < 0 ? 'unranked' : { position: i + 1, total: rows.length } });
-          },
-          () => setResult((res) => res && { ...res, rank: 'error' }),
-        );
-      }
-    } catch {
+      if (isDaily && handle) fetchRank(final.daily!);
+    } catch (e) {
+      clog('finish failed', e instanceof CombineApiError ? e.status : String(e));
+      // Let the player try again (End run, or the Results button).
+      banked.current = false;
       say('Couldn’t bank the run. Check your connection and try again.');
     } finally {
+      finishingRef.current = false;
       if (alive.current) setFinishing(false);
     }
   };
@@ -602,8 +822,7 @@ export function useCombineRun({ mode, theme, reduceMotion }: { mode: RunMode; th
   // closed mid-finish): bank it.
   const over = phase === 'ready' && !!view?.over;
   useEffect(() => {
-    if (!over || banked.current) return;
-    banked.current = true;
+    if (!over || banked.current || result) return;
     queueMicrotask(() => void finishRun(false));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [over]);
@@ -626,6 +845,18 @@ export function useCombineRun({ mode, theme, reduceMotion }: { mode: RunMode; th
 
   return {
     day,
+    theme,
+    best,
+    banner,
+    dismissBanner: () => setBanner(null),
+    detail,
+    openItem,
+    closeItem: () => setDetail(null),
+    book,
+    openBook,
+    closeBook: () => setBook(null),
+    refresh,
+    resync: () => resync(),
     phase,
     error,
     view,
@@ -658,6 +889,8 @@ export function useCombineRun({ mode, theme, reduceMotion }: { mode: RunMode; th
     cancelChoice,
     startDaily,
     endRun: () => void finishRun(true),
+    /** Bank a run that ended but didn't bank (a failed finish). */
+    bank: () => void finishRun(false),
     playAgain: () => void load(true),
     retry: () => void load(),
     share,

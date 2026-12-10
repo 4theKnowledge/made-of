@@ -574,6 +574,11 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 | C9 | Link keeps two deliberate differences from the web: the daily ending button says "Give up · show the way" (your wording), and an empty hint says "No hint from here." (the web stays silent). | Your label; silent failure reads as a broken button on a phone. | T-0555 |
 | C10 | Until the app can sign in (Phase 3), a saved daily Link result shows "Saved · on today's leaderboard" instead of "#N of M today". | The app can't look up the player's rank yet. | T-0555 |
 | C11 | Link's start card lays start and goal out as compact rows; the board uses 80pt cards and 48pt buttons, and scrolls slightly rather than clipping if a case doesn't fit. | Worst cases fit above the tab bar on a 390x844 phone. | T-0555 |
+| C12 | Thin clients ask for `?view=thin` on Combine's run start and finish (the client view, affordances, visible items and score season; no seed or rng). Without the query the web's shape is unchanged. New dev-gated `GET /runs/[id]/item` (detail card: only what the player has found, the web's DetailCard rules) and `GET /runs/[id]/book` (collection by kind). | Keeps the engine's state on the server (D14) without breaking the web client before Phase 7. | T-0557 |
+| C13 | The daily's host theme comes from `/api/combine/daily/status` (`theme`), not a hard-coded "everything". | Correctness; follows admin's daily config. | T-0557 |
+| C14 | Combine best score in the app: kept per mode, theme and score season on the device, and taken from `/api/account/stats` when signed in. | The web's in-game best is device-only; stats is the server-backed one. | T-0557 |
+| C15 | After an engine bump mid-run, the app banks the run through `/finalize-legacy`, starts a fresh one and shows the web's T-0313 notice as a dismissable banner. | Same guarantee as the web: a finished run always reaches the leaderboard. | T-0557 |
+| C16 | Combine sound in the app: render the web's synth voices to sample files once (our own assets, generated from the same synth code) and play them with `expo-audio`. | Live Web Audio synthesis doesn't exist in React Native, and `react-native-audio-api` isn't in Expo Go. Same sounds, no paid service. | T-0557 |
 | C6 | Combine on the phone drops the "Drag a tile onto the board…" tip. | Your call. | T-0557 |
 
 ### Fixes and bugs
@@ -586,6 +591,9 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 | 10 Dec 2026 | Stack headers covered the top of pushed pages; the now-playing bar overlapped the tab bar after back navigation. | `SafeArea` component; tab bar height measured by a focus-gated probe and recomputed per route; iOS 26 uses the tab bar's bottom accessory. | T-0552 |
 | 10 Dec 2026 | A free-play Link pair saved before the closed-hub fix (water, steel…) got 400 with only "Try again", a dead end. | The error state offers "Pick another pair" (`apps/app/src/screens/link/link-screen.tsx`). | T-0555 |
 | 10 Dec 2026 | After a hint came back empty, the previous hint's highlight stayed on screen. | `hint()` clears the highlight and says "No hint from here." (`use-link-game.ts`). | T-0555 |
+| 10 Dec 2026 | Combine stall: after 3 quick drags the tray looked empty and End run showed nothing. Four causes: a drop during an in-flight move was ignored and its tile stayed parked over the board; no request timeout, so a hung fetch blocked everything; the result sheet was presented while another sheet was closing (iOS ignores it); a failed finish could never be retried. | The tile springs home when a drop is refused; 8 s timeout with same-sequence retry, and finish waits for the in-flight move; one-at-a-time sheet presenter; a failed finish resets to "Bank run". | T-0557 |
+| 10 Dec 2026 | Combine resync: coming back to the app or a dropped connection left a stale board; 409s weren't handled. | Re-read the server's view on foreground, 1.5 s after a network error and on pull to refresh; sequence mismatch adopts the server's view, an inactive run resumes, an engine mismatch banks and restarts (C15). | T-0557 |
+| 10 Dec 2026 | Combine tray tiles rendered about 28 px (the column's layout reported 13 px). | Tiles sized from the board area. | T-0557 |
 
 ### Waiting for you
 

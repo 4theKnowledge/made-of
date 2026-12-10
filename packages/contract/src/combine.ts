@@ -54,8 +54,9 @@ export const CombineDailyLeaderboard = {
 export const CombineDailyStatus = {
   /** The player's local day; must be open somewhere right now. */
   query: z.object({ day: DayKey }),
-  /** `null` signed out: only the device knows a guest's finish. */
-  response: z.strictObject({ finished: z.boolean().nullable() }),
+  /** `finished` is `null` signed out: only the device knows a guest's finish.
+   *  `theme` is the daily's host theme, to start the run on (T-0557). */
+  response: z.strictObject({ finished: z.boolean().nullable(), theme: z.string().min(1) }),
 };
 
 export const ReactionValue = z.union([z.literal(-1), z.literal(0), z.literal(1)]);

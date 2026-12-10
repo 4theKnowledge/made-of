@@ -136,9 +136,19 @@ describe("Combine collection", () => {
 });
 
 describe("Combine daily status", () => {
+  /** The daily's host theme, as the server reads it (T-0557). */
+  let hostTheme = "everything";
+  beforeAll(async () => {
+    const [row] = await getDb()
+      .select({ themeCode: schema.combineDailyConfig.themeCode })
+      .from(schema.combineDailyConfig)
+      .where(eq(schema.combineDailyConfig.id, "current"));
+    hostTheme = row?.themeCode ?? "everything";
+  });
+
   it("guest: null; bad, closed and future days 400", async () => {
     const res = await guest().get("/api/combine/daily/status", { day: today });
-    expect(expectContract("GET /api/combine/daily/status", res)).toEqual({ finished: null });
+    expect(expectContract("GET /api/combine/daily/status", res)).toEqual({ finished: null, theme: hostTheme });
     expectError(await guest().get("/api/combine/daily/status", { day: "nope" }), 400);
     expectError(await guest().get("/api/combine/daily/status"), 400);
     expectError(await guest().get("/api/combine/daily/status", { day: dayOffset(-5) }), 400);
@@ -151,19 +161,19 @@ describe("Combine daily status", () => {
     const { id } = await idOf(a);
     await idOf(b);
     const before = await a.get("/api/combine/daily/status", { day: today });
-    expect(expectContract("GET /api/combine/daily/status", before)).toEqual({ finished: false });
+    expect(expectContract("GET /api/combine/daily/status", before)).toEqual({ finished: false, theme: hostTheme });
 
     await getDb()
       .insert(schema.progress)
       .values({ id: randomUUID(), userId: id, kind: "combine", ref: "everything", result: { daily: today, turns: 30 } });
 
     const after = await a.get("/api/combine/daily/status", { day: today });
-    expect(expectContract("GET /api/combine/daily/status", after)).toEqual({ finished: true });
+    expect(expectContract("GET /api/combine/daily/status", after)).toEqual({ finished: true, theme: hostTheme });
     expectNoDailySecrets(after);
 
     // Someone else's finish is not yours.
     const other = await b.get("/api/combine/daily/status", { day: today });
-    expect(expectContract("GET /api/combine/daily/status", other)).toEqual({ finished: false });
+    expect(expectContract("GET /api/combine/daily/status", other)).toEqual({ finished: false, theme: hostTheme });
   });
 
   it("rate limit: refuses past 30 a minute from one visitor (search limiter)", async () => {

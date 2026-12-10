@@ -1,9 +1,10 @@
 import { BottomSheet, RNHostView } from '@expo/ui';
 import { useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import { Text } from '@/components/text';
 import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
+import { useSetting } from '@/lib/settings';
 
 import type { CatalogItem, CombineTheme, CombineView } from './api';
 import type { DailyShareSummary } from './core';
@@ -51,7 +52,7 @@ export function CbButton({
   );
 }
 
-function Sheet({
+export function Sheet({
   open,
   onClose,
   colors,
@@ -199,24 +200,36 @@ export function ModeSheet({
   );
 }
 
+/** The web's More menu: sound and haptics, then the run (Collection, End
+ *  run). Home and appearance are the app's own (tabs, system theme). */
 export function MoreSheet({
   open,
   onClose,
   canEnd,
   colors,
   onEnd,
+  onBook,
 }: {
   open: boolean;
   onClose: () => void;
   canEnd: boolean;
   colors: Palette;
   onEnd: () => void;
+  onBook: () => void;
 }) {
   const [confirm, setConfirm] = useState(false);
+  const [sound, setSound] = useSetting('sound');
+  const [haptics, setHaptics] = useSetting('haptics');
   const close = () => {
     setConfirm(false);
     onClose();
   };
+  const toggle = (label: string, value: boolean, set: (v: boolean) => void) => (
+    <View style={[styles.row, { borderColor: colors.line }]}>
+      <Text style={{ flex: 1, fontFamily: Fonts.bold, fontSize: 15, color: colors.ink }}>{label}</Text>
+      <Switch value={value} onValueChange={set} accessibilityLabel={label} trackColor={{ true: colors.accent }} />
+    </View>
+  );
   return (
     <Sheet open={open} onClose={close} colors={colors} label="More">
       <Text variant="kicker">More</Text>
@@ -239,7 +252,43 @@ export function MoreSheet({
           </View>
         </View>
       ) : (
-        <CbButton label="End run" onPress={() => setConfirm(true)} disabled={!canEnd} colors={colors} testID="combine-end" />
+        <>
+          {toggle('Sound', sound, setSound)}
+          {toggle('Haptics', haptics, setHaptics)}
+          <Text variant="kicker" style={{ marginTop: 6 }}>
+            Run
+          </Text>
+          <Pressable
+            onPress={onBook}
+            accessibilityRole="button"
+            accessibilityLabel="Open collection"
+            testID="combine-more-book"
+            style={({ pressed }) => [styles.row, { borderColor: colors.line, backgroundColor: pressed ? colors.soft : 'transparent' }]}>
+            <View style={{ flex: 1, gap: 1 }}>
+              <Text style={{ fontFamily: Fonts.bold, fontSize: 15, color: colors.ink }}>Collection</Text>
+              <Text variant="muted" style={{ fontSize: 12.5, lineHeight: 17 }}>
+                Everything you’ve found
+              </Text>
+            </View>
+          </Pressable>
+          <Pressable
+            onPress={() => setConfirm(true)}
+            disabled={!canEnd}
+            accessibilityRole="button"
+            accessibilityLabel="End run and bank score"
+            testID="combine-end"
+            style={({ pressed }) => [
+              styles.row,
+              { borderColor: colors.line, opacity: canEnd ? 1 : 0.4, backgroundColor: pressed ? colors.soft : 'transparent' },
+            ]}>
+            <View style={{ flex: 1, gap: 1 }}>
+              <Text style={{ fontFamily: Fonts.bold, fontSize: 15, color: colors.ink }}>End run</Text>
+              <Text variant="muted" style={{ fontSize: 12.5, lineHeight: 17 }}>
+                Bank your score now
+              </Text>
+            </View>
+          </Pressable>
+        </>
       )}
     </Sheet>
   );
@@ -252,12 +301,17 @@ export function JourneySheet({
   view,
   items,
   colors,
+  onItem,
+  onBook,
 }: {
   open: boolean;
   onClose: () => void;
   view: CombineView;
   items: ReadonlyMap<string, CatalogItem>;
   colors: Palette;
+  onItem: (id: string) => void;
+  /** Open the collection book (the web's More → Collection). */
+  onBook: () => void;
 }) {
   return (
     <Sheet open={open} onClose={onClose} colors={colors} label="Journey">
@@ -294,17 +348,18 @@ export function JourneySheet({
       ) : view.manifest ? (
         <>
           <Text variant="heading">Today’s list</Text>
-          <ItemGrid ids={view.manifest} found={view.manifestFound} items={items} colors={colors} />
+          <ItemGrid ids={view.manifest} found={view.manifestFound} items={items} colors={colors} onItem={onItem} />
           {view.bonus && view.bonus.length > 0 ? (
             <>
               <Text variant="muted">Bonus · optional, harder, just for the stars</Text>
-              <ItemGrid ids={view.bonus} found={view.bonusFound} items={items} colors={colors} />
+              <ItemGrid ids={view.bonus} found={view.bonusFound} items={items} colors={colors} onItem={onItem} />
             </>
           ) : null}
         </>
       ) : (
         <Text variant="heading">Chapter {view.chapter + 1}</Text>
       )}
+      <CbButton label="Collection" onPress={onBook} colors={colors} testID="combine-open-book" />
     </Sheet>
   );
 }
@@ -315,11 +370,14 @@ export function ItemGrid({
   found,
   items,
   colors,
+  onItem,
 }: {
   ids: string[];
   found: string[];
   items: ReadonlyMap<string, CatalogItem>;
   colors: Palette;
+  /** Tap an item: its detail card. */
+  onItem?: (id: string) => void;
 }) {
   const done = new Set(found);
   return (
@@ -329,13 +387,19 @@ export function ItemGrid({
         if (!it) return null;
         const got = done.has(id);
         return (
-          <View key={id} style={styles.gridItem} accessible accessibilityLabel={`${cap(it.name)}${got ? ', found' : ''}`}>
+          <Pressable
+            key={id}
+            disabled={!onItem}
+            onPress={() => onItem?.(id)}
+            style={styles.gridItem}
+            accessibilityRole={onItem ? 'button' : undefined}
+            accessibilityLabel={`${cap(it.name)}${got ? ', found' : ''}`}>
             <TileFace item={it} size={52} label={false} faded={!got} />
             <Text numberOfLines={2} style={[styles.gridName, { color: got ? colors.ink : colors.muted }]}>
               {got ? '✓ ' : ''}
               {cap(it.name)}
             </Text>
-          </View>
+          </Pressable>
         );
       })}
     </View>

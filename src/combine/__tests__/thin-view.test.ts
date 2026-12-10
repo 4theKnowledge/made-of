@@ -1,0 +1,149 @@
+/**
+ * Thin-client views (T-0557): what the native app is sent instead of the
+ * theme bundle. Nothing about a recipe the player hasn't found may leak.
+ */
+
+import { describe, expect, it } from "vitest";
+import { newGame, type GameState } from "../engine";
+import { HIDDEN_FIELDS } from "@made-of/core/combine/move-view";
+import { catalog, collectionBook, itemDetail, itemIds, thinView, wantsThinView } from "../thin-view";
+import { loadBundle, loadFixtures } from "./run-fixtures/format";
+
+const fixture = loadFixtures().find((f) => f.name === "endless-returning-large")!;
+const bundle = loadBundle(fixture.bundle);
+const fresh = (): GameState => structuredClone(newGame(fixture.start.theme, bundle, fixture.start).state);
+const none = { found: new Map<string, number>(), signatures: new Map<string, ReadonlySet<string>>() };
+const base = new Set(bundle.base);
+/** A recipe made only of raw things, and its output. */
+const simple = bundle.recipes.find((r) => r.all.every((p) => base.has(p)) && !base.has(r.out))!;
+const sig = (all: readonly string[]) => [...all].sort().join("+");
+
+describe("thin view", () => {
+  it("opts in with ?view=thin only", () => {
+    expect(wantsThinView(new Request("http://x/api/combine/runs/start?view=thin"))).toBe(true);
+    expect(wantsThinView(new Request("http://x/api/combine/runs/start"))).toBe(false);
+    expect(wantsThinView(new Request("http://x/api/combine/runs/start?view=full"))).toBe(false);
+  });
+
+  it("sends the client view and an item for every tile, never the dealer's internals or recipes", () => {
+    const state = fresh();
+    const out = thinView(bundle, state);
+    for (const k of HIDDEN_FIELDS) expect(out.state, k).not.toHaveProperty(k);
+    for (const id of [...state.board, ...state.tray, ...state.hold]) {
+      if (id) expect(out.items[id], id).toMatchObject({ name: bundle.items.get(id)!.name });
+    }
+    expect(JSON.stringify(out)).not.toContain('"recipes"');
+    expect(out.affordances.promote.every((c) => state.board[c] != null)).toBe(true);
+  });
+
+  it("finds item ids in keys and values, and the catalog skips what the client has", () => {
+    const [a, b] = [...bundle.items.keys()];
+    expect([...itemIds(bundle, [{ [a]: [b, "nope"] }])].sort()).toEqual([a, b].sort());
+    const items = catalog(bundle, [a, b, "nope"], new Set([b]));
+    expect(Object.keys(items)).toEqual([a]);
+    const tool = [...bundle.tools][0];
+    if (tool) expect(catalog(bundle, [tool])[tool].tool).toBe(true);
+  });
+});
+
+describe("detail card", () => {
+  it("is null for an item outside the theme", () => {
+    expect(itemDetail(bundle, fresh(), "no-such-item", none)).toBeNull();
+  });
+
+  it("names nothing the player hasn't found", () => {
+    const d = itemDetail(bundle, fresh(), simple.out, none)!;
+    expect(d.known).toBe(false);
+    expect(d.recipes).toEqual([]);
+    expect(d.goesInto).toEqual([]);
+    expect(d.lore).toBeNull();
+    expect(d.canExplore).toBe(false);
+    expect(Object.keys(d.items)).toEqual([simple.out]);
+    const outs = new Set((bundle.byIngredient.get(simple.out) ?? []).filter((r) => r.out !== simple.out).map((r) => r.out));
+    expect(d.goesIntoMore).toBe(outs.size);
+  });
+
+  it("shows known recipes, marks the one made before and the one used this run", () => {
+    const state = fresh();
+    state.found = [simple.out];
+    const made = { found: new Map([[simple.out, 1]]), signatures: new Map([[simple.out, new Set([sig(simple.all)])]]) };
+    const d = itemDetail(bundle, state, simple.out, made)!;
+    expect(d.known).toBe(true);
+    const row = d.recipes.find((r) => sig(r.all) === sig(simple.all))!;
+    expect(row).toMatchObject({ made: true, used: false });
+    for (const p of simple.all) expect(d.items[p]).toBeTruthy();
+
+    state.howMade = { [simple.out]: simple.all.slice() };
+    const used = itemDetail(bundle, state, simple.out, none)!;
+    expect(used.recipes.find((r) => sig(r.all) === sig(simple.all))).toMatchObject({ used: true, made: true });
+  });
+
+  it("adds this run's recipe even when the bundle no longer has it", () => {
+    const state = fresh();
+    state.found = [simple.out];
+    state.howMade = { [simple.out]: [...simple.all, simple.all[0]] };
+    const d = itemDetail(bundle, state, simple.out, none)!;
+    expect(d.recipes.some((r) => r.used && r.all.length === simple.all.length + 1)).toBe(true);
+  });
+
+  it("links to Explore only once every neighbour is known", () => {
+    const state = fresh();
+    const outs = [...new Set((bundle.byIngredient.get(simple.out) ?? []).filter((r) => r.out !== simple.out).map((r) => r.out))];
+    state.found = [simple.out, ...simple.all];
+    expect(itemDetail(bundle, state, simple.out, none)!.canExplore).toBe(outs.length === 0);
+    state.found.push(...outs);
+    const d = itemDetail(bundle, state, simple.out, none)!;
+    expect(d.canExplore).toBe(true);
+    expect(d.goesInto.length).toBe(Math.min(6, outs.length));
+    expect(d.goesIntoMore).toBe(0);
+  });
+
+  it("offers a history pull with the reason it's blocked", () => {
+    const state = fresh();
+    const id = state.history.find((h) => !bundle.terminal.has(h) && !bundle.tools.has(h));
+    if (!id) return;
+    expect(itemDetail(bundle, state, id, none)!.pull).toMatchObject({ left: state.pulls });
+    state.pulls = 0;
+    expect(itemDetail(bundle, state, id, none)!.pull!.blocked).toMatch(/No pulls left/);
+    state.pulls = 1;
+    state.hold = state.hold.map(() => id);
+    expect(itemDetail(bundle, state, id, none)!.pull!.blocked).toMatch(/hold is full/);
+    state.over = true;
+    expect(itemDetail(bundle, state, id, none)!.pull).toBeNull();
+  });
+
+  it("falls back to the knowledge base's story for a known item with no shown recipe", () => {
+    const withLore = [...bundle.items.values()].find((it) => it.lore?.length && !bundle.recipes.some((r) => r.out === it.id));
+    if (!withLore) return;
+    const state = fresh();
+    state.found = [withLore.id];
+    const d = itemDetail(bundle, state, withLore.id, none)!;
+    expect(d.recipes).toEqual([]);
+    expect(d.lore).toEqual(withLore.lore!.filter((p) => bundle.items.has(p)));
+  });
+});
+
+describe("collection book", () => {
+  it("names finds and only counts the rest", () => {
+    const state = fresh();
+    state.found = [simple.out];
+    const book = collectionBook(bundle, state, { found: new Map([[simple.all[0], 5]]) });
+    expect(book.got).toBe(2);
+    expect(book.kinds.reduce((n, k) => n + k.total, 0)).toBe(book.total);
+    expect(book.kinds.flatMap((k) => k.found).sort()).toEqual([simple.out, simple.all[0]].sort());
+    expect(Object.keys(book.items).sort()).toEqual([simple.out, simple.all[0]].sort());
+    expect(book.foundAt[simple.all[0]]).toBe(5);
+    expect(book.thisRun).toEqual([simple.out]);
+    expect(book.theme.name).toBe(bundle.theme.name);
+  });
+
+  it("leaves out a fast run's finds, and calls a daily's book Daily", () => {
+    const state = fresh();
+    state.found = [simple.out];
+    state.mode = "fast";
+    expect(collectionBook(bundle, state, none).got).toBe(0);
+    state.mode = "daily";
+    state.daily = "2026-12-10";
+    expect(collectionBook(bundle, state, none).theme.name).toBe("Daily");
+  });
+});

@@ -129,7 +129,7 @@ export function TipLine({
         : view.found.length
           ? 'No combo you know of. Try somewhere new, or place it where it can wait.'
           : 'Nothing glows until you’ve found it. Drop it on, or beside, things that might go with it.';
-  } else tip = 'Drag a tile onto the board, or tap it and then a square. Things that touch combine.';
+  } else tip = '';
   return (
     <Text
       accessibilityLiveRegion="polite"
@@ -232,12 +232,15 @@ export function HistoryRow({
   pulling,
   colors,
   onPull,
+  onInfo,
 }: {
   view: CombineView;
   items: ReadonlyMap<string, CatalogItem>;
   pulling: boolean;
   colors: Palette;
   onPull: (id: string) => void;
+  /** Tap a history chip (not pulling): its detail card, as on the web. */
+  onInfo: (id: string) => void;
 }) {
   const ids = view.history.slice().reverse().filter((id) => items.has(id));
   if (ids.length === 0) return <View style={styles.historyEmpty} />;
@@ -255,10 +258,10 @@ export function HistoryRow({
         return (
           <Pressable
             key={id}
-            disabled={!pulling}
-            onPress={() => onPull(id)}
-            accessibilityRole={pulling ? 'button' : 'text'}
+            onPress={() => (pulling ? onPull(id) : onInfo(id))}
+            accessibilityRole="button"
             accessibilityLabel={`${cap(it.name)}${n ? `, made ${n}` : ''}${pulling ? '. Pull into hold' : ''}`}
+            accessibilityHint={pulling ? undefined : 'Shows what it’s made of'}
             style={[
               styles.chipItem,
               { borderColor: pulling ? colors.accent : colors.line, backgroundColor: colors.surface },

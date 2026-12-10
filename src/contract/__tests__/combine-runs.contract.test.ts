@@ -47,8 +47,11 @@ const dayOffset = (n: number) => new Date(Date.now() + n * 86_400_000).toISOStri
  *  leaves its combine_runs rows behind (no FK), and guest runs never go. */
 const runIds = new Set<string>();
 
-async function start(c: Client, body: Record<string, unknown>) {
-  const run = expectContract("POST /api/combine/runs/start", await c.post(START, body));
+/** The web's /runs/start answer (seed and full state), not `?view=thin`'s. */
+type FullStart = Extract<Body<"POST /api/combine/runs/start">, { seed: number }>;
+
+async function start(c: Client, body: Record<string, unknown>): Promise<FullStart> {
+  const run = expectContract("POST /api/combine/runs/start", await c.post(START, body)) as FullStart;
   runIds.add(run.runId);
   return run;
 }
@@ -200,7 +203,7 @@ describe("POST /api/combine/runs/start", () => {
     const body = { mode: "endless", theme: "everything" };
     const pinned = async (headers: Record<string, string>) => {
       const res = await guest().post(START, body, headers);
-      const run = expectContract("POST /api/combine/runs/start", res);
+      const run = expectContract("POST /api/combine/runs/start", res) as FullStart;
       runIds.add(run.runId);
       return run;
     };
@@ -710,5 +713,93 @@ describe("POST /api/combine/runs/[id]/move (dev only)", () => {
       seq = (h.json as { seq: number }).seq;
     }
     throw new Error("hints never ran out");
+  });
+});
+
+/* ---------- thin clients (the native app, T-0557) ---------- */
+
+describe("thin view: ?view=thin on start and finish, item and book (T-0557)", () => {
+  const dev = () => ({ "x-dev-key": process.env.DEV_LOGIN_KEY ?? "" });
+  const noSecrets = (res: Res, keys = ['"rng"', '"initialSeed"', '"lastSnapshot"', '"seed"', '"recipes"', '"lifetimeKnown"']) => {
+    for (const k of keys) {
+      expect(res.text, k).not.toContain(k);
+    }
+  };
+
+  it("start: the client view, affordances and items instead of seed and state; the web's shape is unchanged", async () => {
+    const c = guest();
+    const res = await c.post(`${START}?view=thin`, { mode: "endless", theme: "everything" });
+    const thin = expectContract("POST /api/combine/runs/start", res);
+    runIds.add(thin.runId);
+    noSecrets(res);
+    expect(thin).toMatchObject({ resumed: false, eventCount: 0, scoreSeason: expect.any(Number) });
+    const body = res.json as { state: State & { canUndo: boolean }; items: Record<string, unknown> };
+    expect(body.state.canUndo).toBe(false);
+    for (const id of [...body.state.board, ...body.state.tray, ...body.state.hold]) {
+      if (id) expect(body.items[id], `item ${id}`).toBeTruthy();
+    }
+    // Resuming answers the same way, from the stored state.
+    const again = await c.post(`${START}?view=thin`, { mode: "endless", theme: "everything" });
+    expect(expectContract("POST /api/combine/runs/start", again)).toMatchObject({ runId: thin.runId, resumed: true });
+    noSecrets(again);
+    // Without the query the web still gets seed and the full state.
+    const full = await start(c, { mode: "endless", theme: "everything" });
+    expect(full).toMatchObject({ runId: thin.runId, seed: expect.any(Number) });
+    expect(full.state).toHaveProperty("rng");
+  });
+
+  it("finish: every state shape is the client view", async () => {
+    const c = guest();
+    const run = await startScored(c, { mode: "fast", theme: "everything" });
+    const res = await c.post(`${at(run.runId, "finish")}?view=thin`, { baseEventCount: run.eventCount, actions: [{ type: "finish" }] });
+    const fin = expectContract("POST /api/combine/runs/[id]/finish", res);
+    expect(fin).toMatchObject({ ended: true });
+    expect(fin.state).toMatchObject({ over: true, score: run.state.score });
+    noSecrets(res);
+    const again = await c.post(`${at(run.runId, "finish")}?view=thin`, { baseEventCount: 0, actions: [] });
+    expect(expectContract("POST /api/combine/runs/[id]/finish", again)).toMatchObject({ alreadyEnded: true });
+    noSecrets(again);
+    // The 409 carries the view too.
+    const other = await startScored(c, { mode: "fast", theme: "everything", restart: true });
+    const conflict = await c.post(`${at(other.runId, "finish")}?view=thin`, { baseEventCount: 0, actions: [] });
+    expectError(conflict, 409);
+    noSecrets(conflict);
+  });
+
+  it("item: dev only, owner only; reveals only what the player has found", async () => {
+    const c = guest();
+    const run = await start(c, { mode: "endless", theme: "everything" });
+    const tile = run.state.tray.find((t) => t != null)!;
+    expectError(await c.get(at(run.runId, "item"), { item: tile }), 404);
+    const res = await c.get(at(run.runId, "item"), { item: tile }, dev());
+    const card = expectContract("GET /api/combine/runs/[id]/item", res);
+    expect(card.item.id).toBe(tile);
+    expect(card.items[tile]).toBeTruthy();
+    // A fresh guest has found nothing: no recipes, no named outputs, no Explore link.
+    expect(card.known).toBe(false);
+    expect(card.recipes).toEqual([]);
+    expect(card.goesInto).toEqual([]);
+    expect(card.canExplore).toBe(false);
+    // `recipes` here is the card's own (empty) list, never the theme's.
+    noSecrets(res, ['"rng"', '"initialSeed"', '"lastSnapshot"', '"seed"', '"lifetimeKnown"', '"byIngredient"']);
+    expectError(await c.get(at(run.runId, "item"), undefined, dev()), 400);
+    expectError(await c.get(at(run.runId, "item"), { item: "contract-no-such-item" }, dev()), 404);
+    const intruder = guest();
+    await start(intruder, { mode: "fast", theme: "everything" });
+    expectError(await intruder.get(at(run.runId, "item"), { item: tile }, dev()), 404);
+  });
+
+  it("book: finds named, the rest only counted", async () => {
+    const c = guest();
+    const run = await start(c, { mode: "endless", theme: "everything" });
+    expectError(await c.get(at(run.runId, "book")), 404);
+    const res = await c.get(at(run.runId, "book"), undefined, dev());
+    const book = expectContract("GET /api/combine/runs/[id]/book", res);
+    expect(book.signedIn).toBe(false);
+    expect(book.total).toBeGreaterThan(0);
+    expect(book.kinds.reduce((n, k) => n + k.total, 0)).toBe(book.total);
+    expect(book.kinds.reduce((n, k) => n + k.found.length, 0)).toBe(book.got);
+    expect(Object.keys(book.items).length).toBe(book.got);
+    noSecrets(res);
   });
 });

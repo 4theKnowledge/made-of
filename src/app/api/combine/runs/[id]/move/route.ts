@@ -9,13 +9,14 @@ import {
   validateActionShape,
   type ServerMode,
 } from "@/combine/server-engine";
+import { affordances, catalog, itemIds, thinView } from "@/combine/thin-view";
+import { cachedBundle } from "@/combine/thin-view-db";
+import { SCORE_SEASON } from "@/combine/score-season";
 import { getRunForOwner, saveRunMove } from "@/combine/run-store";
 import { writeDiscoveriesFromState } from "@/combine/discoveries-writer";
 import { reduce, upgradeState, type Action, type Event, type GameState } from "@/combine/engine";
 import { clientView, diffViews } from "@made-of/core/combine/move-view";
 import { findHint, type HintResult } from "@/combine/hint";
-import { getLiveSnapshot } from "@/graph/live";
-import { computePreview, type Preview } from "@/components/combine/board-parts/types";
 import type { ThemeBundle } from "@/combine/types";
 
 export const dynamic = "force-dynamic";
@@ -60,100 +61,6 @@ const g = globalThis as unknown as { __combineLastMove?: LastMove };
 const lastMove: LastMove = (g.__combineLastMove ??= new Map());
 const LAST_MOVE_MAX = 5000;
 
-/** Bundles by live snapshot + mode + theme, opt-in per request so both
- *  costs can be measured. Keyed on the snapshot object, so an admin edit
- *  (which swaps the snapshot) drops the cache. */
-const bundleCache = new WeakMap<object, Map<string, ThemeBundle>>();
-
-async function cachedBundle(mode: ServerMode, theme: string, dailyKey: string | null): Promise<ThemeBundle> {
-  const live = await getLiveSnapshot();
-  let byKey = bundleCache.get(live);
-  if (!byKey) {
-    byKey = new Map();
-    bundleCache.set(live, byKey);
-  }
-  const key = `${mode}|${theme}|${dailyKey ?? ""}`;
-  const hit = byKey.get(key);
-  if (hit) return hit;
-  const built = await bundleForRun(mode, theme, dailyKey);
-  byKey.set(key, built);
-  return built;
-}
-
-/** What a thin client needs to draw affordances without the recipe list:
- *  for each tray and hold tile, the cells where it makes something the
- *  player already knows (the drop-target glow), and which board cells can
- *  be promoted (the promote badge). */
-function affordances(bundle: ThemeBundle, state: GameState) {
-  const known = state.lifetimeKnown ?? [];
-  const targets: Record<string, Record<number, Preview>> = {};
-  const add = (source: "tray" | "hold", tiles: Array<string | null>) => {
-    tiles.forEach((t, slot) => {
-      if (t == null) return;
-      const p = computePreview(bundle, state, { source, slot }, known);
-      if (p.size) targets[`${source}:${slot}`] = Object.fromEntries(p);
-    });
-  };
-  add("tray", state.tray);
-  add("hold", state.hold);
-  const promote: number[] = [];
-  state.board.forEach((id, cell) => {
-    if (id && (bundle.byIngredient.get(id) ?? []).some((r) => r.all.length === 1 && r.all[0] === id)) {
-      promote.push(cell);
-    }
-  });
-  return { targets, promote };
-}
-
-/** What a thin client needs to draw an item: never recipes. */
-interface CatalogItem {
-  name: string;
-  slug: string;
-  tier: string;
-  kind: string;
-  symbol: string | null;
-  /** Used as a tool ("made with") somewhere: the tray's tool badge. */
-  tool?: true;
-}
-
-/** Every bundle item id found anywhere in `values` (strings, array
- *  entries, object keys and values), e.g. a view, events, affordances. */
-function itemIds(bundle: ThemeBundle, values: unknown[]): Set<string> {
-  const out = new Set<string>();
-  const walk = (v: unknown) => {
-    if (typeof v === "string") {
-      if (bundle.items.has(v)) out.add(v);
-    } else if (Array.isArray(v)) {
-      for (const x of v) walk(x);
-    } else if (v && typeof v === "object") {
-      for (const [k, x] of Object.entries(v)) {
-        if (bundle.items.has(k)) out.add(k);
-        walk(x);
-      }
-    }
-  };
-  for (const v of values) walk(v);
-  return out;
-}
-
-function catalog(bundle: ThemeBundle, ids: Iterable<string>, skip?: ReadonlySet<string>) {
-  const items: Record<string, CatalogItem> = {};
-  for (const id of ids) {
-    if (skip?.has(id)) continue;
-    const it = bundle.items.get(id);
-    if (!it) continue;
-    items[id] = {
-      name: it.name,
-      slug: it.slug,
-      tier: it.tier,
-      kind: it.kind,
-      symbol: it.symbol,
-      ...(bundle.tools.has(id) ? { tool: true as const } : {}),
-    };
-  }
-  return items;
-}
-
 async function ownerFor(): Promise<{ owner: RunOwner | null; admin: boolean; userId: string | null }> {
   const session = await getSession();
   const userId = session?.user?.id ?? null;
@@ -192,14 +99,11 @@ export async function GET(req: NextRequest, { params }: { params: Promise<{ id: 
     return NextResponse.json({ error: "bundle unavailable" }, { status: 500 });
   }
   const state = upgradeState(run.stateJson as unknown as GameState);
-  const view = clientView(state);
-  const afford = affordances(bundle, state);
   return NextResponse.json({
     seq: run.eventCount,
-    state: view,
-    affordances: afford,
-    items: catalog(bundle, itemIds(bundle, [view, afford])),
+    ...thinView(bundle, state),
     startedAt: run.startedAt?.toISOString() ?? null,
+    scoreSeason: SCORE_SEASON,
   });
 }
 

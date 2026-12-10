@@ -1,0 +1,227 @@
+/**
+ * What a thin Combine client (the native app, D14, T-0547) is sent: the
+ * run's client view (no rng, seed, undo snapshot or dealer bookkeeping),
+ * affordances worked out from the recipes it never sees, and a catalog of
+ * the items it has to draw (name, tier, kind, slug, symbol; never
+ * recipes). Shared by `/runs/[id]/move`, `/runs/start` and `/runs/[id]/finish`
+ * (opt-in `?view=thin`, T-0557) and the detail card and collection routes.
+ * The DB-bound halves (the bundle cache, loading a run and a collection)
+ * are in thin-view-db.ts.
+ *
+ * Read-only helpers: nothing here runs the reducer or writes a run.
+ */
+
+import { clientView } from "@made-of/core/combine/move-view";
+import { computePreview, type Preview } from "@/components/combine/board-parts/types";
+import { hasHistory, type GameState } from "@/combine/engine";
+import type { ThemeBundle } from "@/combine/types";
+import { catalogueByKind } from "@/combine/data";
+
+/** `?view=thin` on /runs/start and /runs/[id]/finish: answer with the
+ *  client view instead of the full state (T-0557). Off by default, so the
+ *  web client (which runs the reducer locally and needs rng and seed) is
+ *  unchanged. */
+export function wantsThinView(req: Request): boolean {
+  return new URL(req.url).searchParams.get("view") === "thin";
+}
+
+export interface Affordances {
+  targets: Record<string, Record<number, Preview>>;
+  promote: number[];
+}
+
+/** What a thin client needs to draw affordances without the recipe list:
+ *  for each tray and hold tile, the cells where it makes something the
+ *  player already knows (the drop-target glow), and which board cells can
+ *  be promoted (the promote badge). */
+export function affordances(bundle: ThemeBundle, state: GameState): Affordances {
+  const known = state.lifetimeKnown ?? [];
+  const targets: Record<string, Record<number, Preview>> = {};
+  const add = (source: "tray" | "hold", tiles: Array<string | null>) => {
+    tiles.forEach((t, slot) => {
+      if (t == null) return;
+      const p = computePreview(bundle, state, { source, slot }, known);
+      if (p.size) targets[`${source}:${slot}`] = Object.fromEntries(p);
+    });
+  };
+  add("tray", state.tray);
+  add("hold", state.hold);
+  const promote: number[] = [];
+  state.board.forEach((id, cell) => {
+    if (id && (bundle.byIngredient.get(id) ?? []).some((r) => r.all.length === 1 && r.all[0] === id)) {
+      promote.push(cell);
+    }
+  });
+  return { targets, promote };
+}
+
+/** What a thin client needs to draw an item: never recipes. */
+export interface CatalogItem {
+  name: string;
+  slug: string;
+  tier: string;
+  kind: string;
+  symbol: string | null;
+  /** Used as a tool ("made with") somewhere: the tray's tool badge. */
+  tool?: true;
+}
+
+/** Every bundle item id found anywhere in `values` (strings, array
+ *  entries, object keys and values), e.g. a view, events, affordances. */
+export function itemIds(bundle: ThemeBundle, values: unknown[]): Set<string> {
+  const out = new Set<string>();
+  const walk = (v: unknown) => {
+    if (typeof v === "string") {
+      if (bundle.items.has(v)) out.add(v);
+    } else if (Array.isArray(v)) {
+      for (const x of v) walk(x);
+    } else if (v && typeof v === "object") {
+      for (const [k, x] of Object.entries(v)) {
+        if (bundle.items.has(k)) out.add(k);
+        walk(x);
+      }
+    }
+  };
+  for (const v of values) walk(v);
+  return out;
+}
+
+export function catalog(bundle: ThemeBundle, ids: Iterable<string>, skip?: ReadonlySet<string>) {
+  const items: Record<string, CatalogItem> = {};
+  for (const id of ids) {
+    if (skip?.has(id)) continue;
+    const it = bundle.items.get(id);
+    if (!it) continue;
+    items[id] = {
+      name: it.name,
+      slug: it.slug,
+      tier: it.tier,
+      kind: it.kind,
+      symbol: it.symbol,
+      ...(bundle.tools.has(id) ? { tool: true as const } : {}),
+    };
+  }
+  return items;
+}
+
+/** The whole thin view of a run: what GET /move answers and what
+ *  `?view=thin` adds to /runs/start. */
+export function thinView(bundle: ThemeBundle, state: GameState) {
+  const view = clientView(state);
+  const afford = affordances(bundle, state);
+  return { state: view, affordances: afford, items: catalog(bundle, itemIds(bundle, [view, afford])) };
+}
+
+/* ---------- read views for the thin client (T-0557) ---------- */
+
+const sigOf = (all: readonly string[]) => [...all].sort().join("+");
+
+/**
+ * The detail card for one item in a run, revealing only what the player
+ * has earned, by the web card's rules (DetailCard.tsx): recipes only for
+ * a known item and only those whose ingredients are all known (or raw);
+ * "goes into" names only found outputs and counts the rest; the Explore
+ * link only once every neighbour it would show is known.
+ */
+export function itemDetail(
+  bundle: ThemeBundle,
+  state: GameState,
+  id: string,
+  collection: { found: ReadonlyMap<string, number>; signatures: ReadonlyMap<string, ReadonlySet<string>> },
+) {
+  const item = bundle.items.get(id);
+  if (!item) return null;
+  const known = new Set<string>(state.found);
+  for (const k of collection.found.keys()) known.add(k);
+  const base = new Set(bundle.base);
+  const isKnown = known.has(id);
+  const madeSigs = collection.signatures.get(id);
+  const rows: { all: string[]; used: boolean; made: boolean }[] = [];
+  const seen = new Set<string>();
+  if (isKnown) {
+    for (const r of bundle.recipes) {
+      if (r.out !== id || !r.all.every((p) => known.has(p) || base.has(p))) continue;
+      const sig = sigOf(r.all);
+      if (seen.has(sig)) continue;
+      seen.add(sig);
+      rows.push({ all: r.all.slice(), used: false, made: !!madeSigs?.has(sig) });
+    }
+  }
+  const playerRecipe = state.howMade?.[id];
+  if (playerRecipe) {
+    const sig = sigOf(playerRecipe);
+    const row = rows.find((r) => sigOf(r.all) === sig);
+    if (row) {
+      row.used = true;
+      row.made = true;
+    } else rows.push({ all: playerRecipe.slice(), used: true, made: true });
+  }
+  const lore = isKnown && item.lore && rows.length === 0 ? item.lore.filter((p) => bundle.items.has(p)) : null;
+  const madeFrom = playerRecipe ?? rows[0]?.all ?? lore;
+  const outs = [...new Set((bundle.byIngredient.get(id) ?? []).filter((r) => r.out !== id).map((r) => r.out))];
+  const foundOuts = outs.filter((o) => known.has(o));
+  const canExplore = isKnown && !!madeFrom && madeFrom.every((p) => known.has(p)) && foundOuts.length === outs.length;
+  const pull =
+    hasHistory(state.mode) && !state.over && state.history.includes(id) && !bundle.terminal.has(id)
+      ? {
+          left: state.pulls,
+          blocked:
+            state.pulls <= 0
+              ? "No pulls left. Making new things earns more."
+              : !state.hold.some((v) => v == null)
+                ? "Your hold is full. Place something from it first."
+                : bundle.tools.has(id) && [...state.board, ...state.tray, ...state.hold].includes(id)
+                  ? "This tool is already in play."
+                  : null,
+        }
+      : null;
+  const shown = foundOuts.slice(0, 6);
+  const refs = new Set<string>([id, ...rows.flatMap((r) => r.all), ...(lore ?? []), ...shown]);
+  return {
+    item: { id, name: item.name, slug: item.slug, tier: item.tier, kind: item.kind, symbol: item.symbol, fact: item.fact || null },
+    known: isKnown,
+    recipes: rows,
+    lore,
+    goesInto: shown,
+    goesIntoMore: outs.length - foundOuts.length,
+    canExplore,
+    pull,
+    items: catalog(bundle, refs),
+  };
+}
+
+/**
+ * The collection book for a run's theme (the web's CollectionBook): every
+ * collectable (outputs and raw ingredients) grouped by kind, with the
+ * player's finds named and the rest only counted, so the book never
+ * spoils an undiscovered item. Finds are the lifetime collection in the
+ * run's scope plus this run's (fast runs never persist, so not those).
+ */
+export function collectionBook(
+  bundle: ThemeBundle,
+  state: GameState,
+  collection: { found: ReadonlyMap<string, number> },
+) {
+  const collectables = new Set<string>([...bundle.outputs, ...bundle.base]);
+  const finds = new Map<string, number>();
+  for (const [k, t] of collection.found) if (collectables.has(k)) finds.set(k, t);
+  if (state.mode !== "fast") {
+    const now = Date.now();
+    for (const k of state.found) if (!finds.has(k) && collectables.has(k)) finds.set(k, now);
+  }
+  const kinds = catalogueByKind(bundle).kinds.map(({ kind, items }) => ({
+    kind,
+    total: items.length,
+    found: items.filter((x) => finds.has(x)),
+  }));
+  return {
+    theme: { code: state.theme, name: state.daily ? "Daily" : bundle.theme.name },
+    total: collectables.size,
+    got: finds.size,
+    kinds,
+    foundAt: Object.fromEntries(finds),
+    thisRun: state.found.filter((x) => collectables.has(x)),
+    madeCounts: state.madeCounts,
+    items: catalog(bundle, finds.keys()),
+  };
+}
