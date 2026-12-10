@@ -10,11 +10,11 @@ import {
 } from "react";
 import Link from "next/link";
 import { Pictogram } from "@/pictograms/Pictogram";
-import { TIER, KIND } from "@/lib/taxonomy";
-import { REL, RORDER } from "@/lib/rel";
+import { TIER, KIND } from "@made-of/core/taxonomy";
+import { REL, RORDER } from "@made-of/core/rel";
 import { formatFirstAppeared } from "@/lib/year";
 import type { Confidence, LinkType, Tier } from "@/db/schema";
-import type { ExploreEdge } from "@/components/explore/types";
+import type { ExploreEdge } from "@made-of/core/explore/types";
 import type { BowtieViewProps } from "./types";
 import { EMPTY_MARKERS } from "./types";
 import { drawWires, type WireChipInfo } from "./wires";

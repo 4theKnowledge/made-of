@@ -1,4 +1,5 @@
 import type { NextConfig } from "next";
+import { PROXIED_SOURCES } from "./apps/server/src/proxied";
 
 const isProd = process.env.NODE_ENV === "production";
 
@@ -51,7 +52,7 @@ const securityHeaders = [
 
 const nextConfig: NextConfig = {
   // Workspace packages ship TypeScript source (T-0538).
-  transpilePackages: ["@made-of/contract"],
+  transpilePackages: ["@made-of/contract", "@made-of/core"],
   output: "standalone",
   reactStrictMode: true,
   poweredByHeader: false,
@@ -64,10 +65,26 @@ const nextConfig: NextConfig = {
   async rewrites() {
     const host = process.env.NEXT_PUBLIC_POSTHOG_HOST || "https://us.i.posthog.com";
     const assetHost = host.replace("us.i.posthog.com", "us-assets.i.posthog.com");
-    return [
+    const posthog = [
       { source: "/ingest/static/:path*", destination: `${assetHost}/static/:path*` },
       { source: "/ingest/:path*", destination: `${host}/:path*` },
     ];
+    // Route groups that moved to apps/server (T-0540) are proxied to it when
+    // SERVER_ORIGIN is set. `beforeFiles`, so the proxy wins over the Next
+    // handlers still in src/app/api, which keep serving those paths when it
+    // isn't set (production today). Middleware still runs first. Rewrites
+    // are fixed when the config loads: at `next dev` start, or at build time
+    // for `next build`, so production needs SERVER_ORIGIN as a build arg.
+    const serverOrigin = process.env.SERVER_ORIGIN?.replace(/\/$/, "");
+    if (!serverOrigin) return posthog;
+    return {
+      beforeFiles: PROXIED_SOURCES.map((source) => ({
+        source,
+        destination: `${serverOrigin}${source}`,
+      })),
+      afterFiles: posthog,
+      fallback: [],
+    };
   },
   async headers() {
     return [{ source: "/:path*", headers: securityHeaders }];

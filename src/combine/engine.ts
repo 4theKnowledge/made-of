@@ -35,7 +35,7 @@ import {
 } from "./match";
 import { applyDealerWeightHook, dealTray, type NoveltyClock } from "./deal";
 import { dailySeed, freshEndlessSeed, makeRng, pick, rand, pickWeighted, shuffle, type RngState } from "./rng";
-import { isClassic } from "./types";
+import { isClassic } from "@made-of/core/combine/types";
 import {
   MISSION_SLOTS,
   MISSIONS_PER_LEVEL,
@@ -45,20 +45,13 @@ import {
   missionTargets,
   type Mission,
 } from "./missions";
-import type { CombineRecipe, Mode, ThemeBundle, ThemeKey } from "./types";
+import type { ThemeBundle } from "./types";
+import type { CombineRecipe, Mode, ThemeKey } from "@made-of/core/combine/types";
+import { TIER_VALUE } from "@made-of/core/taxonomy";
 
 /* ========================================================================
  * State + actions
  * ====================================================================== */
-
-export const TIER_VALUE: Record<string, number> = {
-  F: 1,
-  N: 1,
-  M: 2,
-  C: 3,
-  P: 4,
-  S: 5,
-};
 
 /** Repeat-make score decay (T-0457, endless only). A recipe output made
  *  `n` times already this run scores `REPEAT_SCORE[min(n, last)]` of its

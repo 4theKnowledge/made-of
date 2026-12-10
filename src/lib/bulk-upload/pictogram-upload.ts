@@ -21,7 +21,7 @@
 
 import { sql } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
-import { sanitisePictogram } from "@/pictograms/sanitise";
+import { sanitisePictogram } from "@made-of/core/pictograms/sanitise";
 
 export type PictogramPayload =
   | Record<string, string>

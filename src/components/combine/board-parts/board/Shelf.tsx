@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import { hasHistory, type GameState } from "@/combine/engine";
 import type { ThemeBundle } from "@/combine/types";
-import { cap } from "@/lib/taxonomy";
+import { cap } from "@made-of/core/taxonomy";
 import type { Fx } from "@/components/combine/board-parts/types";
 import { CombineTile } from "@/components/combine/board-parts/CombineTile";
 import { countBadge } from "@/components/combine/board-parts/util";

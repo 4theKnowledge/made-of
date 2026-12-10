@@ -4,7 +4,7 @@ import { redirect } from "next/navigation";
 import { Header } from "@/components/common/Header";
 import { Footer } from "@/components/common/Footer";
 import { Pictogram } from "@/pictograms/Pictogram";
-import { cap } from "@/lib/taxonomy";
+import { cap } from "@made-of/core/taxonomy";
 import { getSession } from "@/lib/session";
 import {
   loadAccountCollections,

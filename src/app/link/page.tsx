@@ -6,7 +6,7 @@ import { getLiveSnapshot } from "@/graph/live";
 import { dailyPuzzleFor } from "@/graph/link-puzzle";
 import { LINK_PAUSED } from "@/graph/link-live";
 import { getExploreView } from "@/graph/explore";
-import { openDays } from "@/combine/daily-window";
+import { openDays } from "@made-of/core/combine/daily-window";
 import { LinkDaily, type LinkDayPayload } from "@/components/link/LinkDaily";
 import { FreePlayShell } from "@/components/link/FreePlayShell";
 

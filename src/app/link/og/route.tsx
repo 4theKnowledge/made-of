@@ -6,7 +6,7 @@ import {
   linkShareStats,
   linkShareTitle,
   parseLinkShareCard,
-} from "@/components/link/share-card";
+} from "@made-of/core/link/share-card";
 
 export const runtime = "nodejs";
 

@@ -3,8 +3,8 @@ import { getDb, schema } from "@/db/client";
 import type { LiveSnapshot } from "./live";
 import { dayNumber, freeplayPar, generatePuzzle } from "./link";
 import { isValidCode } from "./codes";
-import { isOpenDay } from "@/combine/daily-window";
-import { utcDayKey } from "@/combine/rng";
+import { isOpenDay } from "@made-of/core/combine/daily-window";
+import { utcDayKey } from "@made-of/core/combine/daily-window";
 
 /**
  * Puzzle reference as sent by the client. Either a date (daily, default) or

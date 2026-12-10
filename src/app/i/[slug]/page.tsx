@@ -7,8 +7,8 @@ import { ReportMistakeButton } from "@/components/common/ReportMistakeButton";
 import { getItemPage, type PageEdge } from "@/graph/queries";
 import { Chip } from "@/components/Chip";
 import { Pictogram } from "@/pictograms/Pictogram";
-import { TIER, KIND, tierColor } from "@/lib/taxonomy";
-import { REL, RORDER } from "@/lib/rel";
+import { TIER, KIND, tierColor } from "@made-of/core/taxonomy";
+import { REL, RORDER } from "@made-of/core/rel";
 import { formatFirstAppeared } from "@/lib/year";
 import type { LinkType } from "@/db/schema";
 

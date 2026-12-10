@@ -1,4 +1,4 @@
-import type { LinkType } from "@/db/schema";
+import type { LinkType } from "./taxonomy";
 
 /**
  * Link-type labels. "up" is the view from the thing looking at its parent

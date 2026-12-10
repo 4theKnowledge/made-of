@@ -24,7 +24,7 @@ import { newGame, type Action, type GameState } from "./engine";
 import { edgeNeighbours } from "./match";
 import { START_LIVES } from "./missions";
 import { tutId, tutorialBundle } from "./tutorial-bundle";
-import type { ThemeKey } from "./types";
+import type { ThemeKey } from "@made-of/core/combine/types";
 
 /** Elements a step can spotlight, matched against `[data-tour=<zone>]`. */
 export type TourZone =

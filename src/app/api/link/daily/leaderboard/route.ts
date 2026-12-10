@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { sql } from "drizzle-orm";
 import { getDb } from "@/db/client";
 import { limiters, visitorKey, withRateLimit } from "@/api/rate-limit";
-import { isDayKey } from "@/combine/daily-window";
+import { isDayKey } from "@made-of/core/combine/daily-window";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";

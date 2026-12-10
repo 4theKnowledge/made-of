@@ -1,14 +1,14 @@
 /**
- * Share text and links for Combine. The link points at the public share
+ * Share text and links for Combine. Firing the share sheet is platform
+ * work and stays with each client (the web's is `shareText` in
+ * src/combine/share.ts). The link points at the public share
  * page (/combine/s) and carries the card in its query string; the
  * format, wording and squares live in ./share-card so the text, the page
  * and the OG image always agree (T-0448).
  */
 
-import type { ThemeBundle } from "./types";
-import type { GameState } from "./engine";
-import { TIER_VALUE } from "./engine";
-import { cap } from "../lib/taxonomy";
+import type { CombineItem, ThemeMeta } from "./types";
+import { cap, TIER_VALUE } from "../taxonomy";
 import {
   type ShareCard,
   shareHeadline,
@@ -19,6 +19,32 @@ import {
   shareTitle,
   shareUrl,
 } from "./share-card";
+
+/** The run fields a share reads. The engine's `GameState` and the thin
+ *  client's view of it both fit. */
+export interface ShareRunState {
+  score: number;
+  made: number;
+  moves: number;
+  coreTurns: number | null;
+  found: string[];
+  longest: number;
+  shelf: string[];
+  manifest: string[] | null;
+  manifestFound: string[];
+  bonus: string[] | null;
+  bonusFound: string[];
+  chapter: number;
+  missions: readonly unknown[] | null;
+  missionsDone: number;
+  lives: number | null;
+}
+
+/** The theme name and item views a share reads (a `ThemeBundle` fits). */
+export interface ShareCatalog {
+  theme: Pick<ThemeMeta, "name">;
+  items: ReadonlyMap<string, Pick<CombineItem, "name" | "slug" | "tier">>;
+}
 
 export interface SharePayload {
   title: string;
@@ -45,7 +71,7 @@ export interface DailyShareSummary {
 
 /** Turns to show for a daily: at core completion when there is one
  *  (that's what the leaderboard ranks on), else total turns. */
-export function dailyTurns(state: GameState): number {
+export function dailyTurns(state: ShareRunState): number {
   return state.coreTurns ?? state.moves;
 }
 
@@ -99,8 +125,8 @@ export function dailyShare(r: DailyShareSummary): SharePayload {
 
 export function dailySummary(
   dayKey: string,
-  state: GameState,
-  bundle: ThemeBundle,
+  state: ShareRunState,
+  bundle: ShareCatalog,
 ): DailyShareSummary {
   return {
     key: dayKey,
@@ -120,16 +146,16 @@ export function dailySummary(
 
 export function dailyShareText(
   dayKey: string,
-  state: GameState,
-  bundle: ThemeBundle,
+  state: ShareRunState,
+  bundle: ShareCatalog,
 ): SharePayload {
   return dailyShare(dailySummary(dayKey, state, bundle));
 }
 
 function modeCard(
   mode: "endless" | "fast",
-  state: GameState,
-  bundle: ThemeBundle,
+  state: ShareRunState,
+  bundle: ShareCatalog,
 ): ShareCard {
   // Missions endless (T-0484): `chapter` is the level, so the card shows
   // level + missions.
@@ -158,15 +184,15 @@ function modeCard(
 }
 
 export function endlessShareText(
-  state: GameState,
-  bundle: ThemeBundle,
+  state: ShareRunState,
+  bundle: ShareCatalog,
 ): SharePayload {
   return payloadFor(modeCard("endless", state, bundle), null);
 }
 
 export function fastShareText(
-  state: GameState,
-  bundle: ThemeBundle,
+  state: ShareRunState,
+  bundle: ShareCatalog,
 ): SharePayload {
   return payloadFor(modeCard("fast", state, bundle), null);
 }
@@ -175,7 +201,7 @@ export function fastShareText(
  *  so legacy stored results that already hold a name still render. */
 export function resolveItemName(
   id: string | null | undefined,
-  bundle: ThemeBundle,
+  bundle: ShareCatalog,
 ): string | null {
   if (!id) return null;
   const item = bundle.items.get(id);
@@ -183,7 +209,7 @@ export function resolveItemName(
 }
 
 /** Highest-tier id in `ids` (first wins on ties), or null. */
-function highestTier(ids: readonly string[], bundle: ThemeBundle): string | null {
+function highestTier(ids: readonly string[], bundle: ShareCatalog): string | null {
   if (ids.length === 0) return null;
   const sorted = [...ids].sort((a, b) => {
     const ta = bundle.items.get(a)?.tier ?? "M";
@@ -194,55 +220,15 @@ function highestTier(ids: readonly string[], bundle: ThemeBundle): string | null
 }
 
 /** The highest-tier item on the shelf (prototype's "top: shelf.slice().sort(...)[0]"). */
-function bestShelfId(state: GameState, bundle: ThemeBundle): string | null {
+function bestShelfId(state: ShareRunState, bundle: ShareCatalog): string | null {
   return highestTier(state.shelf, bundle);
 }
 
 /** Highest-tier thing made this run, for runs that shipped nothing. */
-function bestFoundId(state: GameState, bundle: ThemeBundle): string | null {
+function bestFoundId(state: ShareRunState, bundle: ShareCatalog): string | null {
   return highestTier(state.found.filter((id) => bundle.items.has(id)), bundle);
 }
 
-function bestShelfItem(state: GameState, bundle: ThemeBundle): string | null {
+function bestShelfItem(state: ShareRunState, bundle: ShareCatalog): string | null {
   return resolveItemName(bestShelfId(state, bundle), bundle);
-}
-
-/** Fire the native share sheet if available, else write to clipboard.
- *  Accepts a {title, text, url} payload so the OS share sheet can render
- *  a rich preview; falls back to a flat "text\nurl" string on clipboard. */
-export async function shareText(
-  payload: SharePayload | string,
-): Promise<"shared" | "copied" | "failed"> {
-  if (typeof navigator === "undefined") return "failed";
-  const p: SharePayload =
-    typeof payload === "string"
-      ? { title: "Made Of", text: payload, url: "" }
-      : payload;
-  const nav = navigator as Navigator & {
-    share?: (data: { title?: string; text?: string; url?: string }) => Promise<void>;
-    canShare?: (data: { title?: string; text?: string; url?: string }) => boolean;
-  };
-  if (nav.share) {
-    // When a URL is present, share URL-only so iMessage (and most OS share
-    // sheets) render a Rich Link preview from our OG card. Including `text`
-    // alongside `url` drops iMessage into the compact bubble with no image.
-    const data = p.url
-      ? { title: p.title, url: p.url }
-      : { title: p.title, text: p.text };
-    if (!nav.canShare || nav.canShare(data)) {
-      try {
-        await nav.share(data);
-        return "shared";
-      } catch {
-        // User cancelled or share failed; try clipboard as fallback.
-      }
-    }
-  }
-  const flat = p.url ? `${p.text}\n${p.url}` : p.text;
-  try {
-    await navigator.clipboard.writeText(flat);
-    return "copied";
-  } catch {
-    return "failed";
-  }
 }

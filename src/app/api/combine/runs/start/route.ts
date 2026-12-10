@@ -10,8 +10,8 @@ import {
   type ServerMode,
 } from "@/combine/server-engine";
 import { createRun, getActiveRun, endRun } from "@/combine/run-store";
-import { utcDayKey } from "@/combine/rng";
-import { isOpenDay } from "@/combine/daily-window";
+import { utcDayKey } from "@made-of/core/combine/daily-window";
+import { isOpenDay } from "@made-of/core/combine/daily-window";
 import { devSeedOverride } from "@/lib/dev-gate";
 
 export const dynamic = "force-dynamic";

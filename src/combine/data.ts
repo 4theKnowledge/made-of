@@ -12,14 +12,14 @@ import type { DailyConfig } from "./daily-config";
 import { THEMES, inCombineTheme, themeAgePool, themeMetaFromRow } from "./filters";
 import { computeRefine } from "./levels";
 import { isPlayableRecipe } from "./parts";
+import type { ThemeBundle } from "./types";
 import type {
   CombineItem,
   CombineRecipe,
   Mode,
-  ThemeBundle,
   ThemeKey,
   ThemeMeta,
-} from "./types";
+} from "@made-of/core/combine/types";
 
 /** Collect the parts for one of a node's recipes. All four recipe-scoped
  *  link types (f = made from, w = made with, n = needs, e = evolved from)

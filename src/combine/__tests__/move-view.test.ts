@@ -6,7 +6,7 @@
 
 import { describe, expect, it } from "vitest";
 import { newGame, reduce } from "../engine";
-import { applyDiff, clientView, diffViews, HIDDEN_FIELDS, stableJson } from "../move-view";
+import { applyDiff, clientView, diffViews, HIDDEN_FIELDS, stableJson } from "@made-of/core/combine/move-view";
 import { loadBundle, loadFixtures } from "./run-fixtures/format";
 
 describe("move view", () => {

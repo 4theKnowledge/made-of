@@ -18,7 +18,8 @@
  *      row from the harder band.
  */
 
-import type { CombineRecipe, ThemeBundle, ThemeKey } from "./types";
+import type { ThemeBundle } from "./types";
+import type { CombineRecipe, ThemeKey } from "@made-of/core/combine/types";
 import { DEFAULT_MANIFEST_SIZE, type DailyConfig } from "./daily-config";
 import { ENGINE_VERSION, newGame, reduce, type GameState } from "./engine";
 import { matchAt } from "./match";

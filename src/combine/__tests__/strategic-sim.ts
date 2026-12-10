@@ -38,7 +38,8 @@ import {
   type GameState,
 } from "../engine";
 import { matchAt, matchOn, type Board } from "../match";
-import type { ThemeBundle, ThemeKey } from "../types";
+import type { ThemeBundle } from "../types";
+import type { ThemeKey } from "@made-of/core/combine/types";
 
 interface CombineOpt {
   action: Action;

@@ -68,6 +68,12 @@ services:
       # Without RESEND_API_KEY the magic-link URL is logged to the container
       # output instead of being emailed, which is handy for local testing.
       BETTER_AUTH_URL: http://localhost:3000
+      # Proxy the route groups apps/server serves to it (T-0540). Read when
+      # `next dev` starts; unset it to have Next serve them itself.
+      SERVER_ORIGIN: http://server:4000
+      # Item and link codes hash slugs with this seed. Next and the server
+      # each hold a snapshot, so they must share it or codes won't match.
+      CODE_SEED: local-dev-code-seed
     ports:
       - "3000:3000"
     volumes:
@@ -77,6 +83,32 @@ services:
       seed:
         condition: service_completed_successfully
     command: ["npm", "run", "dev"]
+
+  # API server (apps/server, Hono; T-0540). Serves the route groups moved off
+  # Next, which the app proxies here, and forwards every other path back to
+  # the app (NEXT_ORIGIN), so :3000 and :4000 both answer the whole API.
+  # tsx watch reloads it on edits.
+  server:
+    image: node:22-alpine
+    working_dir: /app
+    env_file:
+      - path: .env.local
+        required: false
+    environment:
+      DATABASE_URL: postgres://made_of:made_of@db:5432/made_of
+      NODE_ENV: development
+      PORT: "4000"
+      CODE_SEED: local-dev-code-seed
+      NEXT_ORIGIN: http://app:3000
+    ports:
+      - "4000:4000"
+    volumes:
+      - .:/app
+      - node-modules:/app/node_modules
+    depends_on:
+      seed:
+        condition: service_completed_successfully
+    command: ["npm", "run", "dev", "-w", "apps/server"]
 
   # Production-mode UAT. Opt in with `--profile prod`.
   # Builds the same Dockerfile Railway uses. The origin-lock middleware is

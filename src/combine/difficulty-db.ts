@@ -22,7 +22,8 @@ import {
   type DifficultyEntry,
   type DifficultyMap,
 } from "./manifest-solver";
-import type { ThemeBundle, ThemeKey } from "./types";
+import type { ThemeBundle } from "./types";
+import type { ThemeKey } from "@made-of/core/combine/types";
 
 interface Inflight {
   key: string;

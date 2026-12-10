@@ -8,8 +8,8 @@ import { getSession } from "@/lib/session";
 import { Chip } from "@/components/Chip";
 import { getDb, schema } from "@/db/client";
 import { eq } from "drizzle-orm";
-import { TIER, TIER_ORDER, cap } from "@/lib/taxonomy";
-import { REL, RORDER } from "@/lib/rel";
+import { TIER, TIER_ORDER, cap } from "@made-of/core/taxonomy";
+import { REL, RORDER } from "@made-of/core/rel";
 import type { LinkType, Confidence, Tier } from "@/db/schema";
 import { LINK_PAUSED } from "@/graph/link-live";
 

@@ -2,7 +2,7 @@ import { ImageResponse } from "next/og";
 import type { NextRequest } from "next/server";
 import { getLiveSnapshot } from "@/graph/live";
 import { pictogramDataUri } from "@/pictograms/static-svg";
-import { cap } from "@/lib/taxonomy";
+import { cap } from "@made-of/core/taxonomy";
 import {
   parseShareCard,
   pickShareParams,
@@ -11,7 +11,7 @@ import {
   shareStars,
   shareStats,
   shareTitle,
-} from "@/combine/share-card";
+} from "@made-of/core/combine/share-card";
 
 export const runtime = "nodejs";
 

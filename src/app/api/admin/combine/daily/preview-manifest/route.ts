@@ -7,8 +7,8 @@ import { normaliseDailyConfig } from "@/combine/daily-config";
 import { buildDay, loadContext, rowsBefore } from "@/combine/daily-schedule-db";
 import { poolStats } from "@/combine/manifest-solver";
 import { nextDay } from "@/combine/daily-schedule";
-import { latestOpenDay } from "@/combine/daily-window";
-import type { ThemeKey } from "@/combine/types";
+import { latestOpenDay } from "@made-of/core/combine/daily-window";
+import type { ThemeKey } from "@made-of/core/combine/types";
 import { scheduleErrorResponse } from "../_errors";
 
 export const runtime = "nodejs";

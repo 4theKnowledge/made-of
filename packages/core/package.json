@@ -1,0 +1,10 @@
+{
+  "name": "@made-of/core",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Pure modules shared by the Made Of server and clients: share cards and text, the daily window, Combine's client view and diff, taxonomy, link labels, Link and Explore shapes, the pictogram sanitiser. No Next, DOM, Node or DB imports (ESLint enforces it).",
+  "type": "module",
+  "exports": {
+    "./*": "./src/*.ts"
+  }
+}

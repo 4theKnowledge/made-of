@@ -1,9 +1,9 @@
 import React from "react";
 import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
 import { Pictogram } from "@/pictograms/Pictogram";
-import { cap } from "@/lib/taxonomy";
+import { cap } from "@made-of/core/taxonomy";
 import { fillVar } from "@/components/combine/board-parts/util";
-import type { CombineItem } from "@/combine/types";
+import type { CombineItem } from "@made-of/core/combine/types";
 
 /**
  * Action sheet shown when the player long-presses a shored tile. Two

@@ -1,6 +1,6 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { requireAdminApi } from "@/lib/admin";
-import { isDayKey } from "@/combine/daily-window";
+import { isDayKey } from "@made-of/core/combine/daily-window";
 import { getLiveSnapshot } from "@/graph/live";
 import {
   checkPair,

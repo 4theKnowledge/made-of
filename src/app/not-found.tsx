@@ -4,7 +4,7 @@ import { Header } from "@/components/common/Header";
 import { Footer } from "@/components/common/Footer";
 import { Chip } from "@/components/Chip";
 import { ButtonGroup } from "@/components/common/ButtonGroup";
-import { cap } from "@/lib/taxonomy";
+import { cap } from "@made-of/core/taxonomy";
 import { LINK_PAUSED } from "@/graph/link-live";
 
 /** Familiar items we'd like to suggest first on the 404. Any that aren't

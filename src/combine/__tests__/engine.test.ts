@@ -4,7 +4,8 @@ import { toRows } from "../../data/rows";
 import { buildSnapshot } from "../../graph/snapshot";
 import { buildThemeBundle } from "../data";
 import { hasAnyLegalAction, newGame, reduce, type Action, type GameState } from "../engine";
-import type { CombineRecipe, ThemeBundle } from "../types";
+import type { ThemeBundle } from "../types";
+import type { CombineRecipe } from "@made-of/core/combine/types";
 
 const snap = buildSnapshot(toRows(loadKnowledgeBase()));
 const everything = buildThemeBundle(snap, "everything");

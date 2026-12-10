@@ -15,8 +15,6 @@
  *     is the biggest avoidable cost for a returning player.
  */
 
-import type { GameState } from "./engine";
-
 /** Fields of `GameState` a thin client never receives. */
 export const HIDDEN_FIELDS = [
   "rng",
@@ -33,17 +31,26 @@ export const HIDDEN_FIELDS = [
 
 type Hidden = (typeof HIDDEN_FIELDS)[number];
 
-export type ClientView = Omit<GameState, Hidden> & { canUndo: boolean };
+/** What `clientView` reads from a run state. The engine's `GameState`
+ *  (server-side, D14) fits; this module stays generic over it so the
+ *  shared core never depends on the engine. */
+export interface ViewableState {
+  undos: number;
+  lastSnapshot: unknown;
+  over: boolean;
+}
+
+export type ClientView<S extends ViewableState> = Omit<S, Hidden> & { canUndo: boolean };
 
 /** The client-visible slice of a run state. */
-export function clientView(state: GameState): ClientView {
+export function clientView<S extends ViewableState>(state: S): ClientView<S> {
   const out: Record<string, unknown> = {};
   const hidden: ReadonlySet<string> = new Set(HIDDEN_FIELDS);
   for (const [k, v] of Object.entries(state)) {
     if (!hidden.has(k)) out[k] = v;
   }
   out.canUndo = state.undos > 0 && state.lastSnapshot != null && !state.over;
-  return out as ClientView;
+  return out as ClientView<S>;
 }
 
 /**
@@ -68,7 +75,7 @@ export function stableJson(v: unknown): string {
   );
 }
 
-export function diffViews(prev: ClientView, next: ClientView): ViewDiff {
+export function diffViews<V extends object>(prev: V, next: V): ViewDiff {
   const a = prev as unknown as Record<string, unknown>;
   const b = next as unknown as Record<string, unknown>;
   const set: Record<string, unknown> = {};
@@ -81,8 +88,8 @@ export function diffViews(prev: ClientView, next: ClientView): ViewDiff {
 }
 
 /** Apply a diff to a view, as a client would. */
-export function applyDiff(prev: ClientView, diff: ViewDiff): ClientView {
+export function applyDiff<V extends object>(prev: V, diff: ViewDiff): V {
   const out = { ...(prev as unknown as Record<string, unknown>), ...diff.set };
   for (const k of diff.unset) delete out[k];
-  return out as unknown as ClientView;
+  return out as unknown as V;
 }

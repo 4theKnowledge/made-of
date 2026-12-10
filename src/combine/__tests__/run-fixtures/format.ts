@@ -21,7 +21,8 @@ import { readFileSync, readdirSync } from "node:fs";
 import { join } from "node:path";
 import type { Action } from "../../engine";
 import { hydrateBundle, type SerialisedBundle } from "../../serialise";
-import type { Mode, ThemeBundle, ThemeKey } from "../../types";
+import type { ThemeBundle } from "../../types";
+import type { Mode, ThemeKey } from "@made-of/core/combine/types";
 import type { RunSummary } from "./fingerprint";
 
 export const FIXTURE_DIR = join(__dirname, "..", "fixtures", "runs");

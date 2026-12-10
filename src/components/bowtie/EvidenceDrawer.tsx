@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { REL } from "@/lib/rel";
+import { REL } from "@made-of/core/rel";
 import type { Confidence, LinkType } from "@/db/schema";
 
 export interface EvidenceDrawerProps {

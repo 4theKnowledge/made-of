@@ -9,10 +9,14 @@
  * The counters are process-local. That is fine for a single Railway web
  * service (CLAUDE.md says: single instance for now). If replicas are added,
  * move the bucket store to Postgres with the counters in a dedicated table.
+ *
+ * Framework-free (web `Request`/`Response` only) so the Next route handlers
+ * and apps/server share it (T-0540). Each route's limiter lives in whichever
+ * process serves that route, so moving a route never splits its counters.
  */
 
-import type { NextRequest } from "next/server";
-import { NextResponse } from "next/server";
+/** Anything with request headers: a web `Request`, a `NextRequest`. */
+type HasHeaders = { headers: Headers };
 
 export interface RateLimitConfig {
   /** Permits per window. */
@@ -134,7 +138,7 @@ export function resetAllLimiters() {
  * ====================================================================== */
 
 /** Visitor identity key for anonymous rate limits. */
-export function visitorKey(req: NextRequest): string {
+export function visitorKey(req: HasHeaders): string {
   const cf = req.headers.get("cf-connecting-ip");
   if (cf) return `ip:${cf}`;
   // Dev fallback: trust the first x-forwarded-for or the next-url hostname.
@@ -145,7 +149,7 @@ export function visitorKey(req: NextRequest): string {
 
 /** Wrap a route handler with a rate limit, returning 429 when exceeded. */
 export async function withRateLimit<T>(
-  _req: NextRequest,
+  _req: HasHeaders,
   limiter: RateLimiter,
   key: string,
   handler: () => Promise<T> | T,
@@ -153,7 +157,7 @@ export async function withRateLimit<T>(
   const result = limiter.take(key);
   if (!result.ok) {
     const retryS = Math.max(1, Math.ceil(result.retryAfterMs / 1000));
-    return new NextResponse(
+    return new Response(
       JSON.stringify({ error: "rate_limited", retryAfter: retryS }),
       {
         status: 429,

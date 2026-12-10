@@ -28,16 +28,23 @@ import { defineConfig } from "vitest/config";
  */
 
 /** Combine run engine: reducer, dealer, recipes, missions, progression,
- *  daily rules, manifest solver, replay, progress writer. */
-const CORE = "src/combine/*.ts";
-/** Share text, links and card wording (Combine + Link). */
-const SHARE = "src/{combine/share,combine/share-card,components/link/share-card}.ts";
+ *  daily rules, manifest solver, replay, progress writer. The Combine
+ *  modules that moved to packages/core (T-0539: share, share-card,
+ *  daily-window, move-view, types) stay in this area. */
+const CORE = "{src,packages/core/src}/combine/*.ts";
+/** Share text, links and card wording (Combine + Link). The web's share
+ *  sheet stayed in src/combine/share.ts; the rest is in packages/core. */
+const SHARE =
+  "{src/combine/share,packages/core/src/combine/share,packages/core/src/combine/share-card,packages/core/src/link/share-card}.ts";
+/** Everything else in the shared core (taxonomy, link labels, pictogram
+ *  sanitiser, Link/Explore shapes). Counted in the global floor only. */
+const SHARED = "packages/core/src/**/*.ts";
 /** Link puzzle rules, item codes, snapshot, explore/craft graph queries. */
 const GRAPH = "src/graph/*.ts";
 /** Auth and request gating: origin lock, dev login gate, anon sessions,
  *  client IP, safe redirects, unsubscribe tokens, rate limits. */
 const AUTH =
-  "src/{middleware,lib/dev-gate,lib/auth-ip,lib/anon-session,lib/safe-next,lib/notifications/token,api/rate-limit}.ts";
+  "src/{middleware,lib/request-rules,lib/dev-gate,lib/auth-ip,lib/anon-session,lib/safe-next,lib/notifications/token,api/rate-limit}.ts";
 /** Leaderboard stats (Combine/Craft/Link). Counted in the global floor only. */
 const STATS = "src/lib/stats/{combine,craft,link}.ts";
 
@@ -50,7 +57,7 @@ const floor = (lines: number, functions: number, branches: number) => ({
 
 export default defineConfig({
   test: {
-    include: ["src/**/*.test.ts", "packages/*/src/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "packages/*/src/**/*.test.ts", "apps/server/src/**/*.test.ts"],
     // Contract tests need a running server: `npm run test:contract`.
     exclude: ["**/node_modules/**", "src/**/*.contract.test.ts"],
     environment: "node",
@@ -60,14 +67,14 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text-summary", "html", "json-summary"],
       reportsDirectory: "coverage",
-      include: [CORE, SHARE, GRAPH, AUTH, STATS],
+      include: [CORE, SHARE, SHARED, GRAPH, AUTH, STATS],
       exclude: [
         "**/*.test.ts",
         "**/__tests__/**",
         // DB-bound, contract-tested.
         "src/combine/*-db.ts",
         "src/combine/{run-store,run-merge,season,completion-impact}.ts",
-        "src/graph/{load,live,link-runs,link-schedule}.ts",
+        "src/graph/{load,live,live-sync,link-runs,link-schedule}.ts",
         // Client-only.
         "src/combine/use*.ts",
         "src/combine/storage.ts",

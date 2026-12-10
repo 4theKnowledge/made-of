@@ -3,7 +3,7 @@ import { and, eq, inArray, sql } from "drizzle-orm";
 import { getDb, getRawClient, schema } from "@/db/client";
 import { getActiveDaily } from "@/combine/daily-config-db";
 import { getDailyPayload } from "@/combine/daily-schedule-db";
-import { dayKeyInZone, openDays } from "@/combine/daily-window";
+import { dayKeyInZone, openDays } from "@made-of/core/combine/daily-window";
 import { captureServer } from "@/lib/analytics/server";
 import { defaultEnabled } from "./prefs";
 import { hoursLeftToday, reminderDue, type SkipReason } from "./timing";

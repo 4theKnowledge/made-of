@@ -3,7 +3,7 @@ import type { NextRequest } from "next/server";
 import { getLiveSnapshot } from "@/graph/live";
 import { getActiveDaily } from "@/combine/daily-config-db";
 import { getDailyPayload } from "@/combine/daily-schedule-db";
-import { isClosedDay, isFutureDay } from "@/combine/daily-window";
+import { isClosedDay, isFutureDay } from "@made-of/core/combine/daily-window";
 import { pictogramDataUri } from "@/pictograms/static-svg";
 import type { Tier } from "@/db/schema";
 

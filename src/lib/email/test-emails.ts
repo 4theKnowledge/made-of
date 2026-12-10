@@ -2,7 +2,7 @@ import "server-only";
 import { Resend } from "resend";
 import { getActiveDaily } from "@/combine/daily-config-db";
 import { getDailyPayload } from "@/combine/daily-schedule-db";
-import { dayKeyInZone } from "@/combine/daily-window";
+import { dayKeyInZone } from "@made-of/core/combine/daily-window";
 import { combineSection, renderDailyReminder, type RenderedEmail } from "@/lib/notifications/daily-email";
 import { hoursLeftToday } from "@/lib/notifications/timing";
 import { emailAssetBase, siteBase } from "@/lib/notifications/urls";

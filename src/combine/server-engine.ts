@@ -33,7 +33,8 @@ import { loadAllSeasons } from "./season";
 import { getLiveSnapshot } from "@/graph/live";
 import { ENGINE_VERSION, newGame, reduce, type Action, type Event, type GameState } from "./engine";
 import { dailySeed } from "./rng";
-import type { ThemeBundle, ThemeKey, Mode } from "./types";
+import type { ThemeBundle } from "./types";
+import type { ThemeKey, Mode } from "@made-of/core/combine/types";
 
 /** Does a stored run's engine version match the one running now?
  *  Routes should reject a mismatch with 409 + state so the client can

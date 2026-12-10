@@ -7,7 +7,7 @@
  * on the puzzle page anyway; the route the player took is not shared.
  */
 
-import { SHARE_ORIGIN } from "@/combine/share-card";
+import { SHARE_ORIGIN } from "../combine/share-card";
 
 export const LINK_SHARE_PATH = "/link/s";
 

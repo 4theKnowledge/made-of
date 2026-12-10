@@ -39,7 +39,7 @@ import { getDb, schema } from "@/db/client";
 import { bundleForRun } from "@/combine/server-engine";
 import { newGame, reduce, upgradeState, type Action, type GameState } from "@/combine/engine";
 import { matchAt, matchOn } from "@/combine/match";
-import { applyDiff, clientView, diffViews, stableJson, type ClientView, type ViewDiff } from "@/combine/move-view";
+import { applyDiff, clientView, diffViews, stableJson, type ClientView, type ViewDiff } from "@made-of/core/combine/move-view";
 import { getRunForOwner, saveRunMove } from "@/combine/run-store";
 import { writeDiscoveriesFromState } from "@/combine/discoveries-writer";
 import { loadBundle, loadFixtures } from "@/combine/__tests__/run-fixtures/format";
@@ -103,7 +103,7 @@ function mulberry32(seed: number): () => number {
   };
 }
 
-function pickMove(v: ClientView, bundle: ThemeBundle, rand: () => number): Action {
+function pickMove(v: ClientView<GameState>, bundle: ThemeBundle, rand: () => number): Action {
   if (v.choosing) return { type: "choose", outputIndex: Math.floor(rand() * v.choosing.options.length) };
   if (v.canUndo && rand() < 0.02) return { type: "undo" };
   if (v.hints > 0 && rand() < 0.03) return { type: "hint" };

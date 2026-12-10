@@ -2,12 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { localDayKey, msUntilLocalMidnight } from "@/combine/daily-window";
-import { utcDayKey } from "@/combine/rng";
-import type { ExploreView } from "@/components/explore/types";
+import { localDayKey, msUntilLocalMidnight } from "@made-of/core/combine/daily-window";
+import { utcDayKey } from "@made-of/core/combine/daily-window";
+import type { ExploreView } from "@made-of/core/explore/types";
 import { LinkBoard } from "./LinkBoard";
 import { track } from "@/lib/analytics/track";
-import type { DailyPuzzle } from "./types";
+import type { DailyPuzzle } from "@made-of/core/link/types";
 
 /** One open day's Link daily, as the page ships it to the browser. */
 export interface LinkDayPayload {

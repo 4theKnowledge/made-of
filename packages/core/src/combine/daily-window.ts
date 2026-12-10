@@ -12,8 +12,6 @@
  * the key is open (`isOpenDay` / `resolveClientDay`).
  */
 
-import { utcDayKey } from "./rng";
-
 const HOUR_MS = 3_600_000;
 /** Earliest real offset (UTC−12). */
 export const WEST_OFFSET_H = -12;
@@ -21,6 +19,18 @@ export const WEST_OFFSET_H = -12;
 export const EAST_OFFSET_H = 14;
 
 const DAY_RE = /^\d{4}-\d{2}-\d{2}$/;
+
+/** The UTC date as a `YYYY-MM-DD` key. Not "today's daily" for a player:
+ *  dailies roll over at each player's local midnight (T-0436), so use
+ *  `localDayKey()` in the browser and the open-day helpers below on the
+ *  server. This is the fallback key (always open) and the base for
+ *  the open-day window. */
+export function utcDayKey(now: Date = new Date()): string {
+  const y = now.getUTCFullYear();
+  const m = String(now.getUTCMonth() + 1).padStart(2, "0");
+  const d = String(now.getUTCDate()).padStart(2, "0");
+  return `${y}-${m}-${d}`;
+}
 
 /** True for a well-formed `YYYY-MM-DD` that is a real calendar date. */
 export function isDayKey(v: unknown): v is string {

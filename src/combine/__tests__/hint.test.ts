@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { findHint } from "../hint";
 import type { Board } from "../match";
-import type { CombineRecipe, ThemeBundle } from "../types";
+import type { ThemeBundle } from "../types";
+import type { CombineRecipe } from "@made-of/core/combine/types";
 
 /** Hand-rolled bundle so hint tests can assert exact shapes without
  *  depending on live knowledge-base counts. Mirrors the pattern in

@@ -3,7 +3,7 @@
 import React from "react";
 import { Pictogram } from "@/pictograms/Pictogram";
 import type { ThemeBundle } from "@/combine/types";
-import { cap } from "@/lib/taxonomy";
+import { cap } from "@made-of/core/taxonomy";
 import { fillVar } from "@/components/combine/board-parts/util";
 
 /**

@@ -7,7 +7,8 @@ import { DAILY_STARTERS, newGame } from "../engine";
 import { dealTray } from "../deal";
 import { makeRng } from "../rng";
 import { chainKey, computeDifficultyAsync } from "../manifest-solver";
-import type { CombineRecipe, ThemeBundle } from "../types";
+import type { ThemeBundle } from "../types";
+import type { CombineRecipe } from "@made-of/core/combine/types";
 
 const snapshot = buildSnapshot(toRows(loadKnowledgeBase()));
 const bundle = buildThemeBundle(snapshot, "everything", 0, "daily", null);

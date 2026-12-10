@@ -24,7 +24,8 @@ import { buildSnapshot } from "../../graph/snapshot";
 import { buildThemeBundle } from "../data";
 import { newGame, reduce, type Action, type Event, type GameState } from "../engine";
 import { matchAt, matchOn, type Board } from "../match";
-import type { CombineRecipe, ThemeBundle } from "../types";
+import type { ThemeBundle } from "../types";
+import type { CombineRecipe } from "@made-of/core/combine/types";
 
 /* ---------- Move enumeration ---------- */
 

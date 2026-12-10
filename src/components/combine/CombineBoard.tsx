@@ -24,7 +24,7 @@ import { fadeOutMusic, startMusic } from "@/combine/audio/music";
 import { fx as playFx } from "@/combine/audio/sfx";
 import { dailySeed, freshEndlessSeed } from "@/combine/rng";
 import { useRouter } from "next/navigation";
-import { dailyForDay, localDayKey, type DailyDayInfo } from "@/combine/daily-window";
+import { dailyForDay, localDayKey, type DailyDayInfo } from "@made-of/core/combine/daily-window";
 import { hydrateBundle, type SerialisedBundle } from "@/combine/serialise";
 import {
   hydrateGame,
@@ -65,6 +65,7 @@ import {
 } from "@/combine/tutorial";
 import { tutorialBundle } from "@/combine/tutorial-bundle";
 import { TutorialOverlay } from "@/components/combine/TutorialOverlay";
+import { shareText } from "@/combine/share";
 import {
   dailyShare,
   dailyShareText,
@@ -72,9 +73,9 @@ import {
   endlessShareText,
   fastShareText,
   resolveItemName,
-  shareText,
-} from "@/combine/share";
-import type { Mode, ThemeBundle, ThemeKey } from "@/combine/types";
+} from "@made-of/core/combine/share";
+import type { ThemeBundle } from "@/combine/types";
+import type { Mode, ThemeKey } from "@made-of/core/combine/types";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
 import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
 import { ButtonGroup } from "@/components/common/ButtonGroup";
@@ -102,7 +103,7 @@ import {
   HintToast,
   ToastStack,
 } from "@/components/combine/board-parts/toasts";
-import { cap } from "@/lib/taxonomy";
+import { cap } from "@made-of/core/taxonomy";
 import { HistorySheet } from "@/components/combine/board-parts/overlays/HistorySheet";
 import {
   FeedbackSheet,

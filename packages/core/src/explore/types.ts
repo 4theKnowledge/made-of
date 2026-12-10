@@ -1,4 +1,4 @@
-import type { Confidence, ItemKind, LinkType, Tier } from "@/db/schema";
+import type { Confidence, ItemKind, LinkType, Tier } from "../taxonomy";
 
 export interface ExploreItem {
   slug: string;

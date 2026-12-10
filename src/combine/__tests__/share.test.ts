@@ -8,6 +8,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { newGame, type GameState } from "../engine";
 import { replayActions } from "../server-engine";
+import { shareText } from "../share";
 import {
   dailyShareText,
   dailySummary,
@@ -15,9 +16,8 @@ import {
   endlessShareText,
   fastShareText,
   resolveItemName,
-  shareText,
-} from "../share";
-import { parseShareCard } from "../share-card";
+} from "@made-of/core/combine/share";
+import { parseShareCard, shareTitle } from "@made-of/core/combine/share-card";
 import type { ThemeBundle } from "../types";
 import { loadBundle, loadFixtures } from "./run-fixtures/format";
 
@@ -144,5 +144,27 @@ describe("shareText", () => {
       clipboard: { writeText: vi.fn().mockRejectedValue(new Error("denied")) },
     });
     expect(await shareText(payload)).toBe("failed");
+  });
+});
+
+// Moved from share-card.test.ts when the share modules went to
+// packages/core (T-0539): it builds a real game, so it needs the engine.
+describe("endless share from a game (T-0484)", () => {
+  it("sends level, missions, lives and the best make's slug", async () => {
+    const { loadKnowledgeBase } = await import("../../data/load");
+    const { toRows } = await import("../../data/rows");
+    const { buildSnapshot } = await import("../../graph/snapshot");
+    const { buildThemeBundle } = await import("../data");
+    const bundle = buildThemeBundle(buildSnapshot(toRows(loadKnowledgeBase())), "everything");
+    const s = newGame("everything", bundle, { seed: 3, size: 6 }).state;
+    const made = [...bundle.outputs].slice(0, 5);
+    s.found = made;
+    s.chapter = 4;
+    s.missionsDone = 12;
+    s.lives = 0;
+    const card = parseShareCard(new URL(endlessShareText(s, bundle).url).searchParams)!;
+    expect(card).toMatchObject({ mode: "endless", level: 5, missions: 12, outOfLives: true });
+    expect(made.map((id) => bundle.items.get(id)!.slug)).toContain(card.bestSlug);
+    expect(shareTitle(card)).toBe("Combine · Endless (Everything)");
   });
 });

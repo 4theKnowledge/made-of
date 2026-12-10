@@ -14,8 +14,8 @@
  */
 
 import type { GraphNode } from "../graph/types";
-import type { ThemeKey, ThemeMeta } from "./types";
-import { DEFAULT_THEME } from "./types";
+import type { ThemeKey, ThemeMeta } from "@made-of/core/combine/types";
+import { DEFAULT_THEME } from "@made-of/core/combine/types";
 
 /** Baseline age pool used when a theme doesn't provide its own. Roman
  *  numerals I–XXX are enough headroom for any theme Combine will ship.

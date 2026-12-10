@@ -20,7 +20,8 @@ import { buildSnapshot } from "../../graph/snapshot";
 import { buildThemeBundle } from "../data";
 import { newGame, reduce, type Action, type GameState } from "../engine";
 import { matchAt, matchOn } from "../match";
-import type { ThemeBundle, ThemeKey } from "../types";
+import type { ThemeBundle } from "../types";
+import type { ThemeKey } from "@made-of/core/combine/types";
 
 interface Option {
   action: Action;

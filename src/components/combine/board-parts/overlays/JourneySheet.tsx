@@ -11,8 +11,9 @@ import {
   turnsLeft,
   type Mission,
 } from "@/combine/missions";
-import type { CombineItem, ThemeBundle } from "@/combine/types";
-import { KIND, cap } from "@/lib/taxonomy";
+import type { ThemeBundle } from "@/combine/types";
+import type { CombineItem } from "@made-of/core/combine/types";
+import { KIND, cap } from "@made-of/core/taxonomy";
 import { LivesMeter, URGENT_TURNS } from "@/components/combine/board-parts/board/ChapterBar";
 import { fillVar } from "@/components/combine/board-parts/util";
 import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";

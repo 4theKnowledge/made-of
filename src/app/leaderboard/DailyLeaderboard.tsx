@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { formatDuration } from "@/lib/duration";
-import { localDayKey } from "@/combine/daily-window";
+import { localDayKey } from "@made-of/core/combine/daily-window";
 
 /** A Link daily row (T-0473). */
 type LinkRow = {

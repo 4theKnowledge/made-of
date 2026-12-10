@@ -94,15 +94,3 @@ export function dailySeed(localDate: string): number {
 export function freshEndlessSeed(): number {
   return (Math.random() * 4294967296) | 0;
 }
-
-/** The UTC date as a `YYYY-MM-DD` key. Not "today's daily" for a player:
- *  dailies roll over at each player's local midnight (T-0436), so use
- *  `localDayKey()` in the browser and the helpers in `./daily-window` on
- *  the server. This is the fallback key (always open) and the base for
- *  the open-day window. */
-export function utcDayKey(now: Date = new Date()): string {
-  const y = now.getUTCFullYear();
-  const m = String(now.getUTCMonth() + 1).padStart(2, "0");
-  const d = String(now.getUTCDate()).padStart(2, "0");
-  return `${y}-${m}-${d}`;
-}

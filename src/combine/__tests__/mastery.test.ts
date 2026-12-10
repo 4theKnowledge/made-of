@@ -3,7 +3,8 @@ import {
   computeMastery,
   computePreview,
 } from "../../components/combine/board-parts/types";
-import type { CombineRecipe, ThemeBundle } from "../types";
+import type { ThemeBundle } from "../types";
+import type { CombineRecipe } from "@made-of/core/combine/types";
 import type { GameState } from "../engine";
 
 /** Hand-rolled bundle so mastery/preview tests can assert exact shapes

@@ -4,7 +4,7 @@ import { getLiveSnapshot } from "@/graph/live";
 import { buildThemeBundle } from "@/combine/data";
 import { computeRefine } from "@/combine/levels";
 import { loadSeason } from "@/combine/season";
-import type { ThemeKey } from "@/combine/types";
+import type { ThemeKey } from "@made-of/core/combine/types";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";

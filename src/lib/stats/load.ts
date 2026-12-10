@@ -18,7 +18,7 @@ import {
   type CraftStats,
 } from "./craft";
 import { computeLinkStats, type LinkRow, type LinkStats } from "./link";
-import { utcDayKey } from "@/combine/rng";
+import { utcDayKey } from "@made-of/core/combine/daily-window";
 
 export type AccountStats = {
   craft: CraftStats;

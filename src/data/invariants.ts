@@ -21,7 +21,7 @@
 
 import { buildSnapshot, type Snapshot } from "../graph/snapshot";
 import { buildThemeBundle } from "../combine/data";
-import type { ThemeKey } from "../combine/types";
+import type { ThemeKey } from "@made-of/core/combine/types";
 import { loadRowsFromDb, type DbExecutor } from "../graph/load";
 
 export interface Orphan {

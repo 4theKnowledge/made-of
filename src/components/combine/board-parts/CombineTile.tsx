@@ -1,7 +1,7 @@
 import React from "react";
 import { Pictogram } from "@/pictograms/Pictogram";
-import type { CombineItem } from "@/combine/types";
-import { cap } from "@/lib/taxonomy";
+import type { CombineItem } from "@made-of/core/combine/types";
+import { cap } from "@made-of/core/taxonomy";
 import { fillVar } from "@/components/combine/board-parts/util";
 
 export type TileVariant = "board" | "tray" | "slot" | "book";

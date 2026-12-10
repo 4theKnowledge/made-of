@@ -20,7 +20,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { upgradeState, type Action, type GameState } from "./engine";
-import type { Mode } from "./types";
+import type { Mode } from "@made-of/core/combine/types";
 
 type ServerMode = "endless" | "fast" | "daily";
 

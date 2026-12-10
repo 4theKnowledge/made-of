@@ -1,4 +1,4 @@
-import type { ShareCard } from "@/combine/share-card";
+import type { ShareCard } from "@made-of/core/combine/share-card";
 
 /**
  * Sample Combine share cards for /admin/share (T-0484). One per shape the

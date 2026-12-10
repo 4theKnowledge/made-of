@@ -1,6 +1,7 @@
 import type { GameState } from "@/combine/engine";
 import { matchAt, matchOn } from "@/combine/match";
-import type { CombineRecipe, ThemeBundle, ThemeKey } from "@/combine/types";
+import type { ThemeBundle } from "@/combine/types";
+import type { CombineRecipe, ThemeKey } from "@made-of/core/combine/types";
 
 /** Hand-picked example chains shown in the Ages dialog, keyed by theme and
  *  then by 0-based age index. One canonical chain per age so the dialog is

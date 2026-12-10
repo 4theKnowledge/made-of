@@ -1,4 +1,4 @@
-import type { ItemKind, Tier } from "@/db/schema";
+import type { ItemKind, Tier } from "../taxonomy";
 
 export interface DailyItem {
   code: string;

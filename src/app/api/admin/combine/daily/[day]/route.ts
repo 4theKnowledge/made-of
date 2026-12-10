@@ -12,7 +12,7 @@ import {
 import { makePayload } from "@/combine/daily-schedule";
 import { isReachable } from "@/combine/manifest-solver";
 import { MAX_MANIFEST_BONUS_SIZE } from "@/combine/daily-config";
-import { isClosedDay, isOpenDay } from "@/combine/daily-window";
+import { isClosedDay, isOpenDay } from "@made-of/core/combine/daily-window";
 import { getSession } from "@/lib/session";
 import { scheduleErrorResponse } from "../_errors";
 

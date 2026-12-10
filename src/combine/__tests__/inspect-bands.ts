@@ -7,7 +7,7 @@ import { loadKnowledgeBase } from "../../data/load";
 import { toRows } from "../../data/rows";
 import { buildSnapshot } from "../../graph/snapshot";
 import { buildThemeBundle } from "../data";
-import type { ThemeKey } from "../types";
+import type { ThemeKey } from "@made-of/core/combine/types";
 
 function dump(theme: ThemeKey, numAgesOverride?: number) {
   const kb = loadKnowledgeBase();

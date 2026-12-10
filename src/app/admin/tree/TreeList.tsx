@@ -5,8 +5,8 @@ import { createContext, memo, useCallback, useContext, useEffect, useId, useMemo
 import { createPortal } from "react-dom";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import type { Confidence, ItemKind, ItemStatus, LinkType, Tier } from "@/db/schema";
-import { REL } from "@/lib/rel";
-import { TIER, TIER_ORDER } from "@/lib/taxonomy";
+import { REL } from "@made-of/core/rel";
+import { TIER, TIER_ORDER } from "@made-of/core/taxonomy";
 import { api, type ItemRow, type LinkRow, type RecipeRow } from "./treeApi";
 import { useAdminToast } from "../_toast";
 import { useConfirm } from "@/components/common/useConfirm";

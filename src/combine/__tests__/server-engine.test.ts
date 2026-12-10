@@ -19,7 +19,8 @@ import {
   ReplayError,
 } from "../server-engine";
 import { newGame, reduce, type Action, type GameState } from "../engine";
-import type { CombineRecipe, ThemeBundle } from "../types";
+import type { ThemeBundle } from "../types";
+import type { CombineRecipe } from "@made-of/core/combine/types";
 
 // A tiny synthetic bundle — just enough shape for `reduce` to run the
 // cheap action paths. Actual gameplay needs real items/recipes; the

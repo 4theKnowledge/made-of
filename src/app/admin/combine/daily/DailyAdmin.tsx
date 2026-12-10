@@ -9,7 +9,7 @@ import {
   type DailyConfig,
 } from "@/combine/daily-config";
 import type { DailyPayload } from "@/combine/daily-schedule";
-import { localDayKey } from "@/combine/daily-window";
+import { localDayKey } from "@made-of/core/combine/daily-window";
 import { useConfirm } from "@/components/common/useConfirm";
 import { EditDayModal } from "./EditDayModal";
 

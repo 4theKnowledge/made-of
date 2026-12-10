@@ -36,7 +36,8 @@ import {
 } from "../engine";
 import { matchAt, matchOn, playsInOne, playsInTwo, type Board } from "../match";
 import { pick, rand, type RngState } from "../rng";
-import type { ThemeBundle, ThemeKey } from "../types";
+import type { ThemeBundle } from "../types";
+import type { ThemeKey } from "@made-of/core/combine/types";
 
 type SamplerMode = "uniform" | "board-aware" | "found-aware";
 

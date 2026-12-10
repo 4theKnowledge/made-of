@@ -11,8 +11,8 @@ import {
   shareStats,
   shareTitle,
   shareUrl,
-} from "../share-card";
-import { dailyShare } from "../share";
+} from "./share-card";
+import { dailyShare } from "./share";
 
 const p = (q: string) => new URLSearchParams(q);
 
@@ -120,27 +120,5 @@ describe("share card", () => {
         "🟩🟩🟩🟩🟩🟩⬜⬜ Found 6 of 8 in 20 turns\n" +
         "500 points · 9 made",
     );
-  });
-});
-
-describe("endless share from a game (T-0484)", () => {
-  it("sends level, missions, lives and the best make's slug", async () => {
-    const { loadKnowledgeBase } = await import("../../data/load");
-    const { toRows } = await import("../../data/rows");
-    const { buildSnapshot } = await import("../../graph/snapshot");
-    const { buildThemeBundle } = await import("../data");
-    const { newGame } = await import("../engine");
-    const { endlessShareText } = await import("../share");
-    const bundle = buildThemeBundle(buildSnapshot(toRows(loadKnowledgeBase())), "everything");
-    const s = newGame("everything", bundle, { seed: 3, size: 6 }).state;
-    const made = [...bundle.outputs].slice(0, 5);
-    s.found = made;
-    s.chapter = 4;
-    s.missionsDone = 12;
-    s.lives = 0;
-    const card = parseShareCard(new URL(endlessShareText(s, bundle).url).searchParams)!;
-    expect(card).toMatchObject({ mode: "endless", level: 5, missions: 12, outOfLives: true });
-    expect(made.map((id) => bundle.items.get(id)!.slug)).toContain(card.bestSlug);
-    expect(shareTitle(card)).toBe("Combine · Endless (Everything)");
   });
 });

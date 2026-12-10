@@ -1,6 +1,7 @@
 import React, { useState } from "react";
 import type { DailyResult } from "@/combine/storage";
-import type { Mode, ThemeBundle, ThemeKey } from "@/combine/types";
+import type { ThemeBundle } from "@/combine/types";
+import type { Mode, ThemeKey } from "@made-of/core/combine/types";
 import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
 import { ButtonGroup } from "@/components/common/ButtonGroup";
 

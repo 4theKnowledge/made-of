@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { reachableNow } from "../progression";
-import type { CombineRecipe, ThemeBundle } from "../types";
+import type { ThemeBundle } from "../types";
+import type { CombineRecipe } from "@made-of/core/combine/types";
 
 function fakeBundle(recipes: CombineRecipe[], base: string[] = []): ThemeBundle {
   const byIngredient = new Map<string, CombineRecipe[]>();

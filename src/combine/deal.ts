@@ -25,7 +25,8 @@ import {
 } from "./match";
 import { pick, rand, type RngState } from "./rng";
 import { DISCOVERED_WEIGHT, softPool, type SoftPool } from "./progression";
-import type { CombineRecipe, ThemeBundle } from "./types";
+import type { ThemeBundle } from "./types";
+import type { CombineRecipe } from "@made-of/core/combine/types";
 
 /** Novelty dealer (T-0457). In endless, a tile that would complete a
  *  recipe the player has never made (this run or any earlier run) gets

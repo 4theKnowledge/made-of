@@ -25,7 +25,7 @@ import { getLiveSnapshot } from "@/graph/live";
 import { getActiveDaily, setActiveDaily } from "@/combine/daily-config-db";
 import { buildDailyBundle, topUpActiveDaily } from "@/combine/daily-schedule-db";
 import { computeAndStoreDifficulty, difficultyStatus } from "@/combine/difficulty-db";
-import { utcDayKey } from "@/combine/rng";
+import { utcDayKey } from "@made-of/core/combine/daily-window";
 
 const DEFAULT_BUDGET_MS = 90 * 1000;
 

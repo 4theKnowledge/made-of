@@ -3,8 +3,8 @@ import { Header } from "@/components/common/Header";
 import { Footer } from "@/components/common/Footer";
 import { getSession } from "@/lib/session";
 import { getDailyPayload } from "@/combine/daily-schedule-db";
-import { utcDayKey } from "@/combine/rng";
-import { latestOpenDay } from "@/combine/daily-window";
+import { utcDayKey } from "@made-of/core/combine/daily-window";
+import { latestOpenDay } from "@made-of/core/combine/daily-window";
 import { prevDay } from "@/combine/daily-schedule";
 import { DailyLeaderboard } from "./DailyLeaderboard";
 

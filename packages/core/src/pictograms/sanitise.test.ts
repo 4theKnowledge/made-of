@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { sanitisePictogram } from "../sanitise";
+import { sanitisePictogram } from "./sanitise";
 
 describe("sanitisePictogram", () => {
   it("accepts a canonical pictogram", () => {

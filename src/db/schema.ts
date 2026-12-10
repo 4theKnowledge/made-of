@@ -706,7 +706,7 @@ export const combineDailies = pgTable(
         onDelete: "cascade",
         onUpdate: "cascade",
       }),
-    // yyyy-mm-dd: the player's local day key (see src/combine/daily-window.ts).
+    // yyyy-mm-dd: the player's local day key (see packages/core/src/combine/daily-window.ts).
     day: text("day").notNull(),
     payload: jsonb("payload").notNull().default(sql`'{}'::jsonb`),
     createdAt: timestamp("created_at", { withTimezone: true })

@@ -18,7 +18,7 @@ At any instant two or three keys are "today" somewhere. Real time zones run from
 - **opens** at local midnight in UTC+14, which is `D−1 10:00 UTC`;
 - **closes** at local midnight in UTC−12, which is `D+1 12:00 UTC`.
 
-That is about 50 h. The set of keys open right now is `[utcDate(now − 12 h), utcDate(now + 14 h)]`, worked out in one tested module, `src/combine/daily-window.ts`. Every server check goes through it.
+That is about 50 h. The set of keys open right now is `[utcDate(now − 12 h), utcDate(now + 14 h)]`, worked out in one tested module, `packages/core/src/combine/daily-window.ts`. Every server check goes through it.
 
 | Who | How "today" is picked |
 | --- | --- |
@@ -33,7 +33,7 @@ That is about 50 h. The set of keys open right now is `[utcDate(now − 12 h), u
 
 | Area | Before | After | Where |
 | --- | --- | --- | --- |
-| Day helpers | `todayKey()` = UTC date | `utcDayKey()` (renamed, so every caller was reviewed), `localDayKey()`, `dayKeyInZone()`, open-window helpers | `src/combine/rng.ts`, `src/combine/daily-window.ts` |
+| Day helpers | `todayKey()` = UTC date | `utcDayKey()` (renamed, so every caller was reviewed), `localDayKey()`, `dayKeyInZone()`, open-window helpers | `src/combine/rng.ts`, `packages/core/src/combine/daily-window.ts` |
 | Starting a daily | Server accepted **any** well-formed key, including future days | Key must be open right now, else 400 | `src/app/api/combine/runs/start/route.ts` |
 | Page data | Today's (UTC) payload only | Payloads for every open key; the browser picks its own | `CombinePageBody.tsx`, `CombineBoard.tsx` |
 | Abandoned-daily prompt | `dailyKey < UTC today` | `dailyKey <` the client's local key (checked open) | `runs/stale-daily`, `runs/[id]/finalize-stale`, `CombineBoard.tsx` |

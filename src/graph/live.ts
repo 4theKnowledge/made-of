@@ -12,6 +12,7 @@ import { loadRowsFromDb, loadKindPictograms } from "./load";
 import { buildSnapshot, type Snapshot } from "./snapshot";
 import { buildCodeMap, type CodeMap } from "./codes";
 import { buildClosedSet } from "./link";
+import { announceSnapshotReload } from "./live-sync";
 import { applyPictogramOverrides } from "@/pictograms/overrides";
 import { auditGraph, formatAudit, isCleanAudit } from "@/data/invariants";
 
@@ -69,10 +70,15 @@ export async function getLiveSnapshot(): Promise<LiveSnapshot> {
   return slot.loading;
 }
 
-/** Rebuild from Postgres and swap atomically. */
-export async function reloadSnapshot(): Promise<LiveSnapshot> {
+/** Rebuild from Postgres and swap atomically. Unless `announce` is false
+ *  (a reload that is itself following an announcement), tell the other
+ *  processes holding a snapshot to rebuild theirs (live-sync.ts, T-0540). */
+export async function reloadSnapshot(
+  { announce = true }: { announce?: boolean } = {},
+): Promise<LiveSnapshot> {
   const snap = await buildLive();
   slot.current = snap;
+  if (announce) announceSnapshotReload();
   return snap;
 }
 

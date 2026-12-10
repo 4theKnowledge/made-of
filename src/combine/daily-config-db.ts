@@ -8,7 +8,7 @@
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import type { DailyConfig } from "./daily-config";
-import type { ThemeKey } from "./types";
+import type { ThemeKey } from "@made-of/core/combine/types";
 
 export interface ActiveDaily {
   themeCode: ThemeKey;

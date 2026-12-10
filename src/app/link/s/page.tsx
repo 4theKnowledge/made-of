@@ -12,7 +12,7 @@ import {
   linkShareStats,
   linkShareTitle,
   parseLinkShareCard,
-} from "@/components/link/share-card";
+} from "@made-of/core/link/share-card";
 
 /**
  * Public landing page for a shared Link result (T-0474), the Link twin of

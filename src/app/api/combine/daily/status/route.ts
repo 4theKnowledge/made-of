@@ -3,7 +3,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import { getSession } from "@/lib/session";
 import { limiters, visitorKey, withRateLimit } from "@/api/rate-limit";
-import { isOpenDay } from "@/combine/daily-window";
+import { isOpenDay } from "@made-of/core/combine/daily-window";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";

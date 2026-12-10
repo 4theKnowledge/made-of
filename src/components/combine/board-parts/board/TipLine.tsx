@@ -1,6 +1,6 @@
 import React from "react";
 import type { GameState } from "@/combine/engine";
-import { cap } from "@/lib/taxonomy";
+import { cap } from "@made-of/core/taxonomy";
 import type { Preview } from "@/components/combine/board-parts/types";
 
 export function TipLine({

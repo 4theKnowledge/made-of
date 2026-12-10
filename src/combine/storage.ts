@@ -14,7 +14,8 @@
 import { SCORE_SEASON } from "./score-season";
 import type { Mission } from "./missions";
 import type { CrumbleCounter, GameState } from "./engine";
-import type { Mode, ThemeBundle, ThemeKey } from "./types";
+import type { ThemeBundle } from "./types";
+import type { Mode, ThemeKey } from "@made-of/core/combine/types";
 
 /** Bump when the StoredGame shape changes so older saves fall through to
  *  a fresh game instead of hydrating into a broken state.

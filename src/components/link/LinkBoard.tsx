@@ -5,15 +5,15 @@ import Link from "next/link";
 import { Pictogram } from "@/pictograms/Pictogram";
 import { Bowtie } from "@/components/bowtie/Bowtie";
 import { flyPictogram } from "@/components/bowtie/fly";
-import { cap } from "@/lib/taxonomy";
-import type { ExploreView } from "@/components/explore/types";
+import { cap } from "@made-of/core/taxonomy";
+import type { ExploreView } from "@made-of/core/explore/types";
 import type {
   DailyPuzzle,
   GameState,
   MoveResponse,
   PathStep,
-} from "./types";
-import { EMPTY_GAME } from "./types";
+} from "@made-of/core/link/types";
+import { EMPTY_GAME } from "@made-of/core/link/types";
 import { HelpButton, HowToPlay } from "@/components/common/HowToPlay";
 import { LinkModeDialog } from "./LinkModeDialog";
 import { ConfirmDialog } from "@/components/common/ConfirmDialog";
@@ -28,7 +28,7 @@ import {
   linkShareText,
   linkShareTitle,
   linkShareUrl,
-} from "./share-card";
+} from "@made-of/core/link/share-card";
 import type { LinkResult } from "@/graph/link-runs";
 
 /**

@@ -3,10 +3,10 @@
 import { useEffect, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { Pictogram } from "@/pictograms/Pictogram";
-import { TIER, KIND, cap } from "@/lib/taxonomy";
+import { TIER, KIND, cap } from "@made-of/core/taxonomy";
 import { formatFirstAppeared } from "@/lib/year";
 import type { Confidence } from "@/db/schema";
-import type { ExploreEdge } from "@/components/explore/types";
+import type { ExploreEdge } from "@made-of/core/explore/types";
 
 /**
  * Chip hover tooltip. Mirrors the prototype's `.tip` (around line 2475):

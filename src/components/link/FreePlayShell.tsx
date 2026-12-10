@@ -1,9 +1,9 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
-import type { ExploreView } from "@/components/explore/types";
+import type { ExploreView } from "@made-of/core/explore/types";
 import { LinkBoard } from "./LinkBoard";
-import type { DailyItem, DailyPuzzle } from "./types";
+import type { DailyItem, DailyPuzzle } from "@made-of/core/link/types";
 
 interface SearchResult {
   code: string;

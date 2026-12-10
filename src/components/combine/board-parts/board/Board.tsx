@@ -2,7 +2,7 @@ import React from "react";
 import { Pictogram } from "@/pictograms/Pictogram";
 import type { GameState } from "@/combine/engine";
 import type { ThemeBundle } from "@/combine/types";
-import { cap } from "@/lib/taxonomy";
+import { cap } from "@made-of/core/taxonomy";
 import type { Fx, Preview } from "@/components/combine/board-parts/types";
 import { fillVar } from "@/components/combine/board-parts/util";
 import { ChainOverlay } from "@/components/combine/board-parts/board/ChainOverlay";

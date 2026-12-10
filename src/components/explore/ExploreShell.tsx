@@ -8,7 +8,7 @@ import { flyPictogram } from "@/components/bowtie/fly";
 import { ItemSearch } from "@/components/common/ItemSearch";
 import { ReportMistakeButton } from "@/components/common/ReportMistakeButton";
 import { formatFirstAppeared } from "@/lib/year";
-import type { ExploreView } from "./types";
+import type { ExploreView } from "@made-of/core/explore/types";
 
 /**
  * Explore wrapper: puts the shared Bowtie on the page plus the panels the

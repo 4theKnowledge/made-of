@@ -5,7 +5,7 @@ import { getSession } from "@/lib/session";
 import { getRunOwner } from "@/lib/anon-session";
 import { getDb, schema } from "@/db/client";
 import { getActiveDaily } from "@/combine/daily-config-db";
-import { isOpenDay } from "@/combine/daily-window";
+import { isOpenDay } from "@made-of/core/combine/daily-window";
 import { limiters } from "@/api/rate-limit";
 
 export const runtime = "nodejs";

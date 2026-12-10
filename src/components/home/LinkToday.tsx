@@ -1,8 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { localDayKey } from "@/combine/daily-window";
-import { cap } from "@/lib/taxonomy";
+import { localDayKey } from "@made-of/core/combine/daily-window";
+import { cap } from "@made-of/core/taxonomy";
 import { MiniTile, type Mini } from "./ModeVisual";
 
 /** One open day's Link puzzle, as the home card shows it. Start, goal and

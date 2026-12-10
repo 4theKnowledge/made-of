@@ -13,7 +13,7 @@
 
 import { eq } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
-import type { ThemeKey } from "./types";
+import type { ThemeKey } from "@made-of/core/combine/types";
 
 export async function loadSeason(theme: ThemeKey): Promise<number> {
   const [row] = await getDb()

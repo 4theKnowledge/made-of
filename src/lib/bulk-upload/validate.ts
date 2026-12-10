@@ -5,7 +5,7 @@
  */
 
 import { slug as toSlug, parseLinkId } from "@/data/load";
-import { sanitisePictogram } from "@/pictograms/sanitise";
+import { sanitisePictogram } from "@made-of/core/pictograms/sanitise";
 import type { BulkPack, Issue, KbIndex } from "./types";
 
 const TIERS = new Set(["F", "N", "M", "C", "P", "S"]);

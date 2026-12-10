@@ -1,5 +1,5 @@
 import { useEffect, useState } from "react";
-import { msUntilLocalMidnight } from "@/combine/daily-window";
+import { msUntilLocalMidnight } from "@made-of/core/combine/daily-window";
 
 function format(ms: number): string {
   const total = Math.floor(ms / 1000);

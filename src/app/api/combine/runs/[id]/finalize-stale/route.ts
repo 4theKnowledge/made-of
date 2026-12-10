@@ -4,7 +4,7 @@ import { getSession } from "@/lib/session";
 import { limiters, visitorKey, withRateLimit } from "@/api/rate-limit";
 import { endRun, getRunForOwner } from "@/combine/run-store";
 import { finalizeFromStoredState } from "@/combine/progress-writer";
-import { resolveClientDay } from "@/combine/daily-window";
+import { resolveClientDay } from "@made-of/core/combine/daily-window";
 import type { GameState } from "@/combine/engine";
 
 export const dynamic = "force-dynamic";

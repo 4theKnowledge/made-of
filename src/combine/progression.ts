@@ -22,7 +22,8 @@
  * keeps per-turn choices bounded.
  */
 
-import type { CombineRecipe, ThemeBundle } from "./types";
+import type { ThemeBundle } from "./types";
+import type { CombineRecipe } from "@made-of/core/combine/types";
 
 export interface SoftPool {
   /** Items the player has engaged with: discoveries ∪ base ingredients.

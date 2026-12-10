@@ -10,7 +10,7 @@
  */
 
 import type { LinkType } from "@/db/schema";
-import { REL } from "@/lib/rel";
+import { REL } from "@made-of/core/rel";
 
 export interface WireChipInfo {
   el: HTMLElement;

@@ -24,7 +24,8 @@ import { buildThemeBundle } from "../data";
 import { ENGINE_VERSION, newGame, reduce, type Action, type Event, type GameState } from "../engine";
 import { matchAt, matchOn } from "../match";
 import { serialiseBundle } from "../serialise";
-import type { Mode, ThemeBundle } from "../types";
+import type { ThemeBundle } from "../types";
+import type { Mode } from "@made-of/core/combine/types";
 import { eventsHash, fingerprint, stateHash, summarise } from "./run-fixtures/fingerprint";
 import { BUNDLE_DIR, FIXTURE_DIR, loadBundle, type FixtureStart, type RunFixture } from "./run-fixtures/format";
 

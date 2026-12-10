@@ -19,7 +19,8 @@
 
 import type { Tier, ItemKind } from "../db/schema";
 import { assembleBundle } from "./data";
-import type { CombineItem, CombineRecipe, ThemeBundle } from "./types";
+import type { ThemeBundle } from "./types";
+import type { CombineItem, CombineRecipe } from "@made-of/core/combine/types";
 
 interface TutItem {
   slug: string;

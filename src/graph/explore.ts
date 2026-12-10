@@ -11,7 +11,7 @@ import type {
   ExploreEdge,
   ExploreItem,
   ExploreView,
-} from "@/components/explore/types";
+} from "@made-of/core/explore/types";
 
 const ORIGIN_SLUG = "big-bang";
 

@@ -1,10 +1,11 @@
 /**
- * Combine's data shapes. The engine, UI and tests all read from a prebuilt
- * `ThemeBundle`; the full graph never crosses this boundary.
+ * Combine's shared data shapes: themes, modes, recipes and item views.
+ * The engine, UI and tests all read from a prebuilt `ThemeBundle` (in
+ * src/combine/types.ts, server-side with the engine per D14); the full
+ * graph never crosses this boundary.
  */
 
-import type { ItemKind, Tier } from "../db/schema";
-import type { DailyConfig } from "./daily-config";
+import type { ItemKind, Tier } from "../taxonomy";
 
 /** A Combine theme's `combine_themes.code`. Any admin-published theme is
  *  valid — the legacy "everything" alias remains in the data for continuity
@@ -107,33 +108,4 @@ export interface CombineItem {
    *  base. Shown by the detail card when the gameplay bundle has filtered
    *  the recipe out. */
   lore?: string[];
-}
-
-export interface ThemeBundle {
-  theme: ThemeMeta;
-  recipes: CombineRecipe[];
-  /** Recipes indexed by every ingredient they contain, biggest first. */
-  byIngredient: Map<string, CombineRecipe[]>;
-  /** Every output item. */
-  outputs: Set<string>;
-  /** Every ingredient item. */
-  ingredients: Set<string>;
-  /** Ingredients that nothing makes — the raw stuff and tools we deal. */
-  base: string[];
-  /** Ingredients that are also outputs — made things we can chain through. */
-  mid: string[];
-  /** Items used anywhere as `w`. */
-  tools: Set<string>;
-  /** Outputs that nothing uses — finished goods, ship to the shelf. */
-  terminal: Set<string>;
-  /** Recipes grouped by `sort(all).join("+")` — alternative outputs for the
-   *  same ingredient set. */
-  sameIngredients: Map<string, CombineRecipe[]>;
-  /** Item views for everything the bundle refers to. */
-  items: Map<string, CombineItem>;
-  /** Minimum band (1..n) each output can be made in. */
-  outBand: Map<string, number>;
-  /** When set, this bundle was built for a daily run and carries the
-   *  daily config it was built with. Informational. */
-  dailyConfig?: DailyConfig | null;
 }

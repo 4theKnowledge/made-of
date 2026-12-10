@@ -10,7 +10,7 @@ import {
   openDays,
   resolveClientDay,
   shiftDay,
-} from "../daily-window";
+} from "./daily-window";
 
 const at = (iso: string) => new Date(iso);
 

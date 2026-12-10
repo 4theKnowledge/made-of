@@ -4,7 +4,7 @@ import { toRows } from "../../data/rows";
 import { buildSnapshot } from "../../graph/snapshot";
 import { buildThemeBundle } from "../data";
 import { newGame, reduce, type GameState } from "../engine";
-import type { CombineRecipe } from "../types";
+import type { CombineRecipe } from "@made-of/core/combine/types";
 import { dailyResultFields } from "../progress-writer";
 
 const snapshot = buildSnapshot(toRows(loadKnowledgeBase()));

@@ -3,7 +3,7 @@
 import { useRouter } from "next/navigation";
 import { useState, type FormEvent } from "react";
 import type { ItemKind, Tier } from "@/db/schema";
-import { TIER } from "@/lib/taxonomy";
+import { TIER } from "@made-of/core/taxonomy";
 
 const KINDS: ItemKind[] = [
   "cosmic", "element", "mineral", "living", "substance", "food",

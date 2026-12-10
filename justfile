@@ -40,6 +40,12 @@ dev: db-up
 up:
     docker compose up --build
 
+# Start (or restart) the API server (apps/server, :4000) in compose and follow its logs
+[group('dev')]
+server:
+    docker compose up -d --no-deps server
+    docker compose logs -f server
+
 # Run the production image locally on :3001 (origin lock: local-uat)
 [group('dev')]
 up-prod:
@@ -149,6 +155,12 @@ screens *args:
 [group('check')]
 contract *args:
     docker compose exec app npm run test:contract -- "$@"
+
+# Same as `contract`, but straight at apps/server (:4000), which forwards what it doesn't serve yet to Next.
+# API contract tests against the API server
+[group('check')]
+contract-server *args:
+    docker compose exec -e CONTRACT_BASE_URL=http://server:4000 app npm run test:contract -- "$@"
 
 # Run vitest in watch mode
 [group('check')]

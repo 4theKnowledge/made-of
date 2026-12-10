@@ -1,7 +1,7 @@
 import React, { useState } from "react";
 import { Pictogram } from "@/pictograms/Pictogram";
 import type { ThemeBundle } from "@/combine/types";
-import { cap, KIND } from "@/lib/taxonomy";
+import { cap, KIND } from "@made-of/core/taxonomy";
 import { fillVar } from "@/components/combine/board-parts/util";
 import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
 import { ButtonGroup } from "@/components/common/ButtonGroup";

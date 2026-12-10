@@ -1,6 +1,6 @@
 import { and, eq, gte, inArray, lte, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
-import { openDays } from "@/combine/daily-window";
+import { openDays } from "@made-of/core/combine/daily-window";
 import type { LiveSnapshot } from "./live";
 import { bfsOpen, dayNumber, generatePuzzle } from "./link";
 import type { Snapshot } from "./snapshot";

@@ -1,5 +1,5 @@
 import { NextResponse, type NextRequest } from "next/server";
-import { isDayKey } from "@/combine/daily-window";
+import { isDayKey } from "@made-of/core/combine/daily-window";
 import { linkResult } from "@/graph/link-runs";
 import { getSession } from "@/lib/session";
 

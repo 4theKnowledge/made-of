@@ -7,7 +7,7 @@ import { ButtonGroup } from "@/components/common/ButtonGroup";
 import { NextDailyCountdown } from "@/components/combine/board-parts/NextDailyCountdown";
 import { formatDuration } from "@/lib/duration";
 import { useSession } from "@/lib/auth-client";
-import type { MoveDelta } from "./types";
+import type { MoveDelta } from "@made-of/core/link/types";
 
 /**
  * End-of-puzzle sheet for Link (T-0475), built from the same parts as

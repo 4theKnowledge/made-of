@@ -3,7 +3,7 @@ import type { GameState } from "@/combine/engine";
 import { chapterIndex, chapterThreshold } from "@/combine/progression";
 import type { ThemeBundle } from "@/combine/types";
 import { MISSIONS_PER_LEVEL, START_LIVES, missionLabel, missionReward, turnsLeft } from "@/combine/missions";
-import { cap } from "@/lib/taxonomy";
+import { cap } from "@made-of/core/taxonomy";
 
 export function ChapterBar({
   state,

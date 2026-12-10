@@ -2,7 +2,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { count, eq } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import { requireAdminApi } from "@/lib/admin";
-import { sanitisePictogram } from "@/pictograms/sanitise";
+import { sanitisePictogram } from "@made-of/core/pictograms/sanitise";
 import { reloadSnapshot } from "@/graph/live";
 
 export const runtime = "nodejs";

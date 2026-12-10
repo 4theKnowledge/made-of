@@ -3,7 +3,7 @@ import { Footer } from "@/components/common/Footer";
 import { getLiveSnapshot } from "@/graph/live";
 import { linkSchedule, MAX_PAR, MIN_PAR } from "@/graph/link-schedule";
 import { LINK_PAUSED } from "@/graph/link-live";
-import { utcDayKey } from "@/combine/rng";
+import { utcDayKey } from "@made-of/core/combine/daily-window";
 import { Breadcrumb } from "../../Breadcrumb";
 import { LinkDailyAdmin } from "./LinkDailyAdmin";
 

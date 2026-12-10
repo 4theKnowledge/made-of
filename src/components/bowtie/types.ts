@@ -1,4 +1,4 @@
-import type { ExploreView } from "@/components/explore/types";
+import type { ExploreView } from "@made-of/core/explore/types";
 
 export type BowtieMode = "explore" | "daily";
 

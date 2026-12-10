@@ -1,7 +1,8 @@
 "use client";
 
 import React, { useEffect, useRef, useState } from "react";
-import type { CombineRecipe, ThemeBundle } from "@/combine/types";
+import type { ThemeBundle } from "@/combine/types";
+import type { CombineRecipe } from "@made-of/core/combine/types";
 import { RecipeChips } from "./ReachableColumn";
 
 /**

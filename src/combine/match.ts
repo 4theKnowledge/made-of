@@ -7,7 +7,8 @@
  * contact break the group.
  */
 
-import type { CombineRecipe, ThemeBundle } from "./types";
+import type { ThemeBundle } from "./types";
+import type { CombineRecipe } from "@made-of/core/combine/types";
 
 /** A board is a flat array of cell contents. `null` is empty. Each entry
  *  is the item id (slug) of the tile at that cell. */

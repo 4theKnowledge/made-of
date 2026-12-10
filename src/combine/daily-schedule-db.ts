@@ -38,10 +38,11 @@ import {
   UnreachableManifest,
   UnreachablePin,
 } from "./manifest-solver";
-import { earliestOpenDay, isClosedDay, isOpenDay, latestOpenDay } from "./daily-window";
+import { earliestOpenDay, isClosedDay, isOpenDay, latestOpenDay } from "@made-of/core/combine/daily-window";
 import { loadAllSeasons } from "./season";
 import { invalidateDailyRunsForDay } from "./run-store";
-import type { ThemeBundle, ThemeKey } from "./types";
+import type { ThemeBundle } from "./types";
+import type { ThemeKey } from "@made-of/core/combine/types";
 
 /** Days kept scheduled ahead of today (today included). */
 export const SCHEDULE_WINDOW_DAYS = 30;

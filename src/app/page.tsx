@@ -16,8 +16,8 @@ import {
 import { getLiveSnapshot } from "@/graph/live";
 import { LINK_PAUSED } from "@/graph/link-live";
 import { dailyPuzzleFor } from "@/graph/link-puzzle";
-import { openDays } from "@/combine/daily-window";
-import { utcDayKey } from "@/combine/rng";
+import { openDays } from "@made-of/core/combine/daily-window";
+import { utcDayKey } from "@made-of/core/combine/daily-window";
 import {
   LinkTodayLine,
   LinkTodayVisual,

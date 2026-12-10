@@ -1,7 +1,7 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { getRunOwner } from "@/lib/anon-session";
 import { getLatestStaleDailyRun } from "@/combine/run-store";
-import { resolveClientDay } from "@/combine/daily-window";
+import { resolveClientDay } from "@made-of/core/combine/daily-window";
 import type { GameState } from "@/combine/engine";
 
 export const dynamic = "force-dynamic";

@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from "react";
 import type { GameState } from "@/combine/engine";
 import type { ThemeBundle } from "@/combine/types";
-import { cap } from "@/lib/taxonomy";
+import { cap } from "@made-of/core/taxonomy";
 import { CombineTile } from "@/components/combine/board-parts/CombineTile";
 import {
   HelpersButton,

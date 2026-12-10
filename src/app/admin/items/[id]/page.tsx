@@ -6,7 +6,7 @@ import { Footer } from "@/components/common/Footer";
 import { getDb, schema } from "@/db/client";
 import { ItemEditForm } from "../ItemEditForm";
 import { LinkRow } from "../LinkRow";
-import { REL } from "@/lib/rel";
+import { REL } from "@made-of/core/rel";
 import { Breadcrumb } from "../../Breadcrumb";
 
 export const dynamic = "force-dynamic";

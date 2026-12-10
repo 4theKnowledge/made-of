@@ -28,7 +28,7 @@
 
 **The Link API gives away answers for any day, including future ones.** `resolvePuzzle` (`src/graph/link-puzzle.ts:73`) trusts the `date` the client sends, so `POST /api/link/giveup {"date":"2026-12-25"}` returns Christmas's full solution path, and `hint` and `move` will also accept any day. The page is hidden, but the API routes are live in production now, reachable by anyone with a beta session. That breaks the hard rule that daily answers stay on the server.
 
-Fix (≈1–2 h, part of A): accept only an open day. Reuse `isOpenDay` from `src/combine/daily-window.ts` once Link uses local-midnight days, or until then accept only `todayKeyUtc()` (and yesterday's, for players finishing across midnight). Add a test that a future date is refused. Worth doing even if Link stays hidden; the cheapest version is to return 404 from the `/api/link/*` routes while `PAUSED` is true.
+Fix (≈1–2 h, part of A): accept only an open day. Reuse `isOpenDay` from `packages/core/src/combine/daily-window.ts` once Link uses local-midnight days, or until then accept only `todayKeyUtc()` (and yesterday's, for players finishing across midnight). Add a test that a future date is refused. Worth doing even if Link stays hidden; the cheapest version is to return 404 from the `/api/link/*` routes while `PAUSED` is true.
 
 ## Corrections to the November runbook
 
@@ -56,12 +56,12 @@ Nothing in the beta lock needs changing: `/link` is gated like everything else a
 
 | Combine piece | Where | Reuse for Link | Work |
 | --- | --- | --- | --- |
-| **Local-midnight day window** (T-0436) | `src/combine/daily-window.ts`: `localDayKey`, `isOpenDay`, `resolveClientDay`, `msUntilLocalMidnight` | **As is.** It's pure and has no Combine types in the parts Link needs. Move it to `src/lib/daily-window.ts` (leave a re-export) so Link doesn't import from `src/combine`. Also fixes T-0452: the server stops accepting future days. | small |
+| **Local-midnight day window** (T-0436) | `packages/core/src/combine/daily-window.ts`: `localDayKey`, `isOpenDay`, `resolveClientDay`, `msUntilLocalMidnight` | **As is.** It's pure and has no Combine types in the parts Link needs. Move it to `src/lib/daily-window.ts` (leave a re-export) so Link doesn't import from `src/combine`. Also fixes T-0452: the server stops accepting future days. | small |
 | **Results table** | `progress` rows (`kind`, `ref`, `result` jsonb) | **As is.** Link writes `kind='link'`, `ref=<day>`, `result={moves, par, hints, gaveUp, durationMs}`. No migration. | none |
 | **Leaderboard query** | `src/app/api/combine/daily/leaderboard/route.ts` (`DISTINCT ON (user_id)` over `progress`, joined to handles) | **Same shape**, different keys: `kind='link'`, `ref=<day>`, ranked by moves, then hints, then finish time; gave-up runs excluded. New route `/api/link/daily/leaderboard` (~80 lines) or a `game` param on the existing one. | small |
 | **Leaderboard page** | `src/app/leaderboard/DailyLeaderboard.tsx` (day picker, handles, "you" row) | **Generalise:** a Combine/Link switch at the top, with a column config per game (Combine: found/turns/bonus; Link: moves vs par/hints). The day picker and "you" row are shared. | medium |
 | **Handles** | `HandlePicker.tsx`, `user.handle` | **As is.** | none |
-| **Share page + preview image** (T-0448) | `src/combine/share-card.ts`, `/combine/s`, `/combine/og`, middleware allowlist | **Copy the pattern:** `/link/s` + `/link/og` with a Link parser (▲●▼ squares, moves vs par). The page shell, CSS and allowlist approach carry over; `shareText()` in `src/combine/share.ts` gives Link the phone share sheet. | small |
+| **Share page + preview image** (T-0448) | `packages/core/src/combine/share-card.ts`, `/combine/s`, `/combine/og`, middleware allowlist | **Copy the pattern:** `/link/s` + `/link/og` with a Link parser (▲●▼ squares, moves vs par). The page shell, CSS and allowlist approach carry over; `shareText()` in `src/combine/share.ts` gives Link the phone share sheet. | small |
 | **"Not played yet" dot** (T-0428) | `src/components/combine/useDailyPending.ts`, `/api/combine/daily/status` | **Extend:** Link's done flag lives in `localStorage` (`madeof:daily:<day>`), and the server status route adds a `link` field. Header puts a dot on Link the same way it does on Combine. | small |
 | **Daily reminder email** (T-0430/T-0431) | `src/lib/notifications/*` (timing, prefs, unsubscribe tokens, cron) | **Timing, prefs, tokens and the cron are generic.** Only the email content and the "already played" check are Combine-specific. Recommended: one email covering both dailies, skipping whichever is done. | small |
 | **Typed analytics** | `src/lib/analytics/events.ts` + `track()` | **As is.** Add Link events to the union. | small |

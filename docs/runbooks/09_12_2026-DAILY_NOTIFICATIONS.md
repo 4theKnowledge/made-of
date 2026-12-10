@@ -11,7 +11,7 @@ The first notification is a **daily reminder**, sent only to players who haven't
 
 | Piece | State | Where |
 | --- | --- | --- |
-| Daily rollover | Every UTC midnight at the time (now each player's local midnight, T-0436). New daily is a clock event, not a content event. | `src/combine/daily-window.ts` |
+| Daily rollover | Every UTC midnight at the time (now each player's local midnight, T-0436). New daily is a clock event, not a content event. | `packages/core/src/combine/daily-window.ts` |
 | Schedule fill | Railway cron hits an internal route with `x-cron-secret`, idempotent. Pattern to copy. | `src/app/api/internal/combine-dailies/extend/route.ts` |
 | Deep link into the daily | **Missing.** `?m=` only honours `fast` and `tutorial`. `startDaily()` already handles resume, done and fresh-start. | `src/components/combine/CombinePageBody.tsx`, `CombineBoard.tsx` (`startDaily`) |
 | "Played today?" | Client: `loadDailyDone(day)` (localStorage). Server: a `combine_runs` row with `daily_key = today`. | `CombineBoard.tsx`, `combine_runs` |

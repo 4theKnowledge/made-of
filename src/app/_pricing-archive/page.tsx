@@ -7,7 +7,7 @@ import { Footer } from "@/components/common/Footer";
 import { Chip } from "@/components/Chip";
 import { Pictogram } from "@/pictograms/Pictogram";
 import { getDb, schema } from "@/db/client";
-import { TIER, TIER_ORDER, cap } from "@/lib/taxonomy";
+import { TIER, TIER_ORDER, cap } from "@made-of/core/taxonomy";
 import type { GraphNode } from "@/graph/types";
 
 export const dynamic = "force-dynamic";

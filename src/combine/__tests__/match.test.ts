@@ -12,7 +12,8 @@ import {
   playsInTwo,
   type Board,
 } from "../match";
-import type { CombineRecipe, ThemeBundle } from "../types";
+import type { ThemeBundle } from "../types";
+import type { CombineRecipe } from "@made-of/core/combine/types";
 
 /** Hand-rolled bundle so match tests can assert exact shapes without
  *  depending on live knowledge-base counts. */

@@ -1,0 +1,16 @@
+{
+  "name": "@made-of/server",
+  "version": "0.0.0",
+  "private": true,
+  "description": "The Made Of API server (Hono on Node). Serves the route groups moved off Next (runbook Phase 2c).",
+  "scripts": {
+    "dev": "tsx watch --clear-screen=false src/index.ts",
+    "start": "node dist/index.js",
+    "build": "node build.mjs",
+    "typecheck": "tsc --noEmit -p tsconfig.json"
+  },
+  "dependencies": {
+    "@hono/node-server": "^2.1.11",
+    "hono": "^5.0.1"
+  }
+}

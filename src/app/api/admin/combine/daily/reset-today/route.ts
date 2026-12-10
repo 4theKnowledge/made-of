@@ -4,7 +4,7 @@ import { requireAdminApi } from "@/lib/admin";
 import { getSession } from "@/lib/session";
 import { applyTodaySideEffects, resetTodayActiveDaily } from "@/combine/daily-schedule-db";
 import { scheduleErrorResponse } from "../_errors";
-import { isOpenDay } from "@/combine/daily-window";
+import { isOpenDay } from "@made-of/core/combine/daily-window";
 import { limiters } from "@/api/rate-limit";
 
 export const runtime = "nodejs";

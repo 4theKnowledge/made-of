@@ -40,8 +40,8 @@ right group in `src/app/admin/page.tsx`. Don't leave it with no preview at all.
   admin page: a copy drifts from the real thing.
 - **Keep share text in a pure function.** If a component builds its share text
   inline, move it into a plain function, as `linkShareText` in
-  `src/components/link/share-card.ts` does. Then the admin page and tests can call it.
-- **Combine result cards** use one query format, in `src/combine/share-card.ts`.
+  `packages/core/src/link/share-card.ts` does. Then the admin page and tests can call it.
+- **Combine result cards** use one query format, in `packages/core/src/combine/share-card.ts`.
   The Share button, the public `/combine/s` page and the `/combine/og` image
   all read it. When a card gains a new shape, add a preset for it.
 - **Old link formats.** We're in beta: when the card format changes, drop the

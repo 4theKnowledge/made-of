@@ -11,7 +11,7 @@
  */
 
 import React, { useMemo, useState } from "react";
-import type { Mode } from "@/combine/types";
+import type { Mode } from "@made-of/core/combine/types";
 import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
 import { useConfirm } from "@/components/common/useConfirm";
 import { Pictogram } from "@/pictograms/Pictogram";

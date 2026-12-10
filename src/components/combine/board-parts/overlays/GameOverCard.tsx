@@ -3,7 +3,7 @@ import { Pictogram } from "@/pictograms/Pictogram";
 import type { GameState } from "@/combine/engine";
 import { chapterIndex } from "@/combine/progression";
 import type { ThemeBundle } from "@/combine/types";
-import { cap, TIER_ORDER } from "@/lib/taxonomy";
+import { cap, TIER_ORDER } from "@made-of/core/taxonomy";
 import { fillVar } from "@/components/combine/board-parts/util";
 import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
 import { ButtonGroup } from "@/components/common/ButtonGroup";

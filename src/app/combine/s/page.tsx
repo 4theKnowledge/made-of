@@ -5,7 +5,7 @@ import { Footer } from "@/components/common/Footer";
 import { getSession } from "@/lib/session";
 import { getLiveSnapshot } from "@/graph/live";
 import { Pictogram } from "@/pictograms/Pictogram";
-import { cap } from "@/lib/taxonomy";
+import { cap } from "@made-of/core/taxonomy";
 import type { GraphNode } from "@/graph/types";
 import {
   type ShareCard,
@@ -18,7 +18,7 @@ import {
   shareStars,
   shareStats,
   shareTitle,
-} from "@/combine/share-card";
+} from "@made-of/core/combine/share-card";
 
 /**
  * Public landing page for a shared Combine result (T-0448).

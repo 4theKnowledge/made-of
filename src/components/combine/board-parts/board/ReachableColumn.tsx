@@ -1,7 +1,8 @@
 import React from "react";
 import { Pictogram } from "@/pictograms/Pictogram";
-import type { CombineRecipe, ThemeBundle } from "@/combine/types";
-import { cap } from "@/lib/taxonomy";
+import type { ThemeBundle } from "@/combine/types";
+import type { CombineRecipe } from "@made-of/core/combine/types";
+import { cap } from "@made-of/core/taxonomy";
 import { fillVar } from "@/components/combine/board-parts/util";
 
 /**

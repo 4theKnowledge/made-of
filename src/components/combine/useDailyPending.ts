@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { DAILY_DONE_EVENT, loadDailyDone } from "@/combine/storage";
-import { localDayKey } from "@/combine/daily-window";
+import { localDayKey } from "@made-of/core/combine/daily-window";
 import { useSession } from "@/lib/auth-client";
 
 type PendingSource = {

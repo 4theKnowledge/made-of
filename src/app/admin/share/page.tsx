@@ -3,17 +3,17 @@ import Link from "next/link";
 import { Header } from "@/components/common/Header";
 import { Footer } from "@/components/common/Footer";
 import { Breadcrumb } from "../Breadcrumb";
-import { parseShareCard, pickShareParams, shareQuery, SHARE_PATH, type ShareCard } from "@/combine/share-card";
-import { cardSharePayload } from "@/combine/share";
+import { parseShareCard, pickShareParams, shareQuery, SHARE_PATH, type ShareCard } from "@made-of/core/combine/share-card";
+import { cardSharePayload } from "@made-of/core/combine/share";
 import {
   type LinkShareCard,
   LINK_SHARE_PATH,
   linkShareQuery,
   linkShareText,
   linkShareUrl,
-} from "@/components/link/share-card";
+} from "@made-of/core/link/share-card";
 import { generateMetadata as linkShareMetadata } from "@/app/link/s/page";
-import { utcDayKey } from "@/combine/rng";
+import { utcDayKey } from "@made-of/core/combine/daily-window";
 import { generateMetadata as combineShareMetadata } from "@/app/combine/s/page";
 import { generateMetadata as itemMetadata } from "@/app/i/[slug]/page";
 import { metadata as combineMetadata } from "@/app/combine/page";

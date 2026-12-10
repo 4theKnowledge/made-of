@@ -2,7 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { CombineTile } from "@/components/combine/board-parts/CombineTile";
-import type { CombineItem } from "@/combine/types";
+import type { CombineItem } from "@made-of/core/combine/types";
 import type { ItemKind, Tier } from "@/db/schema";
 
 export interface TreeItem {

@@ -12,7 +12,7 @@ import {
 import { getRunForOwner, saveRunMove } from "@/combine/run-store";
 import { writeDiscoveriesFromState } from "@/combine/discoveries-writer";
 import { reduce, upgradeState, type Action, type Event, type GameState } from "@/combine/engine";
-import { clientView, diffViews } from "@/combine/move-view";
+import { clientView, diffViews } from "@made-of/core/combine/move-view";
 import { findHint, type HintResult } from "@/combine/hint";
 import { getLiveSnapshot } from "@/graph/live";
 import { computePreview, type Preview } from "@/components/combine/board-parts/types";

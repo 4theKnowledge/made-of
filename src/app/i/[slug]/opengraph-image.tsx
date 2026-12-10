@@ -1,7 +1,7 @@
 import { ImageResponse } from "next/og";
 import { getItemPage } from "@/graph/queries";
 import { getLiveSnapshot } from "@/graph/live";
-import { TIER, KIND } from "@/lib/taxonomy";
+import { TIER, KIND } from "@made-of/core/taxonomy";
 import { pictogramDataUri } from "@/pictograms/static-svg";
 
 export const runtime = "nodejs";

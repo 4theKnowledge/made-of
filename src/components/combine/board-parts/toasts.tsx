@@ -4,7 +4,7 @@ import { Pictogram } from "@/pictograms/Pictogram";
 import type { HintResult } from "@/combine/hint";
 import type { ThemeBundle } from "@/combine/types";
 import type { ReactionState } from "@/combine/useReactions";
-import { cap } from "@/lib/taxonomy";
+import { cap } from "@made-of/core/taxonomy";
 import { fillVar } from "@/components/combine/board-parts/util";
 import { ReactionButtons } from "@/components/combine/board-parts/ReactionButtons";
 

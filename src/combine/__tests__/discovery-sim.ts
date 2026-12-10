@@ -30,7 +30,8 @@ import {
   type GameState,
 } from "../engine";
 import { matchAt, matchOn } from "../match";
-import type { CombineRecipe, ThemeBundle, ThemeKey } from "../types";
+import type { ThemeBundle } from "../types";
+import type { CombineRecipe, ThemeKey } from "@made-of/core/combine/types";
 
 function enumerateCombines(
   state: GameState,

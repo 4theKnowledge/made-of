@@ -31,7 +31,8 @@ import {
   type GameState,
 } from "../engine";
 import { matchAt, matchOn, type Board } from "../match";
-import type { CombineItem, CombineRecipe, ThemeBundle, ThemeKey } from "../types";
+import type { ThemeBundle } from "../types";
+import type { CombineItem, CombineRecipe, ThemeKey } from "@made-of/core/combine/types";
 
 /* ======================================================================== *
  * Config

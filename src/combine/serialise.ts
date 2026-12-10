@@ -7,12 +7,8 @@
  */
 
 import type { DailyConfig } from "./daily-config";
-import type {
-  CombineItem,
-  CombineRecipe,
-  ThemeBundle,
-  ThemeMeta,
-} from "./types";
+import type { ThemeBundle } from "./types";
+import type { CombineItem, CombineRecipe, ThemeMeta } from "@made-of/core/combine/types";
 
 export interface SerialisedBundle {
   theme: ThemeMeta;

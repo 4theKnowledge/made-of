@@ -10,6 +10,9 @@ WORKDIR /app
 COPY package.json package-lock.json* .npmrc* ./
 # Workspace packages (T-0538): npm ci needs their package.json files.
 COPY packages ./packages
+# apps/server is a workspace too (T-0540); only its manifest is needed here.
+# This image doesn't run it: it gets its own build in Phase 2d.
+COPY apps/server/package.json ./apps/server/package.json
 # Named cache mount: Railway rejects BuildKit cache mounts without an id so it
 # can scope the cache per-service. The literal value here is given to us by
 # Railway's build validation; any stable id works locally.

@@ -8,7 +8,7 @@ import {
   isInvariantViolation,
 } from "@/lib/admin";
 import { parseYear } from "@/data/load";
-import { sanitisePictogram } from "@/pictograms/sanitise";
+import { sanitisePictogram } from "@made-of/core/pictograms/sanitise";
 import type { ItemKind, ItemStatus, Tier } from "@/db/schema";
 import { invalidateRunsForItems, invalidateRunsForThemes } from "@/combine/run-store";
 import { reloadSnapshot } from "@/graph/live";

@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { Pictogram } from "@/pictograms/Pictogram";
-import { TIER, KIND, cap, tierColor } from "@/lib/taxonomy";
+import { TIER, KIND, cap, tierColor } from "@made-of/core/taxonomy";
 import { TargetPicker } from "./TargetPicker";
 import type {
   ScratchItemFull,

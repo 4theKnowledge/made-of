@@ -1,5 +1,5 @@
 import type React from "react";
-import type { CombineItem } from "@/combine/types";
+import type { CombineItem } from "@made-of/core/combine/types";
 
 /** navigator.vibrate wrapper that silently no-ops on unsupported devices. */
 export function vibrate(pattern: number | number[]): void {

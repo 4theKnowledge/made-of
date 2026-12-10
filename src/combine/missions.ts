@@ -11,7 +11,8 @@
  */
 
 import { rand, type RngState } from "./rng";
-import type { CombineRecipe, ThemeBundle } from "./types";
+import type { ThemeBundle } from "./types";
+import type { CombineRecipe } from "@made-of/core/combine/types";
 
 export type MissionKind = "make" | "kind" | "ship" | "chain" | "fresh";
 
