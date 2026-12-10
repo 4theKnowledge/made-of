@@ -6,6 +6,7 @@ import { ItemChip } from '@/components/item-tile';
 import { LoadState } from '@/components/load-state';
 import { SearchField } from '@/components/search-field';
 import { Screen } from '@/components/screen';
+import { refreshBanner, SiteBanner } from '@/components/site-banner';
 import { Text } from '@/components/text';
 import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -36,10 +37,16 @@ export default function ExploreScreen() {
   const results = search.data ?? [];
 
   return (
-    <Screen onRefresh={search.retry} refreshing={search.refreshing}>
+    <Screen
+      onRefresh={() => {
+        search.retry();
+        void refreshBanner();
+      }}
+      refreshing={search.refreshing}>
+      <SiteBanner />
       <View style={{ gap: 6 }}>
         <Text variant="title">Explore</Text>
-        <Text variant="muted">Find anything and see what it takes and what it leads to.</Text>
+        <Text variant="muted">Pick anything and see what it takes and what it leads to. Follow a thread as far as you like.</Text>
       </View>
       <SearchField ref={input} value={q} onChangeText={setQ} />
       {q.trim().length < 2 ? (
@@ -57,7 +64,7 @@ export default function ExploreScreen() {
       ) : search.error || search.loading ? (
         <LoadState {...search} />
       ) : results.length === 0 ? (
-        <Text variant="muted">Nothing called that yet.</Text>
+        <Text variant="muted">No matches for “{q.trim()}”.</Text>
       ) : (
         <View>
           {results.map((r) => (

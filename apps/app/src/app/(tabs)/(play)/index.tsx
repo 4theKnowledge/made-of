@@ -5,6 +5,7 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 import { ItemTile } from '@/components/item-tile';
 import { Screen } from '@/components/screen';
+import { refreshBanner, SiteBanner } from '@/components/site-banner';
 import { SearchField } from '@/components/search-field';
 import { Text } from '@/components/text';
 import { Border, Fonts, Spacing, TierFill, TileInk } from '@/constants/theme';
@@ -76,12 +77,14 @@ export default function PlayScreen() {
     combineDone.retry();
     board.retry();
     setLinkDone(readLinkDone(day));
+    void refreshBanner();
   };
   const l = link.data;
   const themeNames = themes.data?.map((t) => t.label).join(', ');
 
   return (
     <Screen onRefresh={refresh} refreshing={link.refreshing}>
+      <SiteBanner />
       <View style={styles.header}>
         <Text variant="mono">{longDate(new Date())}</Text>
         <Text variant="title">Made Of</Text>

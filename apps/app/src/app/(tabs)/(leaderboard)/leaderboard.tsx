@@ -5,11 +5,13 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Card } from '@/components/card';
 import { LoadState } from '@/components/load-state';
 import { Screen } from '@/components/screen';
+import { refreshBanner, SiteBanner } from '@/components/site-banner';
 import { Segmented } from '@/components/segmented';
 import { Text } from '@/components/text';
 import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, type CombineLeaderboard, type LinkLeaderboard } from '@/lib/api';
+import { useSession } from '@/lib/session';
 import { useFetch } from '@/lib/use-fetch';
 import { chipLabel, lastDays, localDayKey } from '@/screens/leaderboard/days';
 import { CombineRows, LinkRows } from '@/screens/leaderboard/rows';
@@ -34,6 +36,7 @@ const GAMES = [
  */
 export default function LeaderboardScreen() {
   const c = useTheme();
+  const me = useSession().user?.handle ?? null;
   const params = useLocalSearchParams<{ game?: string; t?: string }>();
   const asked: Game = params.game === 'link' ? 'link' : 'combine';
   const paramKey = `${params.game ?? ''}#${params.t ?? ''}`;
@@ -66,6 +69,7 @@ export default function LeaderboardScreen() {
   const refresh = () => {
     cache.current.delete(key);
     board.retry();
+    void refreshBanner();
   };
 
   const shown = board.data?.game === game ? board.data : null;
@@ -80,6 +84,7 @@ export default function LeaderboardScreen() {
 
   return (
     <Screen onRefresh={refresh} refreshing={board.refreshing}>
+      <SiteBanner />
       <View style={styles.head}>
         <Text variant="kicker">Leaderboard</Text>
         <Text variant="title">Who’s on top.</Text>
@@ -129,9 +134,9 @@ export default function LeaderboardScreen() {
         </ScrollView>
 
         {shown?.game === 'combine' ? (
-          <CombineRows rows={shown.data.rows} manifestSize={target} />
+          <CombineRows rows={shown.data.rows} manifestSize={target} me={me} />
         ) : shown?.game === 'link' ? (
-          <LinkRows rows={shown.data.rows} />
+          <LinkRows rows={shown.data.rows} me={me} />
         ) : (
           <LoadState {...board} />
         )}

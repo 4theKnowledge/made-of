@@ -22,23 +22,35 @@ function RowCard({
   headline,
   stats,
   last,
+  me,
 }: {
   rank: number;
   handle: string | null;
   headline: string;
   stats: ReactNode[];
   last: boolean;
+  /** The signed-in player's own row: tinted, with a "You" badge, as on the web. */
+  me?: boolean;
 }) {
   const c = useTheme();
   return (
     <View
       accessible
-      style={[styles.card, { borderBottomColor: c.line, borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth * 2 }]}>
+      style={[
+        styles.card,
+        { borderBottomColor: c.line, borderBottomWidth: last ? 0 : StyleSheet.hairlineWidth * 2 },
+        me && { backgroundColor: `${c.accent}1A`, borderRadius: 4, borderBottomColor: 'transparent', paddingHorizontal: 6 },
+      ]}>
       <View style={styles.top}>
         <Text style={[styles.rank, { color: c.muted }]}>#{rank}</Text>
-        <Text numberOfLines={1} style={[styles.handle, { color: handle ? c.ink : c.muted }]}>
+        <Text numberOfLines={1} style={[styles.handle, { color: handle ? c.ink : c.muted }, me && { fontFamily: Fonts.heavy }]}>
           {handle ?? '—'}
         </Text>
+        {me && (
+          <Text accessibilityLabel="This is you" style={[styles.you, { backgroundColor: c.ink, color: c.surface }]}>
+            You
+          </Text>
+        )}
         <Text style={[styles.headline, { color: c.muted }]}>{headline}</Text>
       </View>
       <View style={styles.stats}>
@@ -73,7 +85,16 @@ function Empty() {
 }
 
 /** Combine daily: core found / size, bonus ★, turns, time; points on top. */
-export function CombineRows({ rows, manifestSize }: { rows: CombineLeaderboardRow[]; manifestSize: number | null }) {
+export function CombineRows({
+  rows,
+  manifestSize,
+  me,
+}: {
+  rows: CombineLeaderboardRow[];
+  manifestSize: number | null;
+  /** The signed-in player's handle, to mark their row. */
+  me?: string | null;
+}) {
   if (rows.length === 0) return <Empty />;
   return (
     <View accessibilityRole="list" accessibilityLabel="Leaderboard">
@@ -99,6 +120,7 @@ export function CombineRows({ rows, manifestSize }: { rows: CombineLeaderboardRo
             key={`${i}-${r.handle ?? 'anon'}`}
             rank={i + 1}
             handle={r.handle}
+            me={me != null && r.handle === me}
             headline={`${thousands(r.score)} pts`}
             stats={stats}
             last={i === rows.length - 1}
@@ -122,7 +144,7 @@ function BonusText({ found, size, all }: { found: number; size: number; all: boo
 }
 
 /** Link daily: moves on top; against par, hints, time under it. */
-export function LinkRows({ rows }: { rows: LinkLeaderboardRow[] }) {
+export function LinkRows({ rows, me }: { rows: LinkLeaderboardRow[]; me?: string | null }) {
   if (rows.length === 0) return <Empty />;
   return (
     <View accessibilityRole="list" accessibilityLabel="Leaderboard">
@@ -133,6 +155,7 @@ export function LinkRows({ rows }: { rows: LinkLeaderboardRow[] }) {
             key={`${i}-${r.handle ?? 'anon'}`}
             rank={i + 1}
             handle={r.handle}
+            me={me != null && r.handle === me}
             headline={`${r.moves} ${plural(r.moves, 'move')}`}
             stats={[
               <Stat key="par" bold={over <= 0 ? 'par' : `+${over}`} rest={` (par ${r.par})`} />,
@@ -151,6 +174,7 @@ const styles = StyleSheet.create({
   card: { paddingVertical: 10, paddingHorizontal: 4, gap: 4 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 8, minWidth: 0 },
   rank: { fontFamily: Fonts.monoMedium, fontSize: 13, lineHeight: 18, minWidth: 30 },
+  you: { fontFamily: Fonts.monoMedium, fontSize: 10, lineHeight: 14, letterSpacing: 0.4, textTransform: 'uppercase', paddingHorizontal: 6, borderRadius: 3, overflow: 'hidden' },
   handle: { flexShrink: 1, fontFamily: Fonts.bold, fontSize: 15, lineHeight: 20 },
   headline: { marginLeft: 'auto', fontFamily: Fonts.mono, fontSize: 12, lineHeight: 16 },
   stats: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingLeft: 38 },

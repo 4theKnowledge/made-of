@@ -583,6 +583,8 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 | C18 | The app's evidence sheet shows each link's real confidence. The web's sheet always says "Strong" (a web bug; fixed in the same pass, see the fixes table). | Accuracy over parity. | T-0559 |
 | C19 | Taxonomy labels are copied into `apps/app/src/lib/taxonomy.ts` for now instead of importing `@made-of/core` (that needs a Metro config change); the app's public URLs default to `https://madeof.app` (override `EXPO_PUBLIC_SITE_URL`). | Smallest change; fold into `@made-of/core` with the Phase 3 typed client. | T-0559 |
 | C20 | The leaderboard tab takes `?game=link|combine`; Link's result card opens it on the Link view. Segmented controls use a grey thumb in dark mode. | Parity and a dark-mode fix. | T-0559 |
+| C21 | Account in the app follows the web's `/account` order (details, display name, reminder email, stats, manage with sign out and delete); signed out it shows the web sign-in pitch. Development builds get the web's keyless "Dev sign in" (the server route 404s in production) until Phase 3 sign-in. About, Method, Changelog, Pricing, Privacy and Terms open the web pages in the in-app browser. | Composition parity; the legal and info pages stay on the web (D18). | T-0559 |
+| C22 | The site banner shows on every tab root and item page; the signed-in player's leaderboard row gets the web's tint and "You"; Explore uses the web's copy. | Parity. | T-0559 |
 | C6 | Combine on the phone drops the "Drag a tile onto the board…" tip. | Your call. | T-0557 |
 
 ### Fixes and bugs

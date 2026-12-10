@@ -6,7 +6,8 @@ import { Text } from '@/components/text';
 import { Border, Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-export const SEARCH_PLACEHOLDER = 'What is anything made of?';
+/** The web Explore page's search placeholder. */
+export const SEARCH_PLACEHOLDER = 'Explore anything — type a name…';
 
 /**
  * The item search field: magnifier, ink border, 48pt. Explore uses it as
