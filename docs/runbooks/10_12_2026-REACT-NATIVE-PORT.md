@@ -651,10 +651,12 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 | 11 Dec 2026 | Web and app: "From the big bang to X" could step backwards (complex cell: … lipids > brain > complex cell, though brain is made from complex cells). The chain used the Link game's undirected shortest path. | New directed `originPath` (forward edges only) in `src/graph/snapshot.ts`, used for the chain and "steps from the big bang"; all 399 items keep a chain, 89 changed (complex cell now via bacteria and mitochondrion). | T-0565 |
 | 11 Dec 2026 | Combine: hold and recipe chips overflowed onto the Recipes and Helpers buttons; Helpers sheet text overflowed with no icons; Wipe wasn't disabled without helpers. | Hold box clips and scrolls its chips, buttons keep their width at full row height; Helpers rows follow the web's menu rows with its icons and copy; Wipe disabled without a helper. | T-0557 |
 | 11 Dec 2026 | Combine's header mode menu lacked Fast, the tutorial, theme choice and restart. | Mode section (Endless, Fast, Daily), Theme submenu (fixed on the daily, as on the web), tutorial item; Restart and Share in ⋮ More with the web's confirm as a native alert. Fast mode is new in the app. | T-0557 |
+| 11 Dec 2026 | Combine's guided tutorial in the app has many issues (reported from the phone). | In progress: lesson-by-lesson side by side with the web, every issue listed and fixed. | T-0557 |
 
 ### Waiting for you
 
-- Nothing needs a decision yet. When the app ships, the dev-gated thin Combine routes (move, item, book, tutorial) are ungated together, after Phase 3's mobile auth and a per-move rate limit.
+- ffmpeg on the dev machine (WSL) for encoding Combine's music to AAC; until then music stays silent in the app.
+- Nothing else needs a decision yet. When the app ships, the dev-gated thin Combine routes (move, item, book, tutorial) are ungated together, after Phase 3's mobile auth and a per-move rate limit.
 
 ### Left for Phase 3 (needs new endpoints or real sign-in)
 
