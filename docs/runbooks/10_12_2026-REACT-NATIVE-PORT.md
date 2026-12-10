@@ -638,6 +638,11 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 | C57 | Item share text comes from `itemSharePayload` (`packages/core/src/explore/share.ts`), previewed on `/admin/share` → Item pages. iOS gets `{message, url}`, Android one string. | Ways of working; the URL showed twice on iOS. | T-0590 |
 | C58 | Explore's keyboard key is Go and opens the best match (exact, then prefix, then substring). | The web's Enter opens the top hit. | T-0590 |
 | C59 | The evidence sheet drops its ✕ Close (C46). The evidence and details sheets are VoiceOver-modal and answer the escape gesture. | Sheet rules. | T-0590 |
+| C60 | Daily intros share one pattern (Link's start card): kicker with the day's number and date, the goal as a headline, one scoring line, streak, best and yesterday cells when signed in, and a large Start. Counts only, never the targets; the list strip appears after Start. A finished day shows the result with Play endless and Share. Combine numbers its days from Link's day #1. | Your call (T-0582); answers stay on the server. | T-0582 |
+| C61 | Fast is retired: hidden everywhere players see it, and the server refuses new fast runs with a 400. Old fast rows stay and read back; removing the engine's fast code is a later cleanup. | Playtests: endless and the daily are the game. | T-0582 |
+| C62 | Combine's alerts are toasts over the game area, never inline banners: about 6 s (8 s for a rescued-run notice), except "Pull down to try again", which stays until dismissed or retried. | An inline banner pushed the board and tray off the screen. | T-0582 |
+| C63 | The board area has no minimum height and clips; the board sizes to the space that's left. | `minHeight: 200` made content above it overflow the frame. | T-0582 |
+| C64 | Combine daily streak = consecutive days with the core list complete, ending today or yesterday; an incomplete or missed day breaks it. | Mirrors Link's solved-day streak. | T-0582 |
 | C6 | Combine on the phone drops the "Drag a tile onto the board…" tip. | Your call. | T-0557 |
 
 ### Fixes and bugs
