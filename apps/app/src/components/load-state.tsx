@@ -11,8 +11,13 @@ export function LoadState({ loading, error, retry }: { loading: boolean; error: 
   if (!error) return null;
   return (
     <View style={{ gap: 6 }}>
-      <Text variant="muted">Couldn&apos;t reach Made Of ({error.message}).</Text>
-      <Text variant="mono">API: {apiBase() || 'same origin'}</Text>
+      <Text variant="muted">Couldn’t load this. Check your connection and try again.</Text>
+      {/* The details help in development; players get the plain line. */}
+      {__DEV__ && (
+        <Text variant="mono">
+          {error.message} · API {apiBase() || 'same origin'}
+        </Text>
+      )}
       <Pressable onPress={retry} accessibilityRole="button">
         <Text variant="link">Try again</Text>
       </Pressable>
