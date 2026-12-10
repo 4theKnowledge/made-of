@@ -1,5 +1,7 @@
+import { isAPIError } from "better-auth/api";
 import { eq } from "drizzle-orm";
 import { NextResponse } from "next/server";
+import { z } from "zod";
 import { getDb, schema } from "@/db/client";
 import {
   getAuth,
@@ -14,6 +16,16 @@ import { safeNext } from "@/lib/safe-next";
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
 
+// Same email rule Better Auth's magic-link endpoint applies (`z.email()`),
+// checked here first so a malformed or non-string email is a 400 whatever
+// INVITES_REQUIRED says (T-0536, T-0511), and never reaches the DB lookup.
+const Body = z.object({
+  email: z.unknown().optional(),
+  invite: z.string().optional(),
+  callbackURL: z.string().optional(),
+});
+const Email = z.string().trim().toLowerCase().pipe(z.email());
+
 /**
  * Soft-launch sign-in gate. New emails must present a valid invite code
  * when INVITES_REQUIRED=1. Returning users (anyone already in `authUser`)
@@ -25,15 +37,22 @@ export const runtime = "nodejs";
  * doesn't burn a seat.
  */
 export async function POST(req: Request) {
-  const body = (await req.json().catch(() => ({}))) as {
-    email?: string;
-    invite?: string;
-    callbackURL?: string;
-  };
-  const email = body.email?.trim().toLowerCase();
-  if (!email) {
+  const parsed = Body.safeParse(await req.json().catch(() => null));
+  if (!parsed.success) {
+    return NextResponse.json({ error: "Invalid request." }, { status: 400 });
+  }
+  const body = parsed.data;
+  if (typeof body.email !== "string" || !body.email.trim()) {
     return NextResponse.json({ error: "email required" }, { status: 400 });
   }
+  const emailResult = Email.safeParse(body.email);
+  if (!emailResult.success) {
+    return NextResponse.json(
+      { error: "Enter a valid email address." },
+      { status: 400 },
+    );
+  }
+  const email = emailResult.data;
   const callbackURL = safeNext(body.callbackURL);
 
   const db = getDb();
@@ -89,9 +108,21 @@ export async function POST(req: Request) {
       headers: req.headers,
     });
   } catch (err) {
-    const message =
-      err instanceof Error ? err.message : "Could not send sign-in link.";
-    return NextResponse.json({ error: message }, { status: 500 });
+    // Better Auth rejects bad input with an APIError carrying a 4xx status
+    // (e.g. its own email validation, or its rate limit): pass that through.
+    // Anything else (the mailer failing) is ours, so a 500 with a generic
+    // message; the cause goes to the log, not the player.
+    if (isAPIError(err) && err.statusCode >= 400 && err.statusCode < 500) {
+      return NextResponse.json(
+        { error: err.message || "Could not send sign-in link." },
+        { status: err.statusCode },
+      );
+    }
+    console.error("[sign-in] magic link request failed:", err);
+    return NextResponse.json(
+      { error: "Could not send sign-in link." },
+      { status: 500 },
+    );
   }
 
   return NextResponse.json({ ok: true });

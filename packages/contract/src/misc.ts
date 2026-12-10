@@ -64,7 +64,7 @@ const Pictogram = {
 
 export const SignInRequest = {
   body: z.object({
-    email: z.string().min(1),
+    email: z.email(),
     invite: z.string().optional(),
     callbackURL: z.string().optional(),
   }),
@@ -106,6 +106,6 @@ export const miscRoutes = {
     auth: "none",
     ...SignInRequest,
     notes:
-      "Sends a magic link (dev: captured, never mailed). 400 on a missing email, or a new email without a valid invite when INVITES_REQUIRED=1. Email format isn't checked by the route itself.",
+      "Sends a magic link (dev: captured, never mailed). 400 on a missing, non-string or malformed email (the route applies Better Auth's `z.email()` rule itself, whatever INVITES_REQUIRED says), or a new email without a valid invite when INVITES_REQUIRED=1. Better Auth 4xx errors (e.g. its rate limit) pass through with their status; only a send failure is 500.",
   },
 } satisfies RouteMap;

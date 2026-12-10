@@ -305,27 +305,34 @@ describe("delete account", () => {
     expectContract("POST /api/account/handle", await next.post("/api/account/handle", { handle }));
   });
 
-  // T-0510: Better Auth's cookie cache (src/lib/auth.ts:193, maxAge 5 min)
-  // lets the deleted account's session_data cookie keep authenticating
-  // after DELETE /api/account, until the cache expires. Expected to fail
-  // until deletion invalidates or ignores the cached session.
-  it.fails("T-0510: a deleted account's old session cookie no longer signs in", async () => {
+  // T-0510: Better Auth's cookie cache used to trust a signed session_data
+  // cookie for 5 minutes without a DB read, so a deleted account kept
+  // working wherever its cookies were. The cache is off (src/lib/auth.ts),
+  // so a copy of the cookies taken before the delete (another device, or
+  // this one ignoring the response) is refused at once; and the delete
+  // response expires this device's cookies.
+  it("T-0510: a deleted account's old session cookies no longer sign in, anywhere", async () => {
     const c = await user("del-stale");
-    expectContract("DELETE /api/account", await c.req("DELETE", "/api/account"));
-    expectError(await c.get("/api/account/stats"), 401);
-  });
+    const jar = (c as unknown as { cookies: Map<string, string> }).cookies;
+    const before = [...jar].map(([k, v]) => `${k}=${v}`).join("; ");
+    expect(before, "dev login set a session cookie").toMatch(/madeof\.session_token=/);
+    expectContract("GET /api/account/stats", await c.get("/api/account/stats"));
 
-  it("a deleted account's session cookie no longer signs in once the session cache is bypassed", async () => {
-    const c = await user("del-stale-db");
-    expectContract("DELETE /api/account", await c.req("DELETE", "/api/account"));
-    // Only the session token, as a client without the cache cookie sends it.
-    const token = (c as unknown as { cookies: Map<string, string> }).cookies.get("madeof.session_token");
-    expect(token, "dev login set a session token").toBeTruthy();
-    const res = await c.req("GET", "/api/account/stats", {
-      cookies: false,
-      headers: { cookie: `madeof.session_token=${token}` },
-    });
-    expectError(res, 401);
+    const del = await c.req("DELETE", "/api/account");
+    expectContract("DELETE /api/account", del);
+    // This device: every Better Auth session cookie is expired.
+    const expired = del.headers
+      .getSetCookie()
+      .filter((line) => /max-age=0\b/i.test(line))
+      .map((line) => line.slice(0, line.indexOf("=")));
+    expect(expired).toEqual(expect.arrayContaining(["madeof.session_token", "madeof.session_data"]));
+    expect(jar.has("madeof.session_token")).toBe(false);
+    expectError(await c.get("/api/account/stats"), 401);
+
+    // Elsewhere: the same cookies, replayed as they were before the delete.
+    const stale = (path: string) => c.req("GET", path, { cookies: false, headers: { cookie: before } });
+    expectError(await stale("/api/account/stats"), 401);
+    expect((await stale("/api/auth/get-session")).json).toBeNull();
   });
 
   // T-0509: scores are kept with nothing linking them to the player and

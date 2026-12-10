@@ -190,7 +190,14 @@ function buildAuth() {
     session: {
       expiresIn: 60 * 60 * 24 * 30,
       updateAge: 60 * 60 * 24,
-      cookieCache: { enabled: true, maxAge: 60 * 5 },
+      // No cookie cache (T-0510). With it on, a signed `session_data` cookie
+      // was trusted for up to its maxAge without a DB read, so a deleted
+      // account (or a revoked session, or a demoted admin) kept working on
+      // every device holding the cookie. Off, every getSession is one
+      // indexed lookup (session.token is unique, joined to its user): sub-ms
+      // on the in-region Postgres, ~3 ms per request measured in dev.
+      // Better Auth also clears any leftover session_data cookie it sees.
+      cookieCache: { enabled: false },
     },
     advanced: {
       cookiePrefix: "madeof",

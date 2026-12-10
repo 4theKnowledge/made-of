@@ -273,16 +273,19 @@ describe("sign-in request", () => {
     expectError(await request(c, "{not json"), 400);
   });
 
-  // T-0511: src/app/api/sign-in/request/route.ts:33 calls
-  // `body.email?.trim()` without checking it's a string, so a non-string
-  // email throws and the route answers 500. Expected to fail until the
-  // route checks the type and answers 400.
-  it.fails("T-0511: a non-string email is 400, not 500", async () => {
+  // T-0511: a non-string email used to throw in the route and answer 500.
+  it("T-0511: a non-string email is 400, not 500", async () => {
     expectError(await request(guest(), { email: 42 }), 400);
   });
 
+  // T-0536: the route checks the format itself, so this is 400 with the
+  // invite gate on or off. With INVITES_REQUIRED=1 (the local default) the
+  // invite check would also refuse it; the gate-off case is covered by
+  // src/app/api/sign-in/request/route.test.ts.
   it("refuses a malformed email", async () => {
-    expectError(await request(guest(), { email: "not-an-email" }), 400);
+    const res = await request(guest(), { email: "not-an-email" });
+    expectError(res, 400);
+    expect((res.json as { error: string }).error).not.toMatch(/invite/i);
   });
 
   it.runIf(process.env.INVITES_REQUIRED === "1")("a new email without a valid invite is 400", async () => {
