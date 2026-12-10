@@ -1,14 +1,15 @@
 import { router, Stack } from 'expo-router';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, Text as RNText, ScrollView, StyleSheet, View } from 'react-native';
-import { SafeAreaView } from 'react-native-safe-area-context';
 
 import { LoadState } from '@/components/load-state';
+import { SafeArea } from '@/components/safe-area';
 import { Segmented } from '@/components/segmented';
 import { Text } from '@/components/text';
 import { Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { deviceStore } from '@/lib/device-store';
+import { clearNowPlaying } from '@/lib/now-playing';
 import { useFetch } from '@/lib/use-fetch';
 
 import { linkApi, type BoardPuzzle } from './api';
@@ -45,7 +46,7 @@ export function LinkScreen({ mode }: { mode: LinkMode }) {
   const choose = (m: LinkMode) => router.setParams({ mode: m });
 
   return (
-    <SafeAreaView edges={['left', 'right', 'bottom']} style={[styles.fill, { backgroundColor: c.bg }]}>
+    <SafeArea style={{ backgroundColor: c.bg }}>
       <Stack.Screen options={{ title: 'Link' }} />
       <View style={styles.modeBar}>
         <View style={styles.column}>
@@ -62,7 +63,7 @@ export function LinkScreen({ mode }: { mode: LinkMode }) {
           <FreeLink onDaily={() => choose('daily')} />
         </View>
       ) : null}
-    </SafeAreaView>
+    </SafeArea>
   );
 }
 
@@ -101,7 +102,10 @@ function FreeLink({ onDaily }: { onDaily: () => void }) {
   };
   // New game drops the pair and its board, so picking it again starts fresh.
   const newGame = () => {
-    if (puzzle) deviceStore.set(storageKey(puzzle), '');
+    if (puzzle) {
+      deviceStore.set(storageKey(puzzle), '');
+      clearNowPlaying('link', storageKey(puzzle));
+    }
     deviceStore.set(FREE_PUZZLE_KEY, '');
     setPuzzle(null);
   };
@@ -121,7 +125,7 @@ function Game({ puzzle, onNewGame, onDaily }: { puzzle: BoardPuzzle; onNewGame?:
 
   return (
     <View style={styles.fill}>
-      <ScrollView contentContainerStyle={styles.content} stickyHeaderIndices={[0]}>
+      <ScrollView contentContainerStyle={styles.content} stickyHeaderIndices={[0]} contentInsetAdjustmentBehavior="never">
         <View style={[styles.sticky, { backgroundColor: c.bg }]}>
           <View style={styles.column}>
             <PuzzleBar

@@ -12,16 +12,16 @@ export default function AppTabs() {
     <Tabs>
       <TabList asChild>
         <Header>
-          <TabTrigger name="index" href="/" asChild>
+          <TabTrigger name="(play)" href="/" asChild>
             <NavButton>Play</NavButton>
           </TabTrigger>
-          <TabTrigger name="explore" href="/explore" asChild>
+          <TabTrigger name="(explore)" href="/explore" asChild>
             <NavButton>Explore</NavButton>
           </TabTrigger>
-          <TabTrigger name="leaderboard" href="/leaderboard" asChild>
+          <TabTrigger name="(leaderboard)" href="/leaderboard" asChild>
             <NavButton>Leaderboard</NavButton>
           </TabTrigger>
-          <TabTrigger name="account" href="/account" asChild>
+          <TabTrigger name="(account)" href="/account" asChild>
             <NavButton>Account</NavButton>
           </TabTrigger>
         </Header>

@@ -22,6 +22,7 @@ npx expo start          # press w for web, or scan the QR code with Expo Go
 - **LAN instead (faster reloads):** allow inbound TCP 8081 into WSL from an admin PowerShell, then use plain `npx expo start`:
   `New-NetFirewallHyperVRule -Name ExpoMetro -DisplayName "Expo Metro (WSL)" -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8081 -Action Allow`
   A Public network profile may still block it; on your home Wi-Fi, setting the network to Private fixes that.
+- **Combine:** the board needs `DEV_LOGIN_KEY` in `apps/app/.env.local` (the same value as the root `.env.local`) until the per-move endpoint is ungated; the dev proxy adds it for that route only, so it never reaches the bundle. Restart Metro after adding it.
 - **Web:** `npx expo start --web`. `/api/*` goes through a dev proxy (`src/app/api/[...path]+api.ts`) to the Next app, so there's no CORS.
 
 ## Checks
@@ -36,5 +37,5 @@ npx expo lint
 - `src/app/`: routes only (Expo Router). `(tabs)/` holds the tab screens, `item/[code].tsx` the item page, and `api/` the web dev proxy.
 - `src/components/`: text, tiles, cards, the screen frame, and the tab bars (`app-tabs.tsx` native, `app-tabs.web.tsx` web header).
 - `src/constants/theme.ts`: tokens copied from the web's `globals.css`. Keep them in step until the shared ui package exists.
-- `src/lib/api.ts`: the read-only API client. Its types come from `@made-of/contract` (`packages/contract`, a `file:` dependency; `metro.config.js` watches `packages/` and resolves its deps from this folder), and in development each response is checked against its schema with a console warning on mismatch.
+- `src/lib/api.ts`: the read-only API client. Routes: each tab has its own stack under `src/app/(tabs)/(play|explore|leaderboard|account)/` with a shared `item/[code]` route; Link and Combine live in Play's stack (D19). `src/lib/now-playing.ts` + `components/now-playing-bar.tsx` drive the bar; `src/lib/cookies.ts` (`apiFetch`) keeps cookies on native. Its types come from `@made-of/contract` (`packages/contract`, a `file:` dependency; `metro.config.js` watches `packages/` and resolves its deps from this folder), and in development each response is checked against its schema with a console warning on mismatch.
 - `src/lib/pictograms.ts`: item tiles draw the web's 32x32 pictograms with `react-native-svg`. They come from the API (`/api/pictograms/item/<name>`, then `/api/pictograms/kind/<code>`) and are cached in memory, not bundled, because admins edit them in the DB. The markup goes through a small allowlist parser that mirrors the web's sanitiser.

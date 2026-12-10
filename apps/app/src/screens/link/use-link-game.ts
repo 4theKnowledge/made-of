@@ -27,9 +27,10 @@ import {
   type LinkResult,
   type WayStep,
 } from './api';
-import { cap, failMsg, freeGameKey, gameKey, newGame, type GameState, type ShareCard, shareText, shareTitle, shareUrl } from './game';
+import { cap, failMsg, freeGameKey, gameKey, newGame, plural, type GameState, type ShareCard, shareText, shareTitle, shareUrl } from './game';
 import { deviceStore } from '@/lib/device-store';
 import { haptic } from '@/lib/haptics';
+import { clearNowPlaying, setNowPlaying } from '@/lib/now-playing';
 
 export interface Board {
   view: ExploreView;
@@ -90,6 +91,13 @@ export function useLinkGame(puzzle: BoardPuzzle) {
   useEffect(() => {
     deviceStore.set(key, JSON.stringify(game));
   }, [key, game]);
+
+  // The now-playing bar over the tabs (T-0552): a started game shows, a
+  // finished one goes. An untouched puzzle doesn't nag.
+  useEffect(() => {
+    if (game.done) clearNowPlaying('link', key);
+    else if (game.moveCount > 0 || game.hintCodes.length > 0) setNowPlaying(linkNowPlaying(puzzle, game, key));
+  }, [puzzle, game, key]);
 
   const loadBoard = useCallback(
     async (code: string): Promise<Board> => {
@@ -345,6 +353,31 @@ export function useLinkGame(puzzle: BoardPuzzle) {
     hint,
     giveUp,
     share,
+  };
+}
+
+/** The now-playing entry for a Link game in progress. */
+export function linkNowPlaying(puzzle: BoardPuzzle, game: GameState, key: string) {
+  const pair = `${cap(puzzle.start.name)} → ${puzzle.goal.name}`;
+  const score = `${plural(game.moveCount, 'move')} · par ${puzzle.par}`;
+  if (puzzle.free) {
+    return {
+      game: 'link' as const,
+      id: key,
+      title: 'Link · Free play',
+      detail: `${pair} · ${score}`,
+      href: { pathname: '/link', params: { mode: 'free' } },
+    };
+  }
+  // The daily is stale at the player's next local midnight.
+  const [y, m, d] = puzzle.date.split('-').map(Number);
+  return {
+    game: 'link' as const,
+    id: key,
+    title: `Link #${puzzle.number}`,
+    detail: `${score} · ${pair}`,
+    href: { pathname: '/link', params: { mode: 'daily' } },
+    expiresAt: new Date(y, m - 1, d + 1).getTime(),
   };
 }
 

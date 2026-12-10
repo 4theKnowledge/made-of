@@ -4,6 +4,7 @@
  * CombineDailyStatus) by hand for now.
  */
 import { apiBase } from '@/lib/api';
+import { apiFetch } from '@/lib/cookies';
 
 export interface CombineTheme {
   code: string;
@@ -13,7 +14,7 @@ export interface CombineTheme {
 }
 
 async function get<T>(path: string): Promise<T> {
-  const res = await fetch(`${apiBase()}${path}`, { headers: { accept: 'application/json' }, credentials: 'include' });
+  const res = await apiFetch(`${apiBase()}${path}`, { headers: { accept: 'application/json' } });
   if (!res.ok) throw new Error(`HTTP ${res.status}`);
   return (await res.json()) as T;
 }

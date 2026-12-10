@@ -4,6 +4,7 @@
  * has to reach Metro (LAN or tunnel), not the API's port. See src/lib/api.ts.
  * Replaced by the real API origin once apps/server exists (Phase 2).
  */
+const MOVE_ROUTE = /^\/api\/combine\/runs\/[0-9a-f-]{36}\/move$/i;
 const ORIGIN = (process.env.API_ORIGIN ?? 'http://localhost:3000').replace(/\/$/, '');
 
 async function forward(req: Request): Promise<Response> {
@@ -13,6 +14,14 @@ async function forward(req: Request): Promise<Response> {
   for (const name of ['accept', 'content-type', 'cookie', 'authorization']) {
     const v = req.headers.get(name);
     if (v) headers.set(name, v);
+  }
+  // Combine's per-move endpoint is dev-gated on the server (T-0528). The
+  // proxy holds the key (DEV_LOGIN_KEY in Metro's env), so it never reaches
+  // the bundle, and adds it for that one route only (T-0547).
+  if (MOVE_ROUTE.test(src.pathname)) {
+    const key = process.env.DEV_LOGIN_KEY;
+    if (key) headers.set('x-dev-key', key);
+    headers.set('x-move-bundle-cache', '1');
   }
   const res = await fetch(target, {
     method: req.method,
@@ -27,7 +36,10 @@ async function forward(req: Request): Promise<Response> {
   }
   // Session cookies (Better Auth) come back on sign-in; without these the
   // web build and the native cookie jar never see them. Guests get none.
-  for (const cookie of res.headers.getSetCookie()) out.append('set-cookie', cookie);
+  const cookies = res.headers.getSetCookie();
+  for (const cookie of cookies) out.append('set-cookie', cookie);
+  // React Native can fold or hide Set-Cookie; lib/cookies.ts reads this copy.
+  if (cookies.length) out.set('x-set-cookie', JSON.stringify(cookies));
   return new Response(await res.arrayBuffer(), { status: res.status, headers: out });
 }
 

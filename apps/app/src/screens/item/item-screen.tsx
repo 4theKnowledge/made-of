@@ -16,7 +16,7 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 const ORDER: LinkType[] = ['f', 'w', 'n', 's', 'e'];
 
 /** One item's neighbourhood: the web bowtie, stacked for a phone. */
-export default function ItemScreen() {
+export function ItemScreen() {
   const { code } = useLocalSearchParams<{ code: string }>();
   const view = useFetch(() => api.view(code), [code]);
   const c = useTheme();

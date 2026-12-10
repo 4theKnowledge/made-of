@@ -14,6 +14,7 @@ import { deviceStore } from '@/lib/device-store';
 import { useFetch } from '@/lib/use-fetch';
 import { linkApi } from '@/screens/link/api';
 import { gameKey, localDayKey } from '@/screens/link/game';
+import { readDailyRecord } from '@/screens/combine/use-combine-run';
 import { combineApi } from '@/screens/play/combine';
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -117,10 +118,10 @@ export default function PlayScreen() {
         />
         <Row
           title="Daily Combine"
-          badge={combineDone.data === true ? 'Done' : undefined}
+          badge={combineDone.data === true || readDailyRecord(day) ? 'Done' : undefined}
           detail={coreSize ? `Everything · find ${coreSize} things` : 'Everything theme'}
           leading={<GlyphTile kind="combine" />}
-          soon
+          onPress={() => router.push({ pathname: '/combine', params: { mode: 'daily' } })}
         />
       </Section>
 
@@ -135,7 +136,7 @@ export default function PlayScreen() {
           title="Combine"
           detail={themeNames ? `Endless: ${themeNames}` : 'Endless runs, high scores'}
           leading={<GlyphTile kind="combine" />}
-          soon
+          onPress={() => router.push({ pathname: '/combine', params: { mode: 'endless', theme: 'everything' } })}
         />
       </Section>
     </Screen>

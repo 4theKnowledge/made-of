@@ -7,6 +7,8 @@ import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
 import { View } from 'react-native';
+import { GestureHandlerRootView } from 'react-native-gesture-handler';
+import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { Welcome } from '@/components/welcome';
 import { Colors, Fonts } from '@/constants/theme';
@@ -40,23 +42,23 @@ export default function RootLayout() {
   };
 
   return (
-    <ThemeProvider value={theme}>
-      {/* While the welcome shows, screen readers skip the app behind it. */}
-      <View
-        style={{ flex: 1 }}
-        aria-hidden={showWelcome}
-        importantForAccessibility={showWelcome ? 'no-hide-descendants' : 'auto'}>
-        <Stack
-          screenOptions={{
-            headerTitleStyle: { fontFamily: Fonts.bold },
-            headerBackButtonDisplayMode: 'minimal',
-            contentStyle: { backgroundColor: c.bg },
-          }}>
-          <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-          <Stack.Screen name="item/[code]" options={{ title: '' }} />
-        </Stack>
-      </View>
-      {showWelcome && <Welcome />}
-    </ThemeProvider>
+    <GestureHandlerRootView style={{ flex: 1 }}>
+      <SafeAreaProvider>
+        <ThemeProvider value={theme}>
+          {/* While the welcome shows, screen readers skip the app behind it. */}
+          <View style={{ flex: 1 }} aria-hidden={showWelcome} importantForAccessibility={showWelcome ? 'no-hide-descendants' : 'auto'}>
+            <Stack
+              screenOptions={{
+                headerTitleStyle: { fontFamily: Fonts.bold },
+                headerBackButtonDisplayMode: 'minimal',
+                contentStyle: { backgroundColor: c.bg },
+              }}>
+              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+            </Stack>
+          </View>
+          {showWelcome && <Welcome />}
+        </ThemeProvider>
+      </SafeAreaProvider>
+    </GestureHandlerRootView>
   );
 }

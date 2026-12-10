@@ -23,6 +23,8 @@ import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import type { z } from 'zod';
 
+import { apiFetch } from '@/lib/cookies';
+
 type Response<R extends { response: z.ZodType }> = z.infer<R['response']>;
 
 export type ItemCard = z.infer<typeof Contract.ItemCard>;
@@ -94,7 +96,7 @@ type PickSchema = (contract: typeof Contract) => z.ZodType;
 
 async function get<T>(path: string, schema: PickSchema): Promise<T> {
   const url = `${apiBase()}${path}`;
-  const res = await fetch(url, { headers: { accept: 'application/json' } });
+  const res = await apiFetch(url, { headers: { accept: 'application/json' } });
   if (!res.ok) throw new ApiError(res.status, url);
   const body: unknown = await res.json();
   if (__DEV__) devCheck(url, body, schema);
