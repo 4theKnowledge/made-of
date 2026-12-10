@@ -633,6 +633,11 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 | C52 | A Link give-up shows the web's panel (the way, the countdown, Combine's daily) with no stats. A restored give-up asks the server for the way again. | Web parity; fixes an endless "Loading the way…". | T-0584 |
 | C53 | Link's mode menu uses the web's titles ("Today's puzzle", "Free play") plus "Pick a new pair" in free play, without the web's descriptions. | Native menus have no subtitles. | T-0584 |
 | C54 | The app doesn't open How to play by itself on the first visit; the start card does that job. | It would only cover the start card. | T-0584 |
+| C55 | A missing or not-live item shows the web's 404 word for word: "404", "That page isn't on the map.", the "Maybe a typo…" line, "Start somewhere familiar" (the web's popular items) and "Or try a mode". | Parity; the old "Not found" was a dead end. | T-0590 |
+| C56 | The item page shows the `/i/[slug]` "First appeared" row under the fact below the bowtie; the focus card stays compact (C39). | The app had no first-appeared date for the item itself. | T-0590 |
+| C57 | Item share text comes from `itemSharePayload` (`packages/core/src/explore/share.ts`), previewed on `/admin/share` → Item pages. iOS gets `{message, url}`, Android one string. | Ways of working; the URL showed twice on iOS. | T-0590 |
+| C58 | Explore's keyboard key is Go and opens the best match (exact, then prefix, then substring). | The web's Enter opens the top hit. | T-0590 |
+| C59 | The evidence sheet drops its ✕ Close (C46). The evidence and details sheets are VoiceOver-modal and answer the escape gesture. | Sheet rules. | T-0590 |
 | C6 | Combine on the phone drops the "Drag a tile onto the board…" tip. | Your call. | T-0557 |
 
 ### Fixes and bugs
@@ -677,6 +682,7 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 | 11 Dec 2026 | Phase 2d live: `SERVER_ORIGIN` set on the web (fresh build); the server's own predeploy and health check pass, and the hourly reminder cron's result appears in the server's log, not the web's, so proxied API traffic reaches it. | Rollback stays one variable plus a rebuild (`docs/runbooks/11_12_2026-SERVER-DEPLOY.md`). | T-0496 |
 | 11 Dec 2026 | Combine batch 13 confirmed on your phone: drag-to-move, no page scroll or refresh during drags, the title menu's run-detail rows, picker swipe-to-cancel, History search. | — | T-0557 |
 | 11 Dec 2026 | Sign-in on the app confirmed on your phone: guest play, email-code sign-in with guest runs carried over, sign out, one-tap dev sign-in. Privacy page and terms updated with your approval (anonymous accounts; codes, not links). | — | T-0577, T-0588 |
+| 11 Dec 2026 | App: the evidence sheet had a Close button; sheets lacked the VoiceOver escape; missing items were a dead end; the item had no first-appeared date. | C55–C59 | T-0590 |
 
 ### Waiting for you
 

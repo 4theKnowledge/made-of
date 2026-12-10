@@ -40,6 +40,7 @@ How this relates to other docs:
 - Never squash the board: only the tutorial gets in-layout space; other prompts, such as "New to Combine?", are sheets.
 - **Sheets keep their grabber visible.** A picker that needs an answer comes back if it's swiped away.
 - **Choice tiles in a sheet are all the same size**: equal columns, one fixed height, and text clamped so nothing changes a tile's size.
+- **Every sheet follows these rules,** the evidence and details sheets included: no Close, VoiceOver-modal, and the escape gesture closes it.
 
 ## 3. Navigation
 
@@ -91,6 +92,7 @@ How this relates to other docs:
 - Long groups fold after 5 with "+ N more" (only when that hides more than two), except where a scrolling column is the design (the bowtie, C39).
 - Long lists are virtualised (`SectionList`/`FlatList`).
 - **Item grids use the manifest tile** (`ManifestTile` in `screens/combine/manifest.tsx`, the web's `.cbmanifest`): the name sits inside the tile under the pictogram, in four equal columns sized from the measured width, with a ×N badge at the top right. History adds the web's search (shown above 16 items) beside A–Z / Newest.
+- **A search field's Go key opens the best match:** exact name, then prefix, then substring.
 
 ## 7. Feedback: motion, haptics, sound
 
@@ -108,6 +110,7 @@ How this relates to other docs:
 - Dark mode is first-class: segmented controls use a grey thumb (C20).
 - Dates show in the device's time zone (C25).
 - **A heading never repeats its eyebrow.** Account's eyebrow stays "ACCOUNT" and its heading is a greeting: "Hi there!" for guests, "Hi, <first name>" when signed in.
+- **A missing item shows the web's 404:** the eyebrow, the heading, familiar items and the modes.
 
 ## 9. Accessibility
 
@@ -115,6 +118,7 @@ How this relates to other docs:
 - Screen-reader play works by tap-to-select, tap-to-combine, with announced results (D17).
 - Reduce Motion is honoured everywhere (section 7).
 - Text uses the system keyboard; no keyboard shortcuts (D17).
+- **List rows read the name and the tier name** ("Iron ore, Natural"), and chain steps read "Step N of M: name, date".
 
 ## 10. Checking a change
 
