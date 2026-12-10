@@ -13,6 +13,21 @@ concurrency:
 jobs:
   check:
     runs-on: ubuntu-latest
+    # The Combine run-store, progress-writer and theme-version tests need a
+    # real Postgres; without one they skip and the coverage floors fail.
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: made_of
+          POSTGRES_PASSWORD: made_of
+          POSTGRES_DB: made_of
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd "pg_isready -U made_of"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 10
     steps:
       - uses: actions/checkout@v4
 
@@ -32,8 +47,15 @@ jobs:
 
       # Unit tests with the coverage gate (T-0501): fails if the core run,
       # share, graph or auth floors in vitest.config.ts drop.
+      - name: Migrate the test database
+        run: npm run db:migrate
+        env:
+          DATABASE_URL: postgres://made_of:made_of@localhost:5432/made_of
+
       - name: Test (with coverage)
         run: npm run test:coverage
+        env:
+          DATABASE_URL: postgres://made_of:made_of@localhost:5432/made_of
 
       - name: Build
         run: npm run build
