@@ -1,0 +1,87 @@
+import { useSyncExternalStore } from 'react';
+
+import { deviceStore } from '@/lib/device-store';
+
+/**
+ * Device-local settings: saved on this device only, never synced to the
+ * account (runbook Phase 4, T-0525). Add a key with its default here and
+ * older saved blobs pick the default up on read.
+ */
+export interface Settings {
+  /** Haptic feedback in games (on by default; iOS also honours the system switch). */
+  haptics: boolean;
+  /** Game sounds (on by default). */
+  sound: boolean;
+  /** The first-launch welcome cards were finished or skipped (D15). */
+  welcomeSeen: boolean;
+}
+
+export const DEFAULT_SETTINGS: Settings = { haptics: true, sound: true, welcomeSeen: false };
+
+const KEY = 'made-of.settings.v1';
+
+function read(): Settings {
+  const raw = deviceStore.get(KEY);
+  if (!raw) return DEFAULT_SETTINGS;
+  try {
+    const saved = JSON.parse(raw) as Partial<Settings>;
+    const out = { ...DEFAULT_SETTINGS };
+    for (const k of Object.keys(DEFAULT_SETTINGS) as (keyof Settings)[]) {
+      if (typeof saved[k] === typeof DEFAULT_SETTINGS[k]) out[k] = saved[k] as never;
+    }
+    return out;
+  } catch {
+    return DEFAULT_SETTINGS;
+  }
+}
+
+let current: Settings | null = null;
+const listeners = new Set<() => void>();
+
+/** The current settings, read synchronously (safe outside React, e.g. in `haptic()`). */
+export function getSettings(): Settings {
+  current ??= read();
+  return current;
+}
+
+export function setSetting<K extends keyof Settings>(key: K, value: Settings[K]): void {
+  const prev = getSettings();
+  if (prev[key] === value) return;
+  current = { ...prev, [key]: value };
+  deviceStore.set(KEY, JSON.stringify(current));
+  for (const l of listeners) l();
+}
+
+/** Re-read the saved settings from the device (pull-to-refresh), notifying if they changed. */
+export function reloadSettings(): void {
+  const next = read();
+  const prev = getSettings();
+  if ((Object.keys(next) as (keyof Settings)[]).every((k) => next[k] === prev[k])) return;
+  current = next;
+  for (const l of listeners) l();
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener);
+  return () => {
+    listeners.delete(listener);
+  };
+}
+
+/**
+ * What a server render sees (web only; native never hydrates): defaults,
+ * but with the welcome treated as seen so the cards never ship in HTML and
+ * flash for returning visitors. The client snapshot takes over after hydration.
+ */
+const SERVER_SNAPSHOT: Settings = { ...DEFAULT_SETTINGS, welcomeSeen: true };
+
+/** All settings, re-rendering when any changes. */
+export function useSettings(): Settings {
+  return useSyncExternalStore(subscribe, getSettings, () => SERVER_SNAPSHOT);
+}
+
+/** One setting and its setter, e.g. `const [haptics, setHaptics] = useSetting('haptics')`. */
+export function useSetting<K extends keyof Settings>(key: K): [Settings[K], (value: Settings[K]) => void] {
+  const value = useSettings()[key];
+  return [value, (v) => setSetting(key, v)];
+}
