@@ -120,3 +120,4 @@ How this relates to other docs:
 - **Drags never move the page.** Scrolling and pull-to-refresh pause while a finger is on a tile, a helper is armed or a tile is selected. Move by drag starts at once and lands on the cell under the finger.
 - **Sheets keep their grabber visible.** A picker that needs an answer comes back if it's swiped away.
 - **Choice tiles in a sheet are all the same size**: equal columns, one fixed height, and text clamped so nothing changes a tile's size.
+- **A heading never repeats its eyebrow.** Account's eyebrow stays "ACCOUNT" and its heading is a greeting: "Hi there!" for guests, "Hi, <first name>" when signed in.
