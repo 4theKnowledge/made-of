@@ -104,3 +104,57 @@ describe("middleware Link share links (T-0474)", () => {
     expect(get("/link").headers.get("location")).toContain("/sign-in");
   });
 });
+
+describe("middleware origin lock (T-0530)", () => {
+  const keys = ["NODE_ENV", "ORIGIN_LOCK_SECRET", "ORIGIN_LOCK_DISABLED", "STEALTH_MODE"] as const;
+  const prev: Record<string, string | undefined> = {};
+  const env = process.env as Record<string, string | undefined>;
+  beforeEach(() => {
+    for (const k of keys) prev[k] = env[k];
+    env.NODE_ENV = "production";
+    env.ORIGIN_LOCK_SECRET = "lock-secret";
+    delete env.ORIGIN_LOCK_DISABLED;
+    env.STEALTH_MODE = "1";
+  });
+  afterEach(() => {
+    for (const k of keys) {
+      if (prev[k] === undefined) delete env[k];
+      else env[k] = prev[k];
+    }
+  });
+
+  const get = (path: string, lock?: string) =>
+    middleware(
+      new NextRequest(`https://madeof.test${path}`, {
+        headers: { host: "madeof.test", ...(lock ? { "x-origin-lock": lock } : {}) },
+      }),
+    );
+
+  it("404s a request that skipped Cloudflare before the stealth redirect", () => {
+    for (const path of ["/", "/link", "/api/link", "/sign-in"]) {
+      const res = get(path);
+      expect(res.status).toBe(404);
+      expect(res.headers.get("location")).toBeNull();
+    }
+  });
+
+  it("404s a wrong secret", () => {
+    expect(get("/sign-in", "nope").status).toBe(404);
+  });
+
+  it("lets Cloudflare's requests through to the stealth gate", () => {
+    const res = get("/link", "lock-secret");
+    expect(new URL(res.headers.get("location")!).pathname).toBe("/sign-in");
+    expect(get("/sign-in", "lock-secret").headers.get("location")).toBeNull();
+  });
+
+  it("fails closed with 503 when the secret is unset", () => {
+    delete env.ORIGIN_LOCK_SECRET;
+    expect(get("/").status).toBe(503);
+  });
+
+  it("is off when ORIGIN_LOCK_DISABLED=1", () => {
+    env.ORIGIN_LOCK_DISABLED = "1";
+    expect(get("/sign-in").status).not.toBe(404);
+  });
+});

@@ -99,6 +99,9 @@ function isCrossOriginWrite(req: NextRequest): boolean {
 export function middleware(req: NextRequest) {
   const { pathname } = req.nextUrl;
 
+  const locked = originLock(req);
+  if (locked) return locked;
+
   if (isCrossOriginWrite(req)) {
     return NextResponse.json({ error: "cross_origin" }, { status: 403 });
   }
@@ -134,7 +137,17 @@ export function middleware(req: NextRequest) {
     }
   }
 
-  if (process.env.NODE_ENV !== "production") return NextResponse.next();
+  return NextResponse.next();
+}
+
+/**
+ * Origin lock (production only): every request must carry Cloudflare's
+ * secret header, or it gets a 404. Runs before anything else, so a request
+ * that skipped Cloudflare learns nothing, not even a stealth redirect
+ * (T-0530). Returns a response to send, or null to carry on.
+ */
+function originLock(req: NextRequest): NextResponse | null {
+  if (process.env.NODE_ENV !== "production") return null;
 
   // Explicit kill switch: used while Cloudflare isn't yet in front of the
   // Railway domain. Without this, the service is unreachable from a browser
@@ -149,7 +162,7 @@ export function middleware(req: NextRequest) {
         "[security] ORIGIN_LOCK_DISABLED=1: origin lock is OFF. The origin is reachable without Cloudflare and CF-Connecting-IP is forgeable. Unset it once Cloudflare is in front.",
       );
     }
-    return NextResponse.next();
+    return null;
   }
 
   const expected = process.env.ORIGIN_LOCK_SECRET;
@@ -164,8 +177,9 @@ export function middleware(req: NextRequest) {
   if (got !== expected) {
     return new NextResponse("Not found", { status: 404 });
   }
-  return NextResponse.next();
+  return null;
 }
+
 
 export const config = {
   // Health check is unlocked so Railway can reach it from inside the private
