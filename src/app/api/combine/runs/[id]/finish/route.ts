@@ -17,7 +17,7 @@ import { getDb, schema } from "@/db/client";
 import { loadSeason } from "@/combine/season";
 import { writeDiscoveriesFromState } from "@/combine/discoveries-writer";
 import { finalizeFromStoredState } from "@/combine/progress-writer";
-import { ENGINE_VERSION, type Action, type GameState } from "@/combine/engine";
+import { ENGINE_VERSION, SCORE_SEASON, type Action, type GameState } from "@/combine/engine";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -266,6 +266,9 @@ export async function POST(
       season,
       mode: run.mode,
       engineVersion: ENGINE_VERSION,
+      // T-0459: endless bests restart with each score season. Without
+      // this the stats count every run as old scoring (T-0519).
+      ...(run.mode === "endless" ? { scoreSeason: SCORE_SEASON } : {}),
     };
     const resultValue =
       run.mode === "daily"

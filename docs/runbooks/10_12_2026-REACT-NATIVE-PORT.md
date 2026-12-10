@@ -8,7 +8,7 @@ This runbook moves the **whole** Made Of experience (games, Explore, item pages,
 
 ## 0. The plan in one paragraph
 
-Build **one Expo Router app** (`apps/app`) for iOS, Android and web. Web uses Expo's server output: as of SDK 58, server rendering, data loaders and middleware are stable, so item pages and share pages still get real HTML for search engines and link previews. Split the backend out of Next.js into a **long-running Node service** (`apps/server`, Hono). It owns the graph snapshot, the job scheduler, the API, emails and OG images. Next's route handlers are already `Request → Response` functions, so they move across nearly unchanged. Pure game logic (the Combine engine, missions, share cards, day keys, Link rules) lives in `packages/core` and is shared by the app and the server, which still replays every run. **Rebuild Combine** native-first with better mobile affordances, rather than porting the DOM board. Move the web over path by path behind Cloudflare, so Next keeps serving whatever hasn't moved yet. Harden the app and the API against cloning and tampering (section 11). The main defence remains what Made Of already does: the server decides what counts.
+Build **one Expo Router app** (`apps/app`) for iOS, Android and web. Web uses Expo's server output: as of SDK 58, server rendering, data loaders and middleware are stable, so item pages and share pages still get real HTML for search engines and link previews. Split the backend out of Next.js into a **long-running Node service** (`apps/server`, Hono). It owns the graph snapshot, the job scheduler, the API, emails and OG images. Next's route handlers are already `Request → Response` functions, so they move across nearly unchanged. Pure game logic (the Combine engine, missions, share cards, day keys, Link rules) lives in `packages/core` and is shared by the app and the server, which still replays every run. **Build in stages, games last:** first the app shell with Explore, item pages, account and sign-in, which proves the whole pipeline on simple screens; then Link; then **Combine, rebuilt** native-first with better mobile affordances rather than a port of the DOM board. Its game controller is pulled out alongside the simple screens, so Combine isn't a cliff at the end. Screens keep today's composition, not its pixels. Internal builds go to testers from the first stage; the public store release waits until Combine is in. Move the web over path by path behind Cloudflare as each stage lands, so Next keeps serving whatever hasn't moved yet. Harden the app and the API against cloning and tampering (section 11). The main defence remains what Made Of already does: the server decides what counts.
 
 ---
 
@@ -18,8 +18,8 @@ Build **one Expo Router app** (`apps/app`) for iOS, Android and web. Web uses Ex
 | --- | --- | --- |
 | `src/combine/` (engine, missions, dealer, share, daily window, rng) | ~26k lines, 29 test files | Pure parts move to `packages/core`. The `*-db.ts`, `run-store.ts`, `*-writer.ts` and `server-engine.ts` files move to `apps/server`. The `use*.ts` hooks are rewritten against platform adapters. |
 | `src/graph/` (snapshot, link, explore, craft) | ~2.5k lines | Snapshot and queries go to the server. Pure Link and Explore rules go to core. |
-| `src/components/combine/` | **12.4k lines**; `CombineBoard.tsx` alone is 4k | **Rebuilt** native-first. The game logic is pulled into a pure controller in core (section 7). |
-| Other components (link, bowtie, craft, home, common) | ~7k lines | Rebuilt as React Native components. |
+| `src/components/combine/` | **12.4k lines**; `CombineBoard.tsx` alone is 4k | **Rebuilt** native-first, keeping today's composition. The game logic is pulled into a pure controller in core (section 8). |
+| Other components (link, bowtie, craft, home, common) | ~7k lines | Rebuilt as React Native components with the same composition. |
 | `src/app/` pages | 23 public pages, 21 admin pages | Public pages become Expo Router routes. Admin moves in last (section 9). |
 | `src/app/api/` | 101 route handlers | Move to `apps/server` with little change. |
 | `src/app/globals.css` | 4k lines, light and dark tokens | Tokens become a TS theme. The rules are rewritten as component styles. |
@@ -42,7 +42,7 @@ The Combine, Link, home, account, leaderboard and collection pages load their da
 ### Test coverage today
 
 - **58 vitest files.** Strong on the engine, missions, share cards, the graph, Link scheduling, bulk upload and notifications.
-- **Zero end-to-end tests**, almost no API route tests, and no component tests or screenshot baselines.
+- **Zero end-to-end tests**, almost no API route tests, no component tests and no screen captures.
 
 So we can show that the rules are right, but not that the product works. Phase 1 closes that gap.
 
@@ -54,7 +54,7 @@ So we can show that the rules are right, but not that the product works. Phase 1
 | --- | --- | --- |
 | D1 | One universal app, or native beside the web? | **One universal Expo app** (your call, 10 Dec 2026). Next.js is retired once the web has moved over. |
 | D2 | Platforms | iOS 16+, Android 10+, and evergreen desktop and mobile browsers. Phone, tablet and desktop layouts. |
-| D3 | Order | Combine, then sign-in and account, then Link, then Explore and item pages (SEO), then share pages, then admin. Craft stays off until it's revived. |
+| D3 | Order | **A working app without the games first** (your call, 10 Dec 2026). The shell with Explore, item pages (SEO), account, sign-in, leaderboards and share pages (Phase 4), then Link (Phase 5), then Combine (Phase 6), then admin. Internal builds from Phase 4; the public store release waits for Combine. Craft stays off until it's revived. |
 | D4 | Patron payments | **Yes, with the fewest taps on each platform** (your call, 10 Dec 2026). App Store and Play in-app purchase on native (one tap plus Face ID or fingerprint), Stripe wallet buttons on web (one tap plus Apple Pay or Google Pay), and RevenueCat as the one record of who is a Patron. Costs and flows in section 10b. **Still open: the Patron price.** |
 | D5 | Sign-in | **No sign-in to start playing** (your call, 10 Dec 2026). A silent anonymous account on first launch; upgrade with Sign in with Apple, Google or a passkey; email one-time code as the fallback and recovery path. Magic links retire. No other providers. Section 5a. |
 | D6 | Build and release service | Expo EAS: start on Free ($0), move to Starter ($19/mo plus usage) when we need more builds or update reach. Prices in section 12. **Confirm.** |
@@ -63,6 +63,7 @@ So we can show that the rules are right, but not that the product works. Phase 1
 | D9 | Hardening spend | Free layers first: they cover what Made Of needs today (pricing in section 11). Talsec paid tiers (from €284/mo) or Jscrambler (quote only) only if abuse shows up. **Ask before adding.** |
 | D10 | Privacy | Attestation, runtime checks, push tokens, server-stored play data for anonymous players, and names and emails from Apple and Google are new data. Update the privacy page before shipping them (CLAUDE.md: ask before changing privacy behaviour). |
 | D11 | Daily reminders | **Push replaces email for the daily** (your call, 10 Dec 2026). Section 10a. |
+| D12 | Matching today's design | **Composition, not pixels** (your call, 10 Dec 2026). Each screen keeps today's content, grouping and order. Better native affordances are welcome; pixel alignment is not a goal. |
 
 ---
 
@@ -99,9 +100,14 @@ Goal: a suite that pins down behaviour so every later phase is checked against i
 
 - Record about 20 real action logs (guest, signed-in, daily, fast, missions, helpers, game over) with their expected final state hash and score at the current `ENGINE_VERSION`. A test replays them through `packages/core`. The native build runs the same test with Jest, so every client is checked against the same engine. Regenerate the fixtures in the same commit as an `ENGINE_VERSION` bump.
 
-### 1d. Screenshot baselines
+### 1d. Screen captures
 
-- Playwright `toHaveScreenshot` of home, the Combine board mid-run, game over, collection book, journey sheet, Link board and result, an item page and account. Take each at 375, 768 and 1280 px, in light and dark. They're the design reference for the rebuild, not something to match pixel for pixel.
+Built (T-0500):
+
+- **Screenshots are not committed.** The current app stays runnable until the switch, and stays in git afterwards (check out a tag to see any old screen), so screens are checked on demand.
+- `just screens` (`e2e/playwright.screens.config.ts`, `e2e/screens/screens.spec.ts`) captures nine views: home, an item page (`/i/bread`), the Link board and result (free play, bread to sand), the Combine board mid-run, its journey sheet, collection book and game over, and account. Each is taken at 375, 768 and 1280 px, in light and dark, into the gitignored folder `e2e/screens/out/`.
+- Runs repeat. Combine starts from a fixed seed through a dev-only `x-dev-seed` header on `runs/start`, honoured only behind the `/api/dev/login` gates (`src/lib/dev-gate.ts`). Link uses free play with a fixed pair. `Math.random`, timezone and locale are fixed. Masked: the home hero animation, today's Link line, and the account's address and join date.
+- Point `E2E_BASE_URL` at the Expo web build to capture the same views there, for a side-by-side composition check (D12).
 
 ### 1e. Coverage gate
 
@@ -184,13 +190,32 @@ Each prompt is one screen with one-tap options:
 
 **Can start before the port.** The anonymous-account half also fixes guest progress on today's web app. It's filed as its own task so it can ship on Next first, then carry straight into the universal app.
 
-## 6. Phase 4: the app shell (iOS, Android, web)
+## 6. Phase 4: the app shell and the simple screens (iOS, Android, web)
 
-- `apps/app`: Expo SDK (latest, 58 or later) and Expo Router with `web.output: "server"`. Native layout: tabs (Play, Collection, Leaderboard, Account). Web layout: the current header and footer. Use platform files (`_layout.web.tsx`) where the two differ.
+Goal: a working app without the games. The screens here are low risk, so they prove the whole pipeline before the hard ones: the typed API client, mobile auth, theme tokens and fonts, platform adapters, EAS builds, TestFlight and Play internal testing, and Expo web server-rendering crawlable item pages.
+
+**Shell:**
+
+- `apps/app`: Expo SDK (latest, 58 or later) and Expo Router with `web.output: "server"`. Native layout: tabs (Play, Collection, Leaderboard, Account). Web layout: the current header and footer. Use platform files (`_layout.web.tsx`) where the two differ. Play and Collection stay stubbed in internal builds until Link (Phase 5) and Combine (Phase 6) land.
 - `packages/ui`: theme tokens generated from the `:root` light and dark variables in `globals.css`, Chivo and Chivo Mono through `expo-font`, plus tile, pictogram, button, sheet, toast and banner primitives.
+- Typed API client from the zod contracts (`src/contract`, by now `packages/contract`).
 - Platform adapters for core: storage (MMKV on native, localStorage on web), clock, fetch with auth, haptics, clipboard, share (native share sheet; Web Share API with a copy fallback), audio.
 - `track()` on PostHog for each platform, identified by the Better Auth user id only, with no session replay.
 - CI: EAS Build profiles, Jest running the shared fixtures, **Maestro** native flows mirroring 1a, and the Phase 1 Playwright suite pointed at Expo web.
+- **Internal builds start here.** EAS builds go to TestFlight and Play internal testing from this phase on. The public store release waits for Combine (section 10c).
+
+**Screens:**
+
+- Explore (the bowtie, one neighbourhood per request), leaderboards, banners, feedback.
+- Sign-in (section 5a) and account, including delete account (Apple requires in-app deletion, and the API exists).
+- **Item pages and SEO:** Expo Router server rendering with `<Head>` tags, the same canonical URLs (`/i/[slug]`, `/explore/[slug]`), JSON-LD, the sitemap, `robots.txt` and `llms.txt` (served by `apps/server` or Expo API routes), and the crawler rules from CLAUDE.md. Check search-engine HTML and Lighthouse against the Next pages before moving them.
+- **Share pages** `/combine/s` and `/link/s`, if they fit: server-rendered with OG tags pointing at the server's image routes. `/admin/share` keeps previewing them. If they don't fit, `/link/s` moves with Link (Phase 5) and `/combine/s` with Combine (Phase 6).
+
+Meanwhile, Combine step 1 (the controller, section 8) can run alongside this phase and the next.
+
+### Matching today's screens: composition, not pixels
+
+Each screen keeps today's composition and content: what's on screen, in what grouping and order (D12). Better native affordances are welcome where they help: sheets, haptics, system controls, gestures. Pixel alignment with the Next app is not a goal. Check each rebuilt screen side by side with `just screens` (1d) pointed at both apps.
 
 ### Designing for every platform and input
 
@@ -203,11 +228,20 @@ The app has to be good on all of these, not merely work on them:
 - **Size:** phone portrait, phone landscape, tablet (two panes: board plus collection or journey) and desktop.
 - **Settings:** honour reduced motion (Reanimated), larger text and dark mode.
 
-## 7. Phase 5: Combine, rebuilt
+## 7. Phase 5: Link
 
-The rebuild is a chance to design for mobile properly rather than port the DOM board.
+The first game screen: smaller than Combine, and daily.
 
-1. **Controller first.** Pull the game logic out of `CombineBoard.tsx` into a pure controller in `packages/core`: run lifecycle, drag and selection state machine, combine resolution, missions, helpers, saves, checkpoints. Test it against the 1c fixtures and with unit tests before writing any views.
+- Link board and result, daily and free play, hints, and the Link leaderboard.
+- The `/link/s` share page, if it didn't land in Phase 4.
+- Every move is still checked on the server; the app never holds the answer path.
+- Flow 5 from 1a passes on Expo web, and its Maestro twin on native.
+
+## 8. Phase 6: Combine, rebuilt
+
+The rebuild is a chance to design for mobile properly rather than port the DOM board. It keeps today's composition (D12): the same HUD, board, tray and overlays, in the same grouping and order. The affordances change; what's on screen doesn't. The public store release waits for this phase, because Combine is what players come for.
+
+1. **Controller first.** Pull the game logic out of `CombineBoard.tsx` into a pure controller in `packages/core`: run lifecycle, drag and selection state machine, combine resolution, missions, helpers, saves, checkpoints. Test it against the 1c fixtures and with unit tests before writing any views. This step needs no UI, so it can run alongside Phases 4 and 5.
 2. **Board:** Reanimated for deal, crumble, merge and level-up. Drag with `react-native-gesture-handler` Pan, hit-testing against `onLayout` geometry. On web it supports mouse and keyboard as well.
 3. **Mobile affordances to design in:**
    - haptic feedback on drop, combine and mission complete;
@@ -221,19 +255,12 @@ The rebuild is a chance to design for mobile properly rather than port the DOM b
 5. **Overlays:** game over, detail card, journey sheet, collection book, mode and theme picker, onboarding and tutorial.
 6. **Audio:** the same synth design. Spike `react-native-audio-api` in the first week. If latency on mid-range Android isn't good enough, render the voices to samples played with `expo-audio`.
 7. **Saves:** the current storage format, over the platform adapter. Server runs use the existing endpoints.
-8. **Share:** the same `share.ts` text, a link to `/combine/s?…`, and the native share sheet or Web Share API.
+8. **Share:** the same `share.ts` text, a link to `/combine/s?…` (the page itself lands in Phase 4 if it fits, otherwise here), and the native share sheet or Web Share API.
 9. **Playtesting:** log each round in `09_12_2026-COMBINE-ENDLESS-FUN.md`, per the ways-of-working doc.
-
-## 8. Phase 6: Link, Explore, item pages, share pages, account
-
-- Link board and result, Explore (the bowtie, one neighbourhood per request), leaderboards, banners, feedback.
-- Account, including delete account (Apple requires in-app deletion, and the API exists).
-- **Item pages and SEO:** Expo Router server rendering with `<Head>` tags, the same canonical URLs (`/i/[slug]`, `/explore/[slug]`), JSON-LD, the sitemap, `robots.txt` and `llms.txt` (served by `apps/server` or Expo API routes), and the crawler rules from CLAUDE.md. Check search-engine HTML and Lighthouse against the Next pages before moving them.
-- **Share pages** `/combine/s` and `/link/s`: server-rendered with OG tags pointing at the server's image routes. `/admin/share` keeps previewing them.
 
 ## 9. Phase 7: move the web over, then admin
 
-- **Move path by path.** Run Expo web on a staging host and point the Phase 1 suite at it. Then use Cloudflare origin rules to send one path at a time (`/combine`, then `/link`, `/i/*`, `/explore/*`, `/combine/s` and so on) to the Expo web service, with everything else still on Next. Roll back by flipping the rule.
+- **Move path by path, as each phase lands.** Run Expo web on a staging host and point the Phase 1 suite at it. Then use Cloudflare origin rules to send one path at a time to the Expo web service, with everything else still on Next: `/i/*` and `/explore/*` once Phase 4 is in, then `/link` and `/link/s` after Phase 5, then `/combine` and `/combine/s` after Phase 6. Roll back by flipping the rule. This phase finishes the move.
 - **Admin** (21 pages of dense tables and forms) moves last, as web-only routes (`app/admin/*.web.tsx`), so it never ships in the native binary. To get there sooner, wrap the existing admin React components as Expo DOM components (`"use dom"`) and rewrite them piece by piece later. Expo says DOM components are no silver bullet, but performance matters little for admin. Server Functions don't work inside DOM components, so admin calls the API.
 - When no path routes to Next, delete `apps/web`.
 
@@ -334,7 +361,7 @@ Takeaways:
 - Apple developer account (**$99 a year**) and Google Play Console (**$25 once**); confirm before buying.
 - Store listings and screenshots from Maestro.
 - Privacy labels, updated for attestation, push tokens and purchases (D10).
-- TestFlight and Play internal testing with the playtesters, then a staged rollout.
+- TestFlight and Play internal testing have run with the playtesters since Phase 4. The public store release waits until Combine is in (Phase 6), then goes out as a staged rollout.
 - Don't opt into the kids category ("no child data" stands).
 
 ---
@@ -427,8 +454,8 @@ The Combine theme bundle sent to the browser (`serialiseBundle`) holds **every r
 | Phase | Hardening work |
 | --- | --- |
 | 3 | Rate limits in Postgres, quotas, bundle minimisation, canary seeding |
-| 4 | No public source maps, obfuscation on `core`, R8 and symbol stripping, attestation in log-only mode |
-| 5 to 6 | freeRASP reporting, Turnstile on web, attestation required for leaderboard eligibility |
+| 4 | No public source maps, obfuscation on `core`, R8 and symbol stripping, attestation in log-only mode (from the first internal builds), Turnstile on web sign-in |
+| 5 to 6 | freeRASP reporting, Turnstile on run finish, attestation required for leaderboard eligibility, obfuscation on the Combine controller |
 | 10 | Privacy page and store labels updated (D10), terms updated |
 
 ## 12. Running costs at a glance
@@ -458,9 +485,9 @@ For one developer working with Claude. These are rough sizes, not commitments.
 | 1 Test hardening | 2–3 weeks |
 | 2 Workspaces, core, server split | 2–3 weeks |
 | 3 Endpoints, sign-in (anonymous, Apple, Google, passkey, code), version gate, bundle minimisation | 3–4 weeks |
-| 4 Shell plus every-platform groundwork | 2 weeks |
-| 5 Combine rebuild | 5–7 weeks |
-| 6 Link, Explore, item pages, share, account | 4–5 weeks |
+| 4 Shell plus every-platform groundwork; Explore, item pages, sign-in, account, leaderboards, share pages | 4–5 weeks |
+| 5 Link | 2 weeks |
+| 6 Combine rebuild (the controller can overlap 4 and 5) | 5–7 weeks |
 | 7 Web move and admin | 3–4 weeks |
 | 8 Push (server, local, admin preview) | 1–2 weeks |
 | 9 Payments (RevenueCat, Stripe, entitlements) | 2–3 weeks |
@@ -477,7 +504,8 @@ For one developer working with Claude. These are rough sizes, not commitments.
 - **Alpha dependencies:** `@expo/app-integrity`, and DOM components for admin. Wrap both behind our own interfaces.
 - **App review:** payments (D4), account deletion (exists; add Apple token revoke), Sign in with Apple offered alongside Google (D5).
 - **Account merges** when an anonymous player upgrades into an email that already has an account. Test it in 1b and 1a before it ships, because a bad merge loses collections.
-- **A long double-running period.** Next and Expo serve the web side by side during Phase 7. Keep it short by moving whole paths, not single features.
+- **A long double-running period.** Next and Expo serve the web side by side from the end of Phase 4 until Phase 7 finishes. Keep it short by moving whole paths, not single features.
+- **Combine comes last and is the biggest piece.** Start its controller during Phases 4 and 5, so the board work in Phase 6 starts from a tested core. The store release waits for it, so a slip there delays launch.
 
 ## 15. First steps
 

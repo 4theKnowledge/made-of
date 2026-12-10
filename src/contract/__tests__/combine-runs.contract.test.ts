@@ -108,6 +108,8 @@ async function backdate(id: string, day: string) {
 interface CombineStats {
   totalRuns: number;
   totalScoreEver: number;
+  bestScoreEver: number;
+  legacyBestByTheme: Record<string, unknown>;
 }
 async function combineStats(c: Client): Promise<CombineStats> {
   const res = await c.get("/api/account/stats");
@@ -193,6 +195,23 @@ describe("POST /api/combine/runs/start", () => {
   // (resumed: true). CombineBoard's theme switch adopts that run id but
   // keeps its local Everyday board, so later checkpoints replay Everyday
   // moves onto the stored Everything game without a 409.
+  it("dev seed override: x-dev-seed pins the board only with the dev key (T-0500)", async () => {
+    const key = process.env.DEV_LOGIN_KEY ?? "";
+    const body = { mode: "endless", theme: "everything" };
+    const pinned = async (headers: Record<string, string>) => {
+      const res = await guest().post(START, body, headers);
+      const run = expectContract("POST /api/combine/runs/start", res);
+      runIds.add(run.runId);
+      return run;
+    };
+    const a = await pinned({ "x-dev-key": key, "x-dev-seed": "424242" });
+    const b = await pinned({ "x-dev-key": key, "x-dev-seed": "424242" });
+    expect(a.seed).toBe(424242);
+    expect(b.state).toEqual(a.state);
+    // Without the key the header is ignored.
+    expect((await pinned({ "x-dev-seed": "424242" })).seed).not.toBe(424242);
+  });
+
   it("each theme keeps its own run (T-0515)", async () => {
     const c = guest();
     const first = await startScored(c, { mode: "endless", theme: "everything" });
@@ -385,6 +404,9 @@ describe("POST /api/combine/runs/[id]/finish", () => {
     const after = await combineStats(c);
     expect(after.totalRuns).toBe(before.totalRuns + 1);
     expect(after.totalScoreEver).toBe(before.totalScoreEver + fin.state.score);
+    // An endless run is this score season's, not old scoring (T-0519).
+    expect(after.bestScoreEver).toBe(fin.state.score);
+    expect(after.legacyBestByTheme).toEqual({});
 
     const again = expectContract(
       "POST /api/combine/runs/[id]/finish",

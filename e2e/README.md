@@ -31,6 +31,33 @@ This folder has its own `package.json` on purpose: the app's container is Alpine
 | `seo` | Item page HTML (title, description, canonical, OG, JSON-LD), OG image, robots.txt, sitemap and llms.txt links resolve |
 | `a11y` | axe on the main pages; fails on new critical issues (known ones listed with their task) |
 
+## Screen captures
+
+`just screens` captures nine views at 375, 768 and 1280 px, in light and dark (54 PNGs), into `screens/out/<view>/<width>-<scheme>.png` (gitignored). Nothing is committed or compared (T-0500): the current app stays runnable until the native switch, and in git after it, so capture it when you need it. Point `E2E_BASE_URL` at the Expo web build to capture the same views there and check each screen keeps its composition. Pixel alignment isn't the goal. Use `-g "<test name>"` for one view.
+
+| View | What's on screen |
+| --- | --- |
+| `home` | Home page, full length |
+| `item` | `/i/bread`, full length |
+| `link-board`, `link-result` | Free play, bread to sand (par 4), before and after a hint-led solve |
+| `combine-board` | Endless, Everything, four things made |
+| `combine-journey` | The level and missions sheet from that run |
+| `combine-collection` | The collection book after that run |
+| `combine-game-over` | The run ended and banked |
+| `account` | A fresh account after that run, full length |
+
+Captures repeat run to run because:
+
+- Combine runs start from a fixed seed. `runs/start` honours an `x-dev-seed` header only behind the same four gates as `/api/dev/login` (`src/lib/dev-gate.ts`), and the test waits for the seeded run before moving.
+- Link uses free play with a fixed pair instead of today's daily.
+- `Math.random` is seeded in the page; the timezone is UTC and the locale `en-US`.
+- The mouse is parked and focus cleared before each shot, so no hover tooltips.
+- Masked: the home hero chain (it animates on timers), today's Link line on home, and the account's address and join date.
+- The Next.js dev-tools badge is hidden (`screens/screenshot.css`).
+- Known: the first game over shows the tutorial nudge under the card's scrim (T-0520), and the captures show it.
+
+The account is `screens-baseline@example.test`, emptied at the start and deleted at the end.
+
 ## How the tests find things
 
 - **Accessible names first.** Buttons and dialogs are found by role and label (`getByRole`), which also keeps the app honest for screen readers. React Native's `accessibilityLabel` renders as `aria-label` on web, so these carry over to the Expo app.

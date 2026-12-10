@@ -12,6 +12,7 @@ import {
 import { createRun, getActiveRun, endRun } from "@/combine/run-store";
 import { utcDayKey } from "@/combine/rng";
 import { isOpenDay } from "@/combine/daily-window";
+import { devSeedOverride } from "@/lib/dev-gate";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -87,7 +88,10 @@ export async function POST(req: Request) {
     console.error("[runs/start] bundle build failed:", err);
     return NextResponse.json({ error: "bundle unavailable" }, { status: 500 });
   }
-  const seed = mintSeed(mode, dailyKey);
+  // Dailies always use the day's seed. Otherwise a dev-only header can pin
+  // the seed so tests and screenshot baselines get the same board (T-0500);
+  // it is ignored outside dev (see src/lib/dev-gate.ts).
+  const seed = (mode !== "daily" ? devSeedOverride(req) : null) ?? mintSeed(mode, dailyKey);
   // Manifest is the daily win condition (T-0241). Null for endless/fast.
   // Empty list = daily without a solver-filled manifest (T-0242
   // interlude); the engine coerces that to null so the win check

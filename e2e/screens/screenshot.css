@@ -1,0 +1,2 @@
+/* Injected into every baseline shot (T-0500): hide dev-only chrome. */
+nextjs-portal { display: none !important; }

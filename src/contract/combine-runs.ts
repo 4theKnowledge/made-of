@@ -300,7 +300,7 @@ export const combineRunRoutes = {
     auth: "player",
     ...RunStart,
     notes:
-      "Mints the anonymous player cookie when there's no identity, so it never 401s. Resumes the slot's active run unless restart. Stamps ENGINE_VERSION on the row. 400 bad body or closed day; 409 { reason: 'empty_manifest' } for a daily without a list.",
+      "Mints the anonymous player cookie when there's no identity, so it never 401s. Resumes the (mode, theme, day) slot's active run unless restart. Dev only: x-dev-seed with x-dev-key pins a non-daily seed. Stamps ENGINE_VERSION on the row. 400 bad body or closed day; 409 { reason: 'empty_manifest' } for a daily without a list.",
   },
   "GET /api/combine/runs/active": {
     auth: "optional",

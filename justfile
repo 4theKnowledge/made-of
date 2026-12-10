@@ -113,6 +113,20 @@ e2e *args:
     npx playwright install chromium
     npx playwright test "$@"
 
+# Needs `just up` or `just dev` running. Writes e2e/screens/out/ (gitignored); E2E_BASE_URL picks the app.
+# Screen captures (9 views at 375/768/1280, light and dark) for composition checks
+[group('check')]
+screens *args:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    envval() { sed -n "s/^$1=//p" .env.local 2>/dev/null | tail -1 | sed 's/^["'\'']//; s/["'\'']$//'; }
+    export DEV_LOGIN_KEY="${DEV_LOGIN_KEY:-$(envval DEV_LOGIN_KEY)}"
+    [ -n "$DEV_LOGIN_KEY" ] || { echo "set DEV_LOGIN_KEY in .env.local (the screens sign in and pin seeds with it)"; exit 1; }
+    cd e2e
+    [ -d node_modules ] || npm ci --no-audit --no-fund
+    npx playwright install chromium
+    npx playwright test --config playwright.screens.config.ts "$@"
+
 # Needs the compose stack (`just up`). Runs inside the app container, where the deps,
 # DATABASE_URL and DEV_LOGIN_KEY live. Extra args go to vitest, e.g. `just contract link`.
 # API contract tests (src/contract) over HTTP against the running app
