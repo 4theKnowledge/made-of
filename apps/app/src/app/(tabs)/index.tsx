@@ -17,7 +17,7 @@ const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 export default function PlayScreen() {
   const today = useFetch(() => api.linkToday(), []);
   return (
-    <Screen>
+    <Screen onRefresh={today.retry} refreshing={today.refreshing}>
       <View style={{ gap: 8 }}>
         <Text variant="title">Everything is made of something.</Text>
         <Text variant="muted">

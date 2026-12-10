@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react';
 
 interface Settled<T> {
   key: string;
+  depsKey: string;
   data: T | null;
   error: Error | null;
 }
@@ -9,19 +10,21 @@ interface Settled<T> {
 /**
  * Minimal loader for the shell; React Query replaces it in Phase 4.
  * State is only set from the promise, keyed by the request, so a result
- * for old deps is never shown as current.
+ * for old deps is never shown as current. `retry` refetches; while it runs,
+ * `refreshing` is true and the previous result stays on screen.
  */
 export function useFetch<T>(load: () => Promise<T>, deps: unknown[]) {
   const [tick, setTick] = useState(0);
   const retry = useCallback(() => setTick((t) => t + 1), []);
-  const key = JSON.stringify([...deps, tick]);
+  const depsKey = JSON.stringify(deps);
+  const key = `${depsKey}#${tick}`;
   const [settled, setSettled] = useState<Settled<T> | null>(null);
 
   useEffect(() => {
     let live = true;
     load().then(
-      (data) => live && setSettled({ key, data, error: null }),
-      (error: Error) => live && setSettled({ key, data: null, error }),
+      (data) => live && setSettled({ key, depsKey, data, error: null }),
+      (error: Error) => live && setSettled({ key, depsKey, data: null, error }),
     );
     return () => {
       live = false;
@@ -30,5 +33,15 @@ export function useFetch<T>(load: () => Promise<T>, deps: unknown[]) {
   }, [key]);
 
   const current = settled?.key === key ? settled : null;
-  return { data: current?.data ?? null, error: current?.error ?? null, loading: current == null, retry };
+  // A refresh (retry) keeps showing the last result for the same request
+  // until the new one lands; new deps never show the old request's data.
+  const stale = !current && settled?.depsKey === depsKey ? settled : null;
+  const shown = current ?? stale;
+  return {
+    data: shown?.data ?? null,
+    error: shown?.error ?? null,
+    loading: shown == null,
+    refreshing: stale != null,
+    retry,
+  };
 }

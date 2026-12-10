@@ -7,12 +7,10 @@
     "icon": "./assets/images/icon.png",
     "scheme": "madeof",
     "userInterfaceStyle": "automatic",
-    "ios": {
-      "icon": "./assets/expo.icon"
-    },
+    "ios": {},
     "android": {
       "adaptiveIcon": {
-        "backgroundColor": "#F2F3EF",
+        "backgroundColor": "#C9B8F5",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -30,7 +28,7 @@
         {
           "backgroundColor": "#F2F3EF",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 76,
+          "imageWidth": 120,
           "dark": {
             "backgroundColor": "#121416",
             "image": "./assets/images/splash-icon.png"

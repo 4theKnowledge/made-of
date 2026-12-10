@@ -29,7 +29,7 @@ export default function ItemScreen() {
   const inRecipe = (e: ExploreEdge) => e.recipeId == null || e.recipeId === recipeId;
 
   return (
-    <Screen>
+    <Screen onRefresh={view.retry} refreshing={view.refreshing}>
       <Stack.Screen options={{ title: v ? cap(v.item.name) : '' }} />
       {!v ? (
         <LoadState {...view} />

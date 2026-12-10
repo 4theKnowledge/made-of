@@ -207,6 +207,9 @@ Goal: a working app without the games. The screens here are low risk, so they pr
 - Typed API client from the zod contracts (`src/contract`, by now `packages/contract`).
 - Platform adapters for core: storage (MMKV on native, localStorage on web), clock, fetch with auth, haptics, clipboard, share (native share sheet; Web Share API with a copy fallback), audio.
 - `track()` on PostHog for each platform, identified by the Better Auth user id only, with no session replay.
+- **App icon and splash** (T-0524): the web's big-bang starburst on F-tier lavender. The first set (iOS icon, Android adaptive and monochrome, splash tile, web favicon) is in `apps/app/assets/images`; the splash holds until fonts load. Expo Go shows its own splash, so check it in the first internal build. Before release, add a layered Icon Composer icon for iOS 26.
+- **Pull-to-refresh** on every screen that loads data (shell has it on Play, Explore and item pages; the previous result stays on screen while it reloads).
+- **Haptics** (T-0525), a platform adapter of named events so the feel is tuned in one place: native uses `expo-haptics`, web is a no-op. A Haptics switch in Account settings and beside Sound in the game's sound menu, saved on the device, on by default (iOS also honours the system setting). Link uses it from Phase 5 (valid move, wrong move, solved); Combine from Phase 6.
 - CI: EAS Build profiles, Jest running the shared fixtures, **Maestro** native flows mirroring 1a, and the Phase 1 Playwright suite pointed at Expo web.
 - **Internal builds start here.** EAS builds go to TestFlight and Play internal testing from this phase on. The public store release waits for Combine (section 10c).
 
@@ -250,7 +253,7 @@ The rebuild is a chance to design for mobile properly rather than port the DOM b
 1. **Controller first.** Pull the game logic out of `CombineBoard.tsx` into a pure controller in `packages/core`: run lifecycle, drag and selection state machine, combine resolution, missions, helpers, saves, checkpoints. Test it against the 1c fixtures and with unit tests before writing any views. This step needs no UI, so it can run alongside Phases 4 and 5.
 2. **Board:** Reanimated for deal, crumble, merge and level-up. Drag with `react-native-gesture-handler` Pan, hit-testing against `onLayout` geometry. On web it supports mouse and keyboard as well.
 3. **Mobile affordances to design in:**
-   - haptic feedback on drop, combine and mission complete;
+   - haptics (T-0525): pick-up, drop on a tile, recipe made, new discovery, each chain step (rising), mission complete and level-up, mistakes and crumbles, losing a life; called from Reanimated worklets through `runOnJS` and debounced so a fast chain doesn't buzz continuously;
    - a drop-target highlight while dragging;
    - long-press for item detail;
    - a thumb-reach helper tray;

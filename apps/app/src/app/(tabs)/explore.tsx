@@ -26,7 +26,7 @@ export default function ExploreScreen() {
   const results = search.data ?? [];
 
   return (
-    <Screen>
+    <Screen onRefresh={search.retry} refreshing={search.refreshing}>
       <View style={{ gap: 6 }}>
         <Text variant="title">Explore</Text>
         <Text variant="muted">Find anything and see what it takes and what it leads to.</Text>
