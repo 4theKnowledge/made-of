@@ -37,7 +37,13 @@ import type { RouteMap } from "./route";
 export const RunId = z.uuid();
 /** The Combine reducer's ENGINE_VERSION a run was started on. */
 export const EngineVersion = z.number().int().positive();
+/** Every mode a stored run can have. `fast` is retired (T-0582) but old
+ *  rows still read back with it, so reads keep accepting it. */
 export const RunMode = z.enum(["endless", "fast", "daily"]);
+/** The modes a new run can start in (T-0582: no new fast runs). */
+export const StartMode = z.enum(["endless", "daily"]);
+/** /runs/start's answer to `mode: "fast"` (400), for stale clients. */
+export const FastRetired = z.strictObject({ error: z.literal("fast_retired"), message: z.string() });
 /** `Date.toISOString()`. */
 export const IsoTime = z.iso.datetime();
 
@@ -187,7 +193,8 @@ export const ThinViewQuery = z.object({ view: z.literal("thin").optional() });
 export const RunStart = {
   query: ThinViewQuery,
   body: z.strictObject({
-    mode: RunMode,
+    /** Not `fast`: retired (T-0582), answered 400 `FastRetired`. */
+    mode: StartMode,
     theme: z.string().min(1),
     /** The player's local day; must be open somewhere (T-0436). Daily only. */
     dailyKey: DayKey.optional(),

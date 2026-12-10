@@ -3,9 +3,9 @@ import type { HowToPlayStep } from "@/components/common/HowToPlay";
 import { GlyphCrumble } from "./onboarding";
 
 /** How to play, per mode (T-0461). The tutorial teaches the controls, so
- *  this covers the rules of the mode you're in. */
+ *  this covers the rules of the mode you're in. Fast is retired (T-0582). */
 export function combineHowToPlay(
-  mode: "endless" | "fast" | "daily",
+  mode: "endless" | "daily",
   missions: boolean,
 ): { title: React.ReactNode; steps: HowToPlayStep[] } {
   const helpers: HowToPlayStep = {
@@ -42,26 +42,6 @@ export function combineHowToPlay(
           glyph: <GlyphBonus />,
           title: "Bonus items are optional",
           body: "After the list, keep going for the harder bonus row. Bonus items don't cost you anything and only break ties.",
-        },
-        crumble,
-        helpers,
-      ],
-    };
-  }
-
-  if (mode === "fast") {
-    return {
-      title: <>A quick game that&apos;s all about the score.</>,
-      steps: [
-        {
-          glyph: <GlyphScore />,
-          title: "Every combine scores",
-          body: "Bigger results score more. Making a finished thing ships it off the board for a bonus.",
-        },
-        {
-          glyph: <GlyphChain />,
-          title: "Chain for more",
-          body: "When one combine sets off another, the chain multiplies the points.",
         },
         crumble,
         helpers,
@@ -207,20 +187,6 @@ function GlyphBonus() {
       <span className="d">+</span>
       <span className="d">+</span>
       <span className="d">+</span>
-    </span>
-  );
-}
-
-/** A chain: one combine sets off the next, and the multiplier grows. */
-function GlyphChain() {
-  return (
-    <span className="hgchain" aria-hidden="true">
-      <T t="M" />
-      <span className="ar">›</span>
-      <T t="P" />
-      <span className="ar">›</span>
-      <T t="C" />
-      <span className="x">×2</span>
     </span>
   );
 }

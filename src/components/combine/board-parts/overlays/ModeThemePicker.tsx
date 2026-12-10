@@ -2,7 +2,7 @@
 
 /**
  * Mode + theme picker sheet. Matches SoundMenu's horizontally-scrolling
- * tile pattern: one row of mode tiles (Endless / Fast / Daily), one row of
+ * tile pattern: one row of mode tiles (Endless / Daily), one row of
  * theme tiles (published only). Daily tile greys out the theme row because
  * daily is always the admin-configured host theme.
  *
@@ -53,6 +53,8 @@ export const MODE_META: Array<{
     // Infinity loop
     picto: `<path class="l" d="M6 16c0-4 3-6 6-6s4 2 6 4 4 4 6 4 4-2 4-4-1-4-4-4-5 2-6 4-4 4-6 4-6-2-6-6"/>`,
   },
+  // Fast is retired (T-0582): kept here so the engine's fast runs still
+  // have a name, but `RETIRED_MODES` keeps it out of the picker.
   {
     k: "fast",
     name: "Fast",
@@ -80,6 +82,9 @@ export const MODE_META: Array<{
     picto: `<rect class="b" x="5" y="7" width="22" height="22" rx="2"/><path class="l" d="M5 13h22M10 4v6M22 4v6"/><rect class="k" x="10" y="17" width="4" height="4"/>`,
   },
 ];
+
+/** Modes no new run can start in (T-0582). The server refuses them too. */
+export const RETIRED_MODES: ReadonlySet<PickerMode> = new Set<PickerMode>(["fast"]);
 
 /** Default theme pictogram when a theme has no custom one. A simple
  *  stacked-books / collection icon. */
@@ -151,11 +156,9 @@ export function ModeThemePicker({
   // taps around to preview other modes.
   const currentPickerMode: PickerMode = currentDaily
     ? "daily"
-    : currentMode === "fast"
-      ? "fast"
-      : currentMode === "tutorial"
-        ? "tutorial"
-        : "endless";
+    : currentMode === "tutorial"
+      ? "tutorial"
+      : "endless";
   // Pending selection defaults to the current mode, falling back to
   // "endless" when the player is in tutorial (there's no way to re-confirm
   // into tutorial from this picker — it's a bypass-click path below).
@@ -165,7 +168,8 @@ export function ModeThemePicker({
   const [theme, setTheme] = useState<string>(currentTheme);
 
   const visibleModes = useMemo(
-    () => (dailyEnabled ? MODE_META : MODE_META.filter((m) => m.k !== "daily")),
+    () =>
+      MODE_META.filter((m) => !RETIRED_MODES.has(m.k) && (dailyEnabled || m.k !== "daily")),
     [dailyEnabled],
   );
 
@@ -179,7 +183,7 @@ export function ModeThemePicker({
       ? dailyManifestEmpty
         ? "No daily today · check back tomorrow"
         : "Play today's daily"
-      : `Play ${mode === "fast" ? "Fast" : "Endless"} · ${
+      : `Play Endless · ${
           themes.find((t) => t.code === theme)?.label ?? theme
         }`;
 
@@ -400,13 +404,13 @@ export function ModeThemePicker({
           const dim = mode === "daily";
           const done = completedThemes?.has(t.code) ?? false;
           // Mark the currently-running theme as `current` only when the
-          // player is actually on it in endless/fast (daily overrides the
+          // player is actually on it in endless (daily overrides the
           // theme row). Mirrors the mode-row rule so the two rows read with
           // the same language.
           const isCurrent =
             t.code === currentTheme &&
             !currentDaily &&
-            (currentPickerMode === "endless" || currentPickerMode === "fast");
+            currentPickerMode === "endless";
           return (
             <button
               key={t.code}

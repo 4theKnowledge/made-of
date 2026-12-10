@@ -17,7 +17,8 @@ export async function appears(locator: Locator, ms: number): Promise<boolean> {
  * same helpers work on any client that keeps those labels and test ids.
  */
 
-export type CombineMode = "endless" | "fast" | "daily";
+/** Fast is retired (T-0582): /combine ignores ?m=fast. */
+export type CombineMode = "endless" | "daily";
 
 export async function openCombine(page: Page, mode: CombineMode, theme = "everything"): Promise<void> {
   await page.goto(`/combine?m=${mode}&t=${theme}`);
@@ -27,6 +28,9 @@ export async function openCombine(page: Page, mode: CombineMode, theme = "everyt
     // A fresh daily asks for Start; a resumed one goes straight to the board.
     const start = page.getByRole("dialog", { name: "Start today's daily" });
     if (await appears(start, 8_000)) {
+      // The intro (T-0582) counts the core list but never shows its items.
+      await expect(start.getByText(/^Find the \d+ core items?$/)).toBeVisible();
+      await expect(start.locator(".cbmanifest")).toHaveCount(0);
       await start.getByRole("button", { name: "Start", exact: true }).click();
       await expect(start).toBeHidden();
     }

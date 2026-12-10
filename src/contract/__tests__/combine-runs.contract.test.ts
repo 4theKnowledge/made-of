@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
 import { getDb, schema } from "@/db/client";
 import { ENGINE_VERSION } from "@/combine/engine";
-import { CheckpointConflict, FinishConflict, combineRunRoutes, RunState } from "@made-of/contract/combine-runs";
+import { CheckpointConflict, FastRetired, FinishConflict, combineRunRoutes, RunState, StartMode } from "@made-of/contract/combine-runs";
 import { cleanup, expectContract, expectError, guest, user, type Client, type Res } from "./harness";
 
 type Routes = typeof combineRunRoutes;
@@ -147,24 +147,24 @@ afterAll(async () => {
 describe("POST /api/combine/runs/start", () => {
   it("guest: mints the player cookie and a fresh run on the current engine", async () => {
     const c = guest();
-    const res = await c.post(START, { mode: "fast", theme: "everything" });
+    const res = await c.post(START, { mode: "endless", theme: "everything" });
     expect(res.headers.getSetCookie().some((l) => l.startsWith("madeof_anon="))).toBe(true);
     const run = expectContract("POST /api/combine/runs/start", res);
     runIds.add(run.runId);
     expect(run).toMatchObject({ resumed: false, eventCount: 0, epoch: 1, startedAt: null });
-    expect(run.state).toMatchObject({ mode: "fast", theme: "everything", daily: null, manifest: null, over: false, score: 0 });
+    expect(run.state).toMatchObject({ mode: "endless", theme: "everything", daily: null, manifest: null, over: false, score: 0 });
     // The engine version is stamped on the row, not sent: replay checks it.
     expect((await runRow(run.runId)).engineVersion).toBe(ENGINE_VERSION);
   });
 
   it("resumes the slot's active run, with its progress; restart ends it", async () => {
     const c = guest();
-    const first = await startScored(c, { mode: "fast", theme: "everything" });
-    const again = await start(c, { mode: "fast", theme: "everything" });
+    const first = await startScored(c, { mode: "endless", theme: "everything" });
+    const again = await start(c, { mode: "endless", theme: "everything" });
     expect(again).toMatchObject({ runId: first.runId, resumed: true, eventCount: 1 });
     expect(again.state.moves).toBe(1);
 
-    const fresh = await start(c, { mode: "fast", theme: "everything", restart: true });
+    const fresh = await start(c, { mode: "endless", theme: "everything", restart: true });
     expect(fresh.runId).not.toBe(first.runId);
     expect(fresh).toMatchObject({ resumed: false, eventCount: 0 });
     const old = await c.post(at(first.runId, "checkpoint"), { baseEventCount: 1, actions: [] });
@@ -181,6 +181,16 @@ describe("POST /api/combine/runs/start", () => {
     expectError(await c.post(START, { mode: "daily", theme: "everything", dailyKey: dayOffset(3) }), 400);
     expectError(await c.post(START, { mode: "daily", theme: "everything", dailyKey: dayOffset(-3) }), 400);
     expectError(await c.post(START, { mode: "daily", theme: "everything", dailyKey: "x" }), 400);
+  });
+
+  it("fast is retired: a clear 400, no run made (T-0582)", async () => {
+    const c = guest();
+    const res = await c.post(START, { mode: "fast", theme: "everything" });
+    expectError(res, 400);
+    expect(parseOrThrow("400", FastRetired, res)).toMatchObject({ error: "fast_retired" });
+    expect(StartMode.options).not.toContain("fast");
+    // Nothing was minted for the slot: the player's run list stays empty.
+    expect(expectContract("GET /api/combine/runs/active", await c.get(ACTIVE)).runs).toEqual([]);
   });
 
   it("409 for a daily with no list", async () => {
@@ -239,7 +249,7 @@ describe("POST /api/combine/runs/start", () => {
   // Bug: any theme string makes a run (empty board, nothing to deal) and
   // is stored on the row; it should be refused.
   it.fails("T-0516: start refuses a theme that doesn't exist", async () => {
-    const res = await guest().post(START, { mode: "fast", theme: `contract-nope-${randomUUID().slice(0, 6)}` });
+    const res = await guest().post(START, { mode: "endless", theme: `contract-nope-${randomUUID().slice(0, 6)}` });
     const runId = (res.json as { runId?: string })?.runId;
     if (runId) runIds.add(runId);
     expect([400, 404]).toContain(res.status);
@@ -257,26 +267,26 @@ describe("GET /api/combine/runs/active", () => {
 
   it("lists the owner's runs and nobody else's", async () => {
     const a = guest();
-    const run = await startScored(a, { mode: "fast", theme: "everything" });
+    const run = await startScored(a, { mode: "endless", theme: "everything" });
     const mine = expectContract("GET /api/combine/runs/active", await a.get(ACTIVE));
     const row = mine.runs.find((r) => r.runId === run.runId);
-    expect(row).toMatchObject({ mode: "fast", theme: "everything", dailyKey: null, eventCount: 1 });
+    expect(row).toMatchObject({ mode: "endless", theme: "everything", dailyKey: null, eventCount: 1 });
 
     const b = guest();
-    await start(b, { mode: "fast", theme: "everything" });
+    await start(b, { mode: "endless", theme: "everything" });
     const theirs = expectContract("GET /api/combine/runs/active", await b.get(ACTIVE));
     expect(theirs.runs.map((r) => r.runId)).not.toContain(run.runId);
   });
 
   it("drops and invalidates a run left on an old engine (T-0316, lazy on read)", async () => {
     const c = guest();
-    const run = await start(c, { mode: "fast", theme: "everything" });
+    const run = await start(c, { mode: "endless", theme: "everything" });
     await makeStale(run.runId);
     const list = expectContract("GET /api/combine/runs/active", await c.get(ACTIVE));
     expect(list.runs.map((r) => r.runId)).not.toContain(run.runId);
     expect((await runRow(run.runId)).status).toBe("invalidated");
     // The slot is free again.
-    const next = await start(c, { mode: "fast", theme: "everything" });
+    const next = await start(c, { mode: "endless", theme: "everything" });
     expect(next.resumed).toBe(false);
   });
 });
@@ -299,7 +309,7 @@ describe("runs are their owner's", () => {
   it("another player (signed in or guest) gets 404 and changes nothing", async () => {
     const intruder = await user("runs-intruder");
     const anon = guest();
-    await start(anon, { mode: "fast", theme: "everything" }); // has a player cookie now
+    await start(anon, { mode: "endless", theme: "everything" }); // has a player cookie now
     const before = await runRow(runId);
     for (const c of [intruder, anon]) {
       for (const [path, body] of idRoutes(runId)) expectError(await c.post(path, body), 404);
@@ -326,7 +336,7 @@ describe("runs are their owner's", () => {
 describe("POST /api/combine/runs/[id]/checkpoint", () => {
   it("replays the batch and returns the new state", async () => {
     const c = guest();
-    const run = await start(c, { mode: "fast", theme: "everything" });
+    const run = await start(c, { mode: "endless", theme: "everything" });
     const cp = await checkpoint(c, run.runId, 0, [place(run.state)]);
     expect(cp).toMatchObject({ eventCount: 1, appliedCount: 1, epoch: 1 });
     expect(cp.events.map((e) => e.type)).toContain("placed");
@@ -336,7 +346,7 @@ describe("POST /api/combine/runs/[id]/checkpoint", () => {
 
   it("refuses bad bodies", async () => {
     const c = guest();
-    const { runId } = await start(c, { mode: "fast", theme: "everything" });
+    const { runId } = await start(c, { mode: "endless", theme: "everything" });
     const send = (body: unknown) => c.post(at(runId, "checkpoint"), body);
     expectError(await send("{not json"), 400);
     expectError(await send({ actions: [] }), 400);
@@ -349,7 +359,7 @@ describe("POST /api/combine/runs/[id]/checkpoint", () => {
 
   it("409 with the server's truth when the base count is off", async () => {
     const c = guest();
-    const { runId } = await startScored(c, { mode: "fast", theme: "everything" });
+    const { runId } = await startScored(c, { mode: "endless", theme: "everything" });
     const res = await c.post(at(runId, "checkpoint"), { baseEventCount: 0, actions: [{ type: "hint" }] });
     expectError(res, 409);
     const body = parseOrThrow("409", CheckpointConflict, res);
@@ -358,7 +368,7 @@ describe("POST /api/combine/runs/[id]/checkpoint", () => {
 
   it("409 engineVersionMismatch on a run from an older engine", async () => {
     const c = guest();
-    const run = await startScored(c, { mode: "fast", theme: "everything" });
+    const run = await startScored(c, { mode: "endless", theme: "everything" });
     await makeStale(run.runId);
     const res = await c.post(at(run.runId, "checkpoint"), { baseEventCount: 1, actions: [{ type: "hint" }] });
     expectError(res, 409);
@@ -371,7 +381,7 @@ describe("POST /api/combine/runs/[id]/checkpoint", () => {
 
   it("422 for a debug action from a player", async () => {
     const c = guest();
-    const { runId } = await start(c, { mode: "fast", theme: "everything" });
+    const { runId } = await start(c, { mode: "endless", theme: "everything" });
     const res = await c.post(at(runId, "checkpoint"), { baseEventCount: 0, actions: [{ type: "hint" }, { type: "debug-toggle" }] });
     expectError(res, 422);
     expect(res.json).toMatchObject({ at: 1 });
@@ -383,7 +393,7 @@ describe("POST /api/combine/runs/[id]/checkpoint", () => {
   // gets ~12 refills before it reaches the limit and lands on the margin.
   it("rate limit: refuses past 60 a minute on one run from one visitor", async () => {
     const c = guest();
-    const { runId } = await start(c, { mode: "fast", theme: "everything" });
+    const { runId } = await start(c, { mode: "endless", theme: "everything" });
     const burst = await Promise.all(Array.from({ length: 75 }, () => c.post(at(runId, "checkpoint"), {})));
     const limited = burst.filter((r) => r.status === 429);
     const allowed = burst.filter((r) => r.status !== 429);
@@ -453,7 +463,7 @@ describe("POST /api/combine/runs/[id]/finish", () => {
 
   it("422 when the replay doesn't end the run", async () => {
     const c = guest();
-    const { runId } = await start(c, { mode: "fast", theme: "everything" });
+    const { runId } = await start(c, { mode: "endless", theme: "everything" });
     // A fresh deal can leave the tray with nothing to make, and with helpers
     // in hand that's the "last chance" state, where `finish` is allowed at
     // score 0. Spend the helpers so the run is plainly not over.
@@ -466,7 +476,7 @@ describe("POST /api/combine/runs/[id]/finish", () => {
 
   it("refuses bad bodies", async () => {
     const c = guest();
-    const { runId } = await start(c, { mode: "fast", theme: "everything" });
+    const { runId } = await start(c, { mode: "endless", theme: "everything" });
     const send = (body: unknown) => c.post(at(runId, "finish"), body);
     expectError(await send("{not json"), 400);
     expectError(await send({ actions: [] }), 400);
@@ -477,7 +487,7 @@ describe("POST /api/combine/runs/[id]/finish", () => {
 
   it("409 on a stale base with nothing to replay and nothing to rescue", async () => {
     const c = guest();
-    const { runId } = await startScored(c, { mode: "fast", theme: "everything" });
+    const { runId } = await startScored(c, { mode: "endless", theme: "everything" });
     const res = await c.post(at(runId, "finish"), { baseEventCount: 0, actions: [] });
     expectError(res, 409);
     expect(parseOrThrow("409", FinishConflict, res)).toMatchObject({ error: "event count mismatch", serverEventCount: 1 });
@@ -485,7 +495,7 @@ describe("POST /api/combine/runs/[id]/finish", () => {
 
   it("a stale base with the terminating action still finishes (T-0319)", async () => {
     const c = await user("runs-finish-race");
-    const run = await startScored(c, { mode: "fast", theme: "everything" });
+    const run = await startScored(c, { mode: "endless", theme: "everything" });
     const fin = expectContract(
       "POST /api/combine/runs/[id]/finish",
       await c.post(at(run.runId, "finish"), { baseEventCount: 0, actions: [{ type: "finish" }] }),
@@ -496,7 +506,7 @@ describe("POST /api/combine/runs/[id]/finish", () => {
 
   it("rescue: the stored state is already over, the base is stale (T-0315)", async () => {
     const c = await user("runs-rescue-count");
-    const run = await startOverButActive(c, { mode: "fast", theme: "everything" });
+    const run = await startOverButActive(c, { mode: "endless", theme: "everything" });
     const fin = expectContract(
       "POST /api/combine/runs/[id]/finish",
       await c.post(at(run.runId, "finish"), { baseEventCount: 0, actions: [] }),
@@ -520,7 +530,7 @@ describe("POST /api/combine/runs/[id]/finish", () => {
 
   it("409 engineVersionMismatch when the stale run isn't over", async () => {
     const c = guest();
-    const run = await startScored(c, { mode: "fast", theme: "everything" });
+    const run = await startScored(c, { mode: "endless", theme: "everything" });
     await makeStale(run.runId);
     const res = await c.post(at(run.runId, "finish"), { baseEventCount: 1, actions: [{ type: "finish" }] });
     expectError(res, 409);
@@ -530,7 +540,7 @@ describe("POST /api/combine/runs/[id]/finish", () => {
 
   it("guest: the run ends with no account to bank to", async () => {
     const c = guest();
-    const run = await startScored(c, { mode: "fast", theme: "everything" });
+    const run = await startScored(c, { mode: "endless", theme: "everything" });
     const fin = expectContract(
       "POST /api/combine/runs/[id]/finish",
       await c.post(at(run.runId, "finish"), { baseEventCount: 1, actions: [{ type: "finish" }] }),
@@ -582,7 +592,7 @@ describe("POST /api/combine/runs/[id]/finalize-legacy", () => {
 
   it("an older client's body with no state still banks", async () => {
     const c = await user("runs-legacy-empty");
-    const run = await startScored(c, { mode: "fast", theme: "everything" });
+    const run = await startScored(c, { mode: "endless", theme: "everything" });
     await makeStale(run.runId);
     const res = expectContract("POST /api/combine/runs/[id]/finalize-legacy", await c.post(at(run.runId, "finalize-legacy"), {}));
     expect(res).toMatchObject({ finalized: true, progressWritten: true });
@@ -646,8 +656,8 @@ describe("stale dailies", () => {
     expect(res).toEqual({ ended: true, progressWritten: false });
     expect((await combineStats(c)).totalRuns).toBe(0);
 
-    const fast = await start(c, { mode: "fast", theme: "everything" });
-    expectError(await c.post(at(fast.runId, "finalize-stale"), { action: "discard" }), 400);
+    const endless = await start(c, { mode: "endless", theme: "everything" });
+    expectError(await c.post(at(endless.runId, "finalize-stale"), { action: "discard" }), 400);
   });
 });
 
@@ -660,7 +670,7 @@ describe("POST /api/combine/runs/[id]/move (open to players, T-0586)", () => {
 
   it("works for the run's owner with no dev key and no extra headers", async () => {
     const c = guest();
-    const run = await start(c, { mode: "fast", theme: "everything" });
+    const run = await start(c, { mode: "endless", theme: "everything" });
     expectContract("POST /api/combine/runs/[id]/move", await c.post(at(run.runId, "move"), { seq: 1, action: place(run.state) }));
     expect((await runRow(run.runId)).eventCount).toBe(1);
   });
@@ -682,7 +692,7 @@ describe("POST /api/combine/runs/[id]/move (open to players, T-0586)", () => {
 
   it("applies one move, replays a retry, refuses a seq that isn't next", async () => {
     const c = guest();
-    const run = await start(c, { mode: "fast", theme: "everything" });
+    const run = await start(c, { mode: "endless", theme: "everything" });
     const action = place(run.state);
     const res = await c.post(at(run.runId, "move"), { seq: 1, action }, dev());
     const body = expectContract("POST /api/combine/runs/[id]/move", res);
@@ -700,7 +710,7 @@ describe("POST /api/combine/runs/[id]/move (open to players, T-0586)", () => {
     expectError(await c.post(at(run.runId, "move"), { seq: 5, action: { type: "swap" } }, dev()), 409);
     // Someone else's run is a 404, like every run route.
     const intruder = guest();
-    await start(intruder, { mode: "fast", theme: "everything" });
+    await start(intruder, { mode: "endless", theme: "everything" });
     expectError(await intruder.post(at(run.runId, "move"), { seq: 2, action: { type: "swap" } }, dev()), 404);
   });
 
@@ -717,13 +727,13 @@ describe("POST /api/combine/runs/[id]/move (open to players, T-0586)", () => {
       if (id) expect(body.items[id], `item ${id}`).toBeTruthy();
     }
     const intruder = guest();
-    await start(intruder, { mode: "fast", theme: "everything" });
+    await start(intruder, { mode: "endless", theme: "everything" });
     expectError(await intruder.get(at(run.runId, "move"), undefined, dev()), 404);
   });
 
   it("POST: items carry what the move brought into view; a refused hint sends none", async () => {
     const c = guest();
-    const run = await start(c, { mode: "fast", theme: "everything" });
+    const run = await start(c, { mode: "endless", theme: "everything" });
     const view = expectContract("GET /api/combine/runs/[id]/move", await c.get(at(run.runId, "move"), undefined, dev()));
     const res = await c.post(at(run.runId, "move"), { seq: 1, action: place(run.state) }, dev());
     const body = expectContract("POST /api/combine/runs/[id]/move", res);
@@ -873,7 +883,7 @@ describe("thin view: ?view=thin on start and finish, item and book (T-0557)", ()
 
   it("finish: every state shape is the client view", async () => {
     const c = guest();
-    const run = await startScored(c, { mode: "fast", theme: "everything" });
+    const run = await startScored(c, { mode: "endless", theme: "everything" });
     const res = await c.post(`${at(run.runId, "finish")}?view=thin`, { baseEventCount: run.eventCount, actions: [{ type: "finish" }] });
     const fin = expectContract("POST /api/combine/runs/[id]/finish", res);
     expect(fin).toMatchObject({ ended: true });
@@ -883,7 +893,7 @@ describe("thin view: ?view=thin on start and finish, item and book (T-0557)", ()
     expect(expectContract("POST /api/combine/runs/[id]/finish", again)).toMatchObject({ alreadyEnded: true });
     noSecrets(again);
     // The 409 carries the view too.
-    const other = await startScored(c, { mode: "fast", theme: "everything", restart: true });
+    const other = await startScored(c, { mode: "endless", theme: "everything", restart: true });
     const conflict = await c.post(`${at(other.runId, "finish")}?view=thin`, { baseEventCount: 0, actions: [] });
     expectError(conflict, 409);
     noSecrets(conflict);
@@ -907,7 +917,7 @@ describe("thin view: ?view=thin on start and finish, item and book (T-0557)", ()
     expectError(await c.get(at(run.runId, "item"), undefined, dev()), 400);
     expectError(await c.get(at(run.runId, "item"), { item: "contract-no-such-item" }, dev()), 404);
     const intruder = guest();
-    await start(intruder, { mode: "fast", theme: "everything" });
+    await start(intruder, { mode: "endless", theme: "everything" });
     expectError(await intruder.get(at(run.runId, "item"), { item: tile }, dev()), 404);
   });
 

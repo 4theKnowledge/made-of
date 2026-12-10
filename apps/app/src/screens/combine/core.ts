@@ -14,4 +14,17 @@ export {
   type ShareCatalog,
   type SharePayload,
 } from '../../../../../packages/core/src/combine/share';
+export {
+  DAILY_INTRO_PLAYED,
+  DAILY_INTRO_SCORING,
+  dailyIntroCells,
+  dailyIntroGoal,
+  dailyIntroKicker,
+  dailyPlayedCells,
+  dailyResultLine,
+  recordShareSummary,
+  type DailyIntroRecord,
+  type DailyIntroResult,
+  type IntroCell,
+} from '../../../../../packages/core/src/combine/daily-intro';
 export { groupHistoryByLevel, type HistoryGroup } from '../../../../../packages/core/src/combine/history-groups';

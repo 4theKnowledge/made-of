@@ -148,7 +148,7 @@ describe("Combine daily status", () => {
 
   it("guest: null; bad, closed and future days 400", async () => {
     const res = await guest().get("/api/combine/daily/status", { day: today });
-    expect(expectContract("GET /api/combine/daily/status", res)).toEqual({ finished: null, theme: hostTheme });
+    expect(expectContract("GET /api/combine/daily/status", res)).toEqual({ finished: null, theme: hostTheme, record: null });
     expectError(await guest().get("/api/combine/daily/status", { day: "nope" }), 400);
     expectError(await guest().get("/api/combine/daily/status"), 400);
     expectError(await guest().get("/api/combine/daily/status", { day: dayOffset(-5) }), 400);
@@ -161,19 +161,38 @@ describe("Combine daily status", () => {
     const { id } = await idOf(a);
     await idOf(b);
     const before = await a.get("/api/combine/daily/status", { day: today });
-    expect(expectContract("GET /api/combine/daily/status", before)).toEqual({ finished: false, theme: hostTheme });
+    const empty = { streak: { current: 0, best: 0 }, today: null, yesterday: null };
+    expect(expectContract("GET /api/combine/daily/status", before)).toEqual({ finished: false, theme: hostTheme, record: empty });
 
     await getDb()
       .insert(schema.progress)
-      .values({ id: randomUUID(), userId: id, kind: "combine", ref: "everything", result: { daily: today, turns: 30 } });
+      .values([
+        { id: randomUUID(), userId: id, kind: "combine", ref: "everything", result: { daily: today, turns: 30 } },
+        // Yesterday, core complete: the intro's streak and yesterday line (T-0582).
+        {
+          id: randomUUID(),
+          userId: id,
+          kind: "combine",
+          ref: "everything",
+          result: { daily: dayOffset(-1), turns: 21, manifestFound: 8, manifestSize: 8, bonusFound: 1, bonusSize: 3, score: 50, made: 14, durationMs: 60_000 },
+        },
+      ]);
 
     const after = await a.get("/api/combine/daily/status", { day: today });
-    expect(expectContract("GET /api/combine/daily/status", after)).toEqual({ finished: true, theme: hostTheme });
+    expect(expectContract("GET /api/combine/daily/status", after)).toEqual({
+      finished: true,
+      theme: hostTheme,
+      record: {
+        streak: { current: 1, best: 1 },
+        today: { turns: 30, coreFound: 0, coreSize: 0, bonusFound: 0, bonusSize: 0, score: 0, made: 0, durationMs: null },
+        yesterday: { turns: 21, coreFound: 8, coreSize: 8, bonusFound: 1, bonusSize: 3, score: 50, made: 14, durationMs: 60_000 },
+      },
+    });
     expectNoDailySecrets(after);
 
     // Someone else's finish is not yours.
     const other = await b.get("/api/combine/daily/status", { day: today });
-    expect(expectContract("GET /api/combine/daily/status", other)).toEqual({ finished: false, theme: hostTheme });
+    expect(expectContract("GET /api/combine/daily/status", other)).toEqual({ finished: false, theme: hostTheme, record: empty });
   });
 
   it("rate limit: refuses past 30 a minute from one visitor (search limiter)", async () => {

@@ -18,6 +18,7 @@
  *   - the full shortest path, when the user clicks Give up.
  */
 
+import { dailyNumber } from "@made-of/core/combine/daily-number";
 import type { Snapshot } from "./snapshot";
 import { shortestPath } from "./snapshot";
 import type { Confidence } from "../db/schema";
@@ -103,11 +104,10 @@ export function todayKeyUtc(d = new Date()): string {
   return `${y}-${m}-${day}`;
 }
 
-/** Day number since 2026-10-27 (the prototype's day #1). */
+/** Day number since 2026-10-27 (the prototype's day #1). Combine's daily
+ *  intro numbers its days the same way (T-0582). */
 export function dayNumber(key: string): number {
-  const [y, m, d] = key.split("-").map(Number);
-  const ms = Date.UTC(y, m - 1, d) - Date.UTC(2026, 9, 27);
-  return Math.round(ms / 86_400_000) + 1;
+  return dailyNumber(key);
 }
 
 /**

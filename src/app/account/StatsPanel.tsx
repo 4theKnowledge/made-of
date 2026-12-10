@@ -67,9 +67,8 @@ export function StatsPanel({ stats }: { stats: AccountStats }) {
   const themeEntries = Object.entries(combine.bestByTheme).sort(
     (a, b) => b[1].bestScore - a[1].bestScore,
   );
-  const fastThemeEntries = Object.entries(combine.bestByFastTheme).sort(
-    (a, b) => b[1].bestScore - a[1].bestScore,
-  );
+  // No Fast bests: the mode is retired (T-0582); `bestByFastTheme` still
+  // comes back for old rows but isn't shown.
 
   return (
     <div style={{ display: "grid", gap: 20 }}>
@@ -142,14 +141,6 @@ export function StatsPanel({ stats }: { stats: AccountStats }) {
               label={`Best — ${titleCase(theme)} · before missions`}
               value={best.bestScore.toLocaleString()}
               hint="old scoring, kept for the record"
-            />
-          ))}
-          {fastThemeEntries.map(([theme, best]) => (
-            <Stat
-              key={`fast-${theme}`}
-              label={`Best — ${titleCase(theme)} · Fast`}
-              value={best.bestScore.toLocaleString()}
-              hint={`${best.totalRuns} fast run${best.totalRuns === 1 ? "" : "s"}`}
             />
           ))}
         </div>

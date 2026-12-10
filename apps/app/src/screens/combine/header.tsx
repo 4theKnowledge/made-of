@@ -38,7 +38,7 @@ function Chevron({ color }: { color: string }) {
 function modeLabel(view: CombineView | null, mode: string, inTutorial = false) {
   if (inTutorial || view?.mode === 'tutorial') return 'Tutorial';
   if (mode === 'daily') return view?.daily ? `Daily · ${shortDay(view.daily)}` : 'Daily';
-  return view?.mode === 'fast' || mode === 'fast' ? 'Fast' : 'Endless';
+  return 'Endless';
 }
 
 /** The shown number runs up to a new value (about 400ms), unless motion is reduced. */
@@ -226,7 +226,7 @@ export function runInfo(
     to: 'history',
     image: 'clock.arrow.circlepath',
   });
-  return { title: `${mode === 'fast' ? 'Fast' : 'Endless'} · ${themeName}`, rows };
+  return { title: `Endless · ${themeName}`, rows };
 }
 
 export function ModeTitle({
@@ -260,7 +260,7 @@ export function ModeTitle({
   onTutorial: () => void;
   /** A run-detail row: open the matching sheet. */
   onInfo: (to: InfoTarget) => void;
-  onPick: (mode: 'daily' | 'endless' | 'fast', theme: string) => void;
+  onPick: (mode: 'daily' | 'endless', theme: string) => void;
   /** The web harness: the mode sheet. */
   onSheet: () => void;
   onExitTutorial: () => void;
@@ -289,7 +289,7 @@ export function ModeTitle({
   const score = view ? `. ${scoreA11y(view, best)}` : '';
   const a11y = inTutorial
     ? `Tutorial${score}. Exit the tutorial`
-    : `Theme: ${mode === 'daily' ? `Daily, ${view?.daily ?? ''}` : `${mode === 'fast' ? 'Fast' : 'Endless'}, ${themeName}`}${score}. Change theme`;
+    : `Theme: ${mode === 'daily' ? `Daily, ${view?.daily ?? ''}` : `Endless, ${themeName}`}${score}. Change theme`;
   // In the tutorial the title leaves it, as the web's mode button does.
   if (inTutorial || !NATIVE_MENUS) {
     return (
@@ -301,7 +301,8 @@ export function ModeTitle({
   const on = (yes: boolean) => (yes ? ('on' as const) : ('off' as const));
   // The web's mode sheet (ModeThemePicker): the modes, then the theme
   // (fixed to today's for the daily), then the tutorial.
-  const themeMode = mode === 'fast' ? 'fast' : 'endless';
+  // Fast is retired (T-0582): no Fast row, and themes always pick endless.
+  const themeMode = 'endless';
   const current = themes.find((t) => t.code === theme)?.label ?? themeName;
   // The run's numbers first: read-only rows (disabled, so a tap does nothing).
   // Android's dropdown has no section headers, so its title is a row too.
@@ -328,7 +329,6 @@ export function ModeTitle({
       displayInline: true,
       subactions: [
         { id: `endless:${theme}`, title: 'Endless', image: 'infinity', state: on(mode === 'endless') },
-        { id: `fast:${theme}`, title: 'Fast', image: 'bolt', state: on(mode === 'fast') },
         { id: 'daily:everything', title: 'Daily', image: 'calendar', state: on(mode === 'daily') },
       ],
     },
@@ -358,7 +358,7 @@ export function ModeTitle({
           return;
         }
         const [m, t] = nativeEvent.event.split(':');
-        if (m !== 'daily' && m !== 'endless' && m !== 'fast') return;
+        if (m !== 'daily' && m !== 'endless') return;
         if (m === mode && (m === 'daily' || t === theme)) return;
         onPick(m, t);
       }}
@@ -393,7 +393,7 @@ export function HeaderRight({
   inTutorial: boolean;
   spotMore: boolean;
   canEnd: boolean;
-  /** Endless or Fast, not the daily: Restart current run, as the web's mode sheet offers. */
+  /** Endless, not the daily: Restart current run, as the web's mode sheet offers. */
   canRestart: boolean;
   /** The score a restart would bank (0: nothing to save). */
   restartScore: number;

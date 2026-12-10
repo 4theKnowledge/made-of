@@ -2073,10 +2073,14 @@ a.btn.primary{color:var(--bg)}
 /* Embedded leaderboard trims its outer margins since the sheet already
    frames it. */
 .lb-embed{display:flex;flex-direction:column;gap:8px;width:100%}
-/* Start-daily sheet reuses `.cbresult` typography; no extra styling needed
-   beyond the ResponsiveSheet defaults. The modifier exists so a future
-   layout tweak can find this surface distinctly. */
-.rsheet.cbstartdaily{}
+/* The daily's intro (T-0582): `.cbresult` typography with the Link result
+   sheet's headline (display face, 30px, centred), so the two dailies'
+   cards read alike. Start is the filled `.cbh.on`. */
+.rsheet.cbresult.cbstartdaily .big{font-family:var(--display);font-size:30px;line-height:1.1;letter-spacing:-.01em;text-align:center}
+.rsheet.cbresult.cbstartdaily .sub{text-align:center}
+.rsheet.cbstartdaily .cbnextdaily{text-align:center}
+.cbstartdaily-help{align-self:center;margin:2px 0 0;padding:6px 10px;border:0;background:transparent;color:var(--muted);font:inherit;font-size:13px;text-decoration:underline;text-underline-offset:3px;cursor:pointer}
+.cbstartdaily-help:hover{color:var(--ink)}
 /* T-0244: manifest grid. Shared across the start-daily sheet, the
    JourneySheet's daily branch, and the GameOverCard end summary.
    4 columns at the default (8-item) size; auto-fit so 6 / 10 / 12

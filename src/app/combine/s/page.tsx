@@ -80,7 +80,7 @@ export async function generateMetadata({
 
 function playTarget(card: ShareCard | null): { href: string; label: string } {
   if (card?.mode === "daily") return { href: "/combine?m=daily", label: "Play today’s Daily" };
-  if (card?.mode === "fast") return { href: "/combine?m=fast", label: "Play Fast Combine" };
+  // Old Fast cards still render (T-0582 retired the mode); their CTA is plain Combine.
   return { href: "/combine", label: "Play Combine" };
 }
 

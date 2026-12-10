@@ -36,7 +36,7 @@ export function ScoresSheet({
   season: number;
 }) {
   const f = useFetch(() => (open && signedIn ? api.accountRunHistory() : Promise.resolve(null)), [open, signedIn]);
-  const local = (mode: 'endless' | 'fast') => (season ? Number(deviceStore.get(bestKey(theme, mode, season)) ?? 0) || 0 : 0);
+  const local = (mode: 'endless') => (season ? Number(deviceStore.get(bestKey(theme, mode, season)) ?? 0) || 0 : 0);
   return (
     <Sheet open={open} onClose={onClose} colors={c} label="Your scores" snapPoints={signedIn ? ['half', 'full'] : undefined}>
       <Text variant="kicker">Your scores</Text>
@@ -55,9 +55,6 @@ export function ScoresSheet({
         <View style={{ gap: 6 }}>
           <Text>
             Best · {themeName}: <Text style={{ fontWeight: '700' }}>{local('endless').toLocaleString('en')}</Text>
-          </Text>
-          <Text>
-            Best · {themeName} · Fast: <Text style={{ fontWeight: '700' }}>{local('fast').toLocaleString('en')}</Text>
           </Text>
           <Text variant="muted" style={{ marginTop: 4 }}>
             Sign in to keep your scores.

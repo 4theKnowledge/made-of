@@ -54,12 +54,38 @@ export const CombineDailyLeaderboard = {
   }),
 };
 
+/** One finished daily, as the player's own record shows it (T-0582). */
+export const CombineDailyResult = z.strictObject({
+  /** Turns at core completion, else total turns (what the leaderboard ranks). */
+  turns: NonNegInt,
+  coreFound: NonNegInt,
+  coreSize: NonNegInt,
+  bonusFound: NonNegInt,
+  bonusSize: NonNegInt,
+  score: z.number(),
+  made: NonNegInt,
+  durationMs: NonNegInt.nullable(),
+});
+
 export const CombineDailyStatus = {
   /** The player's local day; must be open somewhere right now. */
   query: z.object({ day: DayKey }),
   /** `finished` is `null` signed out: only the device knows a guest's finish.
    *  `theme` is the daily's host theme, to start the run on (T-0557). */
-  response: z.strictObject({ finished: z.boolean().nullable(), theme: z.string().min(1) }),
+  response: z.strictObject({
+    finished: z.boolean().nullable(),
+    theme: z.string().min(1),
+    /** The daily intro's numbers (T-0582); null signed out. Counts only. */
+    record: z
+      .strictObject({
+        /** Consecutive days with the core list completed, ending `day` or the day before. */
+        streak: z.strictObject({ current: NonNegInt, best: NonNegInt }),
+        today: CombineDailyResult.nullable(),
+        /** The day before `day`. */
+        yesterday: CombineDailyResult.nullable(),
+      })
+      .nullable(),
+  }),
 };
 
 export const ReactionValue = z.union([z.literal(-1), z.literal(0), z.literal(1)]);

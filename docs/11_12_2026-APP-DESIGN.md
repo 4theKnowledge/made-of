@@ -27,6 +27,7 @@ How this relates to other docs:
 | Confirming something destructive or final | **Native alert** (system `Alert`) with the web's wording | A custom confirm sheet |
 | A short list of actions or modes | **Native menu** (`@expo/ui` `MenuView`, SF Symbols on iOS) (C33) | A custom dropdown |
 | Feedback during play (toasts, floats, the first-find card, ✓/✕) | **On the board**, as the web draws it (D21) | A sheet or alert |
+| A connection problem, a rescued run, a load error | **Alert toast** at the top of the game area, over the content (C62) | An inline banner that pushes the layout down |
 | A commitment gate (a daily's start) | **Start card** in place of the whole game area, as Link's (C27, C60) | A swipeable sheet, or a cover that leaves the list strip showing |
 | Long reading (About, Privacy, Terms) | The web page in the **in-app browser** (C21) | A re-implementation |
 
@@ -67,6 +68,8 @@ How this relates to other docs:
 - **Recipes sheet:** "Recipes · N", search over 12 recipes, grouped by ingredient (one-line sticky headers: tile, name, "goes into N"), recipes as a dense grid of partner → result chips; "New to find now" first. Shows what the web's recipe strip shows: recipes makeable now.
 - **Mission row** (D24): full-width mission text with the progress bar to the next level; no level number or lives in it.
 - No tip line outside the tutorial (C32, C6).
+- **Alert toasts** (C62, T-0582): a game screen's alerts (couldn't reach the server, a run banked by an update, a load error) float just under the header, inside the safe area, over the content, and never move the layout. Tap or swipe up to dismiss. They hide after about 6 s (8 s for a rescued-run notice), except one that asks for a pull to retry, which stays until dismissed or the pull; a load error carries a Try again button. VoiceOver hears each (live region plus an announcement). Code: `AlertToast` in `screens/combine/toasts.tsx`.
+- **The board sizes to the space left** (C63): the board area has no minimum height and clips rather than overflows, so anything taller above it (the coach card, a long mission) shrinks the board, never pushes the hold row or tray off the frame. Below 120pt the board isn't drawn.
 - **Pickers** (C40): bottom sheets; option order comes from the engine (not alphabetical).
 - **Menu info rows are enabled and open something** (score → Your scores, level → Journey, lives → How to play, things made → History). iOS greys disabled rows, so use one only when no action fits. On Android the section title is a muted row.
 - **Drags never move the page.** Scrolling and pull-to-refresh pause while a finger is on a tile, a helper is armed or a tile is selected. Move by drag starts at once and lands on the cell under the finger.

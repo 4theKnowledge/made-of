@@ -1,5 +1,5 @@
 import { expect, test } from "@playwright/test";
-import { endRun, madeCount, openCombine, playCombines, scoreValue } from "../helpers/combine";
+import { appears, dismissTutorialNudge, endRun, madeCount, openCombine, playCombines, scoreValue } from "../helpers/combine";
 
 test.describe("Combine as a guest", () => {
   test("endless: combine, score, end the run, share text", async ({ page, context }) => {
@@ -18,11 +18,19 @@ test.describe("Combine as a guest", () => {
     if (text) expect(text).toContain("Combine");
   });
 
-  test("fast: plays and banks", async ({ page }) => {
-    await openCombine(page, "fast");
-    expect(await playCombines(page, 2)).toBeGreaterThanOrEqual(2);
-    await expect.poll(() => scoreValue(page)).toBeGreaterThan(0);
-    await endRun(page);
+  test("fast is retired: ?m=fast lands on endless and the picker offers no Fast (T-0582)", async ({ page }) => {
+    await page.goto("/combine?m=fast&t=everything");
+    await expect(page.getByTestId("combine-score")).toBeVisible();
+    await dismissTutorialNudge(page);
+    // The top "New to Combine?" banner sits over the mode button until waved off.
+    const banner = page.getByRole("button", { name: "Dismiss tutorial nudge" });
+    if (await appears(banner, 5_000)) await banner.click();
+    const modeButton = page.getByRole("button", { name: /^Theme: Endless/ });
+    await expect(modeButton).toBeVisible();
+    await modeButton.click();
+    const modes = page.getByRole("radiogroup", { name: "Mode" });
+    await expect(modes.getByRole("radio", { name: /^Mode: Endless/ })).toBeVisible();
+    await expect(modes.getByRole("radio", { name: /^Mode: Fast/ })).toHaveCount(0);
   });
 
   test("daily: start, play, and a reload resumes the same run", async ({ page }) => {

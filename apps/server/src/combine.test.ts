@@ -257,7 +257,7 @@ describe("POST /api/combine/runs/start", () => {
 
   it("a guest's first start mints the signed cookie, which identifies them after", async () => {
     vi.mocked(createRun).mockImplementation(async (args) => row(args.owner.id) as never);
-    const res = await call("POST", "/api/combine/runs/start", { body: { mode: "fast", theme: "everything" } });
+    const res = await call("POST", "/api/combine/runs/start", { body: { mode: "endless", theme: "everything" } });
     expect(res.status).toBe(200);
     const cookie = res.headers.get("set-cookie") ?? "";
     expect(cookie).toMatch(

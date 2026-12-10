@@ -40,7 +40,7 @@ const CRUMBLE: Step = {
   body: 'A tile nothing can use yet starts a countdown and falls off when it runs out. The fuller the board, the faster it goes. The run ends when the board fills up.',
 };
 
-export function combineHowToPlay(mode: 'endless' | 'daily' | 'fast', missions: boolean): { title: string; steps: Step[] } {
+export function combineHowToPlay(mode: 'endless' | 'daily', missions: boolean): { title: string; steps: Step[] } {
   if (mode === 'daily') {
     return {
       title: 'One puzzle a day, the same for everyone.',
@@ -59,25 +59,6 @@ export function combineHowToPlay(mode: 'endless' | 'daily' | 'fast', missions: b
           glyph: (c) => <GlyphBonus c={c} />,
           title: 'Bonus items are optional',
           body: 'After the list, keep going for the harder bonus row. Bonus items don’t cost you anything and only break ties.',
-        },
-        CRUMBLE,
-        HELPERS,
-      ],
-    };
-  }
-  if (mode === 'fast') {
-    return {
-      title: 'A quick game that’s all about the score.',
-      steps: [
-        {
-          glyph: (c) => <GlyphScore c={c} />,
-          title: 'Every combine scores',
-          body: 'Bigger results score more. Making a finished thing ships it off the board for a bonus.',
-        },
-        {
-          glyph: (c) => <GlyphChain c={c} />,
-          title: 'Chain for more',
-          body: 'When one combine sets off another, the chain multiplies the points.',
         },
         CRUMBLE,
         HELPERS,
@@ -142,7 +123,7 @@ export function HowToSheet({
 }: {
   open: boolean;
   onClose: () => void;
-  mode: 'endless' | 'daily' | 'fast';
+  mode: 'endless' | 'daily';
   missions: boolean;
   themeName: string;
   colors: Palette;
@@ -406,23 +387,6 @@ function GlyphBonus({ c }: { c: Palette }) {
   );
 }
 
-function GlyphChain({ c }: { c: Palette }) {
-  const fuse = useFuse(1600);
-  const ar = <Text style={{ fontFamily: Fonts.bold, fontSize: 12, color: c.ink }}>›</Text>;
-  return (
-    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 4 }}>
-      <MiniTile t="M" c={c} />
-      {ar}
-      <MiniTile t="P" c={c} />
-      {ar}
-      <MiniTile t="C" c={c} />
-      <Animated.View style={[g.x, { borderColor: c.ink, backgroundColor: c.good, boxShadow: `1.5px 1.5px 0 ${c.ink}` }, fuse]}>
-        <Text style={{ fontFamily: Fonts.monoMedium, fontSize: 10, fontWeight: '800', color: c.ink }}>×2</Text>
-      </Animated.View>
-    </View>
-  );
-}
-
 function GlyphTurns({ c }: { c: Palette }) {
   return (
     <View style={[g.box, { borderColor: c.ink, backgroundColor: c.surface, boxShadow: `2px 2px 0 ${c.ink}`, paddingVertical: 6 }]}>
@@ -515,7 +479,6 @@ const g = StyleSheet.create({
   pts: { fontFamily: Fonts.monoMedium, fontSize: 9, fontWeight: '700' },
   tag: { fontFamily: Fonts.monoMedium, fontSize: 7.5, letterSpacing: 0.45 },
   dash: { width: 18, height: 18, borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 2, alignItems: 'center', justifyContent: 'center' },
-  x: { marginLeft: 4, paddingHorizontal: 5, paddingVertical: 2, borderWidth: 1.3, borderRadius: 3 },
   msc: { paddingHorizontal: 10, paddingVertical: 5, borderWidth: 1.5, borderRadius: 3 },
   bd: { width: 46, flexDirection: 'row', flexWrap: 'wrap', gap: 2, padding: 2, borderWidth: 1.3, borderRadius: 2 },
   cell: { width: 18, height: 18, borderWidth: 1.2, borderRadius: 2 },

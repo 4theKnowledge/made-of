@@ -18,7 +18,10 @@ import { apiBase } from '@/lib/api';
 import { apiFetch } from '@/lib/cookies';
 import type { Tier } from '@/constants/theme';
 
-export type RunMode = 'endless' | 'daily' | 'fast';
+import type { DailyIntroRecord } from './core';
+
+/** The modes a run can start in. Fast is retired (T-0582); the server refuses it. */
+export type RunMode = 'endless' | 'daily';
 export type TileSource = 'tray' | 'hold';
 
 /** One item as the board draws it. Never recipes. */
@@ -334,6 +337,8 @@ export interface DailyStatus {
   finished: boolean | null;
   /** The daily's host theme. */
   theme: string;
+  /** The daily intro's streak and results (T-0582); null signed out. Counts only. */
+  record?: DailyIntroRecord | null;
 }
 
 export interface CombineTheme {

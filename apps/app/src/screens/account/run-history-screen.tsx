@@ -14,7 +14,9 @@ import { fmtDay, Grid, PageHead, playCombine, SignedOutNote, Stat } from '@/scre
 
 type Mode = RunHistoryRun['mode'];
 const MODE_LABELS: Record<Mode, string> = { endless: 'Endless', fast: 'Fast', daily: 'Daily' };
-const MODES: readonly (Mode | 'all')[] = ['all', 'endless', 'fast', 'daily'];
+// No Fast chip: the mode is retired (T-0582). Old fast runs still list under
+// All, with their Fast badge, as on the web.
+const MODES: readonly (Mode | 'all')[] = ['all', 'endless', 'daily'];
 const titleCase = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
 /**
@@ -114,14 +116,6 @@ export function Bests({ bests }: { bests: AccountRunHistory['bests'] }) {
         <Stat label="Total score" value={bests.totalScoreEver.toLocaleString()} />
         {bests.byTheme.map((b) => (
           <Stat key={b.theme} label={`Best — ${titleCase(b.theme)}`} value={b.bestScore.toLocaleString()} />
-        ))}
-        {bests.byFastTheme.map((b) => (
-          <Stat
-            key={`fast-${b.theme}`}
-            label={`Best — ${titleCase(b.theme)} · Fast`}
-            value={b.bestScore.toLocaleString()}
-            hint={`${b.totalRuns} fast run${b.totalRuns === 1 ? '' : 's'}`}
-          />
         ))}
       </Grid>
     </Section>

@@ -94,11 +94,11 @@ describe("GET /api/home", () => {
 
   it("a guest's active runs come back as summaries, never seed or state", async () => {
     const c = guest();
-    const run = await startRun(c, { mode: "fast", theme: "everything" });
+    const run = await startRun(c, { mode: "endless", theme: "everything" });
     const res = await c.get("/api/home", { day: today });
     const home = expectContract("GET /api/home", res);
     expect(home.runs).toContainEqual(
-      expect.objectContaining({ runId: run.runId, mode: "fast", theme: "everything", engineVersion: ENGINE_VERSION }),
+      expect.objectContaining({ runId: run.runId, mode: "endless", theme: "everything", engineVersion: ENGINE_VERSION }),
     );
     expect(res.text).not.toMatch(SECRET_KEYS);
   });
@@ -194,12 +194,12 @@ describe("GET /api/leaderboard", () => {
 describe("GET /api/combine/runs/active?view=thin", () => {
   it("summaries only: slot, score, moves and engine; never seed or state", async () => {
     const c = guest();
-    const run = await startRun(c, { mode: "fast", theme: "everything" });
+    const run = await startRun(c, { mode: "endless", theme: "everything" });
     const res = await c.get("/api/combine/runs/active", { view: "thin" });
     const body = expectContract("GET /api/combine/runs/active", res);
     expect(body.runs).toContainEqual({
       runId: run.runId,
-      mode: "fast",
+      mode: "endless",
       theme: "everything",
       dailyKey: null,
       score: expect.any(Number),
@@ -235,7 +235,7 @@ describe("GET /api/combine/runs/active?view=thin", () => {
 describe("run start carries the run's engine (T-0578)", () => {
   it("full and thin, new and resumed", async () => {
     const c = guest();
-    const full = expectContract("POST /api/combine/runs/start", await c.post("/api/combine/runs/start", { mode: "fast", theme: "everything" }));
+    const full = expectContract("POST /api/combine/runs/start", await c.post("/api/combine/runs/start", { mode: "endless", theme: "everything" }));
     expect(full.engineVersion).toBe(ENGINE_VERSION);
     const [row] = await getDb()
       .select({ ownerId: schema.combineRuns.ownerId })
@@ -244,7 +244,7 @@ describe("run start carries the run's engine (T-0578)", () => {
     runOwners.add(row.ownerId);
     const thin = expectContract(
       "POST /api/combine/runs/start",
-      await c.post("/api/combine/runs/start?view=thin", { mode: "fast", theme: "everything" }),
+      await c.post("/api/combine/runs/start?view=thin", { mode: "endless", theme: "everything" }),
     );
     expect(thin).toMatchObject({ runId: full.runId, resumed: true, engineVersion: ENGINE_VERSION });
   });

@@ -71,14 +71,7 @@ export function StatsPanel({ stats }: { stats: AccountStats }) {
               hint="old scoring, kept for the record"
             />
           ))}
-          {byBest(combine.bestByFastTheme).map(([theme, best]) => (
-            <Stat
-              key={`fast-${theme}`}
-              label={`Best — ${titleCase(theme)} · Fast`}
-              value={best.bestScore.toLocaleString()}
-              hint={`${best.totalRuns} fast run${best.totalRuns === 1 ? '' : 's'}`}
-            />
-          ))}
+          {/* No Fast bests: the mode is retired (T-0582). */}
         </Grid>
         <Grid>
           <Stat label="Endless collection" value={String(combine.byScope.endless.total)} hint="shared across endless themes" />

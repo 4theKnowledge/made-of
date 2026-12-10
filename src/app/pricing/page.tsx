@@ -59,7 +59,7 @@ export default async function PricingPage() {
             <ul className="ticks">
               <li>
                 <b>Every Made Of game</b>, free to play and shareable —
-                starting with Combine (endless, fast and the daily
+                starting with Combine (endless and the daily
                 puzzle) and growing from there
               </li>
               <li>

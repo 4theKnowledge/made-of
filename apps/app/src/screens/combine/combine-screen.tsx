@@ -1,6 +1,6 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import { AccessibilityInfo, ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import { AccessibilityInfo, ActivityIndicator, RefreshControl as NativeRefreshControl, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView, RefreshControl, ScrollView } from 'react-native-gesture-handler';
 import { useAnimatedRef, useReducedMotion, useSharedValue } from 'react-native-reanimated';
 import type Animated from 'react-native-reanimated';
@@ -8,7 +8,6 @@ import type Animated from 'react-native-reanimated';
 import { FeedbackSheet, type FeedbackPrefill } from '@/components/feedback-sheet';
 import { NowPlayingHeaderChip, TabBarProbe } from '@/components/now-playing-bar';
 import { SafeArea } from '@/components/safe-area';
-import { Text } from '@/components/text';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { haptic } from '@/lib/haptics';
@@ -18,9 +17,10 @@ import { useFetch } from '@/lib/use-fetch';
 
 import { clog, combineRunApi, type RunMode, type TileSource } from './api';
 import { Board } from './board';
+import { DailyIntroCard } from './daily-intro';
 import { CollectionSheet, ItemDetailSheet } from './detail';
 import { cellCentre, cellSize, type DragShared } from './drag';
-import { ToastStack } from './toasts';
+import { AlertToast, ToastStack } from './toasts';
 import { HeaderRight, ModeTitle } from './header';
 import { FxPill, helperInstruction, HistoryRow, Progress } from './hud';
 import { HowToSheet } from './howto';
@@ -34,13 +34,11 @@ import { SoundHost } from './sound-sheet';
 import {
   CbButton,
   ChoiceSheet,
-  DailyStartPanel,
   HelpersSheet,
   HistorySheet,
   JourneySheet,
   ModeSheet,
   MoreSheet,
-  PlayedPanel,
   ResultSheet,
   Sheet,
   SheetCoach,
@@ -60,7 +58,8 @@ import { useCombineRun, type CombineRun } from './use-combine-run';
  */
 export function CombineScreen() {
   const params = useLocalSearchParams<{ mode?: string; theme?: string }>();
-  const mode: RunMode = params.mode === 'daily' ? 'daily' : params.mode === 'fast' ? 'fast' : 'endless';
+  // `mode=fast` (an old link) opens endless: Fast is retired (T-0582).
+  const mode: RunMode = params.mode === 'daily' ? 'daily' : 'endless';
   const theme = mode === 'daily' ? 'everything' : params.theme || 'everything';
   const signedIn = !!useSession().user;
   /** The guided tutorial replaces the board until it's finished or exited. */
@@ -69,7 +68,7 @@ export function CombineScreen() {
     <>
       <Stack.Screen
         options={{
-          title: mode === 'daily' ? 'Daily Combine' : mode === 'fast' ? 'Fast Combine' : 'Combine',
+          title: mode === 'daily' ? 'Daily Combine' : 'Combine',
           headerTitleAlign: 'center',
           headerRight: () => <NowPlayingHeaderChip exclude="combine" compact />,
         }}
@@ -205,6 +204,10 @@ function Game({
   const [activeReady, setActiveReady] = useState<string | null>(null);
   const signedIn = !!useSession().user;
   const [seen, dismissNudge] = useTutorialSeen(signedIn);
+  /** The daily intro's pull to refresh (T-0582). */
+  const [introPulling, setIntroPulling] = useState(false);
+  /** A load error's toast, waved away (the Try again button stays). */
+  const [hiddenError, setHiddenError] = useState<string | null>(null);
   // A helper mode armed is a tutorial signal (Choose Move / Shore).
   const armed = g.helperMode;
   // The web's phone layout hides the tip line, so the board cues the mode
@@ -277,11 +280,14 @@ function Game({
     <CoachCard step={step} nudge={tut.nudge} done={tut.done} colors={c} onNext={tut.next} onBack={tut.back} onJump={tut.jump} onExit={tut.exit} />
   ) : null;
 
-  const banner = g.banner ? (
-    <Pressable onPress={g.dismissBanner} accessibilityRole="button" accessibilityHint="Dismiss" style={[styles.banner, { borderColor: c.ink, backgroundColor: c.surface }]}>
-      <Text style={{ flex: 1, fontSize: 13, color: c.ink }}>{g.banner}</Text>
-      <Text style={{ color: c.muted, fontSize: 18 }}>×</Text>
-    </Pressable>
+  // Alerts are toasts over the screen (T-0582), never inline: an inline
+  // banner pushed the board and tray down. A load error rides the same toast
+  // with Try again.
+  const loadError = g.phase === 'error' && g.error && g.error !== hiddenError ? g.error : null;
+  const alert = g.banner ? (
+    <AlertToast key={g.banner} text={g.banner} colors={c} onDismiss={g.dismissBanner} />
+  ) : loadError ? (
+    <AlertToast key={loadError} text={loadError} colors={c} onDismiss={() => setHiddenError(loadError)} action={{ label: 'Try again', onPress: g.retry }} />
   ) : null;
 
   // D20: the mode, the game switch and More live in the native header.
@@ -335,30 +341,84 @@ function Game({
     />
   );
 
-  if (g.phase === 'loading' || g.phase === 'error' || g.phase === 'played' || !v) {
+  // The daily's intro (T-0582), before Start and once today is done: the
+  // Link start card's pattern, in place of the whole game (the list strip
+  // and the board stay hidden until Start).
+  const waitingStart = !!v && v.mode === 'daily' && !g.startedAt && !v.over;
+  if (g.phase === 'played' || (g.phase !== 'loading' && g.phase !== 'error' && waitingStart)) {
+    const p = g.played;
+    const played =
+      g.phase !== 'played'
+        ? null
+        : p && p.coreSize
+          ? {
+              turns: p.turns ?? 0,
+              coreFound: p.coreFound ?? 0,
+              coreSize: p.coreSize,
+              bonusFound: p.bonusFound ?? 0,
+              bonusSize: p.bonusSize ?? 0,
+              score: p.score,
+              made: p.made,
+              durationMs: null,
+            }
+          : ('done' as const);
+    const pullIntro = () => {
+      haptic('move');
+      setIntroPulling(true);
+      Promise.resolve()
+        .then(g.refresh)
+        .catch(() => {})
+        .finally(() => setIntroPulling(false));
+    };
     return (
       <View style={[styles.fill, { backgroundColor: c.bg }]}>
         {header}
         <SafeArea>
-          <PullFrame g={g} locked={false}>
-            {() => (
-              <View style={[styles.fill, styles.center]}>
-                {banner}
-                {g.phase === 'played' ? (
-                  <View style={styles.column}>
-                    <PlayedPanel played={g.played} colors={c} onShare={() => void g.share()} onEndless={() => pickMode('endless', 'everything')} />
-                  </View>
-                ) : g.phase === 'error' ? (
-                  <View style={[styles.column, { gap: 12 }]}>
-                    <Text variant="muted">{g.error}</Text>
+          <View style={[styles.column, styles.fill]}>
+            <DailyIntroCard
+              day={g.day}
+              coreSize={v?.manifest?.length ?? 0}
+              record={g.dailyRecord}
+              played={played}
+              colors={c}
+              refreshControl={
+                <NativeRefreshControl refreshing={introPulling} onRefresh={pullIntro} tintColor={c.muted} colors={[c.accent]} progressBackgroundColor={c.surface} />
+              }
+              onStart={() => void g.startDaily()}
+              onNotReady={() => router.back()}
+              onHelp={() => sheets.open('howto')}
+              onShare={() => void g.share()}
+              onEndless={() => pickMode('endless', 'everything')}
+            />
+            {alert}
+          </View>
+        </SafeArea>
+        <HowToSheet open={sheets.sheet === 'howto'} onClose={() => sheets.close('howto')} mode="daily" missions={false} themeName={g.themeName} colors={c} />
+        <TabBarProbe />
+      </View>
+    );
+  }
+
+  if (g.phase === 'loading' || g.phase === 'error' || !v) {
+    return (
+      <View style={[styles.fill, { backgroundColor: c.bg }]}>
+        {header}
+        <SafeArea>
+          <View style={styles.fill}>
+            <PullFrame g={g} locked={false}>
+              {() => (
+                <View style={[styles.fill, styles.center]}>
+                  {g.phase === 'error' ? (
+                    // The message is the toast above; the button stays if it's waved away.
                     <CbButton label="Try again" onPress={g.retry} colors={c} />
-                  </View>
-                ) : (
-                  <ActivityIndicator color={c.ink} />
-                )}
-              </View>
-            )}
-          </PullFrame>
+                  ) : (
+                    <ActivityIndicator color={c.ink} />
+                  )}
+                </View>
+              )}
+            </PullFrame>
+            {alert}
+          </View>
         </SafeArea>
         <TabBarProbe />
       </View>
@@ -367,7 +427,6 @@ function Game({
 
   const helpersLeft =
     v.swaps + v.clears + v.hints + v.mv + v.shore + v.pluck + v.pulls + (v.chapter >= 2 ? 1 : 0) + (v.canUndo ? 1 : 0);
-  const waitingStart = v.mode === 'daily' && !g.startedAt && !v.over;
   const ready = g.aff.ready ?? [];
   const lit = activeReady ? ready.find((r) => r.id === activeReady) ?? null : null;
   const hl = step?.hl ?? null;
@@ -444,10 +503,10 @@ function Game({
           board takes whatever height is left. Hit-testing measures the board and
           hold views themselves, so the tab bar is never a drop target. */}
       <SafeArea>
+        <View style={styles.fill}>
         <PullFrame g={g} locked={dragSource != null || grabbing || g.helperMode != null || g.selected != null}>
           {() => (
             <View style={[styles.column, styles.game]}>
-              {banner}
               {coach}
               <Spot on={spot === 'chapter'} colors={c} radius={6}>
                 <Progress view={v} items={g.items} colors={c} onOpen={() => sheets.open('journey')} />
@@ -467,7 +526,7 @@ function Game({
               <View style={styles.boardArea} onLayout={(e) => setArea({ x: e.nativeEvent.layout.x, y: e.nativeEvent.layout.y, w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
                 {spot === 'board' ? <Spot on colors={c} radius={6} style={styles.cover}>{null}</Spot> : null}
                 {g.fx.chain > 1 ? <FxPill text={`×${g.fx.chain} chain`} colors={c} /> : null}
-                {Math.min(area.w, area.h) >= 160 ? (
+                {Math.min(area.w, area.h) >= BOARD_MIN ? (
                   <Board
                     view={v}
                     items={g.items}
@@ -494,14 +553,8 @@ function Game({
                     }}
                   />
                 ) : null}
-                {waitingStart ? (
-                  // The commitment gate covers the board, so the tray can't be peeked at first.
-                  <ScrollView contentInsetAdjustmentBehavior="never" style={[styles.cover, { backgroundColor: c.bg }]} contentContainerStyle={styles.gate}>
-                    <DailyStartPanel view={v} items={g.items} colors={c} onStart={() => void g.startDaily()} onNotReady={() => router.back()} />
-                  </ScrollView>
-                ) : null}
               </View>
-              {waitingStart ? null : v.over ? (
+              {v.over ? (
                 <View style={styles.overRow}>
                   <CbButton
                     label={g.finishing ? 'Banking…' : g.result ? 'Results' : 'Bank run'}
@@ -550,6 +603,8 @@ function Game({
             </View>
           )}
         </PullFrame>
+        {alert}
+        </View>
       </SafeArea>
       <TabBarProbe />
       <FeedbackSheet
@@ -770,16 +825,21 @@ function Game({
   );
 }
 
+/** The smallest board drawn (pt): below it a 6×6 cell is under ~20pt. */
+const BOARD_MIN = 120;
+
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   center: { alignItems: 'center', justifyContent: 'center', padding: Spacing.four },
   column: { width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center' },
   game: { flex: 1, paddingHorizontal: Spacing.three, paddingTop: Spacing.two, paddingBottom: Spacing.two, gap: Spacing.two },
   // Edge to edge (D20): the board takes the screen's full width.
-  boardArea: { flex: 1, minHeight: 200, alignItems: 'center', justifyContent: 'center', marginHorizontal: -Spacing.three },
+  // It takes the height that's left and the board sizes to it. No minHeight:
+  // a floor here made anything taller above (an inline banner, the coach)
+  // push the hold row and tray past the frame's fixed height, over the board
+  // and the tab bar (T-0582). It clips rather than overflows.
+  boardArea: { flex: 1, minHeight: 0, overflow: 'hidden', alignItems: 'center', justifyContent: 'center', marginHorizontal: -Spacing.three },
   overlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'center' },
   cover: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
-  gate: { flexGrow: 1, justifyContent: 'center', paddingVertical: 8 },
   overRow: { flexDirection: 'row', gap: 8, justifyContent: 'center', paddingVertical: 8 },
-  banner: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1.5, borderRadius: 6, padding: 10 },
 });

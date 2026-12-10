@@ -200,7 +200,7 @@ describe("anonymous accounts, flag on", () => {
   it("adopts a madeof_anon guest: their runs move to the new account and the cookie is cleared", async () => {
     if (!flagOn) return;
     const c = guest();
-    const start = await c.post("/api/combine/runs/start", { mode: "fast", theme: "everything" });
+    const start = await c.post("/api/combine/runs/start", { mode: "endless", theme: "everything" });
     expect(start.status).toBe(200);
     expect(start.headers.getSetCookie().some((l) => l.startsWith("madeof_anon="))).toBe(true);
     const runId = (start.json as { runId: string }).runId;
@@ -229,7 +229,7 @@ describe("anonymous accounts, flag on", () => {
 
     // Play as the anonymous account: a run, a notification choice, and
     // (fixtures) discoveries in both scopes and a finished-run result.
-    const start = await phone.post("/api/combine/runs/start", { mode: "fast", theme: "everything" });
+    const start = await phone.post("/api/combine/runs/start", { mode: "endless", theme: "everything" });
     expect(start.status).toBe(200);
     const runId = (start.json as { runId: string }).runId;
     const prefs = await phone.req("PUT", "/api/account/notifications", {
@@ -280,7 +280,7 @@ describe("anonymous accounts, flag on", () => {
       if (!flagOn) return;
       const phone = guest();
       const anonId = await anonymousPlayer(phone);
-      const start = await phone.post("/api/combine/runs/start", { mode: "fast", theme: "everything" });
+      const start = await phone.post("/api/combine/runs/start", { mode: "endless", theme: "everything" });
       const runId = (start.json as { runId: string }).runId;
       const email = `contract-otp-signup-${randomBytes(4).toString("hex")}@example.test`;
       const code = await requestCode(phone, email, await makeInvite());
@@ -352,7 +352,7 @@ describe("anonymous accounts, flag off", () => {
   it("there is no anonymous sign-in and guests keep the madeof_anon cookie", async () => {
     if (flagOn) return;
     expect((await guest().post(ANON, {}, authHeaders)).status).toBe(404);
-    const start = await guest().post("/api/combine/runs/start", { mode: "fast", theme: "everything" });
+    const start = await guest().post("/api/combine/runs/start", { mode: "endless", theme: "everything" });
     expect(start.headers.getSetCookie().some((l) => l.startsWith("madeof_anon="))).toBe(true);
   });
 });

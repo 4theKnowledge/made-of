@@ -29,7 +29,7 @@ export function ModeGrid({
       eyebrow: "Game",
       title: "Combine",
       blurb:
-        "Drag touching things together to make a third, and watch recipes chain. Endless, fast and daily modes, with a lifetime collection as you go.",
+        "Drag touching things together to make a third, and watch recipes chain. Endless and daily modes, with a lifetime collection as you go.",
       cta: "Play today’s Combine",
       primary: true,
       visual: combineVisual,

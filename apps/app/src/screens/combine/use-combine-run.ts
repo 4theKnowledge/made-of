@@ -25,7 +25,15 @@ import {
   type TutorialSignal,
   type TutorialStep,
 } from './api';
-import { applyDiff, dailyShare, dailySummary, endlessShareText, type DailyShareSummary } from './core';
+import {
+  applyDiff,
+  dailyShare,
+  dailySummary,
+  endlessShareText,
+  recordShareSummary,
+  type DailyIntroRecord,
+  type DailyShareSummary,
+} from './core';
 import { bestKey, cap, dailyKeyFor, missionLabel, missionReward } from './format';
 import { sfx } from './sound';
 import { NO_TOASTS, type Toasts } from './toasts';
@@ -167,6 +175,8 @@ export function useCombineRun({
   const [toasts, setToasts] = useState<Toasts>(NO_TOASTS);
   const [result, setResult] = useState<Result | null>(null);
   const [played, setPlayed] = useState<DailyShareSummary | null>(null);
+  /** The daily intro's streak and results (T-0582); null signed out or unread. */
+  const [dailyRecord, setDailyRecord] = useState<DailyIntroRecord | null>(null);
   const [finishing, setFinishing] = useState(false);
   const [handle, setHandle] = useState<string | null>(null);
   const [themeName, setThemeName] = useState(cap(themeParam));
@@ -245,11 +255,19 @@ export function useCombineRun({
   const say = (text: string) => {
     AccessibilityInfo.announceForAccessibility(text);
   };
-  /** A connection problem the web never has: the banner, until it's dismissed or the next one. */
+  /** A connection problem the web never has: an alert toast over the screen
+   *  (T-0582), announced. It hides itself after a few seconds, except one
+   *  that asks for a pull to retry, which stays until dismissed or retried. */
   const warn = (text: string) => {
     setBanner(text);
     AccessibilityInfo.announceForAccessibility(text);
-    later(6000, () => setBanner((b) => (b === text ? null : b)));
+    if (!/pull down/i.test(text)) later(6000, () => setBanner((b) => (b === text ? null : b)));
+  };
+  /** A notice (a rescued run): the same toast, a little longer, no action. */
+  const notify = (text: string) => {
+    setBanner(text);
+    AccessibilityInfo.announceForAccessibility(text);
+    later(8000, () => setBanner((b) => (b === text ? null : b)));
   };
 
   const name = (id: string | null | undefined) => (id ? cap(itemsRef.current.get(id)?.name ?? 'something') : 'something');
@@ -312,6 +330,7 @@ export function useCombineRun({
         // The daily's host theme comes from the server (the active daily
         // config); a failed status read keeps the default theme.
         const status = await combineRunApi.dailyStatus(day).catch(() => null);
+        setDailyRecord(status?.record ?? null);
         if (status?.theme && status.theme !== t) {
           t = status.theme;
           themeRef.current = t;
@@ -319,7 +338,9 @@ export function useCombineRun({
         }
         const local = restart ? null : readDailyRecord(day);
         if (!restart && (local || status?.finished === true)) {
-          setPlayed(local);
+          // Finished on another device: the server's record shares the same way.
+          const today = status?.record?.today ?? null;
+          setPlayed(local ?? (today ? recordShareSummary(day, today) : null));
           setPhase('played');
           return;
         }
@@ -343,7 +364,9 @@ export function useCombineRun({
       setPhase('ready');
     } catch (e) {
       if (!alive.current) return;
-      setError(loadError(e));
+      const msg = loadError(e);
+      setError(msg);
+      AccessibilityInfo.announceForAccessibility(msg);
       setPhase('error');
     }
   };
@@ -460,7 +483,7 @@ export function useCombineRun({
         () => false,
       );
       if (!alive.current) return;
-      if (ok) setBanner('Your run was banked: the game got an update. Starting a fresh run on the new rules.');
+      if (ok) notify('Your run was banked: the game got an update. Starting a fresh run on the new rules.');
       return void load();
     }
     if (body.error === 'run not active') {
@@ -497,6 +520,8 @@ export function useCombineRun({
    *  or a new run. On the result screen only the rank and best refresh. */
   const refresh = async () => {
     clog('pull to refresh');
+    // A retry clears the alert; it comes back if this one fails too.
+    setBanner(null);
     const p = phaseRef.current;
     if (p === 'loading') return;
     if (p === 'error' || p === 'played') return load();
@@ -1146,7 +1171,7 @@ export function useCombineRun({
           // Not over and on an old engine: bank the last stored state (T-0313).
           await combineRunApi.finalizeLegacy(id).catch(() => null);
           if (!alive.current) return;
-          setBanner('Your run was banked: the game got an update. Starting a fresh run on the new rules.');
+          notify('Your run was banked: the game got an update. Starting a fresh run on the new rules.');
           finishingRef.current = false;
           return void load();
         }
@@ -1156,7 +1181,7 @@ export function useCombineRun({
       }
       if (!alive.current) return;
       clog('finished', r.rescued ? `rescued (${r.rescued})` : r.alreadyEnded ? 'already ended' : 'banked', 'score', r.state.score);
-      if (r.rescued === 'engine-version') setBanner('Your run was banked: the game got an update.');
+      if (r.rescued === 'engine-version') notify('Your run was banked: the game got an update.');
       const final = r.state;
       const key = bestKey(final.theme, final.mode, season.current);
       const before = Math.max(best, Number(deviceStore.get(key) ?? 0) || 0);
@@ -1290,6 +1315,7 @@ export function useCombineRun({
     dismissToast: (k: keyof Toasts) => setToasts((x) => ({ ...x, [k]: null })),
     result,
     played,
+    dailyRecord,
     finishing,
     handle,
     themeName,

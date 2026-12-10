@@ -403,7 +403,7 @@ export function DailyAdmin({
         <div style={{ display: "grid", gap: 10, maxWidth: 560 }}>
           <Field
             label="Daily theme"
-            hint="Whose recipes power the daily board. Endless and Fast are unaffected. Players mid-run keep today's daily until their local midnight."
+            hint="Whose recipes power the daily board. Endless is unaffected. Players mid-run keep today's daily until their local midnight."
           >
             <select value={themeCode} onChange={(e) => setThemeCode(e.target.value)} style={input}>
               {themes.map((t) => (

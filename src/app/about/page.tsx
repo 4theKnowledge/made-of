@@ -189,7 +189,7 @@ export default async function AboutPage() {
             <h3>Combine</h3>
             <p>
               Drag two touching things together to make a third, and watch
-              recipes chain. Endless, fast and daily modes, with a lifetime
+              recipes chain. Endless and daily modes, with a lifetime
               collection as you go.
             </p>
             <Link

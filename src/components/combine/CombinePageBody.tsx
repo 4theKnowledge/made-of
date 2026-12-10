@@ -31,7 +31,7 @@ interface Props {
   /** Theme code from ?t=. When unset / unpublished / empty, falls back to
    *  the default theme so the page always renders a valid board. */
   theme?: string;
-  /** Mode from ?m=: "fast", "tutorial" or "daily" (T-0427, opens today's
+  /** Mode from ?m=: "tutorial" or "daily" (T-0427, opens today's
    *  daily). Other values fall through to the default resume logic. */
   mode?: string;
 }
@@ -168,14 +168,9 @@ export async function CombinePageBody({ theme: themeParam, mode: modeParam }: Pr
     currentUserHandle = row?.handle ?? null;
   }
 
+  // ?m=fast is ignored: Fast mode is retired (T-0582).
   const initialMode =
-    modeParam === "fast"
-      ? "fast"
-      : modeParam === "tutorial"
-        ? "tutorial"
-        : modeParam === "daily"
-          ? "daily"
-          : undefined;
+    modeParam === "tutorial" ? "tutorial" : modeParam === "daily" ? "daily" : undefined;
 
   return (
     <main className="wrap wrap-combine">

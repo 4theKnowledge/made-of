@@ -5,11 +5,12 @@ import { limiters, visitorKey, withRateLimit } from "@/api/rate-limit";
 import { isOpenDay } from "@made-of/core/combine/daily-window";
 import { getActiveDaily } from "@/combine/daily-config-db";
 import { DEFAULT_THEME } from "@made-of/core/combine/types";
+import { computeCombineDailyRecord, type CombineDailyRow } from "@/lib/stats/combine-daily";
 
 /**
  * Has the signed-in player finished a day's daily? (T-0446)
  *
- * GET /api/combine/daily/status?day=YYYY-MM-DD → { finished: boolean | null, theme }
+ * GET /api/combine/daily/status?day=YYYY-MM-DD → { finished: boolean | null, theme, record }
  *
  * `theme` is the daily's host theme (the active daily config, else the
  * default theme), so a client can start the daily on it (T-0557).
@@ -19,6 +20,10 @@ import { DEFAULT_THEME } from "@made-of/core/combine/types";
  * in-app "daily not played" dot uses this to clear itself when the daily
  * was finished on another device. Signed-out visitors get `null`: their
  * finishes aren't stored server-side, so only their device knows.
+ *
+ * `record` (T-0582, the daily intro): the signed-in player's streak and
+ * their results for `day` and the day before, counts only (never the
+ * day's items). `null` signed out.
  */
 export async function GET(req: Request) {
   return withRateLimit(req, limiters.search, visitorKey(req), () => status(req)) as Promise<Response>;
@@ -33,12 +38,14 @@ async function status(req: Request): Promise<Response> {
   const theme = (await getActiveDaily())?.themeCode ?? DEFAULT_THEME;
   const session = await requestSession(req);
   const userId = (session?.user as { id?: string } | undefined)?.id;
-  if (!userId) return Response.json({ finished: null, theme }, { headers });
+  if (!userId) return Response.json({ finished: null, theme, record: null }, { headers });
   const p = schema.progress;
-  const rows = await getDb()
-    .select({ one: sql<number>`1` })
+  // Every daily the player has finished: one small row per day, so the
+  // streak can be counted here (the same rows the leaderboard reads).
+  const rows = (await getDb()
+    .select({ result: p.result })
     .from(p)
-    .where(and(eq(p.userId, userId), eq(p.kind, "combine"), sql`${p.result}->>'daily' = ${day}`))
-    .limit(1);
-  return Response.json({ finished: rows.length > 0, theme }, { headers });
+    .where(and(eq(p.userId, userId), eq(p.kind, "combine"), sql`${p.result}->>'daily' is not null`))) as CombineDailyRow[];
+  const finished = rows.some((r) => r.result.daily === day);
+  return Response.json({ finished, theme, record: computeCombineDailyRecord(rows, day) }, { headers });
 }

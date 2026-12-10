@@ -90,8 +90,6 @@ import {
   type MasteryInfo,
 } from "@/components/combine/board-parts/types";
 import { vibrate } from "@/components/combine/board-parts/util";
-import { ManifestGrid } from "@/components/combine/board-parts/ManifestGrid";
-import { NextDailyCountdown } from "@/components/combine/board-parts/NextDailyCountdown";
 import {
   OnboardingDemo,
 } from "@/components/combine/board-parts/onboarding";
@@ -116,6 +114,7 @@ import { DetailCard } from "@/components/combine/board-parts/overlays/DetailCard
 import { ShoredTileSheet } from "@/components/combine/board-parts/overlays/ShoredTileSheet";
 import { StaleDailyPromptSheet } from "@/components/combine/board-parts/overlays/StaleDailyPromptSheet";
 import { GameOverCard } from "@/components/combine/board-parts/overlays/GameOverCard";
+import { DailyIntro } from "@/components/combine/board-parts/overlays/DailyIntro";
 import { DebugPanel } from "@/components/combine/board-parts/overlays/DebugPanel";
 
 import { SoundMenu } from "@/components/combine/board-parts/overlays/SoundMenu";
@@ -188,9 +187,9 @@ interface Props {
    *  historical "everything" theme when unset. CombineBoard renders one
    *  theme at a time; switching themes reloads the page. */
   activeTheme?: string;
-  /** Initial mode — comes from ?m= on /combine. Only "fast" is honoured;
-   *  other values are ignored and the normal resume logic runs. Lets a
-   *  theme-switch nav land directly in the right mode. */
+  /** Initial mode — comes from ?m= on /combine ("tutorial" or "daily");
+   *  other values (including the retired "fast", T-0582) are ignored and
+   *  the normal resume logic runs. */
   initialMode?: Mode;
   /** True when ?t= was present and resolved to a published theme. Signals
    *  that the player explicitly asked for this theme (via the theme-menu
@@ -520,9 +519,10 @@ export function CombineBoard({
       );
       return;
     }
-    // Resume priority on plain /combine:
-    //   1. If ?m=fast was set in the URL, prefer a fast run (resume save
-    //      if any, else start fresh). Lets theme-switch nav land in fast.
+    // Resume priority on plain /combine (fast mode is retired, T-0582: a
+    // leftover fast save or lastMode="fast" pointer is ignored, never
+    // resumed, since the server no longer starts fast runs):
+    //   1. ?m=tutorial deep-links into the tutorial.
     //   2. If ?t= resolved to a published theme (themeFromUrl), the player
     //      explicitly picked that theme in endless via the theme menu —
     //      resume its endless save or start fresh. Must beat the lastMode
@@ -533,17 +533,8 @@ export function CombineBoard({
     //      Prevents a stale fast save from hijacking a player who moved
     //      on to endless or daily.
     //   4. Fallback priority for first-ever visits / pre-pointer players:
-    //      fast → endless → today's daily.
+    //      endless → today's daily.
     //   5. Fall through to the deterministic fresh endless in `initial`.
-    if (initialMode === "fast") {
-      const fastSave = loadGame(fastBundles[activeTheme], { daily: null, mode: "fast" });
-      if (fastSave) {
-        setState(hydrateGame(fastSave));
-      } else {
-        setState(newGame(activeTheme, fastBundles[activeTheme], { mode: "fast", size: 6 }).state);
-      }
-      return;
-    }
     if (initialMode === "tutorial") {
       // Deep-link into the tutorial: lesson 1 on the fixed tutorial
       // bundle. Never resumed (tutorial runs aren't persisted). Exiting
@@ -580,24 +571,12 @@ export function CombineBoard({
         return;
       }
     }
-    if (lastMode === "fast") {
-      const fastSave = loadGame(fastBundles[activeTheme], { daily: null, mode: "fast" });
-      if (fastSave) {
-        setState(hydrateGame(fastSave));
-        return;
-      }
-    }
     if (lastMode === "endless") {
       const endlessSave = loadGame(bundles[activeTheme], { daily: null });
       if (endlessSave) {
         setState(hydrateGame(endlessSave));
         return;
       }
-    }
-    const fastSave = loadGame(fastBundles[activeTheme], { daily: null, mode: "fast" });
-    if (fastSave) {
-      setState(hydrateGame(fastSave));
-      return;
     }
     const endlessSave = loadGame(bundles[activeTheme], { daily: null });
     if (endlessSave) {
@@ -620,7 +599,7 @@ export function CombineBoard({
             }).state,
       );
     }
-  }, [activeTheme, initialMode, themeFromUrl, dailyHostTheme, bundles, dailyBundles, fastBundles, dailies, dailyEnabled, run.ready, admin]);
+  }, [activeTheme, initialMode, themeFromUrl, dailyHostTheme, bundles, dailyBundles, dailies, dailyEnabled, run.ready, admin]);
 
   // T-0333: prior-day daily run recovery. A one-shot probe asks the
   // server for an owner's most-recent abandoned daily (dailyKey < today).
@@ -1946,7 +1925,7 @@ export function CombineBoard({
 
   // Player tapped "Not ready" on the Start-daily sheet — back out
   // without starting the clock. Mirrors the mount-time fallback
-  // ladder (fast → endless → fresh endless for activeTheme) rather
+  // ladder (endless → fresh endless for activeTheme) rather
   // than restoring a snapshot, because the prior state could be a
   // stale previous-day daily that we never want to walk the player
   // back onto.
@@ -1960,12 +1939,6 @@ export function CombineBoard({
     // take the resume branch (clock-running, no gate) instead of the
     // fresh-daily branch that shows the gate again.
     clearDailySave();
-    const fastSave = loadGame(fastBundles[activeTheme], { daily: null, mode: "fast" });
-    if (fastSave) {
-      setState(hydrateGame(fastSave));
-      resetTransient();
-      return;
-    }
     const endlessSave = loadGame(bundles[activeTheme], { daily: null });
     if (endlessSave) {
       setState(hydrateGame(endlessSave));
@@ -1981,7 +1954,7 @@ export function CombineBoard({
       }).state,
     );
     resetTransient();
-  }, [dailyStartPending, activeTheme, bundles, fastBundles, resetTransient, endlessStarterPool, endlessLifetime]);
+  }, [dailyStartPending, activeTheme, bundles, resetTransient, endlessStarterPool, endlessLifetime]);
 
   // Admin "Replay daily" — restart today's daily server-side with
   // restart:true and reset the local engine to a fresh daily state. Not
@@ -3154,7 +3127,8 @@ export function CombineBoard({
               <ChapterBar state={state} bundle={bundle} onAges={() => setAgesOpen(true)} />
             )}
           </>
-        ) : (
+        ) : dailyStartPending ? null : (
+          // Hidden behind the daily's intro: the strip would show the list.
           <ChapterBar
             state={state}
             bundle={bundle}
@@ -3315,70 +3289,17 @@ export function CombineBoard({
           />
         )}
         {dailyStartPending && state.daily && !state.over && (
-          <ResponsiveSheet
-            open
-            // Commitment gate: scrim click + Escape are disabled so a
-            // stray tap can't skip the player past the manifest preview
-            // (and silently start their clock). The only way forward is
-            // the Start button below. The board behind the scrim is
-            // covered by the shimmer skeleton (see `loaded` gate below)
-            // so the player can't peek at the tray before committing.
-            onDismiss={confirmStartDaily}
-            dismissOnScrim={false}
-            ariaLabel="Start today's daily"
-            className="cbresult cbstartdaily"
-          >
-            <span className="k">Daily · {state.daily}</span>
-            {state.manifest && state.manifest.length > 0 ? (
-              <>
-                <b className="big">Find these {state.manifest.length}</b>
-                <span className="sub">
-                  Tap Start when you&apos;re ready.
-                </span>
-                <ManifestGrid
-                  manifest={state.manifest}
-                  manifestFound={[]}
-                  bundle={bundle}
-                />
-                {state.bonus && state.bonus.length > 0 && (
-                  <>
-                    <p className="cbmanifest-label">
-                      Bonus · optional, harder, just for the stars
-                    </p>
-                    <ManifestGrid
-                      manifest={state.bonus}
-                      manifestFound={[]}
-                      bundle={bundle}
-                      variant="bonus"
-                    />
-                  </>
-                )}
-              </>
-            ) : (
-              <>
-                <b className="big">Ready?</b>
-                <span className="sub">Tap Start when you&apos;re ready.</span>
-              </>
-            )}
-            <NextDailyCountdown />
-
-            <ButtonGroup>
-              <button
-                type="button"
-                className="cbh"
-                onClick={cancelStartDaily}
-              >
-                Not ready
-              </button>
-              <button
-                type="button"
-                className="cbh"
-                onClick={confirmStartDaily}
-              >
-                Start
-              </button>
-            </ButtonGroup>
-          </ResponsiveSheet>
+          // The daily's intro (T-0582): number, goal, scoring, streak, then
+          // Start. Counts only; the list shows on the board after Start.
+          <DailyIntro
+            day={state.daily}
+            coreSize={state.manifest?.length ?? 0}
+            signedIn={signedIn}
+            onStart={confirmStartDaily}
+            onNotReady={cancelStartDaily}
+            onShare={(payload) => void shareText(payload)}
+            onHelp={() => setHelpOpen(true)}
+          />
         )}
         {state.over && overCardOpen && (
           <GameOverCard
@@ -3766,7 +3687,7 @@ export function CombineBoard({
           open={helpOpen}
           onClose={() => setHelpOpen(false)}
           gameLabel={`Combine · ${bundle.theme.name}`}
-          {...combineHowToPlay(state.mode === "tutorial" ? "endless" : state.mode, state.missions != null)}
+          {...combineHowToPlay(state.mode === "daily" ? "daily" : "endless", state.missions != null)}
         />
         {onboardOpen && (
           <OnboardingDemo onDismiss={() => setOnboardOpen(false)} />

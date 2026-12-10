@@ -345,7 +345,7 @@ export const LESSONS: readonly Lesson[] = [
         next: "Next",
       },
       {
-        tip: "The daily has its own collection, so everyone starts even. Fast games add to neither.",
+        tip: "The daily has its own collection, so everyone starts even.",
         next: "Next lesson",
       },
     ],

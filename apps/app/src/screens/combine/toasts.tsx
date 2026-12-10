@@ -1,6 +1,8 @@
 import { useEffect } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, { useAnimatedStyle, useSharedValue, withSequence, withSpring, withTiming } from 'react-native-reanimated';
+import { scheduleOnRN } from 'react-native-worklets';
 
 import { Text } from '@/components/text';
 import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
@@ -279,7 +281,78 @@ export function ToastStack({
   );
 }
 
+/**
+ * An alert toast (T-0582): connection problems, a rescued run, a load
+ * error. It floats at the top of the game area, just under the header, over
+ * the content, so it never moves the board. Tap or swipe it up to dismiss;
+ * the controller hides it after a few seconds unless it asks for a retry.
+ * VoiceOver hears it (live region; the controller also announces it). An
+ * optional action button (a load error's "Try again") sits at its end.
+ */
+export function AlertToast({
+  text,
+  colors: c,
+  onDismiss,
+  action,
+}: {
+  text: string;
+  colors: Palette;
+  onDismiss: () => void;
+  action?: { label: string; onPress: () => void };
+}) {
+  const drop = useDropIn();
+  const y = useSharedValue(0);
+  const pan = usePanGesture({
+    minDistance: 6,
+    onUpdate: (e) => {
+      'worklet';
+      y.set(Math.min(0, e.translationY));
+    },
+    onDeactivate: (e) => {
+      'worklet';
+      if (e.translationY < -24 || e.velocityY < -500) scheduleOnRN(onDismiss);
+      else y.set(withTiming(0, { duration: 150 }));
+    },
+  });
+  const follow = useAnimatedStyle(() => ({ transform: [{ translateY: y.get() }], opacity: 1 + y.get() / 80 }));
+  return (
+    <View pointerEvents="box-none" style={styles.alertHost}>
+      <GestureDetector gesture={pan}>
+        <Animated.View style={[drop, follow, styles.alertWrap]}>
+          <View style={[styles.alert, { borderColor: c.ink, backgroundColor: c.surface }]} accessibilityLiveRegion="polite" testID="combine-alert">
+            <Pressable
+              onPress={onDismiss}
+              accessibilityRole="button"
+              accessibilityLabel={text}
+              accessibilityHint="Dismisses"
+              style={styles.alertBody}>
+              <Text style={{ flex: 1, fontSize: 13, lineHeight: 18, color: c.ink }}>{text}</Text>
+              {action ? null : <Text style={{ color: c.muted, fontSize: 18, lineHeight: 18 }}>×</Text>}
+            </Pressable>
+            {action ? (
+              <Pressable
+                onPress={action.onPress}
+                accessibilityRole="button"
+                hitSlop={6}
+                style={({ pressed }) => [styles.alertAction, { borderColor: c.ink, backgroundColor: pressed ? c.soft : c.bg }]}>
+                <Text style={{ fontFamily: Fonts.bold, fontSize: 13, color: c.ink }}>{action.label}</Text>
+              </Pressable>
+            ) : null}
+          </View>
+        </Animated.View>
+      </GestureDetector>
+    </View>
+  );
+}
+
 const styles = StyleSheet.create({
+  // Over the game area's top edge (the header sits above it), above sheets'
+  // content but under the toasts' column.
+  alertHost: { position: 'absolute', top: 0, left: 0, right: 0, alignItems: 'center', paddingTop: 8, paddingHorizontal: 12, zIndex: 70 },
+  alertWrap: { width: '100%', maxWidth: 460 },
+  alert: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1.5, borderRadius: 6, paddingRight: 10, boxShadow: `3px 3px 0 ${TileInk}` },
+  alertBody: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 10, paddingLeft: 12, minHeight: 44 },
+  alertAction: { minHeight: 36, paddingHorizontal: 12, borderWidth: 1.5, borderRadius: 5, alignItems: 'center', justifyContent: 'center' },
   host: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, alignItems: 'center', justifyContent: 'center', zIndex: 60 },
   col: { width: '100%', maxWidth: 460, maxHeight: '50%', flexGrow: 0 },
   colInner: { gap: 8, paddingTop: 5, paddingRight: 10, paddingBottom: 10, paddingLeft: 12 },

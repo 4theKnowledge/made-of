@@ -111,14 +111,7 @@ function BestsCard({ bests }: { bests: RunHistoryView["bests"] }) {
             value={best.bestScore.toLocaleString()}
           />
         ))}
-        {bests.byFastTheme.map(({ theme, ...best }) => (
-          <Stat
-            key={`fast-${theme}`}
-            label={`Best — ${titleCase(theme)} · Fast`}
-            value={best.bestScore.toLocaleString()}
-            hint={`${best.totalRuns} fast run${best.totalRuns === 1 ? "" : "s"}`}
-          />
-        ))}
+        {/* No Fast bests: the mode is retired (T-0582); the rows stay in the DB. */}
       </div>
     </section>
   );

@@ -9,8 +9,8 @@ import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
 import { useSetting, useSettings } from '@/lib/settings';
 
 import type { CatalogItem, CombineTheme, CombineView } from './api';
-import { groupHistoryByLevel, type DailyShareSummary } from './core';
-import { cap, formatDuration, missionLabel, missionReward, shortDay, START_LIVES, turnsLeft, WIPE_UNLOCK_CHAPTER } from './format';
+import { groupHistoryByLevel } from './core';
+import { cap, formatDuration, missionLabel, missionReward, START_LIVES, turnsLeft, WIPE_UNLOCK_CHAPTER } from './format';
 import { Lives } from './hud';
 import { ManifestGrid, ManifestTile, ManifestTiles, NextDailyCountdown } from './manifest';
 import { openSoundSheet } from './sound';
@@ -213,7 +213,7 @@ export function ModeSheet({
   themes: CombineTheme[];
   current: { mode: string; theme: string };
   colors: Palette;
-  onPick: (mode: 'daily' | 'endless' | 'fast', theme: string) => void;
+  onPick: (mode: 'daily' | 'endless', theme: string) => void;
 }) {
   const row = (key: string, title: string, detail: string, on: boolean, pick: () => void) => (
     <Pressable
@@ -251,12 +251,7 @@ export function ModeSheet({
           () => onPick('endless', t.code),
         ),
       )}
-      <Text variant="kicker" style={{ marginTop: 6 }}>
-        Fast
-      </Text>
-      {themes.map((t) =>
-        row(`fast:${t.code}`, `${t.label} · Fast`, 'Score-only, 2-part recipes', current.mode === 'fast' && current.theme === t.code, () => onPick('fast', t.code)),
-      )}
+      {/* No Fast section: the mode is retired (T-0582). */}
     </Sheet>
   );
 }
@@ -717,44 +712,6 @@ export function ChoiceSheet({
   );
 }
 
-/** The daily's commitment gate: the list first, the clock starts on Start. */
-export function DailyStartPanel({
-  view,
-  items,
-  colors,
-  onStart,
-  onNotReady,
-}: {
-  view: CombineView;
-  items: ReadonlyMap<string, CatalogItem>;
-  colors: Palette;
-  onStart: () => void;
-  onNotReady: () => void;
-}) {
-  const m = view.manifest ?? [];
-  // The web's start-daily sheet, same order and copy; here it covers the
-  // board in place (it's a commitment gate, so nothing swipes it away).
-  return (
-    <View style={styles.gatePanel} accessibilityViewIsModal testID="combine-daily-start">
-      <Text style={[styles.resK, { color: colors.ink }]}>Daily · {view.daily ?? ''}</Text>
-      <Text style={[styles.resBig, { color: colors.ink }]}>{m.length ? `Find these ${m.length}` : 'Ready?'}</Text>
-      <Text style={[styles.resSub, { color: colors.muted }]}>Tap Start when you’re ready.</Text>
-      {m.length ? <ManifestGrid ids={m} found={[]} items={items} colors={colors} /> : null}
-      {view.bonus && view.bonus.length > 0 ? (
-        <>
-          <Text style={[styles.manifestLabel, { color: colors.muted }]}>Bonus · optional, harder, just for the stars</Text>
-          <ManifestGrid ids={view.bonus} found={[]} items={items} colors={colors} bonus />
-        </>
-      ) : null}
-      <NextDailyCountdown colors={colors} />
-      <View style={styles.equalButtons}>
-        <CbButton label="Not ready" onPress={onNotReady} colors={colors} style={styles.flex1} />
-        <CbButton label="Start" onPress={onStart} colors={colors} style={styles.flex1} testID="combine-daily-go" />
-      </View>
-    </View>
-  );
-}
-
 /** The end-of-run card (the web's GameOverCard), as a sheet. */
 export function ResultSheet({
   open,
@@ -925,38 +882,6 @@ export function ResultSheet({
   );
 }
 
-/** Today's daily, already played on this device or account. */
-export function PlayedPanel({
-  played,
-  colors,
-  onShare,
-  onEndless,
-}: {
-  played: DailyShareSummary | null;
-  colors: Palette;
-  onShare: () => void;
-  onEndless: () => void;
-}) {
-  return (
-    <View style={[styles.panel, { borderColor: colors.ink, backgroundColor: colors.surface }]} testID="combine-played">
-      <Text variant="kicker">Daily · {played ? shortDay(played.key) : 'today'}</Text>
-      <Text variant="heading">You’ve played today’s daily</Text>
-      {played ? (
-        <Text variant="muted">
-          {played.coreSize ? `${played.coreFound} / ${played.coreSize} found in ${played.turns} turns.` : `${played.score} points.`} A new one opens at
-          midnight.
-        </Text>
-      ) : (
-        <Text variant="muted">A new one opens at midnight.</Text>
-      )}
-      <View style={styles.buttons}>
-        {played ? <CbButton label="Share" onPress={onShare} colors={colors} /> : null}
-        <CbButton label="Play endless" primary onPress={onEndless} colors={colors} />
-      </View>
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   sheet: { padding: 20, paddingBottom: 32, gap: 10 },
   fill: { flex: 1 },
@@ -1000,11 +925,9 @@ const styles = StyleSheet.create({
   menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1.5, borderRadius: 6, paddingVertical: 10, paddingHorizontal: 8 },
   menuIcon: { width: 32, height: 32, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
   menuSep: { height: 1.5, marginVertical: 2 },
-  gatePanel: { alignItems: 'center', gap: 12, paddingHorizontal: 4, paddingVertical: 12 },
   resK: { fontFamily: Fonts.monoMedium, fontSize: 11, letterSpacing: 0.9, textTransform: 'uppercase', textAlign: 'center' },
   resBig: { fontFamily: Fonts.monoMedium, fontSize: 52, lineHeight: 54, textAlign: 'center' },
   resSub: { fontSize: 13.5, textAlign: 'center' },
-  manifestLabel: { fontFamily: Fonts.mono, fontSize: 11, letterSpacing: 0.45, textTransform: 'uppercase', textAlign: 'center', marginTop: 4 },
   equalButtons: { flexDirection: 'row', gap: 8, alignSelf: 'stretch' },
   flex1: { flex: 1 },
   seg: { flexDirection: 'row', borderWidth: 1.5, borderRadius: 4, overflow: 'hidden' },
@@ -1056,7 +979,6 @@ const styles = StyleSheet.create({
   op: { fontFamily: Fonts.monoMedium, fontSize: 13, fontWeight: '700' },
   chip: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingVertical: 3, paddingHorizontal: 6, borderWidth: 1.5, borderColor: TileInk, borderRadius: 3, minHeight: 28 },
   chipName: { fontFamily: Fonts.bold, fontSize: 11.5, color: TileInk },
-  panel: { borderWidth: 1.5, borderRadius: 8, padding: 16, gap: 10, boxShadow: `3px 3px 0 ${TileInk}` },
   choice: { alignItems: 'center', gap: 4, padding: 6, borderWidth: 1, borderRadius: 6, width: 92 },
   foundChip: { flexDirection: 'row', alignItems: 'center', gap: 3, borderWidth: 1.5, borderRadius: 3, paddingVertical: 2, paddingLeft: 3, paddingRight: 7 },
 });
