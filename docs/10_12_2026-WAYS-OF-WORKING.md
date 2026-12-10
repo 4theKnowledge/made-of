@@ -109,6 +109,12 @@ Every new route, before it lands:
 - **Stealth mode:** if a signed-out visitor must reach the route during the
   private beta (link previews, health checks, email assets), add it to
   `STEALTH_PUBLIC_PREFIXES` in `src/middleware.ts`. Otherwise leave it gated.
+- **Contract:** add the route to `src/contract/` (request and response
+  schemas, auth, limiter) and a test in `src/contract/__tests__/`, in the
+  same change. `npm test` fails on a player-facing route with no contract
+  entry; `just contract` checks the responses against it. Changing a
+  response shape means changing the contract on purpose: the native app
+  will rely on it. (T-0498.)
 
 ## Registries: when you add X, also update Y
 

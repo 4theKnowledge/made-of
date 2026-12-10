@@ -113,6 +113,13 @@ e2e *args:
     npx playwright install chromium
     npx playwright test "$@"
 
+# Needs the compose stack (`just up`). Runs inside the app container, where the deps,
+# DATABASE_URL and DEV_LOGIN_KEY live. Extra args go to vitest, e.g. `just contract link`.
+# API contract tests (src/contract) over HTTP against the running app
+[group('check')]
+contract *args:
+    docker compose exec app npm run test:contract -- "$@"
+
 # Run vitest in watch mode
 [group('check')]
 test-watch *args:

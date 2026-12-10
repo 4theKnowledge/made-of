@@ -88,9 +88,12 @@ Goal: a suite that pins down behaviour so every later phase is checked against i
 
 ### 1b. API contract tests
 
-- Write zod request and response schemas for every player-facing route in `packages/contract`. Routes parse their input with them; tests check responses against them. They become the app's typed client.
-- Integration tests against a test Postgres: happy path, sign-in required, bad input, rate limit, and canary and draft content never appearing.
+- Write zod request and response schemas for every player-facing route. They live in `src/contract/` for now and move to `packages/contract` in Phase 2, where they become the app's typed client. Tests check responses against them.
+- Routes start parsing their input with the schemas when they move to `apps/server` in Phase 2, not in Phase 1. That changes error behaviour in ~45 handlers, so each is touched once, during the move.
+- Integration tests over HTTP against the running app (`just contract`, `src/contract/__tests__/*.contract.test.ts`), so Phase 2 can point the same suite at the new server unchanged: happy path, sign-in required, bad input, rate limit, and canary and draft content never appearing.
 - Cover the hard rules explicitly: no whole graph, no Link daily path, `live` content only, entitlements checked on the server.
+- A unit test (`src/contract/routes.test.ts`, in `npm test` and CI) fails when a route under `src/app/api` has no contract entry and isn't admin, dev, internal or Better Auth's own.
+- Known gaps a test documents as an expected failure (`it.fails`) carry their task id, so the test fails loudly once the gap is fixed.
 
 ### 1c. Recorded-run fixtures for the engine
 
@@ -132,7 +135,8 @@ Exit: one server service, the Next app as a thin UI that calls it, and every tes
   - `GET /api/leaderboard`
   - `GET /api/account/collections`
 - **Sign-in.** Build section 5a: anonymous accounts, Apple, Google, passkeys and email codes, with `@better-auth/expo` for native sessions. Serve `/.well-known/apple-app-site-association` and `assetlinks.json`, so links open the app when it's installed and the web otherwise. They're also needed for passkeys.
-- **Version gate.** Native builds lag behind deploys, and replay rejects a mismatched `ENGINE_VERSION`. `/api/version` returns `{ engineVersion, minAppVersion }`. The app checks it at launch and on resume, then pulls an EAS Update (engine changes are JS-only, so they ship over the air in minutes) or asks the player to update. Policy for the ways-of-working doc: **an engine bump ships an EAS Update in the same release.**
+- **Version gate.** Native builds lag behind deploys, and replay rejects a mismatched `ENGINE_VERSION`. `/api/version` returns `{ engineVersion, minAppVersion }`. The app checks it at launch and on resume, then pulls an EAS Update (engine changes are JS-only, so they ship over the air in minutes) or asks the player to update. Policy for the ways-of-working doc: **an engine bump ships an EAS Update in the same release.** The run start response should also carry the run's `engineVersion` (today only the database row has it, so a client can't tell which engine a resumed run expects).
+- **One id scheme in the contract.** Link, items, search and path use the opaque 8-character codes; Combine (collection, reactions, theme completion) and Craft (recipe ids in `craft/state`) ship raw database UUIDs. Pick one for the native app's contract before Phase 3 freezes it, and move the stragglers.
 - **Cloudflare.** App traffic goes through Cloudflare too. Make sure bot protection doesn't challenge app API calls (a scoped WAF rule, then attestation tokens; section 11).
 
 ### 5a. Sign-in and accounts: play first, sign in only when it helps

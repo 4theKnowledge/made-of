@@ -1,0 +1,604 @@
+/**
+ * Combine run routes (T-0498). Runs are driven over HTTP with real actions:
+ * placing a tray tile on an empty cell always scores a point, which is all
+ * a `finish` needs (score bank), so no bundle or bot is needed here. The
+ * engine-version and prior-day cases backdate a run row in the database,
+ * which a player can't do through the API (it happens on a deploy that
+ * bumps ENGINE_VERSION, or overnight).
+ */
+
+import { randomUUID } from "node:crypto";
+import { eq, inArray } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import type { z } from "zod";
+import { getDb, schema } from "@/db/client";
+import { ENGINE_VERSION } from "@/combine/engine";
+import { CheckpointConflict, FinishConflict, combineRunRoutes, RunState } from "../combine-runs";
+import { cleanup, expectContract, expectError, guest, user, type Client, type Res } from "./harness";
+
+type Routes = typeof combineRunRoutes;
+type Body<K extends keyof Routes> = z.infer<Routes[K]["response"]>;
+type State = z.infer<typeof RunState>;
+
+function parseOrThrow(label: string, schema: z.ZodType, res: Res): unknown {
+  const parsed = schema.safeParse(res.json);
+  if (!parsed.success) {
+    throw new Error(
+      `${label} broke its contract:\n${parsed.error.issues
+        .slice(0, 12)
+        .map((i) => `  ${i.path.join(".") || "(root)"}: ${i.message}`)
+        .join("\n")}\nbody: ${res.text.slice(0, 600)}`,
+    );
+  }
+  return parsed.data;
+}
+
+const START = "/api/combine/runs/start";
+const ACTIVE = "/api/combine/runs/active";
+const STALE = "/api/combine/runs/stale-daily";
+const at = (id: string, what: string) => `/api/combine/runs/${id}/${what}`;
+
+const utcToday = () => new Date().toISOString().slice(0, 10);
+const dayOffset = (n: number) => new Date(Date.now() + n * 86_400_000).toISOString().slice(0, 10);
+
+/* ---------- fixtures ---------- */
+
+/** Every run id a test made, removed in afterAll: deleting an account
+ *  leaves its combine_runs rows behind (no FK), and guest runs never go. */
+const runIds = new Set<string>();
+
+async function start(c: Client, body: Record<string, unknown>) {
+  const run = expectContract("POST /api/combine/runs/start", await c.post(START, body));
+  runIds.add(run.runId);
+  return run;
+}
+
+/** A tray tile onto the first empty cell: always legal, always +1 score. */
+function place(state: State) {
+  const slot = state.tray.findIndex((t) => t != null);
+  const cell = state.board.findIndex((t) => t == null);
+  expect(slot, "a tile in the tray").toBeGreaterThanOrEqual(0);
+  expect(cell, "an empty cell").toBeGreaterThanOrEqual(0);
+  return { type: "place" as const, slot, cell };
+}
+
+async function checkpoint(c: Client, runId: string, baseEventCount: number, actions: unknown[]) {
+  return expectContract(
+    "POST /api/combine/runs/[id]/checkpoint",
+    await c.post(at(runId, "checkpoint"), { baseEventCount, actions }),
+  );
+}
+
+/** Start a run and score one point on it. */
+async function startScored(c: Client, body: Record<string, unknown>) {
+  const run = await start(c, body);
+  const cp = await checkpoint(c, run.runId, run.eventCount, [place(run.state)]);
+  expect(cp.state.score).toBeGreaterThan(0);
+  return { runId: run.runId, state: cp.state, eventCount: cp.eventCount };
+}
+
+/** Start a run whose stored state is already over but whose row is still
+ *  active: the race /finish's rescue path exists for (T-0315). */
+async function startOverButActive(c: Client, body: Record<string, unknown>) {
+  const run = await start(c, body);
+  const cp = await checkpoint(c, run.runId, 0, [place(run.state), { type: "finish" }]);
+  expect(cp.state.over).toBe(true);
+  expect((await runRow(run.runId)).status).toBe("active");
+  return { runId: run.runId, state: cp.state, eventCount: cp.eventCount };
+}
+
+async function runRow(id: string) {
+  const [row] = await getDb().select().from(schema.combineRuns).where(eq(schema.combineRuns.id, id));
+  return row;
+}
+
+/** What a deploy that bumps ENGINE_VERSION does to an in-flight run. */
+async function makeStale(id: string) {
+  await getDb()
+    .update(schema.combineRuns)
+    .set({ engineVersion: ENGINE_VERSION - 1 })
+    .where(eq(schema.combineRuns.id, id));
+}
+
+/** What midnight does to a daily run. */
+async function backdate(id: string, day: string) {
+  await getDb().update(schema.combineRuns).set({ dailyKey: day }).where(eq(schema.combineRuns.id, id));
+}
+
+interface CombineStats {
+  totalRuns: number;
+  totalScoreEver: number;
+}
+async function combineStats(c: Client): Promise<CombineStats> {
+  const res = await c.get("/api/account/stats");
+  expect(res.status, res.text.slice(0, 200)).toBe(200);
+  return (res.json as { combine: CombineStats }).combine;
+}
+
+/** One request per [id] route with a body each would accept. */
+const idRoutes = (id: string): Array<[string, unknown]> => [
+  [at(id, "checkpoint"), { baseEventCount: 0, actions: [] }],
+  [at(id, "finish"), { baseEventCount: 0, actions: [] }],
+  [at(id, "start-daily"), {}],
+  [at(id, "finalize-legacy"), { state: { score: 0, made: 0, moves: 0, chapter: 0, found: [] } }],
+  [at(id, "finalize-stale"), { action: "discard" }],
+];
+
+afterAll(async () => {
+  await cleanup();
+  if (runIds.size) await getDb().delete(schema.combineRuns).where(inArray(schema.combineRuns.id, [...runIds]));
+});
+
+/* ---------- start ---------- */
+
+describe("POST /api/combine/runs/start", () => {
+  it("guest: mints the player cookie and a fresh run on the current engine", async () => {
+    const c = guest();
+    const res = await c.post(START, { mode: "fast", theme: "everything" });
+    expect(res.headers.getSetCookie().some((l) => l.startsWith("madeof_anon="))).toBe(true);
+    const run = expectContract("POST /api/combine/runs/start", res);
+    runIds.add(run.runId);
+    expect(run).toMatchObject({ resumed: false, eventCount: 0, epoch: 1, startedAt: null });
+    expect(run.state).toMatchObject({ mode: "fast", theme: "everything", daily: null, manifest: null, over: false, score: 0 });
+    // The engine version is stamped on the row, not sent: replay checks it.
+    expect((await runRow(run.runId)).engineVersion).toBe(ENGINE_VERSION);
+  });
+
+  it("resumes the slot's active run, with its progress; restart ends it", async () => {
+    const c = guest();
+    const first = await startScored(c, { mode: "fast", theme: "everything" });
+    const again = await start(c, { mode: "fast", theme: "everything" });
+    expect(again).toMatchObject({ runId: first.runId, resumed: true, eventCount: 1 });
+    expect(again.state.moves).toBe(1);
+
+    const fresh = await start(c, { mode: "fast", theme: "everything", restart: true });
+    expect(fresh.runId).not.toBe(first.runId);
+    expect(fresh).toMatchObject({ resumed: false, eventCount: 0 });
+    const old = await c.post(at(first.runId, "checkpoint"), { baseEventCount: 1, actions: [] });
+    expectError(old, 409);
+    expect(parseOrThrow("409", CheckpointConflict, old)).toMatchObject({ error: "run not active", status: "ended" });
+  });
+
+  it("refuses bad bodies and days that aren't open", async () => {
+    const c = guest();
+    expectError(await c.post(START, "{not json"), 400);
+    expectError(await c.post(START, { mode: "nope", theme: "everything" }), 400);
+    expectError(await c.post(START, { mode: "endless" }), 400);
+    expectError(await c.post(START, { mode: "endless", theme: 7 }), 400);
+    expectError(await c.post(START, { mode: "daily", theme: "everything", dailyKey: dayOffset(3) }), 400);
+    expectError(await c.post(START, { mode: "daily", theme: "everything", dailyKey: dayOffset(-3) }), 400);
+    expectError(await c.post(START, { mode: "daily", theme: "everything", dailyKey: "x" }), 400);
+  });
+
+  it("409 for a daily with no list", async () => {
+    const res = await guest().post(START, { mode: "daily", theme: "contract-no-such-theme", dailyKey: utcToday() });
+    expectError(res, 409);
+    expect(res.json).toEqual({ error: "daily unavailable", reason: "empty_manifest" });
+  });
+
+  it("daily: every player gets the same deal and list; the list ships (the board shows it)", async () => {
+    const a = await start(await user("runs-daily-a"), { mode: "daily", theme: "everything", dailyKey: utcToday() });
+    const b = await start(guest(), { mode: "daily", theme: "everything", dailyKey: utcToday() });
+    expect(a.seed).toBe(b.seed);
+    expect(a.state.daily).toBe(utcToday());
+    expect(a.state.manifest?.length).toBeGreaterThan(0);
+    expect(a.state.manifest).toEqual(b.state.manifest);
+    expect(a.state.bonus).toEqual(b.state.bonus);
+    expect(a.state.manifestFound).toEqual([]);
+    expect(a.state.coreTurns).toBeNull();
+  });
+
+  // Bug: the slot is (owner, mode, day), not theme, so asking for an
+  // endless Everyday run hands back the player's endless Everything run
+  // (resumed: true). CombineBoard's theme switch adopts that run id but
+  // keeps its local Everyday board, so later checkpoints replay Everyday
+  // moves onto the stored Everything game without a 409.
+  it.fails("T-0515: start resumes a run of a different theme", async () => {
+    const c = guest();
+    await start(c, { mode: "endless", theme: "everything" });
+    const other = await start(c, { mode: "endless", theme: "everyday" });
+    expect(other.state.theme).toBe("everyday");
+  });
+
+  // Bug: any theme string makes a run (empty board, nothing to deal) and
+  // is stored on the row; it should be refused.
+  it.fails("T-0516: start refuses a theme that doesn't exist", async () => {
+    const res = await guest().post(START, { mode: "fast", theme: `contract-nope-${randomUUID().slice(0, 6)}` });
+    const runId = (res.json as { runId?: string })?.runId;
+    if (runId) runIds.add(runId);
+    expect([400, 404]).toContain(res.status);
+  });
+});
+
+/* ---------- active ---------- */
+
+describe("GET /api/combine/runs/active", () => {
+  it("no identity: an empty list and no cookie", async () => {
+    const res = await guest().get(ACTIVE);
+    expect(expectContract("GET /api/combine/runs/active", res)).toEqual({ runs: [] });
+    expect(res.headers.getSetCookie()).toEqual([]);
+  });
+
+  it("lists the owner's runs and nobody else's", async () => {
+    const a = guest();
+    const run = await startScored(a, { mode: "fast", theme: "everything" });
+    const mine = expectContract("GET /api/combine/runs/active", await a.get(ACTIVE));
+    const row = mine.runs.find((r) => r.runId === run.runId);
+    expect(row).toMatchObject({ mode: "fast", theme: "everything", dailyKey: null, eventCount: 1 });
+
+    const b = guest();
+    await start(b, { mode: "fast", theme: "everything" });
+    const theirs = expectContract("GET /api/combine/runs/active", await b.get(ACTIVE));
+    expect(theirs.runs.map((r) => r.runId)).not.toContain(run.runId);
+  });
+
+  it("drops and invalidates a run left on an old engine (T-0316, lazy on read)", async () => {
+    const c = guest();
+    const run = await start(c, { mode: "fast", theme: "everything" });
+    await makeStale(run.runId);
+    const list = expectContract("GET /api/combine/runs/active", await c.get(ACTIVE));
+    expect(list.runs.map((r) => r.runId)).not.toContain(run.runId);
+    expect((await runRow(run.runId)).status).toBe("invalidated");
+    // The slot is free again.
+    const next = await start(c, { mode: "fast", theme: "everything" });
+    expect(next.resumed).toBe(false);
+  });
+});
+
+/* ---------- isolation ---------- */
+
+describe("runs are their owner's", () => {
+  let owner: Client;
+  let runId: string;
+
+  beforeAll(async () => {
+    owner = await user("runs-owner");
+    runId = (await startScored(owner, { mode: "daily", theme: "everything", dailyKey: utcToday() })).runId;
+  });
+
+  it("no identity: 401 on every run route", async () => {
+    for (const [path, body] of idRoutes(runId)) expectError(await guest().post(path, body), 401);
+  });
+
+  it("another player (signed in or guest) gets 404 and changes nothing", async () => {
+    const intruder = await user("runs-intruder");
+    const anon = guest();
+    await start(anon, { mode: "fast", theme: "everything" }); // has a player cookie now
+    const before = await runRow(runId);
+    for (const c of [intruder, anon]) {
+      for (const [path, body] of idRoutes(runId)) expectError(await c.post(path, body), 404);
+      const list = expectContract("GET /api/combine/runs/active", await c.get(ACTIVE));
+      expect(list.runs.map((r) => r.runId)).not.toContain(runId);
+    }
+    const after = await runRow(runId);
+    expect(after).toMatchObject({ status: "active", eventCount: before.eventCount, startedAt: before.startedAt });
+  });
+
+  it("unknown run id: 404", async () => {
+    for (const [path, body] of idRoutes(randomUUID())) expectError(await owner.post(path, body), 404);
+  });
+
+  // Bug: a run id that isn't a UUID reaches Postgres and fails the cast:
+  // 500 with an empty body. It should be the same 404 as an unknown id.
+  it.fails("T-0516: a malformed run id is a 404, not a 500", async () => {
+    for (const [path, body] of idRoutes("not-a-uuid")) expectError(await owner.post(path, body), 404);
+  });
+});
+
+/* ---------- checkpoint ---------- */
+
+describe("POST /api/combine/runs/[id]/checkpoint", () => {
+  it("replays the batch and returns the new state", async () => {
+    const c = guest();
+    const run = await start(c, { mode: "fast", theme: "everything" });
+    const cp = await checkpoint(c, run.runId, 0, [place(run.state)]);
+    expect(cp).toMatchObject({ eventCount: 1, appliedCount: 1, epoch: 1 });
+    expect(cp.events.map((e) => e.type)).toContain("placed");
+    expect(cp.state.moves).toBe(1);
+    expect((await runRow(run.runId)).eventCount).toBe(1);
+  });
+
+  it("refuses bad bodies", async () => {
+    const c = guest();
+    const { runId } = await start(c, { mode: "fast", theme: "everything" });
+    const send = (body: unknown) => c.post(at(runId, "checkpoint"), body);
+    expectError(await send("{not json"), 400);
+    expectError(await send({ actions: [] }), 400);
+    expectError(await send({ baseEventCount: -1, actions: [] }), 400);
+    expectError(await send({ baseEventCount: "0", actions: [] }), 400);
+    expectError(await send({ baseEventCount: 0, actions: "place" }), 400);
+    expectError(await send({ baseEventCount: 0, actions: [{ type: "DROP TABLE" }] }), 400);
+    expectError(await send({ baseEventCount: 0, actions: Array.from({ length: 101 }, () => ({ type: "hint" })) }), 413);
+  });
+
+  it("409 with the server's truth when the base count is off", async () => {
+    const c = guest();
+    const { runId } = await startScored(c, { mode: "fast", theme: "everything" });
+    const res = await c.post(at(runId, "checkpoint"), { baseEventCount: 0, actions: [{ type: "hint" }] });
+    expectError(res, 409);
+    const body = parseOrThrow("409", CheckpointConflict, res);
+    expect(body).toMatchObject({ error: "event count mismatch", serverEventCount: 1 });
+  });
+
+  it("409 engineVersionMismatch on a run from an older engine", async () => {
+    const c = guest();
+    const run = await startScored(c, { mode: "fast", theme: "everything" });
+    await makeStale(run.runId);
+    const res = await c.post(at(run.runId, "checkpoint"), { baseEventCount: 1, actions: [{ type: "hint" }] });
+    expectError(res, 409);
+    expect(parseOrThrow("409", CheckpointConflict, res)).toMatchObject({
+      engineVersionMismatch: true,
+      serverEventCount: 1,
+    });
+    expect((await runRow(run.runId)).eventCount).toBe(1);
+  });
+
+  it("422 for a debug action from a player", async () => {
+    const c = guest();
+    const { runId } = await start(c, { mode: "fast", theme: "everything" });
+    const res = await c.post(at(runId, "checkpoint"), { baseEventCount: 0, actions: [{ type: "hint" }, { type: "debug-toggle" }] });
+    expectError(res, 422);
+    expect(res.json).toMatchObject({ at: 1 });
+    expect((await runRow(runId)).eventCount).toBe(0);
+  });
+
+  // A burst, not harness.expectRateLimit: this bucket refills at 1/s and
+  // each run request takes ~150 ms on the dev server, so a sequential walk
+  // gets ~12 refills before it reaches the limit and lands on the margin.
+  it("rate limit: refuses past 60 a minute on one run from one visitor", async () => {
+    const c = guest();
+    const { runId } = await start(c, { mode: "fast", theme: "everything" });
+    const burst = await Promise.all(Array.from({ length: 75 }, () => c.post(at(runId, "checkpoint"), {})));
+    const limited = burst.filter((r) => r.status === 429);
+    const allowed = burst.filter((r) => r.status !== 429);
+    expect(limited.length, "a 429 in the burst").toBeGreaterThan(0);
+    expect(limited[0].headers.get("retry-after"), "429 carries Retry-After").toBeTruthy();
+    expect(allowed.length).toBeGreaterThanOrEqual(60);
+    expect(allowed.length).toBeLessThanOrEqual(Math.ceil(60 * 1.2));
+    // Keyed per run id: the same visitor on another id isn't limited (the
+    // empty body is then refused on its own merits).
+    expectError(await c.post(at(randomUUID(), "checkpoint"), {}), 400);
+  });
+});
+
+/* ---------- finish ---------- */
+
+describe("POST /api/combine/runs/[id]/finish", () => {
+  it("signed in: banks the server's totals to progress; a repeat is a no-op", async () => {
+    const c = await user("runs-finish");
+    const before = await combineStats(c);
+    const run = await startScored(c, { mode: "endless", theme: "everything" });
+    const fin = expectContract(
+      "POST /api/combine/runs/[id]/finish",
+      await c.post(at(run.runId, "finish"), { baseEventCount: run.eventCount, actions: [{ type: "finish" }] }),
+    );
+    expect(fin).toMatchObject({ ended: true, durationMs: null, eventCount: run.eventCount + 1 });
+    expect(fin.state.over).toBe(true);
+    expect((await runRow(run.runId)).status).toBe("ended");
+
+    const after = await combineStats(c);
+    expect(after.totalRuns).toBe(before.totalRuns + 1);
+    expect(after.totalScoreEver).toBe(before.totalScoreEver + fin.state.score);
+
+    const again = expectContract(
+      "POST /api/combine/runs/[id]/finish",
+      await c.post(at(run.runId, "finish"), { baseEventCount: 0, actions: [] }),
+    );
+    expect(again).toMatchObject({ alreadyEnded: true });
+    expect((await combineStats(c)).totalRuns).toBe(after.totalRuns);
+
+    const late = await c.post(at(run.runId, "checkpoint"), { baseEventCount: fin.eventCount, actions: [] });
+    expectError(late, 409);
+    expect(parseOrThrow("409", CheckpointConflict, late)).toMatchObject({ status: "ended" });
+  });
+
+  it("daily: start-daily stamps the clock once; finish is timed by the server", async () => {
+    const c = await user("runs-finish-daily");
+    const run = await start(c, { mode: "daily", theme: "everything", dailyKey: utcToday() });
+    const s1 = expectContract("POST /api/combine/runs/[id]/start-daily", await c.post(at(run.runId, "start-daily")));
+    expect(s1.runId).toBe(run.runId);
+    expect(s1.startedAt).not.toBeNull();
+    const s2 = expectContract("POST /api/combine/runs/[id]/start-daily", await c.post(at(run.runId, "start-daily")));
+    expect(s2.startedAt).toBe(s1.startedAt);
+    // The clock survives a reload: a resumed start carries it.
+    expect((await start(c, { mode: "daily", theme: "everything", dailyKey: utcToday() })).startedAt).toBe(s1.startedAt);
+
+    const cp = await checkpoint(c, run.runId, 0, [place(run.state)]);
+    const fin = expectContract(
+      "POST /api/combine/runs/[id]/finish",
+      await c.post(at(run.runId, "finish"), { baseEventCount: cp.eventCount, actions: [{ type: "finish" }], durationMs: 1 }),
+    );
+    expect("durationMs" in fin && typeof fin.durationMs === "number").toBe(true);
+    expect((await combineStats(c)).totalRuns).toBe(1);
+  });
+
+  it("422 when the replay doesn't end the run", async () => {
+    const c = guest();
+    const { runId } = await start(c, { mode: "fast", theme: "everything" });
+    expectError(await c.post(at(runId, "finish"), { baseEventCount: 0, actions: [] }), 422);
+    // `finish` with nothing scored is refused by the reducer, so still not over.
+    expectError(await c.post(at(runId, "finish"), { baseEventCount: 0, actions: [{ type: "finish" }] }), 422);
+    expect((await runRow(runId)).status).toBe("active");
+  });
+
+  it("refuses bad bodies", async () => {
+    const c = guest();
+    const { runId } = await start(c, { mode: "fast", theme: "everything" });
+    const send = (body: unknown) => c.post(at(runId, "finish"), body);
+    expectError(await send("{not json"), 400);
+    expectError(await send({ actions: [] }), 400);
+    expectError(await send({ baseEventCount: 0 }), 400);
+    expectError(await send({ baseEventCount: 0, actions: [{ type: "nope" }] }), 400);
+    expectError(await send({ baseEventCount: 0, actions: Array.from({ length: 101 }, () => ({ type: "hint" })) }), 413);
+  });
+
+  it("409 on a stale base with nothing to replay and nothing to rescue", async () => {
+    const c = guest();
+    const { runId } = await startScored(c, { mode: "fast", theme: "everything" });
+    const res = await c.post(at(runId, "finish"), { baseEventCount: 0, actions: [] });
+    expectError(res, 409);
+    expect(parseOrThrow("409", FinishConflict, res)).toMatchObject({ error: "event count mismatch", serverEventCount: 1 });
+  });
+
+  it("a stale base with the terminating action still finishes (T-0319)", async () => {
+    const c = await user("runs-finish-race");
+    const run = await startScored(c, { mode: "fast", theme: "everything" });
+    const fin = expectContract(
+      "POST /api/combine/runs/[id]/finish",
+      await c.post(at(run.runId, "finish"), { baseEventCount: 0, actions: [{ type: "finish" }] }),
+    );
+    expect(fin).toMatchObject({ ended: true });
+    expect((await combineStats(c)).totalRuns).toBe(1);
+  });
+
+  it("rescue: the stored state is already over, the base is stale (T-0315)", async () => {
+    const c = await user("runs-rescue-count");
+    const run = await startOverButActive(c, { mode: "fast", theme: "everything" });
+    const fin = expectContract(
+      "POST /api/combine/runs/[id]/finish",
+      await c.post(at(run.runId, "finish"), { baseEventCount: 0, actions: [] }),
+    );
+    expect(fin).toMatchObject({ ended: true, rescued: "event-count", eventCount: run.eventCount });
+    expect((await runRow(run.runId)).status).toBe("ended");
+    expect((await combineStats(c)).totalRuns).toBe(1);
+  });
+
+  it("rescue: the stored state is already over, the engine has moved on (T-0315)", async () => {
+    const c = await user("runs-rescue-engine");
+    const run = await startOverButActive(c, { mode: "endless", theme: "everything" });
+    await makeStale(run.runId);
+    const fin = expectContract(
+      "POST /api/combine/runs/[id]/finish",
+      await c.post(at(run.runId, "finish"), { baseEventCount: run.eventCount, actions: [] }),
+    );
+    expect(fin).toMatchObject({ ended: true, rescued: "engine-version" });
+    expect((await combineStats(c)).totalRuns).toBe(1);
+  });
+
+  it("409 engineVersionMismatch when the stale run isn't over", async () => {
+    const c = guest();
+    const run = await startScored(c, { mode: "fast", theme: "everything" });
+    await makeStale(run.runId);
+    const res = await c.post(at(run.runId, "finish"), { baseEventCount: 1, actions: [{ type: "finish" }] });
+    expectError(res, 409);
+    expect(parseOrThrow("409", FinishConflict, res)).toMatchObject({ engineVersionMismatch: true });
+    expect((await runRow(run.runId)).status).toBe("active");
+  });
+
+  it("guest: the run ends with no account to bank to", async () => {
+    const c = guest();
+    const run = await startScored(c, { mode: "fast", theme: "everything" });
+    const fin = expectContract(
+      "POST /api/combine/runs/[id]/finish",
+      await c.post(at(run.runId, "finish"), { baseEventCount: 1, actions: [{ type: "finish" }] }),
+    );
+    expect(fin).toMatchObject({ ended: true });
+  });
+});
+
+/* ---------- start-daily ---------- */
+
+describe("POST /api/combine/runs/[id]/start-daily", () => {
+  it("guest daily: stamps startedAt", async () => {
+    const c = guest();
+    const run = await start(c, { mode: "daily", theme: "everything", dailyKey: utcToday() });
+    expect(run.startedAt).toBeNull();
+    const res = expectContract("POST /api/combine/runs/[id]/start-daily", await c.post(at(run.runId, "start-daily")));
+    expect(Date.parse(res.startedAt!)).toBeGreaterThan(Date.now() - 60_000);
+  });
+});
+
+/* ---------- finalize-legacy ---------- */
+
+describe("POST /api/combine/runs/[id]/finalize-legacy", () => {
+  it("banks a stale-engine run from the client's state, bounded by the checkpoint", async () => {
+    const c = await user("runs-legacy");
+    const run = await startScored(c, { mode: "endless", theme: "everything" });
+    const send = (body: unknown) => c.post(at(run.runId, "finalize-legacy"), body);
+    const good = {
+      state: { score: run.state.score, made: run.state.made, moves: run.state.moves, chapter: run.state.chapter, found: run.state.found },
+      durationMs: 1000,
+    };
+
+    // Current engine: this isn't the route.
+    expectError(await send(good), 400);
+
+    await makeStale(run.runId);
+    expectError(await send("{not json"), 400);
+    expectError(await send({}), 400);
+    expectError(await send({ state: { score: "1" } }), 400);
+    expectError(await send({ state: { ...good.state, score: 0 } }), 422);
+    expectError(await send({ state: { ...good.state, moves: 0 } }), 422);
+    expectError(await send({ state: { ...good.state, score: 2_000_000 } }), 422);
+
+    const before = await combineStats(c);
+    const res = expectContract("POST /api/combine/runs/[id]/finalize-legacy", await send(good));
+    expect(res).toEqual({ finalized: true, progressWritten: true, engineVersion: ENGINE_VERSION - 1 });
+    expect((await runRow(run.runId)).status).not.toBe("active");
+    expect((await combineStats(c)).totalRuns).toBe(before.totalRuns + 1);
+
+    expect(expectContract("POST /api/combine/runs/[id]/finalize-legacy", await send(good))).toEqual({ alreadyEnded: true });
+  });
+});
+
+/* ---------- stale daily: prompt and finalize ---------- */
+
+describe("stale dailies", () => {
+  it("GET stale-daily: null for no identity and for guests", async () => {
+    expect(expectContract("GET /api/combine/runs/stale-daily", await guest().get(STALE))).toEqual({ run: null });
+    const anon = guest();
+    const run = await start(anon, { mode: "daily", theme: "everything", dailyKey: utcToday() });
+    await backdate(run.runId, dayOffset(-40));
+    expect(expectContract("GET /api/combine/runs/stale-daily", await anon.get(STALE))).toEqual({ run: null });
+  });
+
+  it("signed in: prompts with totals only, then save banks it on its own day", async () => {
+    const c = await user("runs-stale-save");
+    const run = await startScored(c, { mode: "daily", theme: "everything", dailyKey: utcToday() });
+    const send = (body: unknown) => c.post(at(run.runId, "finalize-stale"), body);
+
+    // Today's run isn't stale.
+    expect(expectContract("GET /api/combine/runs/stale-daily", await c.get(STALE, { today: utcToday() }))).toEqual({ run: null });
+    expectError(await send({ action: "save", today: utcToday() }), 400);
+
+    const day = dayOffset(-40);
+    await backdate(run.runId, day);
+    const prompt = expectContract("GET /api/combine/runs/stale-daily", await c.get(STALE, { today: utcToday() })).run;
+    expect(prompt).toEqual({
+      runId: run.runId,
+      dailyKey: day,
+      theme: "everything",
+      score: run.state.score,
+      moves: 1,
+      made: run.state.made,
+      manifestFound: 0,
+      manifestSize: run.state.manifest!.length,
+    });
+
+    expectError(await send("{not json"), 400);
+    expectError(await send({ action: "keep" }), 400);
+
+    const before = await combineStats(c);
+    const saved = expectContract("POST /api/combine/runs/[id]/finalize-stale", await send({ action: "save", today: utcToday() }));
+    expect(saved).toMatchObject({ ended: true, progressWritten: true, dailyKey: day });
+    expect((await combineStats(c)).totalRuns).toBe(before.totalRuns + 1);
+    expect(expectContract("GET /api/combine/runs/stale-daily", await c.get(STALE))).toEqual({ run: null });
+
+    expect(expectContract("POST /api/combine/runs/[id]/finalize-stale", await send({ action: "save" }))).toEqual({ alreadyEnded: true });
+  });
+
+  it("discard ends it without banking; non-daily runs are refused", async () => {
+    const c = await user("runs-stale-discard");
+    const run = await startScored(c, { mode: "daily", theme: "everything", dailyKey: utcToday() });
+    await backdate(run.runId, dayOffset(-41));
+    const res = expectContract(
+      "POST /api/combine/runs/[id]/finalize-stale",
+      await c.post(at(run.runId, "finalize-stale"), { action: "discard" }),
+    );
+    expect(res).toEqual({ ended: true, progressWritten: false });
+    expect((await combineStats(c)).totalRuns).toBe(0);
+
+    const fast = await start(c, { mode: "fast", theme: "everything" });
+    expectError(await c.post(at(fast.runId, "finalize-stale"), { action: "discard" }), 400);
+  });
+});

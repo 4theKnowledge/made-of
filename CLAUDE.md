@@ -119,6 +119,7 @@ On Ubuntu 24.04+ or macOS, `sudo apt install just` / `brew install just` also wo
 - `npm run typecheck` — `tsc --noEmit`
 - `npm run lint` — Next's ESLint config
 - `npm test` — vitest run (parser + graph + validator tests, no DB needed)
+- `just contract` — API contract tests (`src/contract/`) over HTTP against the running app, inside the app container
 - `just e2e` — Playwright end-to-end tests in `e2e/` against the running app (own package; see `e2e/README.md`)
 - `npm run db:generate` — regenerate Drizzle migrations from `src/db/schema.ts`
 - `npm run db:migrate` — apply migrations to `DATABASE_URL`
