@@ -139,9 +139,40 @@ const STEALTH_PUBLIC_PREFIXES = [
 ];
 
 export function isStealthPublic(pathname: string): boolean {
-  return STEALTH_PUBLIC_PREFIXES.some(
-    (p) => pathname === p || pathname.startsWith(`${p}/`) || pathname.startsWith(`${p}.`),
+  return (
+    STEALTH_PUBLIC_PREFIXES.some(
+      (p) => pathname === p || pathname.startsWith(`${p}/`) || pathname.startsWith(`${p}.`),
+    ) || isItemOgImagePath(pathname)
   );
+}
+
+// One path segment: what a slug can be. No slashes, no dot-segments.
+const SLUG = "[^/.][^/]*";
+const ITEM_PAGE_RE = new RegExp(`^/i/(${SLUG})$`);
+const ITEM_OG_IMAGE_RE = new RegExp(`^/i/${SLUG}/opengraph-image$`);
+
+/**
+ * An item page's Open Graph image, /i/<slug>/opengraph-image (T-0592). An
+ * exact path shape, not an /i prefix: chat apps fetch it to unfurl a shared
+ * item link, and the image route renders only live, non-canary items.
+ */
+export function isItemOgImagePath(pathname: string): boolean {
+  return ITEM_OG_IMAGE_RE.test(pathname);
+}
+
+/**
+ * The slug of an item page path, /i/<slug>, or null for anything else
+ * (T-0592). Stealth mode serves signed-out visitors a preview stub there.
+ */
+export function itemPageSlug(pathname: string): string | null {
+  const m = ITEM_PAGE_RE.exec(pathname);
+  return m ? m[1] : null;
+}
+
+/** Where the stealth preview stub for an item lives: Next's middleware
+ *  rewrites a signed-out /i/<slug> here (T-0592). */
+export function itemPreviewPath(slug: string): string {
+  return `/i/${slug}/preview`;
 }
 
 /**

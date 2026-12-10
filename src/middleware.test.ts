@@ -204,3 +204,75 @@ describe("middleware origin lock (T-0530)", () => {
     expect(get("/sign-in").status).not.toBe(404);
   });
 });
+
+describe("middleware item preview in stealth mode (T-0592)", () => {
+  const prev = process.env.STEALTH_MODE;
+  beforeEach(() => {
+    process.env.STEALTH_MODE = "1";
+  });
+  afterEach(() => {
+    if (prev === undefined) delete process.env.STEALTH_MODE;
+    else process.env.STEALTH_MODE = prev;
+    vi.restoreAllMocks();
+  });
+
+  const get = (path: string, init: { method?: string; cookie?: string } = {}) =>
+    middleware(
+      new NextRequest(`https://madeof.test${path}`, {
+        method: init.method ?? "GET",
+        headers: { host: "madeof.test", ...(init.cookie ? { cookie: init.cookie } : {}) },
+      }),
+    );
+  const rewrittenTo = (res: NextResponse) => res.headers.get("x-middleware-rewrite");
+  const session = (body: unknown) =>
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(body)));
+
+  it("rewrites a signed-out item page to the preview stub, keeping the URL", async () => {
+    const res = await get("/i/water?utm_source=x");
+    expect(res.headers.get("location")).toBeNull();
+    expect(new URL(rewrittenTo(res)!).pathname).toBe("/i/water/preview");
+    expect(new URL(rewrittenTo(res)!).search).toBe("");
+    expect(res.headers.get("x-robots-tag")).toBe("noindex");
+    expect(new URL(rewrittenTo(await get("/i/water", { method: "HEAD" }))!).pathname).toBe(
+      "/i/water/preview",
+    );
+  });
+
+  it("rewrites an anonymous account to the stub too", async () => {
+    session({ session: { id: "s" }, user: { id: "u", isAnonymous: true } });
+    const res = await get("/i/water", { cookie: "madeof.session_token=tok" });
+    expect(new URL(rewrittenTo(res)!).pathname).toBe("/i/water/preview");
+  });
+
+  it("gives a signed-in visitor the real page", async () => {
+    session({ session: { id: "s" }, user: { id: "u", isAnonymous: false } });
+    const res = await get("/i/water", { cookie: "madeof.session_token=tok" });
+    expect(rewrittenTo(res)).toBeNull();
+    expect(res.headers.get("location")).toBeNull();
+  });
+
+  it("lets the item's preview image through without a session", async () => {
+    const res = await get("/i/water/opengraph-image");
+    expect(res.headers.get("location")).toBeNull();
+    expect(rewrittenTo(res)).toBeNull();
+  });
+
+  it("still sends everything else to sign-in, the stub route itself included", async () => {
+    for (const path of ["/explore/water", "/i/water/preview", "/i/water/other", "/link"]) {
+      const res = await get(path);
+      expect(new URL(res.headers.get("location")!).pathname, path).toBe("/sign-in");
+      expect(rewrittenTo(res), path).toBeNull();
+    }
+    const post = await get("/i/water", { method: "POST" });
+    expect(new URL(post.headers.get("location")!).pathname).toBe("/sign-in");
+  });
+
+  it("changes nothing with stealth off", async () => {
+    delete process.env.STEALTH_MODE;
+    for (const path of ["/i/water", "/i/water/opengraph-image", "/i/water/preview"]) {
+      const res = await get(path);
+      expect(res.headers.get("location"), path).toBeNull();
+      expect(rewrittenTo(res), path).toBeNull();
+    }
+  });
+});

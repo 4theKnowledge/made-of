@@ -5,6 +5,8 @@ import {
   isCrossOriginWrite,
   isFullSession,
   isStealthPublic,
+  itemPageSlug,
+  itemPreviewPath,
   originLockRejection,
   stealthModeOn,
   stealthSignInTarget,
@@ -50,8 +52,13 @@ export function middleware(req: NextRequest): NextResponse | Promise<NextRespons
       url.search = target.search;
       return NextResponse.redirect(url);
     };
-    if (!getSessionCookie(req, { cookiePrefix: "madeof" })) return toSignIn();
-    return fetchSession(req).then((session) => (isFullSession(session) ? NextResponse.next() : toSignIn()));
+    // A shared item link (T-0592): signed-out visitors and link-preview bots
+    // get a stub carrying only the item's title and preview image, with a
+    // sign-in button. The real page stays behind sign-in.
+    const slug = req.method === "GET" || req.method === "HEAD" ? itemPageSlug(pathname) : null;
+    const notSignedIn = slug ? () => toItemPreview(req, slug) : toSignIn;
+    if (!getSessionCookie(req, { cookiePrefix: "madeof" })) return notSignedIn();
+    return fetchSession(req).then((session) => (isFullSession(session) ? NextResponse.next() : notSignedIn()));
   }
 
   return NextResponse.next();
@@ -62,6 +69,17 @@ export const config = {
   // network without the Cloudflare header.
   matcher: ["/((?!_next/static|_next/image|favicon.ico|api/health).*)"],
 };
+
+/** Rewrite (not redirect) to the item's preview stub, keeping the URL the
+ *  visitor shared. The stub itself sends anything not live to sign-in. */
+function toItemPreview(req: NextRequest, slug: string): NextResponse {
+  const url = req.nextUrl.clone();
+  url.pathname = itemPreviewPath(slug);
+  url.search = "";
+  const res = NextResponse.rewrite(url);
+  res.headers.set("x-robots-tag", "noindex");
+  return res;
+}
 
 /**
  * The visitor's session from Better Auth's get-session, asked in-house:
