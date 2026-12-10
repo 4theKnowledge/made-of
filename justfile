@@ -81,6 +81,17 @@ login email="":
 [group('check')]
 ci: typecheck lint coverage build
 
+# Needs the compose stack (`just up`). The `ci` checks run in the app container, where the
+# deps live; the build runs in a throwaway one with its own .next, so it can't clobber the dev
+# server's. Then contract and e2e hit the running app (.github/workflows/live.yml does the same in CI).
+# Everything `ci` runs, plus the contract and e2e suites against the running app
+[group('check')]
+ci-full:
+    docker compose exec -T app sh -c 'npm run typecheck && npm run lint && npm run test:coverage'
+    docker compose run --rm --no-deps -T -e NODE_ENV=production -e DATABASE_URL=postgres://stub:stub@localhost:5432/stub -v /app/.next app npm run build
+    just contract
+    just e2e
+
 # Fast pre-commit checks: typecheck, lint, test
 [group('check')]
 check: typecheck lint test

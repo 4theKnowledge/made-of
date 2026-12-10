@@ -16,6 +16,10 @@ just e2e --ui      # Playwright's UI mode
 
 `just e2e` installs this folder's packages and Chromium the first time, and reads `DEV_LOGIN_KEY` from `.env.local`. Reports land in `e2e/playwright-report/` (open with `npx playwright show-report` from `e2e/`).
 
+In GitHub, `.github/workflows/live.yml` runs this suite after the contract tests, against a fresh database and `next dev`, with one retry per test. On failure, download the run's `live-reports` artifact (HTML report, traces, `app.log`). `just ci-full` runs the same locally.
+
+Don't run two Playwright runs at once from this folder: they share `test-results/` and wipe each other's traces. Give a second run its own `--output <dir>`.
+
 This folder has its own `package.json` on purpose: the app's container is Alpine, where Playwright's browsers don't run, and the app's dependencies stay untouched.
 
 ## What's covered

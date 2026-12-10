@@ -1,0 +1,156 @@
+name: Live app
+
+# Contract and end-to-end suites against a running app (T-0522): a fresh
+# Postgres, migrated and seeded, a `next dev` server, then
+# `npm run test:contract` and Playwright. Kept apart from ci.yml so the fast
+# checks report in a few minutes and this job can be re-run on its own.
+#
+# The app runs in development mode on purpose: the suites sign in through
+# POST /api/dev/login, which only answers when NODE_ENV != production and
+# DEV_LOGIN_KEY is set, and the origin lock is off outside production. No
+# production gate is relaxed. Secrets are random per run; no repo secrets.
+# Stripe, Resend, PostHog and the bucket are unset, so nothing leaves the
+# runner (magic links are logged, not mailed).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+# The token only needs to read the repo.
+permissions:
+  contents: read
+
+concurrency:
+  group: live-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+
+    services:
+      postgres:
+        image: postgres:16-alpine
+        env:
+          POSTGRES_USER: made_of
+          POSTGRES_PASSWORD: made_of
+          POSTGRES_DB: made_of
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U made_of -d made_of"
+          --health-interval 2s
+          --health-timeout 2s
+          --health-retries 30
+
+    env:
+      DATABASE_URL: postgres://made_of:made_of@localhost:5432/made_of
+      BETTER_AUTH_URL: http://localhost:3000
+      NEXT_PUBLIC_SITE_URL: http://localhost:3000
+      NEXT_TELEMETRY_DISABLED: "1"
+      # Matches the local dev setup the suites are written against; also
+      # runs the contract test for the invite gate.
+      INVITES_REQUIRED: "1"
+      CONTRACT_BASE_URL: http://localhost:3000
+      E2E_BASE_URL: http://localhost:3000
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            e2e/package-lock.json
+
+      - name: Per-run secrets
+        run: |
+          for name in DEV_LOGIN_KEY BETTER_AUTH_SECRET COMBINE_SIGNING_SECRET; do
+            value="$(openssl rand -hex 32)"
+            echo "::add-mask::$value"
+            echo "$name=$value" >> "$GITHUB_ENV"
+          done
+
+      - name: Install
+        run: npm ci --no-audit --no-fund
+
+      - name: Migrate and seed
+        run: |
+          npm run db:migrate
+          npm run db:seed
+
+      - name: Start the app
+        run: |
+          nohup npm run dev -- --port 3000 > app.log 2>&1 &
+          echo $! > app.pid
+
+      # A fresh seed has no daily config; without one the Combine daily says
+      # "Check back tomorrow". Sets one, measures difficulty (time-budgeted)
+      # and fills the schedule like the nightly cron. Runs while `next dev`
+      # boots.
+      - name: Prepare today's Combine daily
+        run: npx tsx scripts/ci/prepare-daily.ts
+        env:
+          CI_DAILY_BUDGET_MS: "90000"
+
+      - name: Wait for the app and warm routes
+        id: app
+        run: |
+          for _ in $(seq 1 90); do
+            if curl -sf -o /dev/null --max-time 10 http://localhost:3000/api/health; then break; fi
+            if ! kill -0 "$(cat app.pid)" 2>/dev/null; then echo "app exited"; cat app.log; exit 1; fi
+            sleep 2
+          done
+          curl -sf -o /dev/null --max-time 10 http://localhost:3000/api/health || { echo "app never answered"; cat app.log; exit 1; }
+          # `next dev` compiles each route on first hit; take that hit here,
+          # not inside a test's timeout.
+          for p in / /link /combine "/combine?m=daily&t=everything" /i/water /explore/water /account /sign-in \
+                   /sitemap.xml /robots.txt /llms.txt; do
+            curl -s -o /dev/null --max-time 180 -w "%{http_code} %{time_total}s $p\n" "http://localhost:3000$p"
+          done
+
+      - name: Contract tests
+        run: npm run test:contract
+
+      - name: Install Playwright
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
+        working-directory: e2e
+        run: |
+          npm ci --no-audit --no-fund
+          echo "PW_VERSION=$(node -p 'require("@playwright/test/package.json").version')" >> "$GITHUB_ENV"
+
+      - name: Cache Playwright browsers
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ env.PW_VERSION }}
+
+      # Runs even when the contract tests failed, so one push reports both.
+      - name: End-to-end tests
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
+        working-directory: e2e
+        run: |
+          npx playwright install --with-deps chromium
+          npx playwright test
+
+      - name: App log
+        if: failure()
+        run: tail -n 300 app.log || true
+
+      - name: Upload reports
+        if: failure()
+        uses: actions/upload-artifact@v4
+        with:
+          name: live-reports
+          path: |
+            e2e/playwright-report/
+            e2e/test-results/
+            app.log
+          retention-days: 14
+          if-no-files-found: ignore

@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main]
 
+# The token only needs to read the repo.
+permissions:
+  contents: read
+
 concurrency:
   group: ci-${{ github.ref }}
   cancel-in-progress: true

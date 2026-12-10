@@ -121,7 +121,7 @@ Built (T-0501):
 - Floors are raised by hand, in the commit that lifts an area, and never lowered to turn a build green.
 - Weakest in scope: `graph/link-puzzle.ts` and `combine/server-engine.ts` (the rest is database code), and `middleware.ts`'s production origin-lock branch, which is worth a test.
 
-**Exit criteria:** `just ci` runs unit, contract and e2e tests and passes on main. A planted scoring bug, a leaked answer path, a broken share page or a missing canonical tag each fail a test.
+**Exit criteria:** `just ci-full` locally, and the `CI` and `Live app` workflows in GitHub (T-0522), run unit, contract and e2e tests and pass on main. A planted scoring bug, a leaked answer path, a broken share page or a missing canonical tag each fail a test.
 
 ---
 
