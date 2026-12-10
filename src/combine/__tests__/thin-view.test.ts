@@ -34,6 +34,27 @@ describe("thin view", () => {
     }
     expect(JSON.stringify(out)).not.toContain('"recipes"');
     expect(out.affordances.promote.every((c) => state.board[c] != null)).toBe(true);
+    for (const [c, n] of Object.entries(out.affordances.promoteN)) {
+      expect(out.affordances.promote).toContain(Number(c));
+      expect(n).toBeGreaterThan(1);
+    }
+  });
+
+  it("lists ready recipes with where their ingredients sit, naming only outputs made this run", () => {
+    const state = fresh();
+    const empty = state.board.findIndex((c) => c == null);
+    state.board.fill(null);
+    state.tray = state.tray.map(() => null);
+    state.hold = state.hold.map(() => null);
+    simple.all.forEach((p, i) => (state.board[empty + i] = p));
+    const ready = thinView(bundle, state).affordances.ready.find((r) => r.id === simple.id)!;
+    expect(ready.out).toBeNull();
+    expect(ready.board.map((c) => state.board[c]).sort()).toEqual([...simple.all].sort());
+    expect(ready.tray).toEqual([]);
+    state.found = [simple.out];
+    const named = thinView(bundle, state);
+    expect(named.affordances.ready.find((r) => r.id === simple.id)!.out).toBe(simple.out);
+    expect(named.items[simple.out]).toBeTruthy();
   });
 
   it("finds item ids in keys and values, and the catalog skips what the client has", () => {
@@ -131,10 +152,12 @@ describe("collection book", () => {
     expect(book.got).toBe(2);
     expect(book.kinds.reduce((n, k) => n + k.total, 0)).toBe(book.total);
     expect(book.kinds.flatMap((k) => k.found).sort()).toEqual([simple.out, simple.all[0]].sort());
-    expect(Object.keys(book.items).sort()).toEqual([simple.out, simple.all[0]].sort());
+    expect(Object.keys(book.items).length).toBe(book.total);
+    for (const k of book.kinds) expect(k.all.length).toBe(k.total);
     expect(book.foundAt[simple.all[0]]).toBe(5);
     expect(book.thisRun).toEqual([simple.out]);
     expect(book.theme.name).toBe(bundle.theme.name);
+    expect(book.discovered).toEqual({ got: [simple.out, simple.all[0]].filter((x) => bundle.outputs.has(x)).length, total: bundle.outputs.size, theme: bundle.theme.name });
   });
 
   it("leaves out a fast run's finds, and calls a daily's book Daily", () => {

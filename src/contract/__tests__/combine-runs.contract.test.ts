@@ -714,6 +714,42 @@ describe("POST /api/combine/runs/[id]/move (dev only)", () => {
     }
     throw new Error("hints never ran out");
   });
+  it("POST: each discovery says whether it's a first-ever find and carries the fact (T-0557)", async () => {
+    const c = await user("runs-move-discoveries");
+    const run = await start(c, { mode: "endless", theme: "everything" });
+    let view = expectContract("GET /api/combine/runs/[id]/move", await c.get(at(run.runId, "move"), undefined, dev()));
+    let state = view.state as unknown as { board: (string | null)[]; tray: (string | null)[]; over: boolean };
+    let seq = view.seq;
+    const side = Math.round(Math.sqrt(state.board.length));
+    const near = (i: number) => [i - side, i + side, i % side ? i - 1 : -1, (i + 1) % side ? i + 1 : -1].filter((j) => j >= 0 && j < state.board.length);
+    let seen = 0;
+    for (let i = 0; i < 80 && !state.over && seen === 0; i++) {
+      const slot = state.tray.findIndex((t) => t != null);
+      const empty = state.board.map((t, j) => (t == null ? j : -1)).filter((j) => j >= 0);
+      if (slot < 0 || !empty.length) break;
+      // Next to other tiles, so combines happen.
+      const cell = empty.find((j) => near(j).some((k) => state.board[k] != null)) ?? empty[0];
+      const res = await c.post(at(run.runId, "move"), { seq: seq + 1, action: { type: "place", slot, cell } }, dev());
+      const body = expectContract("POST /api/combine/runs/[id]/move", res) as {
+        seq: number;
+        noop: boolean;
+        events: Array<{ type: string; out?: string }>;
+        discoveries?: Record<string, { firstLifetime: boolean; fact: string | null }>;
+      };
+      const found = body.events.filter((e) => e.type === "discovery").map((e) => e.out!);
+      if (found.length) {
+        expect(Object.keys(body.discoveries ?? {}).sort()).toEqual([...new Set(found)].sort());
+        for (const id of found) expect(body.discoveries![id].firstLifetime, id).toBe(true);
+        seen += found.length;
+      } else {
+        expect(body).not.toHaveProperty("discoveries");
+      }
+      seq = body.seq;
+      view = expectContract("GET /api/combine/runs/[id]/move", await c.get(at(run.runId, "move"), undefined, dev()));
+      state = view.state as unknown as typeof state;
+    }
+    expect(seen, "a discovery within 80 placements").toBeGreaterThan(0);
+  });
 });
 
 /* ---------- thin clients (the native app, T-0557) ---------- */
@@ -789,7 +825,7 @@ describe("thin view: ?view=thin on start and finish, item and book (T-0557)", ()
     expectError(await intruder.get(at(run.runId, "item"), { item: tile }, dev()), 404);
   });
 
-  it("book: finds named, the rest only counted", async () => {
+  it("book: every collectable by kind, finds counted, no recipes", async () => {
     const c = guest();
     const run = await start(c, { mode: "endless", theme: "everything" });
     expectError(await c.get(at(run.runId, "book")), 404);
@@ -799,7 +835,7 @@ describe("thin view: ?view=thin on start and finish, item and book (T-0557)", ()
     expect(book.total).toBeGreaterThan(0);
     expect(book.kinds.reduce((n, k) => n + k.total, 0)).toBe(book.total);
     expect(book.kinds.reduce((n, k) => n + k.found.length, 0)).toBe(book.got);
-    expect(Object.keys(book.items).length).toBe(book.got);
+    expect(Object.keys(book.items).length).toBe(book.total);
     noSecrets(res);
   });
 });

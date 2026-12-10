@@ -6,7 +6,9 @@ import { Text } from '@/components/text';
 import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
 
 import type { Book, CatalogItem, ItemDetail } from './api';
+import { Chip, RecipeChip } from './chips';
 import { cap } from './format';
+import { ReactionButtons } from './reactions';
 import { CbButton, Sheet } from './sheets';
 import { TileFace } from './tile';
 
@@ -16,25 +18,6 @@ import { TileFace } from './tile';
  * what it goes into, then the actions. The server decides what's shown
  * (only what the player has found, D14); these only draw it.
  */
-
-/** A small tile and its name, as the web's recipe chip draws each part. */
-function Part({ item, colors, onPress }: { item: CatalogItem; colors: Palette; onPress?: () => void }) {
-  const body = (
-    <View style={styles.part}>
-      <TileFace item={item} size={34} label={false} />
-      <Text numberOfLines={2} style={[styles.partName, { color: colors.ink }]}>
-        {cap(item.name)}
-      </Text>
-    </View>
-  );
-  return onPress ? (
-    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={cap(item.name)}>
-      {body}
-    </Pressable>
-  ) : (
-    body
-  );
-}
 
 export function ItemDetailSheet({
   open,
@@ -47,6 +30,9 @@ export function ItemDetailSheet({
   onItem,
   onExplore,
   onRetry,
+  signedIn,
+  onReport,
+  onSignIn,
 }: {
   open: boolean;
   onClose: () => void;
@@ -61,109 +47,115 @@ export function ItemDetailSheet({
   /** Open the item page in this tab (D19). */
   onExplore: (code: string) => void;
   onRetry: () => void;
+  signedIn: boolean;
+  /** Open the feedback sheet with a report seeded, as the web does. */
+  onReport: (payload: Record<string, unknown>) => void;
+  onSignIn: () => void;
 }) {
   const d = detail?.data ?? null;
   const head = d ? d.item : detail ? items.get(detail.id) : undefined;
   const label = head ? cap(head.name) : 'Item';
+  // The web's DetailCard, same order: tile and kind, name, reactions, fact,
+  // how it's made, what it goes into, pull, then the way back.
   return (
     <Sheet open={open} onClose={onClose} colors={colors} label={label}>
-      {head ? (
-        <View style={[styles.hd, { backgroundColor: TierFill[head.tier] }]} testID="combine-detail">
-          <TileFace item={head} size={64} label={false} />
-          <View style={{ flex: 1, gap: 4 }}>
-            <View style={[styles.kind, { backgroundColor: colors.surface }]}>
-              <Text style={styles.kindText}>{cap(head.kind)}</Text>
-            </View>
-            <Text style={styles.name}>{label}</Text>
-          </View>
-        </View>
-      ) : null}
-      {detail?.error ? (
-        <View style={{ gap: 8 }}>
-          <Text variant="muted">Couldn’t load this item.</Text>
-          <CbButton label="Try again" onPress={onRetry} colors={colors} />
-        </View>
-      ) : !d ? (
-        <ActivityIndicator color={colors.muted} style={{ marginVertical: 16 }} />
-      ) : (
-        <>
-          {d.item.fact ? <Text style={{ color: colors.ink, lineHeight: 21 }}>{d.item.fact}</Text> : null}
-          {d.recipes.length > 0 ? (
-            d.recipes.map((r) => (
-              <View
-                key={r.all.join('+')}
-                style={[styles.chip, { borderColor: r.used ? colors.accent : colors.line, opacity: r.made ? 1 : 0.75 }]}
-                accessibilityLabel={r.used ? 'Made from (used this run)' : r.made ? 'Made from (made before)' : 'Made from (not yet made)'}>
-                {r.all.map((p, k) => {
-                  const it = items.get(p);
-                  return it ? (
-                    <View key={`${p}-${k}`} style={styles.chipRow}>
-                      <Part item={it} colors={colors} onPress={() => onItem(p)} />
-                      {k < r.all.length - 1 ? <Text style={[styles.op, { color: colors.muted }]}>+</Text> : null}
-                    </View>
-                  ) : null;
-                })}
-                <Text style={[styles.op, { color: colors.muted }]}>=</Text>
-                <Part item={d.item} colors={colors} />
-                {r.used ? <Text style={[styles.tag, { color: colors.accent }]}>this run</Text> : !r.made ? <Text style={[styles.tag, { color: colors.muted }]}>not made yet</Text> : null}
+      <View style={styles.center}>
+        {head ? (
+          <>
+            <View testID="combine-detail">
+              <TileFace item={head} size={64} label={false} style={styles.hdTile} />
+              <View style={[styles.kind, { backgroundColor: colors.ink }]}>
+                <Text style={[styles.kindText, { color: colors.bg }]}>{cap(head.kind)}</Text>
               </View>
-            ))
-          ) : d.lore && d.lore.length > 0 ? (
-            <View style={[styles.chip, { borderColor: colors.line }]} accessibilityLabel="Made from">
-              {d.lore.map((p, k) => {
-                const it = items.get(p);
-                return it ? (
-                  <View key={p} style={styles.chipRow}>
-                    <Part item={it} colors={colors} />
-                    {k < d.lore!.length - 1 ? <Text style={[styles.op, { color: colors.muted }]}>+</Text> : null}
-                  </View>
-                ) : null;
-              })}
-              <Text style={[styles.op, { color: colors.muted }]}>=</Text>
-              <Part item={d.item} colors={colors} />
             </View>
-          ) : !d.item.fact ? (
-            <Text variant="muted">{d.known ? 'A raw thing.' : 'You haven’t made this yet.'}</Text>
-          ) : null}
-          {d.goesInto.length > 0 || d.goesIntoMore > 0 ? (
-            <View style={[styles.chip, { borderColor: colors.line }]} accessibilityLabel="Goes into">
-              <Text style={{ fontFamily: Fonts.bold, color: colors.ink, marginRight: 4 }}>Goes into:</Text>
-              {d.goesInto.map((o) => {
-                const it = items.get(o);
-                return it ? <Part key={o} item={it} colors={colors} onPress={() => onItem(o)} /> : null;
-              })}
-              {d.goesIntoMore > 0 ? (
-                <View style={[styles.more, { borderColor: colors.line }]} accessibilityLabel={`${d.goesIntoMore} more to discover`}>
-                  <Text variant="mono" style={{ fontSize: 12 }}>
-                    +{d.goesIntoMore}
-                  </Text>
-                </View>
-              ) : null}
-            </View>
-          ) : null}
-          {d.pull ? (
-            <View style={{ gap: 4 }}>
-              <CbButton
-                label={`Pull into hold (${d.pull.left} left)`}
-                onPress={() => onPull(d.item.id)}
-                disabled={d.pull.blocked != null || !canPull}
-                colors={colors}
-              />
-              {d.pull.blocked ? (
-                <Text variant="muted" style={{ fontSize: 12 }}>
-                  {d.pull.blocked}
-                </Text>
-              ) : null}
-            </View>
-          ) : null}
-          <View style={styles.buttons}>
-            {d.code ? <CbButton label="Full story in Explore" onPress={() => onExplore(d.code!)} colors={colors} /> : null}
-            <CbButton label="Back to the game" onPress={onClose} colors={colors} />
+            <Text style={[styles.name, { color: colors.ink }]}>{label}</Text>
+          </>
+        ) : null}
+        {d ? (
+          <ReactionButtons
+            target="item"
+            id={d.item.id}
+            signedIn={signedIn}
+            colors={colors}
+            labels
+            onReport={() => onReport({ category: 'item_wrong', itemId: d.item.id, recipeInputs: [d.item.name], itemName: d.item.name })}
+            onSignInNeeded={onSignIn}
+          />
+        ) : null}
+        {detail?.error ? (
+          <View style={{ gap: 8, alignSelf: 'stretch' }}>
+            <Text variant="muted" style={{ textAlign: 'center' }}>
+              Couldn’t load this item.
+            </Text>
+            <CbButton label="Try again" onPress={onRetry} colors={colors} />
           </View>
-        </>
-      )}
+        ) : !d ? (
+          <ActivityIndicator color={colors.muted} style={{ marginVertical: 16 }} />
+        ) : (
+          <>
+            {d.item.fact ? <Text style={[styles.fact, { color: colors.ink }]}>{d.item.fact}</Text> : null}
+            {d.recipes.length > 0 ? (
+              d.recipes.map((r) => (
+                <View
+                  key={r.all.join('+')}
+                  style={[
+                    styles.recipe,
+                    r.used && { borderColor: colors.accent, backgroundColor: colors.soft },
+                    !r.made && { opacity: 0.75 },
+                  ]}
+                  accessibilityLabel={r.used ? 'Made from (used this run)' : r.made ? 'Made from (made before)' : 'Made from (not yet made)'}>
+                  <RecipeChip center parts={r.all} out={d.item.id} items={withSelf(items, d)} colors={colors} onItem={onItem} />
+                </View>
+              ))
+            ) : d.lore && d.lore.length > 0 ? (
+              <RecipeChip center parts={d.lore} out={d.item.id} items={withSelf(items, d)} colors={colors} />
+            ) : !d.item.fact ? (
+              <Text style={[styles.fact, { color: colors.ink }]}>{d.known ? 'A raw thing.' : 'You haven’t made this yet.'}</Text>
+            ) : null}
+            {d.goesInto.length > 0 || d.goesIntoMore > 0 ? (
+              <View style={[styles.goes, { marginTop: 4 }]} accessibilityLabel="Goes into">
+                <Text style={{ fontFamily: Fonts.bold, fontSize: 12.5, color: colors.ink, marginRight: 6 }}>Goes into:</Text>
+                {d.goesInto.map((o) => {
+                  const it = items.get(o);
+                  return it ? <Chip key={o} item={it} colors={colors} onPress={() => onItem(o)} /> : null;
+                })}
+                {d.goesIntoMore > 0 ? (
+                  <View style={[styles.more, { borderColor: colors.ink }]} accessibilityLabel={`${d.goesIntoMore} more to discover`}>
+                    <Text variant="mono" style={{ fontSize: 12, color: colors.muted }}>
+                      +{d.goesIntoMore}
+                    </Text>
+                  </View>
+                ) : null}
+              </View>
+            ) : null}
+            {d.pull ? (
+              <View style={{ gap: 6, alignSelf: 'stretch', marginTop: 12 }}>
+                <CbButton
+                  label={`Pull into hold (${d.pull.left} left)`}
+                  onPress={() => onPull(d.item.id)}
+                  disabled={d.pull.blocked != null || !canPull}
+                  colors={colors}
+                />
+                {d.pull.blocked ? <Text style={{ fontSize: 12, color: colors.muted }}>{d.pull.blocked}</Text> : null}
+              </View>
+            ) : null}
+            <View style={[styles.stack, { marginTop: 12 }]}>
+              {d.code ? <CbButton label="Full story in Explore" onPress={() => onExplore(d.code!)} colors={colors} /> : null}
+              <CbButton label="Back to the game" onPress={onClose} colors={colors} />
+            </View>
+          </>
+        )}
+      </View>
     </Sheet>
   );
+}
+
+/** The catalog plus the card's own item, which may not be on the board. */
+function withSelf(items: ReadonlyMap<string, CatalogItem>, d: ItemDetail): ReadonlyMap<string, CatalogItem> {
+  if (items.has(d.item.id)) return items;
+  const m = new Map(items);
+  m.set(d.item.id, d.item);
+  return m;
 }
 
 type SortKey = 'recent' | 'alpha' | 'kind';
@@ -200,15 +192,9 @@ export function CollectionSheet({
   return (
     <BottomSheet isPresented={open} onDismiss={onClose} containerColor={colors.surface} snapPoints={['full']}>
       <RNHostView matchContents={{ vertical: false }}>
+        <View style={{ flex: 1 }}>
         <ScrollView contentInsetAdjustmentBehavior="never" contentContainerStyle={styles.sheet} accessibilityLabel="Collection" testID="combine-book">
-          <View style={styles.headRow}>
-            <Text variant="kicker" style={{ flex: 1 }}>
-              Collection{b ? ` · ${b.theme.name}` : ''}
-            </Text>
-            <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="Close collection" hitSlop={12}>
-              <Text style={{ fontSize: 20, color: colors.muted }}>×</Text>
-            </Pressable>
-          </View>
+          <Text style={[styles.bookTitle, { color: colors.ink }]}>Collection{b ? ` · ${b.theme.name}` : ''}</Text>
           {book?.error ? (
             <View style={{ gap: 8 }}>
               <Text variant="muted">Couldn’t load your collection.</Text>
@@ -218,18 +204,18 @@ export function CollectionSheet({
             <ActivityIndicator color={colors.muted} style={{ marginVertical: 24 }} />
           ) : (
             <>
-              <Text style={[styles.big, { color: colors.ink }]}>
-                {b.got} <Text style={{ fontSize: 16, color: colors.muted }}>of {b.total}</Text>
+              <Text style={[styles.big, { color: colors.ink, textAlign: 'center' }]}>
+                {b.got} <Text style={{ fontFamily: Fonts.monoMedium, fontSize: 14, color: colors.muted }}>of {b.total}</Text>
               </Text>
-              <View style={[styles.bar, { borderColor: colors.ink }]}>
-                <View style={[styles.barFill, { width: `${pct}%`, backgroundColor: colors.accent }]} />
+              <View style={[styles.bar, { borderColor: colors.ink, backgroundColor: colors.surface }]}>
+                <View style={[styles.barFill, { width: `${pct}%`, backgroundColor: TierFill.N }]} />
               </View>
               {!b.signedIn ? (
                 <Text variant="muted" style={{ fontSize: 12.5 }}>
                   Sign in to keep your collection across runs and devices.
                 </Text>
               ) : null}
-              <View style={styles.tabs} accessibilityRole="tablist">
+              <View style={[styles.tabs, { borderColor: colors.ink, backgroundColor: colors.surface }]} accessibilityRole="tablist">
                 {(
                   [
                     ['grid', `All (${b.total})`],
@@ -241,7 +227,7 @@ export function CollectionSheet({
                     onPress={() => setTab(k)}
                     accessibilityRole="tab"
                     accessibilityState={{ selected: tab === k }}
-                    style={[styles.tab, { borderColor: colors.ink, backgroundColor: tab === k ? colors.ink : colors.surface }]}>
+                    style={[styles.tab, { backgroundColor: tab === k ? colors.ink : 'transparent' }]}>
                     <Text style={{ fontFamily: Fonts.bold, fontSize: 13, color: tab === k ? colors.bg : colors.ink }}>{t}</Text>
                   </Pressable>
                 ))}
@@ -301,25 +287,41 @@ export function CollectionSheet({
                       </Text>
                     </View>
                     <View style={styles.grid}>
-                      {k.found.map((id) => {
+                      {k.all.map((id) => {
                         const it = b.items[id];
                         if (!it) return null;
+                        const at = b.foundAt[id];
+                        if (at === undefined) {
+                          return (
+                            <View key={id} style={[styles.bk, styles.unk, { borderColor: colors.line }]} accessibilityLabel={`${cap(it.name)}, not found yet`}>
+                              <TileFace item={it} size={36} label={false} ink={colors.ink} style={styles.unkPic} />
+                              <Text style={[styles.bkName, { color: colors.muted }]}>?</Text>
+                              <Text style={styles.bkSmall}> </Text>
+                            </View>
+                          );
+                        }
+                        const made = b.madeCounts[id] ?? 0;
                         return (
-                          <Pressable key={id} onPress={() => onItem(id)} accessibilityRole="button" accessibilityLabel={cap(it.name)} style={styles.gridItem}>
-                            <TileFace item={it} size={56} />
+                          <Pressable
+                            key={id}
+                            onPress={() => onItem(id)}
+                            accessibilityRole="button"
+                            accessibilityLabel={`${cap(it.name)}${thisRun.has(id) ? ', found this round' : ''}${made ? `, made ${made} time${made === 1 ? '' : 's'} this run` : ''}`}
+                            style={[styles.bk, { backgroundColor: TierFill[it.tier], borderColor: TileInk }, made > 0 && { boxShadow: 'inset 0 0 0 1.5px rgba(17,20,23,0.55)' }]}>
+                            <TileFace item={it} size={36} label={false} style={styles.bkPic} />
+                            <Text numberOfLines={1} style={[styles.bkName, { color: TileInk }]}>
+                              {cap(it.name)}
+                            </Text>
+                            <Text style={[styles.bkSmall, { color: TileInk }]}>{relativeTime(at)}</Text>
                             {thisRun.has(id) ? <View style={[styles.dot, { backgroundColor: colors.accent }]} /> : null}
+                            {made > 0 ? (
+                              <View style={[styles.madeBadge, { backgroundColor: colors.ink }]}>
+                                <Text style={[styles.madeText, { color: colors.bg }]}>×{made}</Text>
+                              </View>
+                            ) : null}
                           </Pressable>
                         );
                       })}
-                      {Array.from({ length: k.total - k.found.length }, (_, i) => (
-                        <View
-                          key={`u${i}`}
-                          style={[styles.unknown, { borderColor: colors.line }]}
-                          accessible={i === 0}
-                          accessibilityLabel={i === 0 ? `${k.total - k.found.length} not found yet` : undefined}>
-                          <Text style={{ fontFamily: Fonts.monoMedium, color: colors.muted }}>?</Text>
-                        </View>
-                      ))}
                     </View>
                   </View>
                 ))
@@ -327,35 +329,63 @@ export function CollectionSheet({
             </>
           )}
         </ScrollView>
+          <View style={[styles.bookFoot, { borderTopColor: colors.line }]}>
+            <CbButton label="Back to the game" onPress={onClose} colors={colors} />
+          </View>
+        </View>
       </RNHostView>
     </BottomSheet>
   );
 }
 
+/** The web's relativeTime: "just now", "5m ago", "3d ago"... */
+function relativeTime(foundAt: number): string {
+  if (!foundAt) return '—';
+  const diff = Date.now() - foundAt;
+  if (diff < 60_000) return 'just now';
+  const mins = Math.floor(diff / 60_000);
+  if (mins < 60) return `${mins}m ago`;
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ago`;
+  const days = Math.floor(hours / 24);
+  if (days < 7) return `${days}d ago`;
+  const weeks = Math.floor(days / 7);
+  if (weeks < 5) return `${weeks}w ago`;
+  const months = Math.floor(days / 30);
+  if (months < 12) return `${months}mo ago`;
+  return `${Math.floor(days / 365)}y ago`;
+}
+
 const styles = StyleSheet.create({
+  bk: { width: '18.4%', alignItems: 'center', gap: 2, paddingVertical: 4, paddingHorizontal: 2, borderWidth: 1.5, borderRadius: 3 },
+  unk: { borderStyle: 'dashed', backgroundColor: 'transparent' },
+  unkPic: { borderWidth: 0, boxShadow: 'none', backgroundColor: 'transparent', opacity: 0.22 },
+  bkPic: { borderWidth: 0, boxShadow: 'none', backgroundColor: 'transparent' },
+  bkName: { fontFamily: Fonts.bold, fontSize: 9.5, lineHeight: 11, textAlign: 'center', maxWidth: '100%' },
+  bkSmall: { fontFamily: Fonts.monoMedium, fontSize: 8, lineHeight: 9, opacity: 0.7 },
+  madeBadge: { position: 'absolute', top: -6, right: -6, minWidth: 19, height: 14, paddingHorizontal: 3, borderRadius: 7, alignItems: 'center', justifyContent: 'center' },
+  madeText: { fontFamily: Fonts.monoMedium, fontSize: 9, lineHeight: 11 },
   sheet: { padding: 20, paddingBottom: 32, gap: 10 },
-  hd: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 12, borderRadius: 6, borderWidth: 1.5, borderColor: TileInk },
-  kind: { alignSelf: 'flex-start', borderWidth: 1, borderColor: TileInk, borderRadius: 10, paddingHorizontal: 8, paddingVertical: 1 },
-  kindText: { fontFamily: Fonts.medium, fontSize: 11, color: TileInk },
-  name: { fontFamily: Fonts.bold, fontSize: 22, lineHeight: 26, color: TileInk },
-  chip: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6, borderWidth: 1.5, borderRadius: 6, padding: 8 },
-  chipRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  part: { alignItems: 'center', width: 62, gap: 2 },
-  partName: { fontFamily: Fonts.medium, fontSize: 10.5, lineHeight: 13, textAlign: 'center' },
-  op: { fontFamily: Fonts.monoMedium, fontSize: 16 },
-  tag: { fontFamily: Fonts.medium, fontSize: 11, marginLeft: 'auto' },
-  more: { borderWidth: 1, borderStyle: 'dashed', borderRadius: 4, paddingHorizontal: 6, paddingVertical: 4 },
-  buttons: { flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 4 },
+  center: { alignItems: 'center', gap: 7 },
+  hdTile: { borderWidth: 2, boxShadow: `3px 3px 0 ${TileInk}` },
+  kind: { position: 'absolute', top: -6, right: -8, borderRadius: 3, paddingHorizontal: 5, paddingVertical: 1, boxShadow: `1px 1px 0 ${TileInk}` },
+  kindText: { fontFamily: Fonts.bold, fontSize: 8.5, letterSpacing: 0.5, textTransform: 'uppercase' },
+  name: { fontFamily: Fonts.bold, fontSize: 24, lineHeight: 27, textAlign: 'center' },
+  fact: { marginTop: 2, fontSize: 13.5, lineHeight: 19, textAlign: 'center' },
+  recipe: { borderWidth: 2, borderColor: 'transparent', borderRadius: 3, padding: 2 },
+  goes: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', columnGap: 6, rowGap: 5 },
+  more: { borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 3, paddingHorizontal: 5, minHeight: 29, justifyContent: 'center' },
+  stack: { alignSelf: 'stretch', gap: 8 },
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  big: { fontFamily: Fonts.monoMedium, fontSize: 36, lineHeight: 40 },
+  big: { fontFamily: Fonts.monoMedium, fontSize: 30, lineHeight: 34 },
+  bookTitle: { fontFamily: Fonts.bold, fontSize: 16, textAlign: 'center' },
+  bookFoot: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 28, borderTopWidth: 1 },
   bar: { height: 8, borderWidth: 1.5, borderRadius: 4, overflow: 'hidden' },
   barFill: { height: '100%' },
-  tabs: { flexDirection: 'row', gap: 6 },
-  tab: { borderWidth: 1.5, borderRadius: 6, paddingHorizontal: 12, paddingVertical: 8 },
+  tabs: { flexDirection: 'row', gap: 4, padding: 3, borderWidth: 1.5, borderRadius: 4 },
+  tab: { flex: 1, alignItems: 'center', borderRadius: 3, paddingHorizontal: 8, paddingVertical: 6 },
   sortRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 10, borderWidth: 1, borderRadius: 6, padding: 8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  gridItem: { position: 'relative' },
   dot: { position: 'absolute', top: -3, right: -3, width: 9, height: 9, borderRadius: 5, borderWidth: 1, borderColor: TileInk },
-  unknown: { width: 56, height: 56, borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 3, alignItems: 'center', justifyContent: 'center' },
 });

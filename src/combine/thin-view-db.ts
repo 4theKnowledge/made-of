@@ -6,7 +6,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { and, eq } from "drizzle-orm";
+import { and, eq, inArray } from "drizzle-orm";
 import { bundleForRun, isEngineVersionCurrent, type ServerMode } from "@/combine/server-engine";
 import { upgradeState, type GameState } from "@/combine/engine";
 import type { ThemeBundle } from "@/combine/types";
@@ -92,3 +92,15 @@ export async function loadCollection(userId: string | null, dailyKey: string | n
   return { found, signatures };
 }
 
+
+/** Which of `ids` the signed-in player had already found in the run's
+ *  scope (for the discovery card's "first time"). Guests have none. */
+export async function knownBefore(userId: string | null, dailyKey: string | null, ids: string[]): Promise<Set<string>> {
+  if (!userId || ids.length === 0) return new Set();
+  const d = schema.combineDiscoveries;
+  const rows = await getDb()
+    .select({ itemId: d.itemId })
+    .from(d)
+    .where(and(eq(d.userId, userId), eq(d.scope, scopeForRun(dailyKey)), inArray(d.itemId, ids)));
+  return new Set(rows.map((r) => r.itemId));
+}

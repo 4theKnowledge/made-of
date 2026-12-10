@@ -1,5 +1,5 @@
-import { useEffect, useRef } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   measure,
@@ -9,13 +9,14 @@ import Animated, {
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
+import Svg, { Path } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 
 import { Text } from '@/components/text';
 import { Fonts, TileInk, type Palette } from '@/constants/theme';
 import { haptic } from '@/lib/haptics';
 
-import type { CatalogItem, CombineView, TileSource } from './api';
+import type { CatalogItem, CombineView, ReadyRecipe, TileSource } from './api';
 import { cellAt, cellCentre, type DragShared } from './drag';
 import { cap } from './format';
 import { TileFace } from './tile';
@@ -203,8 +204,8 @@ function DragTile({
               highlight && !selected && { boxShadow: `0 0 0 2.5px ${colors.accent}, 2px 2px 0 ${TileInk}` },
             ]}>
             {badge ? (
-              <View style={[styles.tool, { backgroundColor: colors.surface, borderColor: TileInk }]}>
-                <Text style={styles.toolText}>{badge}</Text>
+              <View style={[styles.tool, { backgroundColor: colors.ink }]}>
+                <Text style={[styles.toolText, { color: colors.bg }]}>{badge}</Text>
               </View>
             ) : null}
           </TileFace>
@@ -231,72 +232,186 @@ interface RackProps {
   onInfo: (id: string) => void;
 }
 
-/** The hold zone, then the Helpers button (the web's `.cbholdrow`). */
+const HOLD_TILE = 36;
+/** Two tiles feeding into a third: "combine these" (the web's RECIPES_ICON). */
+const RECIPES_ICON = 'M3 3h6v6H3zM15 3h6v6h-6zM9 15h6v6H9zM6 9v3h12V9M12 12v3';
+
+function Icon({ d, color, size = 16 }: { d: string; color: string; size?: number }) {
+  return (
+    <Svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <Path d={d} />
+    </Svg>
+  );
+}
+
+function Badge({ n, colors, inverted, dim }: { n: number; colors: Palette; inverted?: boolean; dim?: boolean }) {
+  return (
+    <View style={[styles.badge, { backgroundColor: inverted ? colors.bg : dim ? colors.line : colors.ink }]}>
+      <Text style={[styles.badgeText, { color: inverted ? colors.ink : colors.bg }]}>{n}</Text>
+    </View>
+  );
+}
+
+/**
+ * The web's `.cbholdrow` at phone width: the hold zone, the recipes button
+ * (how many recipes your tiles can make now; open, its chips take the
+ * hold's place and a tapped chip lights up its ingredients), then the
+ * Helpers button, icon and count.
+ */
 export function HoldRow({
   holdRef,
   helpersLeft,
   modeActive,
   onHelpers,
   onHoldTap,
+  ready,
+  activeReady,
+  onReady,
   ...p
-}: RackProps & { holdRef: DragShared['holdRef']; helpersLeft: number; modeActive: boolean; onHelpers: () => void; onHoldTap: () => void }) {
+}: RackProps & {
+  holdRef: DragShared['holdRef'];
+  helpersLeft: number;
+  modeActive: boolean;
+  onHelpers: () => void;
+  onHoldTap: () => void;
+  ready: ReadyRecipe[];
+  activeReady: string | null;
+  /** Tap a chip (its id), or null when the strip closes. */
+  onReady: (id: string | null) => void;
+}) {
   const { view, items, selected, colors, drag } = p;
+  const [open, setOpen] = useState(false);
   const held = view.hold.filter((h) => h != null).length;
   const hasRoom = held < view.hold.length;
   const tapReady = selected?.source === 'tray' && hasRoom;
+  const n = ready.length;
+  const showChips = open && n > 0;
   const zone = useAnimatedStyle(() => ({
     borderColor: drag.hover.get() === -2 ? colors.accent : tapReady ? colors.accent : colors.line,
     backgroundColor: drag.hover.get() === -2 ? colors.soft : 'transparent',
   }));
+  const close = () => {
+    setOpen(false);
+    onReady(null);
+  };
+  // Nothing left to show: close (adjusting state during render, as React advises).
+  if (open && n === 0) setOpen(false);
+  const helpersOff = view.over || (!modeActive && helpersLeft === 0);
   return (
     <View style={styles.holdRow}>
-      <Animated.View ref={holdRef} style={[styles.hold, zone]}>
-        <Pressable
-          onPress={onHoldTap}
-          disabled={!tapReady}
-          accessibilityRole="button"
-          accessibilityLabel={tapReady ? 'Hold: put the selected tile here for later' : `Hold, ${held} of ${view.hold.length} held`}
-          style={styles.holdInner}>
-          {view.hold.map((id, slot) => {
-            const it = id ? items.get(id) : undefined;
-            if (!id || !it) return <View key={`e${slot}`} style={[styles.holdEmpty, { borderColor: colors.line }]} />;
-            return (
-              <DragTile
-                key={slot}
-                {...p}
-                item={it}
-                source="hold"
-                slot={slot}
-                size={40}
-                label={false}
-                selected={selected?.source === 'hold' && selected.slot === slot}
-                highlight={p.hintIds?.has(id) ?? false}
-                onTap={() => p.onSlotTap('hold', slot)}
-                onInfo={() => p.onInfo(id)}
-                accessibilityLabel={`Held: ${cap(it.name)}`}
-              />
-            );
-          })}
-          <Text variant="mono" style={styles.holdTally}>
-            {held === 0 ? 'Hold' : `${held} held`}
-          </Text>
-        </Pressable>
-      </Animated.View>
+      {showChips ? (
+        <View style={[styles.hold, styles.holdSolid, { borderColor: colors.line }]} accessibilityLabel="Recipes ready now">
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.chips}>
+            {ready.map((r) => {
+              const it = r.out ? items.get(r.out) : undefined;
+              const on = activeReady === r.id;
+              return (
+                <Pressable
+                  key={r.id}
+                  onPress={() => onReady(on ? null : r.id)}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  accessibilityLabel={it ? `${cap(it.name)}, ingredients ready` : 'Unknown recipe, ingredients ready'}>
+                  {it ? (
+                    <TileFace
+                      item={it}
+                      size={HOLD_TILE}
+                      label={false}
+                      style={on && { boxShadow: `0 0 0 2.5px ${colors.accent}, 1.5px 1.5px 0 ${TileInk}` }}
+                    />
+                  ) : (
+                    <View
+                      style={[
+                        styles.chipQ,
+                        { borderColor: colors.ink, backgroundColor: colors.surface },
+                        on && { boxShadow: `0 0 0 2.5px ${colors.accent}` },
+                      ]}>
+                      <Text style={[styles.chipQText, { color: colors.muted }]}>?</Text>
+                    </View>
+                  )}
+                </Pressable>
+              );
+            })}
+          </ScrollView>
+          <View style={[styles.holdTally, { borderLeftColor: colors.line }]}>
+            <Icon d={RECIPES_ICON} color={colors.muted} size={14} />
+            <Text style={[styles.tallyText, { color: colors.muted }]}>
+              {n} recipe{n === 1 ? '' : 's'}
+            </Text>
+          </View>
+        </View>
+      ) : (
+        <Animated.View ref={holdRef} style={[styles.hold, zone]}>
+          <Pressable
+            onPress={onHoldTap}
+            disabled={!tapReady}
+            accessibilityRole="button"
+            accessibilityLabel={tapReady ? 'Hold: put the selected tile here for later' : `Hold, ${held} of ${view.hold.length} held`}
+            style={styles.holdInner}>
+            {view.hold.map((id, slot) => {
+              const it = id ? items.get(id) : undefined;
+              if (!id || !it) return <View key={`e${slot}`} style={[styles.holdEmpty, { borderColor: colors.line }]} />;
+              return (
+                <DragTile
+                  key={slot}
+                  {...p}
+                  item={it}
+                  source="hold"
+                  slot={slot}
+                  size={HOLD_TILE}
+                  label={false}
+                  selected={selected?.source === 'hold' && selected.slot === slot}
+                  highlight={p.hintIds?.has(id) ?? false}
+                  onTap={() => p.onSlotTap('hold', slot)}
+                  onInfo={() => p.onInfo(id)}
+                  accessibilityLabel={`Held: ${cap(it.name)}`}
+                />
+              );
+            })}
+            <View style={[styles.holdTally, { borderLeftColor: colors.line }]}>
+              <Icon d="M6 3h12v18l-6-4-6 4z" color={colors.muted} size={14} />
+              <Text style={[styles.tallyText, { color: colors.muted }]}>{held === 0 ? 'Hold' : `${held} held`}</Text>
+            </View>
+          </Pressable>
+        </Animated.View>
+      )}
+      <Pressable
+        onPress={() => (open ? close() : setOpen(true))}
+        disabled={n === 0}
+        accessibilityRole="button"
+        accessibilityState={{ expanded: open, disabled: n === 0 }}
+        accessibilityLabel={n === 0 ? 'No recipes ready with your current tiles' : `${n} recipe${n === 1 ? '' : 's'} ready with your current tiles. ${open ? 'Hide' : 'Show'} them`}
+        style={({ pressed }) => [
+          styles.iconBtn,
+          { borderColor: colors.ink, backgroundColor: open ? colors.ink : pressed ? colors.soft : colors.surface },
+        ]}>
+        <Icon d={RECIPES_ICON} color={open ? colors.bg : colors.ink} />
+        <Badge n={n} colors={colors} inverted={open} dim={n === 0} />
+      </Pressable>
       <Pressable
         onPress={onHelpers}
-        disabled={view.over || (!modeActive && helpersLeft === 0)}
+        disabled={helpersOff}
         accessibilityRole="button"
         accessibilityLabel={modeActive ? 'Cancel helper' : `Helpers, ${helpersLeft} left`}
         style={({ pressed }) => [
-          styles.helpBtn,
+          styles.iconBtn,
           {
             borderColor: colors.ink,
             backgroundColor: modeActive ? colors.ink : pressed ? colors.soft : colors.surface,
-            opacity: view.over || (!modeActive && helpersLeft === 0) ? 0.4 : 1,
+            opacity: helpersOff ? 0.4 : 1,
           },
         ]}>
-        <Text style={[styles.helpText, { color: modeActive ? colors.bg : colors.ink }]}>{modeActive ? 'Cancel' : 'Helpers'}</Text>
-        {!modeActive ? <Text style={[styles.helpCount, { color: colors.ink }]}>{helpersLeft}</Text> : null}
+        {modeActive ? (
+          <>
+            <Icon d="M6 6l12 12M18 6 6 18" color={colors.bg} />
+            <Text style={[styles.helpText, { color: colors.bg }]}>Cancel</Text>
+          </>
+        ) : (
+          <>
+            <Icon d="M3 9h18v11H3zM8 9V5h8v4M3 13h18M11 12v3h2v-3" color={colors.ink} />
+            <Badge n={helpersLeft} colors={colors} />
+          </>
+        )}
       </Pressable>
     </View>
   );
@@ -305,7 +420,7 @@ export function HoldRow({
 /** The three tiles to place (the web's `.cbtray`), in thumb reach. */
 export function Tray({ width, ...p }: RackProps & { width: number }) {
   const { view, items, selected, colors } = p;
-  const size = Math.min(92, Math.floor((width - 2 * 14) / 3));
+  const size = Math.max(0, Math.min(92, Math.floor((width - 2 * 14) / 3)));
   return (
     <View style={styles.tray} accessibilityLabel="Tray">
       {view.tray.map((id, slot) => {
@@ -338,33 +453,22 @@ export function Tray({ width, ...p }: RackProps & { width: number }) {
 const styles = StyleSheet.create({
   dragTile: {},
   plate: { position: 'absolute', top: 0, left: 0, borderRadius: 3, backgroundColor: TileInk },
-  tool: {
-    position: 'absolute',
-    bottom: -7,
-    alignSelf: 'center',
-    borderWidth: 1,
-    borderRadius: 4,
-    paddingHorizontal: 4,
-  },
-  toolText: { fontFamily: Fonts.mono, fontSize: 9, lineHeight: 12, color: TileInk },
+  tool: { position: 'absolute', top: -8, right: -8, borderRadius: 2, paddingHorizontal: 5, paddingVertical: 1 },
+  toolText: { fontFamily: Fonts.mono, fontSize: 9, lineHeight: 12, letterSpacing: 0.5, textTransform: 'uppercase' },
   holdRow: { flexDirection: 'row', alignItems: 'stretch', gap: 6 },
-  hold: { flex: 1, minHeight: 52, borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 6 },
-  holdInner: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 6, paddingHorizontal: 6 },
-  holdEmpty: { width: 40, height: 40, borderWidth: 1, borderStyle: 'dashed', borderRadius: 3 },
-  holdTally: { marginLeft: 'auto', fontSize: 11 },
-  helpBtn: {
-    minWidth: 92,
-    minHeight: 52,
-    borderWidth: 1.5,
-    borderRadius: 6,
-    flexDirection: 'row',
-    alignItems: 'center',
-    justifyContent: 'center',
-    gap: 6,
-    paddingHorizontal: 12,
-  },
-  helpText: { fontFamily: Fonts.bold, fontSize: 14 },
-  helpCount: { fontFamily: Fonts.monoMedium, fontSize: 14 },
+  hold: { flex: 1, minWidth: 0, minHeight: HOLD_TILE + 10, borderWidth: 1.5, borderRadius: 4 },
+  holdSolid: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 6 },
+  holdInner: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 5, paddingHorizontal: 6 },
+  holdEmpty: { width: HOLD_TILE, height: HOLD_TILE, borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 3 },
+  holdTally: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 8, borderLeftWidth: 1.5 },
+  tallyText: { fontFamily: Fonts.mono, fontSize: 12, letterSpacing: 0.5, textTransform: 'uppercase' },
+  chips: { gap: 5, alignItems: 'center', paddingVertical: 4, paddingRight: 6 },
+  chipQ: { width: HOLD_TILE, height: HOLD_TILE, borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
+  chipQText: { fontFamily: Fonts.monoMedium, fontSize: 15 },
+  iconBtn: { minWidth: 52, borderWidth: 1.5, borderRadius: 4, flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 8 },
+  badge: { minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
+  badgeText: { fontFamily: Fonts.bold, fontSize: 11, lineHeight: 14 },
+  helpText: { fontFamily: Fonts.bold, fontSize: 12 },
   tray: { flexDirection: 'row', justifyContent: 'center', gap: 14, paddingVertical: 4 },
   trayEmpty: { borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 3 },
 });

@@ -10,7 +10,7 @@ import {
   type ServerMode,
 } from "@/combine/server-engine";
 import { affordances, catalog, itemIds, thinView } from "@/combine/thin-view";
-import { cachedBundle } from "@/combine/thin-view-db";
+import { cachedBundle, knownBefore } from "@/combine/thin-view-db";
 import { SCORE_SEASON } from "@/combine/score-season";
 import { getRunForOwner, saveRunMove } from "@/combine/run-store";
 import { writeDiscoveriesFromState } from "@/combine/discoveries-writer";
@@ -204,6 +204,18 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
   lap("save");
 
+  // The discovery card (T-0557): the web shows it only for a first-ever
+  // find in the run's scope, with the item's fact. A thin client has no
+  // collection or facts, so the answer says which finds are first-ever
+  // (read before this move's write) and carries their facts.
+  const discoveries: Record<string, { firstLifetime: boolean; fact: string | null }> = {};
+  const found = events.flatMap((e) => (e.type === "discovery" ? [e.out] : []));
+  if (found.length) {
+    const before = noop ? new Set<string>() : await knownBefore(userId, run.dailyKey || null, found).catch(() => new Set<string>());
+    for (const out of found) {
+      discoveries[out] = { firstLifetime: !before.has(out), fact: bundle.items.get(out)?.fact || null };
+    }
+  }
   if (userId && events.some((e) => e.type === "discovery")) {
     try {
       await writeDiscoveriesFromState(userId, result.state);
@@ -242,6 +254,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     affordances: afford,
     items,
     ...(sentHint ? { hint: sentHint } : {}),
+    ...(found.length ? { discoveries } : {}),
     bytes,
     timings,
   };

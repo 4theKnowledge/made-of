@@ -20,9 +20,12 @@ export const TileFace = memo(function TileFace({
   size,
   label = true,
   faded = false,
+  ink,
   style,
   children,
 }: {
+  /** Draw the pictogram as an outline in this colour (the collection's not-found silhouettes). */
+  ink?: string;
   item: CatalogItem;
   size: number;
   label?: boolean;
@@ -32,17 +35,17 @@ export const TileFace = memo(function TileFace({
   children?: ReactNode;
 }) {
   const svg = usePictogram(item.name, item.kind, item.symbol != null);
-  const art = label ? size * 0.5 : size * 0.7;
+  const art = Math.max(0, label ? size * 0.5 : size * 0.7);
   let face: ReactNode;
   if (svg) {
     face = (
       <Svg width={art} height={art} viewBox="0 0 32 32" aria-hidden>
-        {renderNodes(parsePictogram(svg))}
+        {renderNodes(ink ? recolor(parsePictogram(svg), ink) : parsePictogram(svg))}
       </Svg>
     );
   } else if (svg === null) {
     face = (
-      <Text style={{ fontFamily: Fonts.monoMedium, color: TileInk, fontSize: art * 0.5, lineHeight: art * 0.62 }}>
+      <Text style={{ fontFamily: Fonts.monoMedium, color: ink ?? TileInk, fontSize: art * 0.5, lineHeight: art * 0.62 }}>
         {item.symbol ?? item.name.charAt(0).toUpperCase()}
       </Text>
     );
@@ -80,6 +83,17 @@ const SHAPES: Record<PictoTag, ComponentType<any>> = {
   polygon: Polygon,
   g: G,
 };
+
+/** Every ink stroke and fill in `color`, white fills left out: a silhouette. */
+function recolor(nodes: PictoNode[], color: string): PictoNode[] {
+  return nodes.map((n) => ({
+    ...n,
+    props: Object.fromEntries(
+      Object.entries(n.props).map(([k, v]) => [k, v === TileInk ? color : v === '#fff' && k === 'fill' ? 'none' : v === '#fff' ? color : v]),
+    ),
+    children: recolor(n.children, color),
+  }));
+}
 
 function renderNodes(nodes: PictoNode[]): ReactNode[] {
   return nodes.map((n, i) => {

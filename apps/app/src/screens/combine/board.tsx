@@ -11,6 +11,8 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated';
 
+import Svg, { Path } from 'react-native-svg';
+
 import { Text } from '@/components/text';
 import { Fonts, TileInk, type Palette } from '@/constants/theme';
 
@@ -36,6 +38,7 @@ export function Board({
   preview,
   pendingCell,
   promote,
+  promoteN,
   helperMode,
   moveFrom,
   hintCells,
@@ -54,6 +57,8 @@ export function Board({
   preview: Record<string, Preview> | null;
   pendingCell: number | null;
   promote: readonly number[];
+  /** Cell → promote outputs when more than one: the badge's number. */
+  promoteN?: Record<string, number>;
   helperMode: HelperMode | null;
   moveFrom: number | null;
   hintCells: readonly number[] | null;
@@ -94,7 +99,7 @@ export function Board({
             previewAlts={p?.n ?? 0}
             canDrop={!!p && (id == null ? !!p.out : !!p.on)}
             pending={pendingCell === i}
-            promote={id != null && promote.includes(i)}
+            promote={id != null && promote.includes(i) ? (promoteN?.[i] ?? 1) : 0}
             crumbleLeft={warn}
             shored={view.shored[i] === true}
             mode={helperMode}
@@ -149,7 +154,8 @@ const Cell = memo(function Cell({
   previewAlts: number;
   canDrop: boolean;
   pending: boolean;
-  promote: boolean;
+  /** How many things a tap can make of this tile (0: none). */
+  promote: number;
   crumbleLeft: number;
   shored: boolean;
   mode: HelperMode | null;
@@ -285,9 +291,12 @@ const Cell = memo(function Cell({
                 <Text style={styles.badgeText}>⌂</Text>
               </View>
             ) : null}
-            {promote ? (
-              <View style={[styles.badge, styles.pmk, { backgroundColor: TileInk }]}>
-                <Text style={styles.badgeText}>↑</Text>
+            {promote > 0 ? (
+              <View style={[styles.pmk, { backgroundColor: colors.accent }]}>
+                <Svg width={9} height={9} viewBox="0 0 10 10" fill="none" stroke="#FFFFFF" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                  <Path d="M5 8.5 L5 2 M2 4.5 L5 2 L8 4.5" />
+                </Svg>
+                {promote > 1 ? <Text style={styles.pmkText}>{promote}</Text> : null}
               </View>
             ) : null}
           </TileFace>
@@ -336,7 +345,20 @@ const styles = StyleSheet.create({
     borderColor: TileInk,
   },
   crk: { top: -5, right: -5 },
-  pmk: { top: -5, left: -5 },
+  pmk: {
+    position: 'absolute',
+    top: 2,
+    left: 2,
+    minWidth: 14,
+    height: 14,
+    paddingHorizontal: 3,
+    borderRadius: 7,
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 1,
+  },
+  pmkText: { fontFamily: Fonts.bold, fontSize: 9.5, lineHeight: 12, color: '#FFFFFF' },
   badgeText: { fontFamily: Fonts.monoMedium, fontSize: 9, lineHeight: 12, color: '#FFFFFF' },
   alts: { position: 'absolute', bottom: 2, right: 2, fontFamily: Fonts.monoMedium, fontSize: 10 },
   float: { position: 'absolute', top: -6, left: 0, right: 0, alignItems: 'center', zIndex: 5 },

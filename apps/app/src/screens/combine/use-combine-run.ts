@@ -22,7 +22,8 @@ import {
   type TileSource,
 } from './api';
 import { applyDiff, dailyShare, dailySummary, endlessShareText, type DailyShareSummary } from './core';
-import { bestKey, cap, dailyKeyFor, missionLabel } from './format';
+import { bestKey, cap, dailyKeyFor, missionLabel, missionReward } from './format';
+import { NO_TOASTS, type Toasts } from './toasts';
 
 /**
  * The thin controller for a server-run Combine game (D14, T-0547). It holds
@@ -71,6 +72,10 @@ export interface Result {
   durationMs: number | null;
   /** Daily only: position on today's leaderboard, when signed in with a handle. */
   rank: { position: number; total: number } | 'unranked' | 'loading' | 'error' | null;
+  /** "N of M things discovered in <theme> so far", once the book loads. */
+  discovered?: Book['discovered'];
+  /** Signed in with a handle: the daily can rank. */
+  handle: boolean;
 }
 
 type Phase = 'loading' | 'error' | 'played' | 'ready';
@@ -108,6 +113,7 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
   const [fx, setFx] = useState<Fx>(EMPTY_FX);
   const [notice, setNotice] = useState<string | null>(null);
   const [hint, setHint] = useState<HintResult | null>(null);
+  const [toasts, setToasts] = useState<Toasts>(NO_TOASTS);
   const [result, setResult] = useState<Result | null>(null);
   const [played, setPlayed] = useState<DailyShareSummary | null>(null);
   const [finishing, setFinishing] = useState(false);
@@ -209,6 +215,7 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
     setError(null);
     setResult(null);
     setHint(null);
+    setToasts(NO_TOASTS);
     setSelected(null);
     setHelperMode(null);
     setMoveFrom(null);
@@ -336,6 +343,7 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
   /** Pull to refresh (T-0558): re-read what the server holds, never a reset
    *  or a new run. On the result screen only the rank and best refresh. */
   const refresh = async () => {
+    clog('pull to refresh');
     const p = phaseRef.current;
     if (p === 'loading') return;
     if (p === 'error' || p === 'played') return load();
@@ -393,6 +401,7 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
 
   const send = async (action: Action, opt?: Optimistic) => {
     clog('send seq', seq.current + 1, action.type);
+    setToasts((x) => (x === NO_TOASTS ? x : NO_TOASTS));
     inFlight.current = true;
     setPendingCell(opt ? opt.cell : null);
     if (opt && confirmed.current) show(optimistic(confirmed.current, opt));
@@ -416,7 +425,7 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
         mergeItems(r.items);
         setAff(r.affordances);
         show(next);
-        play(prev, next, r.events, opt);
+        play(prev, next, r.events, opt, r.discoveries);
         if (r.hint) setHint(r.hint);
         if (next.over) queued.current = null;
       }
@@ -467,9 +476,17 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
   };
 
   /** Turn the server's events into effects, haptics and one announcement. */
-  const play = (prev: CombineView, next: CombineView, events: RunEvent[], opt?: Optimistic) => {
+  const play = (
+    prev: CombineView,
+    next: CombineView,
+    events: RunEvent[],
+    opt?: Optimistic,
+    discoveries?: Record<string, { firstLifetime: boolean; fact: string | null }>,
+  ) => {
     const step = reduceMotion ? 0 : STEP_MS;
     const said: string[] = [];
+    // The web's toasts: the latest of each kind in this batch.
+    const nextToasts: Toasts = { ...NO_TOASTS };
     let t = 0;
     let chain = 0;
     const lastAt = new Map<string, number>();
@@ -508,6 +525,8 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
             haptic('discovery');
           });
           said.push(`New discovery: ${name(e.out)}`);
+          const info = discoveries?.[e.out];
+          if (info) nextToasts.discovery = { out: e.out, recipe: e.recipe ?? [], firstLifetime: info.firstLifetime, fact: info.fact, recipeId: e.recipeId };
           break;
         }
         case 'shipped':
@@ -535,21 +554,42 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
         case 'mission-done':
           later(t, () => haptic('mission'));
           said.push(`Mission done: ${missionLabel(e.mission, itemsRef.current)}`);
+          nextToasts.notice = {
+            kicker: 'Mission done',
+            title: cap(missionLabel(e.mission, itemsRef.current)),
+            body: `${missionReward(e.mission)}.${e.next ? ` Next: ${missionLabel(e.next, itemsRef.current)}.` : ''}`,
+          };
           break;
         case 'mission-failed':
           later(t, () => haptic('lifeLost'));
           said.push(`Mission missed: a life lost, ${e.lives} left`);
+          nextToasts.notice = {
+            kicker: 'Mission missed',
+            title: cap(missionLabel(e.mission, itemsRef.current)),
+            body:
+              e.lives > 0
+                ? `Out of turns. ${e.lives} ${e.lives === 1 ? 'life' : 'lives'} left.${e.next ? ` New mission: ${missionLabel(e.next, itemsRef.current)}.` : ''}`
+                : 'Out of turns, and out of lives.',
+          };
           break;
         case 'chapter-up':
           later(t + step, () => haptic('levelUp'));
           said.push(next.missions ? `Level ${e.chapter + 1}` : `Chapter ${e.chapter + 1}`);
+          if (next.mode === 'endless' && !next.daily) {
+            nextToasts.chapter = { chapter: e.chapter, levels: next.missions != null, grants: e.grants ?? {} };
+          }
           break;
         case 'core-complete':
           later(t, () => haptic('mission'));
           said.push(`Core list found in ${e.turns} turns. Keep going for the bonus, or finish.`);
+          nextToasts.notice = {
+            title: `Daily complete in ${e.turns} turns`,
+            body: 'Your turn count is locked in. Bonus items are just for the stars: keep going as long as you like, or tap End run in the ⋯ menu.',
+          };
           break;
         case 'bonus-found':
           said.push(`Bonus found: ${name(e.out)}`);
+          nextToasts.notice ??= { title: `Bonus: ${name(e.out)} ★`, body: 'Found a bonus item.' };
           break;
         case 'over':
           said.push('Game over');
@@ -557,6 +597,15 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
       }
     }
     later(t + 700, () => setFx((f) => (f.key === fxKey.current ? EMPTY_FX : f)));
+    // Only a first-ever find gets the card, as on the web.
+    if (nextToasts.discovery && !nextToasts.discovery.firstLifetime) nextToasts.discovery = null;
+    if (nextToasts.chapter || nextToasts.discovery || nextToasts.notice) {
+      setToasts(nextToasts);
+      const d = nextToasts.discovery;
+      const n = nextToasts.notice;
+      if (d) later(4600, () => setToasts((x) => (x.discovery === d ? { ...x, discovery: null } : x)));
+      if (n) later(5200, () => setToasts((x) => (x.notice === n ? { ...x, notice: null } : x)));
+    }
     if (said.length) say(said.join('. ') + '.');
     else if (placed && placed.type === 'placed') AccessibilityInfo.announceForAccessibility(`Placed ${name(placed.tile)}`);
   };
@@ -785,8 +834,13 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
         newBest,
         durationMs: r.durationMs ?? null,
         rank: isDaily ? (handle ? 'loading' : null) : null,
+        handle: !!handle,
       });
       if (isDaily && handle) fetchRank(final.daily!);
+      combineRunApi.book(id).then(
+        (b) => alive.current && setResult((res) => res && { ...res, discovered: b.discovered }),
+        () => {},
+      );
     } catch (e) {
       clog('finish failed', e instanceof CombineApiError ? e.status : String(e));
       // Let the player try again (End run, or the Results button).
@@ -873,6 +927,8 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
     notice,
     hint,
     dismissHint: () => setHint(null),
+    toasts,
+    dismissToast: (k: keyof Toasts) => setToasts((x) => ({ ...x, [k]: null })),
     result,
     played,
     finishing,

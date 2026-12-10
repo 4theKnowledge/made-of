@@ -1,11 +1,12 @@
-import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
+import { Pressable, StyleSheet, View } from 'react-native';
+import Svg, { Circle, Path } from 'react-native-svg';
 
 import { Text } from '@/components/text';
 import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
 
-import type { CatalogItem, CombineView, HintResult, Preview } from './api';
-import { cap, MISSIONS_PER_LEVEL, missionLabel, missionReward, shortDay, START_LIVES, turnsLeft, URGENT_TURNS } from './format';
+import type { CatalogItem, CombineView, Preview } from './api';
+import { MISSIONS_PER_LEVEL, missionLabel, missionReward, shortDay, START_LIVES, turnsLeft, URGENT_TURNS } from './format';
+import { TileFace } from './tile';
 import type { HelperMode } from './use-combine-run';
 
 /**
@@ -56,7 +57,7 @@ export function TopBar({
       <Pressable
         onPress={onMode}
         accessibilityRole="button"
-        accessibilityLabel={`Mode: ${daily ? `Daily, ${view.daily}` : `Endless, ${themeName}`}. Change`}
+        accessibilityLabel={`Theme: ${daily ? `Daily, ${view.daily}` : `Endless, ${themeName}`}. Change theme`}
         style={({ pressed }) => [
           styles.chip,
           { borderColor: daily ? colors.accent : colors.ink, backgroundColor: pressed ? colors.soft : colors.surface },
@@ -76,21 +77,27 @@ export function TopBar({
           />
         </Svg>
         <Text style={[styles.chipText, { color: colors.ink }]} numberOfLines={1}>
-          {daily ? 'Daily' : themeName}
+          {daily ? 'Daily' : view.mode === 'fast' ? 'Fast' : 'Endless'}
         </Text>
         {daily && view.daily ? (
           <Text variant="mono" style={[styles.day, { color: colors.accent }]}>
             {shortDay(view.daily).toUpperCase()}
           </Text>
         ) : null}
-        <Text style={{ color: colors.muted, fontSize: 12 }}>▾</Text>
+        <Svg width={14} height={14} viewBox="0 0 24 24" aria-hidden>
+          <Path d="M6 9l6 6 6-6" fill="none" stroke={colors.ink} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+        </Svg>
       </Pressable>
       <Pressable
         onPress={onMore}
         accessibilityRole="button"
         accessibilityLabel="More"
         style={({ pressed }) => [styles.more, { borderColor: colors.ink, backgroundColor: pressed ? colors.soft : colors.surface }]}>
-        <Text style={[styles.moreText, { color: colors.ink }]}>•••</Text>
+        <Svg width={18} height={18} viewBox="0 0 24 24" aria-hidden>
+          <Circle cx={12} cy={5} r={1.8} fill={colors.ink} />
+          <Circle cx={12} cy={12} r={1.8} fill={colors.ink} />
+          <Circle cx={12} cy={19} r={1.8} fill={colors.ink} />
+        </Svg>
       </Pressable>
     </View>
   );
@@ -231,83 +238,71 @@ export function HistoryRow({
   items,
   pulling,
   colors,
-  onPull,
-  onInfo,
+  onOpen,
 }: {
   view: CombineView;
   items: ReadonlyMap<string, CatalogItem>;
   pulling: boolean;
   colors: Palette;
-  onPull: (id: string) => void;
-  /** Tap a history chip (not pulling): its detail card, as on the web. */
-  onInfo: (id: string) => void;
+  /** The whole strip opens the history sheet, as on the web (T-0394). */
+  onOpen: () => void;
 }) {
+  // The web's Shelf in history mode: everything the run has had, newest first;
+  // dealt-but-not-made tiles muted; the pull tally at the end.
   const ids = view.history.slice().reverse().filter((id) => items.has(id));
-  if (ids.length === 0) return <View style={styles.historyEmpty} />;
-  return (
-    <ScrollView
-      horizontal
-      contentInsetAdjustmentBehavior="never"
-      showsHorizontalScrollIndicator={false}
-      style={styles.historyScroll}
-      contentContainerStyle={styles.history}
-      accessibilityLabel={`History: ${ids.length} things this run`}>
-      {ids.map((id) => {
-        const it = items.get(id)!;
-        const n = view.madeCounts[id] ?? 0;
-        return (
-          <Pressable
-            key={id}
-            onPress={() => (pulling ? onPull(id) : onInfo(id))}
-            accessibilityRole="button"
-            accessibilityLabel={`${cap(it.name)}${n ? `, made ${n}` : ''}${pulling ? '. Pull into hold' : ''}`}
-            accessibilityHint={pulling ? undefined : 'Shows what it’s made of'}
-            style={[
-              styles.chipItem,
-              { borderColor: pulling ? colors.accent : colors.line, backgroundColor: colors.surface },
-            ]}>
-            <View style={[styles.dot, { backgroundColor: TierFill[it.tier] }]} />
-            <Text numberOfLines={1} style={[styles.chipItemText, { color: colors.ink }]}>
-              {cap(it.name)}
-            </Text>
-            {n > 1 ? <Text style={[styles.chipCount, { color: colors.muted }]}>×{n > 9 ? '9+' : n}</Text> : null}
-          </Pressable>
-        );
-      })}
-    </ScrollView>
-  );
-}
-
-/** The hint's words: what to use, and what it makes. */
-export function HintBanner({
-  hint,
-  items,
-  colors,
-  onDismiss,
-}: {
-  hint: HintResult;
-  items: ReadonlyMap<string, CatalogItem>;
-  colors: Palette;
-  onDismiss: () => void;
-}) {
-  const name = (id?: string) => (id ? cap(items.get(id)?.name ?? 'something') : 'something');
-  const text = hint.using
-    ? `Hint: use ${name(hint.using).toLowerCase()} with the outlined tiles to make ${name(hint.out).toLowerCase()}.`
-    : `Hint: ${name(hint.out)} is made from ${hint.recipe.map((r) => name(r).toLowerCase()).join(' + ')}.`;
+  const made = new Set(view.found);
+  const empty = ids.length === 0;
+  const pulls = `${view.pulls} pull${view.pulls === 1 ? '' : 's'}`;
   return (
     <Pressable
-      onPress={onDismiss}
+      onPress={onOpen}
       accessibilityRole="button"
-      accessibilityLabel={`${text} Dismiss`}
-      accessibilityLiveRegion="polite"
-      style={[styles.hint, { borderColor: colors.accent, backgroundColor: colors.surface }]}>
-      <Text style={{ flex: 1, fontSize: 13, lineHeight: 17, color: colors.ink }}>{text}</Text>
-      <Text style={{ color: colors.muted, fontSize: 16 }}>×</Text>
+      accessibilityLabel={`History: ${ids.length} item${ids.length === 1 ? '' : 's'}, ${view.found.length} made, ${pulls} left. Open your history`}
+      style={[
+        styles.shelf,
+        { borderColor: pulling ? colors.accent : colors.line, backgroundColor: empty ? colors.soft : 'transparent' },
+      ]}>
+      <View style={styles.shelfSlots}>
+        {ids.slice(0, 14).map((id) => {
+          const it = items.get(id)!;
+          const n = view.madeCounts[id] ?? 1;
+          const wasMade = made.has(id);
+          return (
+            <View key={id} style={!wasMade && styles.had}>
+              <TileFace item={it} size={30} label={false} />
+              {wasMade && n > 1 ? (
+                <View style={[styles.slotBadge, { boxShadow: `0 0 0 1.5px ${colors.bg}` }]}>
+                  <Text style={styles.slotBadgeText}>{n > 99 ? '99+' : `×${n}`}</Text>
+                </View>
+              ) : null}
+            </View>
+          );
+        })}
+        {empty
+          ? [0, 1, 2, 3].map((i) => <View key={i} style={[styles.slotPh, { borderColor: colors.line }]} />)
+          : <View style={[styles.slotPh, { borderColor: colors.line }]} />}
+      </View>
+      <View style={[styles.tally, { borderLeftColor: colors.line }]}>
+        <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={colors.muted} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+          <Path d="M4 4h16v6H4zM8 10v4h8v-4M12 14v6M9 17l3 3 3-3" />
+        </Svg>
+        <Text style={[styles.tallyText, { color: colors.muted }]}>{pulls}</Text>
+        <Text style={[styles.tallyOpen, { color: colors.muted }]}>›</Text>
+      </View>
     </Pressable>
   );
 }
 
 const styles = StyleSheet.create({
+  shelf: { flexDirection: 'row', alignItems: 'center', minHeight: 40, paddingVertical: 4, paddingHorizontal: 6, borderWidth: 1.5, borderRadius: 4, overflow: 'hidden' },
+  shelfSlots: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 5, overflow: 'hidden', paddingVertical: 2 },
+  had: { opacity: 0.55 },
+  slotPh: { width: 30, height: 30, borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 3 },
+  slotBadge: { position: 'absolute', right: -6, bottom: -6, minWidth: 17, height: 17, paddingHorizontal: 4, borderRadius: 9, backgroundColor: TileInk, alignItems: 'center', justifyContent: 'center' },
+  slotBadgeText: { fontFamily: Fonts.monoMedium, fontSize: 10, lineHeight: 13, color: '#fff' },
+  tally: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 8, borderLeftWidth: 1.5 },
+  tallyText: { fontFamily: Fonts.mono, fontSize: 12, letterSpacing: 0.5, textTransform: 'uppercase' },
+  tallyOpen: { fontFamily: Fonts.mono, fontSize: 15, lineHeight: 17 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
   score: { marginRight: 'auto' },
   big: { fontFamily: Fonts.monoMedium, fontSize: 28, lineHeight: 30 },
@@ -359,20 +354,4 @@ const styles = StyleSheet.create({
   barFill: { position: 'absolute', left: 0, top: 0, bottom: 0 },
   barLabel: { fontFamily: Fonts.bold, fontSize: 13 },
   barNext: { fontSize: 11 },
-  history: { gap: 6, alignItems: 'center' },
-  historyScroll: { flexGrow: 0, flexShrink: 0 },
-  historyEmpty: { height: 30 },
-  chipItem: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 5,
-    height: 30,
-    paddingHorizontal: 8,
-    borderWidth: 1,
-    borderRadius: 999,
-  },
-  dot: { width: 11, height: 11, borderRadius: 3, borderWidth: 1, borderColor: TileInk },
-  chipItemText: { fontFamily: Fonts.medium, fontSize: 12, maxWidth: 120 },
-  chipCount: { fontFamily: Fonts.mono, fontSize: 11 },
-  hint: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1.5, borderRadius: 6, padding: 8 },
 });

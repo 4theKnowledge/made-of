@@ -118,6 +118,19 @@ export interface Affordances {
   targets: Record<string, Record<string, Preview>>;
   /** Board cells a tap transforms (one-ingredient recipes). */
   promote: number[];
+  /** Board cell → how many things it promotes into, when more than one. */
+  promoteN?: Record<string, number>;
+  /** Recipes whose ingredients are all in play (the recipes button). */
+  ready?: ReadyRecipe[];
+}
+
+export interface ReadyRecipe {
+  id: string;
+  /** Only once made this run; otherwise the chip shows "?". */
+  out: string | null;
+  board: number[];
+  tray: number[];
+  hold: number[];
 }
 
 export interface HintResult {
@@ -134,10 +147,10 @@ export type RunEvent =
   | { type: 'nope'; at: number }
   | { type: 'combine'; cells: number[]; inputs: string[]; at: number; out: string; pts: number; mult: number; close: number }
   | { type: 'shipped'; at: number; out: string; bonus: number }
-  | { type: 'chapter-up'; chapter: number }
+  | { type: 'chapter-up'; chapter: number; grants?: Partial<Record<'mv' | 'swap' | 'clear' | 'hint' | 'shore' | 'pluck' | 'pull', number>> }
   | { type: 'crumble'; cells: number[] }
   | { type: 'hold-crumble'; slots: number[]; tiles: string[] }
-  | { type: 'discovery'; out: string }
+  | { type: 'discovery'; out: string; recipe: string[]; recipeId?: string }
   | { type: 'dealt' }
   | { type: 'wipe' }
   | { type: 'core-complete'; turns: number }
@@ -201,6 +214,8 @@ export interface MoveResponse {
   affordances: Affordances;
   items: Record<string, CatalogItem>;
   hint?: HintResult;
+  /** Per discovered item: first-ever in the run's scope, and its fact. */
+  discoveries?: Record<string, { firstLifetime: boolean; fact: string | null }>;
 }
 
 export interface FinishResponse {
@@ -235,12 +250,19 @@ export interface Book {
   theme: { code: string; name: string };
   total: number;
   got: number;
-  kinds: { kind: string; total: number; found: string[] }[];
+  kinds: { kind: string; total: number; found: string[]; all: string[] }[];
   foundAt: Record<string, number>;
   thisRun: string[];
   madeCounts: Record<string, number>;
+  discovered: { got: number; total: number; theme: string };
   items: Record<string, CatalogItem>;
   signedIn: boolean;
+}
+
+export interface Reaction {
+  mine: -1 | 1 | null;
+  up: number;
+  down: number;
 }
 
 export interface DailyStatus {
@@ -348,6 +370,14 @@ export const combineRunApi = {
   themes: () => call<{ themes: CombineTheme[] }>('GET', '/api/combine/themes').then((r) => r.themes),
   /** Whether today's daily is finished (null signed out) and its host theme. */
   dailyStatus: (day: string) => call<DailyStatus>('GET', `/api/combine/daily/status?day=${encodeURIComponent(day)}`),
+  /** Up/down counts and the caller's own vote for one recipe or item. */
+  reaction: (target: 'recipe' | 'item', id: string) =>
+    call<{ recipe: Record<string, Reaction>; item: Record<string, Reaction> }>('GET', `/api/combine/reactions?${target}=${encodeURIComponent(id)}`).then(
+      (r) => r[target][id] ?? { mine: null, up: 0, down: 0 },
+    ),
+  /** Signed in only; 0 clears the vote. */
+  react: (target: 'recipe' | 'item', id: string, value: -1 | 0 | 1) =>
+    call<{ ok: true }>('POST', '/api/combine/reactions', { targetKind: target, targetId: id, value }),
   leaderboard: (day: string, theme: string) =>
     call<{ rows: LeaderboardRow[] }>(
       'GET',

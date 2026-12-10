@@ -16,6 +16,7 @@ import { computePreview, type Preview } from "@/components/combine/board-parts/t
 import { hasHistory, type GameState } from "@/combine/engine";
 import type { ThemeBundle } from "@/combine/types";
 import { catalogueByKind } from "@/combine/data";
+import { reachableNow } from "@/combine/progression";
 
 /** `?view=thin` on /runs/start and /runs/[id]/finish: answer with the
  *  client view instead of the full state (T-0557). Off by default, so the
@@ -25,9 +26,23 @@ export function wantsThinView(req: Request): boolean {
   return new URL(req.url).searchParams.get("view") === "thin";
 }
 
+/** A recipe whose ingredients are all in play (the web's RecipesButton,
+ *  T-0397): the output only once the player has made it this run (the web
+ *  shows "?" otherwise), and where its ingredients sit, for the highlight. */
+export interface ReadyRecipe {
+  id: string;
+  out: string | null;
+  board: number[];
+  tray: number[];
+  hold: number[];
+}
+
 export interface Affordances {
   targets: Record<string, Record<number, Preview>>;
   promote: number[];
+  /** Board cell → how many things its tile can promote into, when more than one (the badge's number). */
+  promoteN: Record<number, number>;
+  ready: ReadyRecipe[];
 }
 
 /** What a thin client needs to draw affordances without the recipe list:
@@ -47,12 +62,31 @@ export function affordances(bundle: ThemeBundle, state: GameState): Affordances 
   add("tray", state.tray);
   add("hold", state.hold);
   const promote: number[] = [];
+  const promoteN: Record<number, number> = {};
   state.board.forEach((id, cell) => {
-    if (id && (bundle.byIngredient.get(id) ?? []).some((r) => r.all.length === 1 && r.all[0] === id)) {
-      promote.push(cell);
-    }
+    if (!id) return;
+    const n = (bundle.byIngredient.get(id) ?? []).reduce((k, r) => (r.all.length === 1 && r.all[0] === id ? k + 1 : k), 0);
+    if (n > 0) promote.push(cell);
+    if (n > 1) promoteN[cell] = n;
   });
-  return { targets, promote };
+  const found = new Set(state.found);
+  const ready = reachableNow(bundle, state.board, state.tray, state.hold).map((r): ReadyRecipe => {
+    const need = new Map<string, number>();
+    for (const ing of r.all) need.set(ing, (need.get(ing) ?? 0) + 1);
+    const take = (list: ReadonlyArray<string | null>) => {
+      const hit: number[] = [];
+      list.forEach((v, i) => {
+        const n = v ? (need.get(v) ?? 0) : 0;
+        if (v && n > 0) {
+          hit.push(i);
+          need.set(v, n - 1);
+        }
+      });
+      return hit;
+    };
+    return { id: r.id, out: found.has(r.out) ? r.out : null, board: take(state.board), tray: take(state.tray), hold: take(state.hold) };
+  });
+  return { targets, promote, promoteN, ready };
 }
 
 /** What a thin client needs to draw an item: never recipes. */
@@ -213,6 +247,9 @@ export function collectionBook(
     kind,
     total: items.length,
     found: items.filter((x) => finds.has(x)),
+    /** Every collectable, in the book's order: the web draws the ones not
+     *  found yet as faded pictograms, so their names are no secret. */
+    all: items,
   }));
   return {
     theme: { code: state.theme, name: state.daily ? "Daily" : bundle.theme.name },
@@ -222,6 +259,8 @@ export function collectionBook(
     foundAt: Object.fromEntries(finds),
     thisRun: state.found.filter((x) => collectables.has(x)),
     madeCounts: state.madeCounts,
-    items: catalog(bundle, finds.keys()),
+    /** The end card's "N of M things discovered in <theme> so far": outputs only. */
+    discovered: { got: [...finds.keys()].filter((k) => bundle.outputs.has(k)).length, total: bundle.outputs.size, theme: bundle.theme.name },
+    items: catalog(bundle, collectables),
   };
 }

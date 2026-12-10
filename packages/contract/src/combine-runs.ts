@@ -147,6 +147,18 @@ export const ThinState = z.looseObject({
 export const ThinAffordances = z.strictObject({
   targets: z.record(z.string(), z.record(z.string(), z.looseObject({}))),
   promote: z.array(NonNegInt),
+  /** Board cell → promote outputs, when more than one (T-0557). */
+  promoteN: z.record(z.string(), NonNegInt),
+  /** Recipes whose ingredients are all in play; `out` only once made this run (T-0557). */
+  ready: z.array(
+    z.strictObject({
+      id: z.string(),
+      out: z.string().nullable(),
+      board: z.array(NonNegInt),
+      tray: z.array(NonNegInt),
+      hold: z.array(NonNegInt),
+    }),
+  ),
 });
 
 /** `?view=thin` (T-0557): the web's /runs/start and /runs/[id]/finish answer
@@ -371,6 +383,10 @@ export const RunMove = {
     events: z.array(RunEvent),
     /** Items new to the view since the last move (T-0547). */
     items: z.record(z.string(), MoveItem),
+    /** Per discovered item: first-ever in the run's scope, and its fact (T-0557). */
+    discoveries: z
+      .record(z.string(), z.strictObject({ firstLifetime: z.boolean(), fact: z.string().nullable() }))
+      .optional(),
     timings: z.record(z.string(), z.number()),
   }),
 };
@@ -432,12 +448,14 @@ export const RunBook = {
     theme: z.strictObject({ code: z.string().min(1), name: z.string().min(1) }),
     total: NonNegInt,
     got: NonNegInt,
-    kinds: z.array(z.strictObject({ kind: z.string(), total: NonNegInt, found: z.array(z.string()) })),
+    kinds: z.array(z.strictObject({ kind: z.string(), total: NonNegInt, found: z.array(z.string()), all: z.array(z.string()) })),
     /** Item id → first found (epoch ms). */
     foundAt: z.record(z.string(), z.number()),
     /** Found this run. */
     thisRun: z.array(z.string()),
     madeCounts: z.record(z.string(), z.number()),
+    /** Outputs only, for the end card's "N of M things discovered" line. */
+    discovered: z.strictObject({ got: NonNegInt, total: NonNegInt, theme: z.string().min(1) }),
     items: z.record(z.string(), MoveItem),
     signedIn: z.boolean(),
   }),

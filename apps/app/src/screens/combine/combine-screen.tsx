@@ -5,25 +5,31 @@ import { GestureHandlerRootView, RefreshControl, ScrollView } from 'react-native
 import { useAnimatedRef, useReducedMotion, useSharedValue } from 'react-native-reanimated';
 import type Animated from 'react-native-reanimated';
 
+import { FeedbackSheet, type FeedbackPrefill } from '@/components/feedback-sheet';
 import { NowPlayingHeaderChip, TabBarProbe } from '@/components/now-playing-bar';
 import { SafeArea } from '@/components/safe-area';
 import { Text } from '@/components/text';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { haptic } from '@/lib/haptics';
+import { useSession } from '@/lib/session';
+import { siteUrl } from '@/lib/site';
 import { useFetch } from '@/lib/use-fetch';
 
 import { clog, combineRunApi, type RunMode, type TileSource } from './api';
 import { Board } from './board';
 import { CollectionSheet, ItemDetailSheet } from './detail';
 import type { DragShared } from './drag';
-import { HintBanner, HistoryRow, Progress, TipLine, TopBar } from './hud';
+import { ToastStack } from './toasts';
+import { HistoryRow, Progress, TipLine, TopBar } from './hud';
+import { HowToSheet } from './howto';
 import { HoldRow, Tray } from './rack';
 import {
   CbButton,
   ChoicePanel,
   DailyStartPanel,
   HelpersSheet,
+  HistorySheet,
   JourneySheet,
   ModeSheet,
   MoreSheet,
@@ -63,7 +69,7 @@ export function CombineScreen() {
   );
 }
 
-type SheetName = 'helpers' | 'mode' | 'more' | 'journey' | 'result' | 'detail' | 'book';
+type SheetName = 'helpers' | 'mode' | 'more' | 'journey' | 'history' | 'howto' | 'result' | 'detail' | 'book';
 
 /** Native sheets present one at a time: asking for the next while the last
  *  is still sliding away is silently ignored on iOS. That's how "End run"
@@ -150,6 +156,15 @@ function Game({ mode, theme }: { mode: RunMode; theme: string }) {
   const [dragSource, setDragSource] = useState<{ source: TileSource; slot: number } | null>(null);
   const [area, setArea] = useState({ w: 0, h: 0 });
   const sheets = useSheets();
+  const [activeReady, setActiveReady] = useState<string | null>(null);
+  const signedIn = !!useSession().user;
+  /** The feedback sheet, seeded (a report) or blank (Send feedback). */
+  const [feedback, setFeedback] = useState<FeedbackPrefill | 'blank' | null>(null);
+  const openFeedback = (f: FeedbackPrefill | 'blank') => {
+    sheets.closeAll();
+    // A page sheet over a closing bottom sheet: wait like useSheets does.
+    setTimeout(() => setFeedback(f), SHEET_GAP_MS);
+  };
 
   // The result goes up once the run is banked (after any sheet that was open).
   const resultKey = g.result ? `${g.result.final.score}:${g.result.final.moves}` : null;
@@ -211,7 +226,13 @@ function Game({ mode, theme }: { mode: RunMode; theme: string }) {
   const helpersLeft =
     v.swaps + v.clears + v.hints + v.mv + v.shore + v.pluck + v.pulls + (v.chapter >= 2 ? 1 : 0) + (v.canUndo ? 1 : 0);
   const waitingStart = v.mode === 'daily' && !g.startedAt && !v.over;
-  const hintIds = g.hint?.using ? new Set([g.hint.using]) : null;
+  const ready = g.aff.ready ?? [];
+  const lit = activeReady ? ready.find((r) => r.id === activeReady) ?? null : null;
+  const hintIds = lit
+    ? new Set([...lit.tray.map((i) => v.tray[i]), ...lit.hold.map((i) => v.hold[i])].filter((x): x is string => !!x))
+    : g.hint?.using
+      ? new Set([g.hint.using])
+      : null;
   const rack = {
     view: v,
     items: g.items,
@@ -260,8 +281,7 @@ function Game({ mode, theme }: { mode: RunMode; theme: string }) {
                 colors={c}
               />
               <Progress view={v} items={g.items} colors={c} onOpen={() => sheets.open('journey')} />
-              <HistoryRow view={v} items={g.items} pulling={g.helperMode === 'pull'} colors={c} onPull={g.pull} onInfo={openItem} />
-              {g.hint ? <HintBanner hint={g.hint} items={g.items} colors={c} onDismiss={g.dismissHint} /> : null}
+              <HistoryRow view={v} items={g.items} pulling={g.helperMode === 'pull'} colors={c} onOpen={() => sheets.open('history')} />
               <View style={styles.boardArea} onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
                 {Math.min(area.w, area.h) >= 160 ? (
                   <Board
@@ -273,7 +293,8 @@ function Game({ mode, theme }: { mode: RunMode; theme: string }) {
                     promote={g.aff.promote}
                     helperMode={g.helperMode}
                     moveFrom={g.moveFrom}
-                    hintCells={g.hint?.cells ?? null}
+                    hintCells={lit ? lit.board : (g.hint?.cells ?? null)}
+                    promoteN={g.aff.promoteN}
                     drag={drag}
                     boardRef={boardRef}
                     size={Math.min(area.w, area.h)}
@@ -322,6 +343,9 @@ function Game({ mode, theme }: { mode: RunMode; theme: string }) {
                       else sheets.open('helpers');
                     }}
                     onHoldTap={() => g.selected?.source === 'tray' && g.toHold(g.selected.slot)}
+                    ready={ready}
+                    activeReady={lit ? activeReady : null}
+                    onReady={setActiveReady}
                   />
                   <Tray {...rack} width={area.w + 2 * Spacing.three} />
                 </>
@@ -331,6 +355,25 @@ function Game({ mode, theme }: { mode: RunMode; theme: string }) {
         </PullFrame>
       </SafeArea>
       <TabBarProbe />
+      <FeedbackSheet
+        open={feedback != null}
+        initial={feedback && feedback !== 'blank' ? feedback : undefined}
+        onDismiss={() => setFeedback(null)}
+        url={siteUrl('/combine')}
+      />
+      <ToastStack
+        toasts={g.toasts}
+        hint={g.hint}
+        items={g.items}
+        colors={c}
+        onDismiss={g.dismissToast}
+        onDismissHint={g.dismissHint}
+        react={{
+          signedIn,
+          onReport: (payload) => openFeedback({ type: 'report', payload }),
+          onSignIn: () => router.push('/account'),
+        }}
+      />
 
       <HelpersSheet open={sheets.sheet === 'helpers'} onClose={() => sheets.close('helpers')} view={v} colors={c} onHelper={g.helper} />
       <ModeSheet
@@ -348,6 +391,30 @@ function Game({ mode, theme }: { mode: RunMode; theme: string }) {
         colors={c}
         onEnd={g.endRun}
         onBook={openBook}
+        onHelp={() => sheets.open('howto')}
+        onTutorial={null}
+        onFeedback={() => openFeedback('blank')}
+      />
+      <HowToSheet
+        open={sheets.sheet === 'howto'}
+        onClose={() => sheets.close('howto')}
+        mode={v.mode}
+        missions={v.missions != null}
+        themeName={g.themeName}
+        colors={c}
+      />
+      <HistorySheet
+        open={sheets.sheet === 'history'}
+        onClose={() => sheets.close('history')}
+        view={v}
+        items={g.items}
+        colors={c}
+        onItem={(id) => {
+          if (g.helperMode === 'pull') {
+            sheets.close('history');
+            g.pull(id);
+          } else openItem(id);
+        }}
       />
       <JourneySheet
         open={sheets.sheet === 'journey'}
@@ -368,6 +435,15 @@ function Game({ mode, theme }: { mode: RunMode; theme: string }) {
         items={g.items}
         colors={c}
         canPull={!v.over}
+        signedIn={signedIn}
+        onReport={(payload) => {
+          g.closeItem();
+          openFeedback({ type: 'report', payload });
+        }}
+        onSignIn={() => {
+          sheets.closeAll();
+          router.push('/account');
+        }}
         onPull={(id) => {
           sheets.closeAll();
           g.closeItem();

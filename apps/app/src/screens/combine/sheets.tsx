@@ -2,14 +2,17 @@ import { BottomSheet, RNHostView } from '@expo/ui';
 import { useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, View, type StyleProp, type ViewStyle } from 'react-native';
 
+import Svg, { Circle, Path } from 'react-native-svg';
+
 import { Text } from '@/components/text';
-import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
+import { Fonts, TileInk, type Palette } from '@/constants/theme';
 import { useSetting } from '@/lib/settings';
 
 import type { CatalogItem, CombineTheme, CombineView } from './api';
 import type { DailyShareSummary } from './core';
 import { cap, formatDuration, missionLabel, missionReward, shortDay, START_LIVES, turnsLeft, WIPE_UNLOCK_CHAPTER } from './format';
 import { Lives } from './hud';
+import { ManifestGrid, NextDailyCountdown } from './manifest';
 import { TileFace } from './tile';
 import type { HelperMode, Result } from './use-combine-run';
 
@@ -209,6 +212,9 @@ export function MoreSheet({
   colors,
   onEnd,
   onBook,
+  onHelp,
+  onTutorial,
+  onFeedback,
 }: {
   open: boolean;
   onClose: () => void;
@@ -216,6 +222,10 @@ export function MoreSheet({
   colors: Palette;
   onEnd: () => void;
   onBook: () => void;
+  onHelp: () => void;
+  /** Null until the tutorial is available. */
+  onTutorial: (() => void) | null;
+  onFeedback: () => void;
 }) {
   const [confirm, setConfirm] = useState(false);
   const [sound, setSound] = useSetting('sound');
@@ -225,24 +235,47 @@ export function MoreSheet({
     onClose();
   };
   const toggle = (label: string, value: boolean, set: (v: boolean) => void) => (
-    <View style={[styles.row, { borderColor: colors.line }]}>
+    <View style={[styles.toggle, { borderColor: colors.ink, backgroundColor: colors.soft }]}>
       <Text style={{ flex: 1, fontFamily: Fonts.bold, fontSize: 15, color: colors.ink }}>{label}</Text>
       <Switch value={value} onValueChange={set} accessibilityLabel={label} trackColor={{ true: colors.accent }} />
     </View>
   );
+  // The web's More menu rows: an icon in a small box, then the name.
+  const row = (o: { label: string; icon: ReactNode; onPress: () => void; caution?: boolean; disabled?: boolean; a11y?: string; testID?: string }) => (
+    <Pressable
+      onPress={o.onPress}
+      disabled={o.disabled}
+      accessibilityRole="button"
+      accessibilityLabel={o.a11y ?? o.label}
+      testID={o.testID}
+      style={({ pressed }) => [
+        styles.menuRow,
+        { borderColor: colors.ink, backgroundColor: pressed ? colors.line : colors.soft, opacity: o.disabled ? 0.4 : 1 },
+      ]}>
+      <View style={[styles.menuIcon, { backgroundColor: colors.surface }]}>{o.icon}</View>
+      <Text style={{ fontFamily: Fonts.bold, fontSize: 16, color: o.caution ? colors.bad : colors.ink }}>{o.label}</Text>
+    </Pressable>
+  );
+  const ic = (d: string, color = colors.ink, extra?: ReactNode) => (
+    <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+      <Path d={d} />
+      {extra}
+    </Svg>
+  );
   return (
     <Sheet open={open} onClose={close} colors={colors} label="More">
-      <Text variant="kicker">More</Text>
+      <Text style={[styles.menuK, { color: colors.ink }]}>More</Text>
       {confirm ? (
         <View style={{ gap: 10 }}>
           <Text style={{ fontFamily: Fonts.bold, fontSize: 16, color: colors.ink }}>End this run?</Text>
           <Text variant="muted">Your score is banked as it stands.</Text>
-          <View style={styles.buttons}>
-            <CbButton label="Keep playing" onPress={close} colors={colors} />
+          <View style={styles.equalButtons}>
+            <CbButton label="Keep playing" onPress={close} colors={colors} style={styles.flex1} />
             <CbButton
               label="End run"
               primary
               colors={colors}
+              style={styles.flex1}
               testID="combine-end-confirm"
               onPress={() => {
                 close();
@@ -253,41 +286,36 @@ export function MoreSheet({
         </View>
       ) : (
         <>
-          {toggle('Sound', sound, setSound)}
-          {toggle('Haptics', haptics, setHaptics)}
-          <Text variant="kicker" style={{ marginTop: 6 }}>
-            Run
-          </Text>
-          <Pressable
-            onPress={onBook}
-            accessibilityRole="button"
-            accessibilityLabel="Open collection"
-            testID="combine-more-book"
-            style={({ pressed }) => [styles.row, { borderColor: colors.line, backgroundColor: pressed ? colors.soft : 'transparent' }]}>
-            <View style={{ flex: 1, gap: 1 }}>
-              <Text style={{ fontFamily: Fonts.bold, fontSize: 15, color: colors.ink }}>Collection</Text>
-              <Text variant="muted" style={{ fontSize: 12.5, lineHeight: 17 }}>
-                Everything you’ve found
-              </Text>
-            </View>
-          </Pressable>
-          <Pressable
-            onPress={() => setConfirm(true)}
-            disabled={!canEnd}
-            accessibilityRole="button"
-            accessibilityLabel="End run and bank score"
-            testID="combine-end"
-            style={({ pressed }) => [
-              styles.row,
-              { borderColor: colors.line, opacity: canEnd ? 1 : 0.4, backgroundColor: pressed ? colors.soft : 'transparent' },
-            ]}>
-            <View style={{ flex: 1, gap: 1 }}>
-              <Text style={{ fontFamily: Fonts.bold, fontSize: 15, color: colors.ink }}>End run</Text>
-              <Text variant="muted" style={{ fontSize: 12.5, lineHeight: 17 }}>
-                Bank your score now
-              </Text>
-            </View>
-          </Pressable>
+          <View style={styles.toggles}>
+            {toggle('Sound', sound, setSound)}
+            {toggle('Haptics', haptics, setHaptics)}
+          </View>
+          <View style={[styles.menuSep, { backgroundColor: colors.line }]} />
+          {row({ label: 'Collection', a11y: 'Open collection', testID: 'combine-more-book', onPress: onBook, icon: ic('M4 5c3-1 6-1 8 1v14c-2-2-5-2-8-1zM20 5c-3-1-6-1-8 1v14c2-2 5-2 8-1z') })}
+          {row({
+            label: 'End run',
+            a11y: 'End run and bank score',
+            testID: 'combine-end',
+            caution: true,
+            disabled: !canEnd,
+            onPress: () => setConfirm(true),
+            icon: ic('M5 4h4v16H5zM13 4l7 8-7 8z', colors.bad),
+          })}
+          <View style={[styles.menuSep, { backgroundColor: colors.line }]} />
+          {row({
+            label: 'How to play',
+            onPress: onHelp,
+            icon: (
+              <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={colors.ink} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <Circle cx={12} cy={12} r={9} />
+                <Path d="M9.3 9.2a2.7 2.7 0 1 1 4.2 2.4c-1 .6-1.5 1.2-1.5 2.4" />
+                <Circle cx={12} cy={17.2} r={0.9} fill={colors.ink} stroke="none" />
+              </Svg>
+            ),
+          })}
+          {onTutorial ? row({ label: 'Replay tutorial', onPress: onTutorial, icon: ic('M8 5v14l11-7z') }) : null}
+          {row({ label: 'Send feedback', onPress: onFeedback, icon: ic('M4 5h16v11H8l-4 4z') })}
+          <CbButton label="Close" onPress={close} colors={colors} style={{ marginTop: 6 }} />
         </>
       )}
     </Sheet>
@@ -348,11 +376,11 @@ export function JourneySheet({
       ) : view.manifest ? (
         <>
           <Text variant="heading">Today’s list</Text>
-          <ItemGrid ids={view.manifest} found={view.manifestFound} items={items} colors={colors} onItem={onItem} />
+          <ManifestGrid ids={view.manifest} found={view.manifestFound} items={items} colors={colors} onItem={onItem} />
           {view.bonus && view.bonus.length > 0 ? (
             <>
               <Text variant="muted">Bonus · optional, harder, just for the stars</Text>
-              <ItemGrid ids={view.bonus} found={view.bonusFound} items={items} colors={colors} onItem={onItem} />
+              <ManifestGrid ids={view.bonus} found={view.bonusFound} items={items} colors={colors} onItem={onItem} bonus />
             </>
           ) : null}
         </>
@@ -360,6 +388,92 @@ export function JourneySheet({
         <Text variant="heading">Chapter {view.chapter + 1}</Text>
       )}
       <CbButton label="Collection" onPress={onBook} colors={colors} testID="combine-open-book" />
+    </Sheet>
+  );
+}
+
+/** The web's HistorySheet (T-0394): everything the run has had, A–Z or
+ *  newest first. An item opens its detail card, which offers the pull.
+ *  No search box (D17: no keyboard in the game). */
+export function HistorySheet({
+  open,
+  onClose,
+  view,
+  items,
+  colors,
+  onItem,
+}: {
+  open: boolean;
+  onClose: () => void;
+  view: CombineView;
+  items: ReadonlyMap<string, CatalogItem>;
+  colors: Palette;
+  onItem: (id: string) => void;
+}) {
+  const [sort, setSort] = useState<'az' | 'newest'>('az');
+  const made = new Set(view.found);
+  const list = view.history.flatMap((id) => {
+    const it = items.get(id);
+    return it ? [{ ...it, id }] : [];
+  });
+  if (sort === 'az') list.sort((a, b) => a.name.localeCompare(b.name));
+  else list.reverse();
+  return (
+    <Sheet open={open} onClose={onClose} colors={colors} label="History">
+      <Text variant="mono" style={{ fontSize: 10.5, letterSpacing: 1, textTransform: 'uppercase', color: colors.accent }}>
+        History
+      </Text>
+      <Text variant="heading">Everything you’ve had this run</Text>
+      <Text style={{ fontSize: 14, lineHeight: 19, color: colors.ink }}>
+        Tap an item to see how it’s made, or pull a copy back into your hold (uses a pull and a turn). {view.pulls} pull
+        {view.pulls === 1 ? '' : 's'} left; making new things earns more.
+      </Text>
+      <View style={[styles.seg, { borderColor: colors.ink, alignSelf: 'flex-end' }]} accessibilityRole="radiogroup" accessibilityLabel="Sort your history">
+        {(
+          [
+            ['az', 'A–Z'],
+            ['newest', 'Newest'],
+          ] as const
+        ).map(([k, label], i) => (
+          <Pressable
+            key={k}
+            onPress={() => setSort(k)}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: sort === k }}
+            style={[styles.segBtn, i > 0 && { borderLeftWidth: 1.5, borderLeftColor: colors.ink }, { backgroundColor: sort === k ? colors.ink : colors.surface }]}>
+            <Text variant="mono" style={{ fontSize: 11, letterSpacing: 0.4, textTransform: 'uppercase', color: sort === k ? colors.bg : colors.ink }}>
+              {label}
+            </Text>
+          </Pressable>
+        ))}
+      </View>
+      <ScrollView style={{ maxHeight: 360 }} contentContainerStyle={styles.grid}>
+        {list.map((it) => {
+          const n = view.madeCounts[it.id] ?? 1;
+          const wasMade = made.has(it.id);
+          return (
+            <Pressable
+              key={it.id}
+              onPress={() => onItem(it.id)}
+              style={styles.gridItem}
+              accessibilityRole="button"
+              accessibilityLabel={`${cap(it.name)}${wasMade ? `, made this run${n > 1 ? ` ×${n}` : ''}` : ''}. Show details`}>
+              <View>
+                <TileFace item={it} size={52} label={false} />
+                {wasMade && n > 1 ? (
+                  <View style={styles.histCount}>
+                    <Text style={styles.histCountText}>×{n > 99 ? '99+' : n}</Text>
+                  </View>
+                ) : null}
+              </View>
+              <Text numberOfLines={2} style={[styles.gridName, { color: colors.ink }]}>
+                {cap(it.name)}
+              </Text>
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      <CbButton label="Done" onPress={onClose} colors={colors} />
     </Sheet>
   );
 }
@@ -467,21 +581,24 @@ export function DailyStartPanel({
   onNotReady: () => void;
 }) {
   const m = view.manifest ?? [];
+  // The web's start-daily sheet, same order and copy; here it covers the
+  // board in place (it's a commitment gate, so nothing swipes it away).
   return (
-    <View style={[styles.panel, { borderColor: colors.ink, backgroundColor: colors.surface }]} accessibilityViewIsModal testID="combine-daily-start">
-      <Text variant="kicker">Daily · {view.daily ? shortDay(view.daily) : ''}</Text>
-      <Text variant="heading">{m.length ? `Find these ${m.length}` : 'Ready?'}</Text>
-      <Text variant="muted">Tap Start when you’re ready. The clock starts then.</Text>
-      {m.length ? <ItemGrid ids={m} found={[]} items={items} colors={colors} /> : null}
+    <View style={styles.gatePanel} accessibilityViewIsModal testID="combine-daily-start">
+      <Text style={[styles.resK, { color: colors.ink }]}>Daily · {view.daily ?? ''}</Text>
+      <Text style={[styles.resBig, { color: colors.ink }]}>{m.length ? `Find these ${m.length}` : 'Ready?'}</Text>
+      <Text style={[styles.resSub, { color: colors.muted }]}>Tap Start when you’re ready.</Text>
+      {m.length ? <ManifestGrid ids={m} found={[]} items={items} colors={colors} /> : null}
       {view.bonus && view.bonus.length > 0 ? (
         <>
-          <Text variant="muted">Bonus · optional, harder, just for the stars</Text>
-          <ItemGrid ids={view.bonus} found={[]} items={items} colors={colors} />
+          <Text style={[styles.manifestLabel, { color: colors.muted }]}>Bonus · optional, harder, just for the stars</Text>
+          <ManifestGrid ids={view.bonus} found={[]} items={items} colors={colors} bonus />
         </>
       ) : null}
-      <View style={styles.buttons}>
-        <CbButton label="Not ready" onPress={onNotReady} colors={colors} />
-        <CbButton label="Start" primary onPress={onStart} colors={colors} testID="combine-daily-go" />
+      <NextDailyCountdown colors={colors} />
+      <View style={styles.equalButtons}>
+        <CbButton label="Not ready" onPress={onNotReady} colors={colors} style={styles.flex1} />
+        <CbButton label="Start" onPress={onStart} colors={colors} style={styles.flex1} testID="combine-daily-go" />
       </View>
     </View>
   );
@@ -520,62 +637,59 @@ export function ResultSheet({
     .filter(([id, n]) => n > 0 && items.has(id))
     .sort((a, b) => b[1] - a[1])
     .slice(0, 3);
-  const found = s.found.filter((id) => items.has(id)).slice(-12).reverse();
+  const known = s.found.filter((id) => items.has(id));
+  const shownFound = known.slice(-5).reverse();
+  const hiddenFound = known.length - shownFound.length;
   const rank = result.rank;
+  const progression = levels ? `Level ${s.chapter + 1} with ${s.missionsDone} mission${s.missionsDone === 1 ? '' : 's'} done` : `Chapter ${s.chapter + 1}`;
+  const turns = (n: number) => `${n} turn${n === 1 ? '' : 's'}`;
+  const rankPos = !signedIn || !result.handle ? 'Sign in' : rank === 'loading' ? '…' : rank && typeof rank === 'object' ? `#${rank.position}` : '—';
+  const rankText = !signedIn || !result.handle
+    ? 'set handle to rank'
+    : rank && typeof rank === 'object'
+      ? `of ${rank.total} today`
+      : rank === 'loading'
+        ? 'ranking'
+        : 'rank unavailable';
+  // The web's GameOverCard, same order and copy.
   return (
     <BottomSheet isPresented={open} onDismiss={onClose} containerColor={colors.surface} snapPoints={['full']}>
       <RNHostView matchContents={{ vertical: false }}>
-        <ScrollView contentInsetAdjustmentBehavior="never" contentContainerStyle={styles.sheet} accessibilityLabel="Combine result" testID="combine-result">
-          <View style={styles.headRow}>
-            <Text variant="kicker" style={{ flex: 1 }}>
-              {daily
-                ? `${won ? 'Daily complete' : 'Daily stopped'} · ${s.daily}`
-                : s.lives === 0
-                  ? 'Out of lives'
-                  : `${themeName} · run over`}
-            </Text>
-            <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="View board" hitSlop={12}>
-              <Text style={{ fontSize: 20, color: colors.muted }}>×</Text>
-            </Pressable>
-          </View>
-          <Text style={[styles.resultBig, { color: colors.ink }]} testID="combine-result-score">
+        <ScrollView contentInsetAdjustmentBehavior="never" contentContainerStyle={[styles.sheet, styles.resSheet]} accessibilityLabel="Run over" testID="combine-result">
+          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="View board" hitSlop={12} style={styles.resX}>
+            <Text style={{ fontSize: 22, lineHeight: 24, color: colors.ink }}>×</Text>
+          </Pressable>
+          <Text style={[styles.resK, { color: colors.ink }]}>
+            {daily ? `${won ? 'Daily complete' : 'Daily stopped'} · ${s.daily}` : s.daily ? `Daily game · ${s.daily}` : s.lives === 0 ? 'Out of lives' : 'Board full'}
+          </Text>
+          <Text style={[styles.resBig, { color: colors.ink }]} testID="combine-result-score">
             {s.score.toLocaleString('en')}
           </Text>
-          <Text variant="muted">
+          <Text style={[styles.resSub, { color: colors.muted }]}>
             {daily
               ? manifest.length > 0
                 ? won
-                  ? `Found every item in ${s.coreTurns ?? s.moves} turns.`
-                  : `${s.manifestFound.length} / ${manifest.length} items found in ${s.moves} turns.`
-                : `${s.found.length} discoveries in ${s.moves} turns.`
+                  ? `Found every item in ${turns(s.moves)}.`
+                  : `${s.manifestFound.length} / ${manifest.length} items found in ${turns(s.moves)}. The board ran out.`
+                : `${s.found.length} discover${s.found.length === 1 ? 'y' : 'ies'} in ${s.moves} turns. The board ran out.`
               : result.newBest
                 ? 'A new best!'
                 : result.best > s.score
                   ? `${(result.best - s.score).toLocaleString('en')} from best (${result.best.toLocaleString('en')}).`
-                  : `You reached ${levels ? `level ${s.chapter + 1} with ${s.missionsDone} missions done` : `chapter ${s.chapter + 1}`}.`}
+                  : `You reached ${progression}.`}
           </Text>
           {daily ? (
-            <View style={[styles.rank, { borderColor: colors.ink }]}>
-              <Text style={[styles.rankPos, { color: colors.ink }]}>
-                {rank && typeof rank === 'object' ? `#${rank.position}` : rank === 'loading' ? '…' : '—'}
-              </Text>
-              <Text variant="muted">
-                {!signedIn
-                  ? 'Sign in to rank'
-                  : rank && typeof rank === 'object'
-                    ? `of ${rank.total} today`
-                    : rank === 'loading'
-                      ? 'ranking'
-                      : rank === 'unranked'
-                        ? 'not ranked'
-                        : 'set a handle to rank'}
+            <View style={[styles.rankRow, { borderColor: colors.ink, backgroundColor: colors.surface }]}>
+              <Text style={[styles.rankPos, { color: colors.ink }]}>{rankPos}</Text>
+              <Text numberOfLines={1} style={{ flex: 1, fontSize: 12, color: colors.muted }}>
+                {rankText}
               </Text>
             </View>
           ) : null}
-          <View style={styles.stats}>
+          <View style={styles.cb3}>
             {(daily
               ? [
-                  [String(s.coreTurns ?? s.moves), 'turns'],
+                  [String(s.moves), 'turns'],
                   [manifest.length ? `${s.manifestFound.length} / ${manifest.length}` : String(s.found.length), manifest.length ? 'found' : 'discoveries'],
                   [result.durationMs != null ? formatDuration(result.durationMs) : '—', 'time'],
                 ]
@@ -585,52 +699,74 @@ export function ResultSheet({
                   [String(s.found.length), 'new discoveries'],
                 ]
             ).map(([v, k]) => (
-              <View key={k} style={styles.stat}>
-                <Text style={[styles.statV, { color: colors.ink }]}>{v}</Text>
-                <Text variant="muted" style={{ fontSize: 12 }}>
-                  {k}
+              <View key={k} style={[styles.cb3Cell, { borderColor: colors.ink, backgroundColor: colors.surface }]}>
+                <Text numberOfLines={1} style={[styles.cb3V, { color: colors.ink }]}>
+                  {v}
                 </Text>
+                <Text style={{ fontSize: 11.5, color: colors.ink }}>{k}</Text>
               </View>
             ))}
           </View>
           {!daily && top.length > 0 ? (
             <>
-              <Text variant="muted">Most made</Text>
-              <View style={styles.grid}>
+              <Text style={[styles.resSub, { color: colors.muted, marginTop: 4 }]}>Most made</Text>
+              <View style={styles.topRow}>
                 {top.map(([id, n]) => (
-                  <View key={id} style={styles.gridItem}>
-                    <TileFace item={items.get(id)!} size={48} label={false} />
-                    <Text variant="mono" style={{ fontSize: 11 }}>
-                      ×{n}
-                    </Text>
+                  <View key={id} accessibilityLabel={`${cap(items.get(id)!.name)} · made ${n}`}>
+                    <TileFace item={items.get(id)!} size={30} label={false} />
+                    <View style={[styles.slotN, { boxShadow: `0 0 0 1.5px ${colors.bg}` }]}>
+                      <Text style={styles.slotNText}>{n}</Text>
+                    </View>
                   </View>
                 ))}
               </View>
             </>
           ) : null}
-          {daily && manifest.length > 0 ? (
+          {manifest.length > 0 ? (
             <>
-              <Text variant="muted">Today’s list</Text>
-              <ItemGrid ids={manifest} found={s.manifestFound} items={items} colors={colors} />
+              <Text style={[styles.resSub, { color: colors.muted, marginTop: 4 }]}>Manifest</Text>
+              <ManifestGrid ids={manifest} found={s.manifestFound} items={items} colors={colors} mode="end" />
+              {s.bonus && s.bonus.length > 0 ? (
+                <>
+                  <Text style={[styles.resSub, { color: colors.muted, marginTop: 4 }]}>
+                    Bonus — {s.bonusFound.length} of {s.bonus.length}
+                  </Text>
+                  <ManifestGrid ids={s.bonus} found={s.bonusFound} items={items} colors={colors} mode="end" bonus />
+                </>
+              ) : null}
             </>
-          ) : found.length > 0 ? (
+          ) : known.length > 0 ? (
             <>
-              <Text variant="muted">New discoveries</Text>
-              <View style={styles.found}>
-                {found.map((id) => {
+              <Text style={[styles.resSub, { color: colors.muted, marginTop: 4 }]}>New discoveries</Text>
+              <View style={styles.foundRow}>
+                {shownFound.map((id) => {
                   const it = items.get(id)!;
                   return (
-                    <View key={id} style={[styles.foundChip, { borderColor: TileInk, backgroundColor: TierFill[it.tier] }]}>
-                      <Text style={{ fontFamily: Fonts.medium, fontSize: 12, color: TileInk }}>{cap(it.name)}</Text>
+                    <View key={id} style={[styles.foundChip, { borderColor: colors.ink, backgroundColor: colors.surface }]}>
+                      <TileFace item={it} size={22} label={false} style={{ borderWidth: 1.5, boxShadow: 'none' }} />
+                      <Text style={{ fontFamily: Fonts.bold, fontSize: 12.5, color: colors.ink }}>{cap(it.name)}</Text>
                     </View>
                   );
                 })}
+                {hiddenFound > 0 ? (
+                  <View style={[styles.foundChip, styles.foundMore, { borderColor: colors.ink }]}>
+                    <Text variant="mono" style={{ fontSize: 12, color: colors.muted }}>
+                      +{hiddenFound}
+                    </Text>
+                  </View>
+                ) : null}
               </View>
             </>
           ) : null}
-          <View style={styles.buttons}>
-            <CbButton label="Share" onPress={onShare} colors={colors} />
-            <CbButton label={daily ? 'Play endless' : 'Play again'} primary onPress={onPlayAgain} colors={colors} testID="combine-play-again" />
+          {result.discovered ? (
+            <Text style={[styles.resSub, { color: colors.muted }]}>
+              {result.discovered.got} of {result.discovered.total} things discovered in {result.discovered.theme} so far.
+            </Text>
+          ) : null}
+          {daily ? <NextDailyCountdown colors={colors} /> : null}
+          <View style={styles.equalButtons}>
+            <CbButton label="Share" onPress={onShare} colors={colors} style={styles.flex1} />
+            <CbButton label={s.daily ? 'Play endless' : 'Play again'} onPress={onPlayAgain} colors={colors} style={styles.flex1} testID="combine-play-again" />
           </View>
         </ScrollView>
       </RNHostView>
@@ -694,16 +830,38 @@ const styles = StyleSheet.create({
   count: { fontFamily: Fonts.monoMedium, fontSize: 16 },
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  resSheet: { alignItems: 'center', gap: 12 },
+  resX: { position: 'absolute', top: 8, right: 8, width: 32, height: 32, alignItems: 'center', justifyContent: 'center', zIndex: 2 },
+  rankRow: { flexDirection: 'row', alignItems: 'baseline', gap: 10, alignSelf: 'stretch', paddingVertical: 10, paddingHorizontal: 14, borderWidth: 1.5, borderRadius: 3 },
+  rankPos: { fontFamily: Fonts.monoMedium, fontSize: 28, lineHeight: 30 },
+  cb3: { flexDirection: 'row', gap: 8, alignSelf: 'stretch' },
+  cb3Cell: { flex: 1, minWidth: 0, alignItems: 'center', paddingVertical: 8, paddingHorizontal: 4, borderWidth: 1.5, borderRadius: 3 },
+  cb3V: { fontFamily: Fonts.monoMedium, fontSize: 20, lineHeight: 26 },
+  topRow: { flexDirection: 'row', gap: 10, justifyContent: 'center', paddingVertical: 4 },
+  slotN: { position: 'absolute', right: -7, bottom: -7, minWidth: 17, height: 17, paddingHorizontal: 4, borderRadius: 9, backgroundColor: TileInk, alignItems: 'center', justifyContent: 'center' },
+  slotNText: { fontFamily: Fonts.monoMedium, fontSize: 10.5, lineHeight: 13, color: '#fff' },
+  foundRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 6, rowGap: 5 },
+  foundMore: { borderStyle: 'dashed', paddingHorizontal: 6, minHeight: 29, justifyContent: 'center' },
+  menuK: { fontFamily: Fonts.monoMedium, fontSize: 11, letterSpacing: 0.9, textTransform: 'uppercase', textAlign: 'center' },
+  toggles: { flexDirection: 'row', gap: 8 },
+  toggle: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1.5, borderRadius: 6, paddingVertical: 8, paddingHorizontal: 12 },
+  menuRow: { flexDirection: 'row', alignItems: 'center', gap: 12, borderWidth: 1.5, borderRadius: 6, paddingVertical: 10, paddingHorizontal: 8 },
+  menuIcon: { width: 32, height: 32, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
+  menuSep: { height: 1.5, marginVertical: 2 },
+  gatePanel: { alignItems: 'center', gap: 12, paddingHorizontal: 4, paddingVertical: 12 },
+  resK: { fontFamily: Fonts.monoMedium, fontSize: 11, letterSpacing: 0.9, textTransform: 'uppercase', textAlign: 'center' },
+  resBig: { fontFamily: Fonts.monoMedium, fontSize: 52, lineHeight: 54, textAlign: 'center' },
+  resSub: { fontSize: 13.5, textAlign: 'center' },
+  manifestLabel: { fontFamily: Fonts.mono, fontSize: 11, letterSpacing: 0.45, textTransform: 'uppercase', textAlign: 'center', marginTop: 4 },
+  equalButtons: { flexDirection: 'row', gap: 8, alignSelf: 'stretch' },
+  flex1: { flex: 1 },
+  seg: { flexDirection: 'row', borderWidth: 1.5, borderRadius: 4, overflow: 'hidden' },
+  segBtn: { paddingVertical: 5, paddingHorizontal: 10 },
+  histCount: { position: 'absolute', right: -6, bottom: -6, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, backgroundColor: TileInk, alignItems: 'center', justifyContent: 'center' },
+  histCountText: { fontFamily: Fonts.monoMedium, fontSize: 10.5, lineHeight: 13, color: '#fff' },
   gridItem: { width: 64, alignItems: 'center', gap: 3 },
   gridName: { fontFamily: Fonts.medium, fontSize: 10.5, lineHeight: 13, textAlign: 'center' },
   panel: { borderWidth: 1.5, borderRadius: 8, padding: 16, gap: 10, boxShadow: `3px 3px 0 ${TileInk}` },
   choice: { alignItems: 'center', gap: 4, padding: 6, borderWidth: 1, borderRadius: 6, width: 92 },
-  resultBig: { fontFamily: Fonts.monoMedium, fontSize: 44, lineHeight: 48 },
-  rank: { flexDirection: 'row', alignItems: 'baseline', gap: 8, borderWidth: 1.5, borderRadius: 6, padding: 10 },
-  rankPos: { fontFamily: Fonts.monoMedium, fontSize: 22 },
-  stats: { flexDirection: 'row', gap: 8 },
-  stat: { flex: 1, gap: 2 },
-  statV: { fontFamily: Fonts.monoMedium, fontSize: 20 },
-  found: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
-  foundChip: { borderWidth: 1, borderRadius: 4, paddingHorizontal: 6, paddingVertical: 2 },
+  foundChip: { flexDirection: 'row', alignItems: 'center', gap: 3, borderWidth: 1.5, borderRadius: 3, paddingVertical: 2, paddingLeft: 3, paddingRight: 7 },
 });
