@@ -7,9 +7,9 @@ import { Pictogram } from "@/pictograms/Pictogram";
 import { cap } from "@made-of/core/taxonomy";
 import { getSession } from "@/lib/session";
 import {
-  loadAccountCollections,
-  type ScopeCollection,
-} from "@/lib/stats/collections";
+  loadCollectionsView,
+  type CollectionsScopeView,
+} from "@/lib/stats/account-views";
 import type { Tier } from "@/db/schema";
 
 export const dynamic = "force-dynamic";
@@ -35,7 +35,8 @@ export default async function CollectionsPage() {
   const session = await getSession();
   if (!session) redirect("/sign-in");
 
-  const collections = await loadAccountCollections(session.user.id);
+  // The same view the app reads from GET /api/account/collections (T-0560).
+  const collections = await loadCollectionsView(session.user.id);
   const nothingYet =
     collections.endless.total === 0 && collections.daily.total === 0;
 
@@ -92,7 +93,7 @@ function ScopeSection({
 }: {
   label: string;
   hint: string;
-  scope: ScopeCollection;
+  scope: CollectionsScopeView;
 }) {
   return (
     <section className="feat">
@@ -185,7 +186,7 @@ function TierStat({ label, value }: { label: string; value: number }) {
 function ItemsGrid({
   items,
 }: {
-  items: ScopeCollection["items"];
+  items: CollectionsScopeView["items"];
 }) {
   return (
     <ul
@@ -199,7 +200,7 @@ function ItemsGrid({
       }}
     >
       {items.map((it) => (
-        <li key={`${it.itemId}`}>
+        <li key={it.slug}>
           <Link
             href={`/i/${it.slug}`}
             title={`${cap(it.name)} · found ${fmtDate(it.firstFoundAt)}`}
@@ -251,7 +252,8 @@ function ItemsGrid({
   );
 }
 
-function fmtDate(d: Date): string {
+function fmtDate(iso: string): string {
+  const d = new Date(iso);
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");

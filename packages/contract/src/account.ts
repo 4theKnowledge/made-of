@@ -5,7 +5,7 @@
  */
 
 import { z } from "zod";
-import { NonNegInt } from "./common";
+import { Code, DayKey, NonNegInt, Tier } from "./common";
 import type { RouteMap } from "./route";
 
 /** An adjective-noun handle from the curated word lists, e.g. "swift-quartz". */
@@ -99,6 +99,69 @@ export const LinkStats = z.strictObject({
   avgOverPar: z.number().nullable(),
 });
 
+/** One discovered item on the Collections page: live items only. */
+export const AccountCollectionItem = z.strictObject({
+  /** The web's `/i/<slug>` link. */
+  slug: z.string().min(1),
+  /** The app's item route; null if the snapshot hasn't caught up yet. */
+  code: Code.nullable(),
+  name: z.string().min(1),
+  tier: Tier,
+  kind: z.string().min(1),
+  symbol: z.string().nullable(),
+  /** Inner SVG markup, or null to use the kind's pictogram. */
+  pictogram: z.string().nullable(),
+  firstFoundAt: IsoDate,
+});
+
+const ScopeCollection = z.strictObject({
+  total: NonNegInt,
+  byTier: TierCounts,
+  /** Newest first. */
+  items: z.array(AccountCollectionItem),
+});
+
+export const AccountCollections = {
+  response: z.strictObject({ endless: ScopeCollection, daily: ScopeCollection }),
+};
+
+export const AccountRunMode = z.enum(["endless", "fast", "daily"]);
+
+export const AccountCombine = {
+  response: z.strictObject({
+    /** The Personal bests card: theme lists sorted by best score, high first. */
+    bests: z.strictObject({
+      bestScoreEver: z.number(),
+      totalScoreEver: z.number(),
+      totalRuns: NonNegInt,
+      byTheme: z.array(z.strictObject({ theme: z.string(), bestScore: z.number() })),
+      byFastTheme: z.array(z.strictObject({ theme: z.string(), bestScore: z.number(), totalRuns: NonNegInt })),
+    }),
+    /** The most recent daily run's board, when its theme has one; rows come from
+     *  GET /api/combine/daily/leaderboard. */
+    leaderboard: z.strictObject({ day: DayKey, theme: z.string(), themeLabel: z.string() }).nullable(),
+    /** Theme filter chips: the themes in `runs`, sorted by label. */
+    themes: z.array(z.strictObject({ code: z.string(), label: z.string() })),
+    /** Up to 50 finished runs, newest first. */
+    runs: z
+      .array(
+        z.strictObject({
+          id: z.string(),
+          theme: z.string(),
+          themeLabel: z.string(),
+          mode: AccountRunMode,
+          /** The daily's day key, for daily runs. */
+          daily: z.string().nullable(),
+          chapter: z.number().int().nullable(),
+          score: z.number(),
+          made: NonNegInt,
+          createdAt: IsoDate,
+        }),
+      )
+      .max(50),
+  }),
+};
+
 export const AccountDelete = {
   response: z.strictObject({ ok: z.literal(true) }),
 };
@@ -145,6 +208,16 @@ export const accountRoutes = {
     auth: "user",
     ...AccountHandleReroll,
     notes: "Rerolls the unlocked suggestion. 409 once locked; 503 when no free candidate is found.",
+  },
+  "GET /api/account/collections": {
+    auth: "user",
+    ...AccountCollections,
+    notes: "The Collections page: Combine discoveries by scope, live items only.",
+  },
+  "GET /api/account/combine": {
+    auth: "user",
+    ...AccountCombine,
+    notes: "The Run history page: bests, the latest daily's board, filters and up to 50 runs. No run state or seeds.",
   },
   "GET /api/account/notifications": { auth: "user", ...AccountNotificationsGet },
   "PUT /api/account/notifications": { auth: "user", ...AccountNotificationsPut, limiter: "notifications" },

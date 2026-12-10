@@ -13,7 +13,8 @@ import { useEffect, useMemo, useState } from "react";
 
 type LeaderboardRow = {
   handle: string | null;
-  found: number;
+  /** Core items found (the route has no `found` field: T-0560 fix). */
+  manifestFound: number;
   turns: number;
   score: number;
 };
@@ -224,7 +225,7 @@ function LeaderRow({
           whiteSpace: "nowrap",
         }}
       >
-        <b style={{ color: "var(--ink)", fontWeight: 700 }}>{row.found}</b> found ·{" "}
+        <b style={{ color: "var(--ink)", fontWeight: 700 }}>{row.manifestFound}</b> found ·{" "}
         {row.turns}t · {row.score.toLocaleString()}
       </span>
     </li>

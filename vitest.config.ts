@@ -55,7 +55,7 @@ const STATS = "src/lib/stats/{combine,craft,link}.ts";
  *  by route (apps/server/src/admin.test.ts), their queries run in the
  *  contract and admin e2e suites. */
 const SERVER =
-  "{apps/server/src/{app,forward,gates,proxied,routes/*},src/api/{link,path-evidence,respond,internal/**/*},src/lib/{request-session,admin-guard}}.ts";
+  "{apps/server/src/{app,forward,gates,proxied,routes/*},src/api/{link,path-evidence,respond,account/*,internal/**/*},src/lib/{request-session,admin-guard}}.ts";
 
 const floor = (lines: number, functions: number, branches: number) => ({
   lines,

@@ -10,7 +10,7 @@
 // of recent finds. Tier aggregates are recomputed here rather than reused
 // from AccountStats so the two pages can evolve independently.
 
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import type { Tier } from "@/db/schema";
 
@@ -73,7 +73,14 @@ export async function loadAccountCollections(
       schema.items,
       eq(schema.combineDiscoveries.itemId, schema.items.id),
     )
-    .where(eq(schema.combineDiscoveries.userId, userId))
+    // Only live items: a discovery whose item went back to draft or review
+    // has no public page to link to.
+    .where(
+      and(
+        eq(schema.combineDiscoveries.userId, userId),
+        eq(schema.items.status, "live"),
+      ),
+    )
     .orderBy(desc(schema.combineDiscoveries.firstFoundAt));
 
   const out: AccountCollections = {

@@ -586,6 +586,8 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 | C21 | Account in the app follows the web's `/account` order (details, display name, reminder email, stats, manage with sign out and delete); signed out it shows the web sign-in pitch. Development builds get the web's keyless "Dev sign in" (the server route 404s in production) until Phase 3 sign-in. About, Method, Changelog, Pricing, Privacy and Terms open the web pages in the in-app browser. | Composition parity; the legal and info pages stay on the web (D18). | T-0559 |
 | C22 | The site banner shows on every tab root and item page; the signed-in player's leaderboard row gets the web's tint and "You"; Explore uses the web's copy. | Parity. | T-0559 |
 | C23 | App item screens add a Share button (the public `/i/<slug>` link, live items only) and carry no search field (Explore is one tap away). Evidence uses the native bottom sheet; feedback a page sheet so the keyboard behaves. Load errors show "Couldn't load this. Check your connection and try again."; details only in development. | Native affordances within D12. | T-0559 |
+| C24 | `GET /api/account/collections` and `GET /api/account/combine` share one loader each with the web pages (`src/lib/stats/account-views.ts`), return only what the page renders (no seeds, rng, state or engine fields; live items only; items carry `slug` and `code`, and their pictogram markup so a grid makes no request per tile), and are the only `/api/account/*` routes on apps/server so far. | Phase 3 data endpoints; the web and app can't drift. | T-0560 |
+| C25 | The app shows account dates in the device's time zone; the web shows UTC. Signed out, the two pages say "Sign in on the Account tab to see …" instead of redirecting. Run rows put the score under the theme line. | A phone's own day reads right to its owner; the web's side-by-side row wraps badly on phones. | T-0560 |
 | C6 | Combine on the phone drops the "Drag a tile onto the board…" tip. | Your call. | T-0557 |
 
 ### Fixes and bugs
@@ -606,6 +608,8 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 | 10 Dec 2026 | Web: the Explore evidence drawer always said "Strong", whatever the link's confidence (it never received it). | `Bowtie` passes the edge's `confidence` to `EvidenceDrawer` (`src/components/bowtie/{Bowtie,EvidenceDrawer}.tsx`). | T-0559 |
 | 10 Dec 2026 | Handle reroll, the reminder toggle and delete account couldn't reach the server from the app. | The dev proxy forwards PUT, PATCH and DELETE (logged with the sign-out fix above). | T-0559 |
 | 10 Dec 2026 | Players saw raw HTTP errors and the API address on load failures. | `apps/app/src/components/load-state.tsx`. | T-0559 |
+| 11 Dec 2026 | Web: `/account/combine`'s daily leaderboard card said "undefined found". | Reads `manifestFound` (`src/app/account/combine/DailyLeaderboardCard.tsx`). | T-0560 |
+| 11 Dec 2026 | Collections listed items that weren't live. | `status = 'live'` filter (`src/lib/stats/collections.ts`). | T-0560 |
 
 ### Waiting for you
 
@@ -614,7 +618,6 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 ### Left for Phase 3 (needs new endpoints or real sign-in)
 
 - Real mobile sign-in, and the verification-email resend (magic-link based today, so the app omits it).
-- `/api/account/collections` and `/api/account/combine`: until they exist, the app's stats panel leaves out the web's "Collections →" and "Run history →".
 - A thin "active runs" summary for "continue a run" on Play (`/api/combine/runs/active` ships seed and state, which D14 keeps off the client). The Combine screen's resume and the now-playing bar cover it meanwhile.
 - The rank lookup for a saved daily Link result (C10).
 - The admin entry on Account is Phase 4b; admins see "use the website" until then.

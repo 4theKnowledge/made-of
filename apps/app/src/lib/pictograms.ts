@@ -77,6 +77,21 @@ function resolve(name: string, kind: string | undefined): Answer {
 }
 
 /**
+ * Seed item answers the caller already has (e.g. the Collections page sends
+ * each item's own pictogram), so a long grid doesn't ask once per tile.
+ * `null` means the item has none and its kind's stands in.
+ */
+export function primeItemPictograms(entries: readonly { name: string; pictogram: string | null }[]) {
+  let changed = false;
+  for (const { name, pictogram } of entries) {
+    if (items.has(name)) continue;
+    items.set(name, pictogram || null);
+    changed = true;
+  }
+  if (changed) for (const cb of listeners) cb();
+}
+
+/**
  * The pictogram markup for an item: a string once found, `null` when it has
  * none (draw the letter tile), `undefined` while loading. Pass `skip` for
  * element tiles, which never show a pictogram.

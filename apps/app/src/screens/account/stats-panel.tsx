@@ -1,11 +1,11 @@
 import { router } from 'expo-router';
-import type { ReactNode } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/text';
 import { Border, Fonts, TierName, type Tier } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { AccountStats } from '@/lib/api';
+import { Grid, Stat } from '@/screens/account/page-parts';
 
 const titleCase = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 const TIERS: Tier[] = ['F', 'N', 'M', 'C', 'P', 'S'];
@@ -13,9 +13,8 @@ const fmtDate = (iso: string) => iso.slice(0, 10);
 
 /**
  * The web's account stats panel (StatsPanel.tsx): Combine bests, collections
- * and tiers, completions, then Link. Same labels and order. The web's "Run
- * history" and "Collections" links wait for their endpoints (runbook Phase 3:
- * /api/account/combine and /api/account/collections).
+ * and tiers, completions, then Link. Same labels and order, with the web's
+ * "Run history" and "Collections" links (T-0560).
  */
 export function StatsPanel({ stats }: { stats: AccountStats }) {
   const c = useTheme();
@@ -41,9 +40,23 @@ export function StatsPanel({ stats }: { stats: AccountStats }) {
   return (
     <View style={{ gap: 20 }}>
       <View style={{ gap: 12 }}>
-        <Text variant="mono" style={styles.h4} accessibilityRole="header">
-          Combine
-        </Text>
+        <View style={styles.headRow}>
+          <Text variant="mono" style={styles.h4} accessibilityRole="header">
+            Combine
+          </Text>
+          <View style={styles.links}>
+            <Pressable onPress={() => router.push('/run-history')} accessibilityRole="link" hitSlop={8}>
+              <Text variant="link" style={{ fontSize: 13 }}>
+                Run history →
+              </Text>
+            </Pressable>
+            <Pressable onPress={() => router.push('/collections')} accessibilityRole="link" hitSlop={8}>
+              <Text variant="link" style={{ fontSize: 13 }}>
+                Collections →
+              </Text>
+            </Pressable>
+          </View>
+        </View>
         <Grid>
           <Stat label="Best score" value={combine.bestScoreEver.toLocaleString()} hint={combine.totalRuns > 0 ? `across ${combine.totalRuns} runs` : 'no runs yet'} />
           <Stat label="Total score" value={combine.totalScoreEver.toLocaleString()} />
@@ -125,41 +138,10 @@ export function StatsPanel({ stats }: { stats: AccountStats }) {
   );
 }
 
-function Grid({ children, columns = 2 }: { children: ReactNode; columns?: 2 | 3 }) {
-  return <View style={styles.grid}>{wrap(children, columns)}</View>;
-}
-
-/** Cells at a fixed share of the row, so the grid lines up like the web's auto-fit columns. */
-function wrap(children: ReactNode, columns: number) {
-  const items = (Array.isArray(children) ? children.flat() : [children]).filter(Boolean);
-  return items.map((child, i) => (
-    <View key={i} style={{ width: columns === 3 ? '30%' : '46%' }}>
-      {child}
-    </View>
-  ));
-}
-
-function Stat({ label, value, hint }: { label: string; value: string; hint?: string }) {
-  return (
-    <View>
-      <Text variant="mono" style={styles.label}>
-        {label}
-      </Text>
-      <Text style={styles.value}>{value}</Text>
-      {hint ? (
-        <Text variant="muted" style={{ fontSize: 12, lineHeight: 16 }}>
-          {hint}
-        </Text>
-      ) : null}
-    </View>
-  );
-}
-
 const styles = StyleSheet.create({
   h4: { fontSize: 13, letterSpacing: 0.6, textTransform: 'uppercase' },
   headRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 16 },
+  links: { flexDirection: 'row', gap: 16 },
   label: { fontSize: 10, lineHeight: 14, letterSpacing: 0.8, textTransform: 'uppercase' },
-  value: { fontFamily: Fonts.monoMedium, fontSize: 22, lineHeight: 28, marginTop: 2 },
   completion: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, borderWidth: Border.width, borderRadius: 3, paddingHorizontal: 10, paddingVertical: 6 },
 });

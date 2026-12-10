@@ -7,6 +7,7 @@
 import { Hono } from "hono";
 import { forwardTo } from "./forward";
 import { gates, securityHeaders } from "./gates";
+import { accountRoutes } from "./routes/account";
 import { adminRoutes } from "./routes/admin";
 import { internalRoutes } from "./routes/internal";
 import { itemRoutes } from "./routes/items";
@@ -30,6 +31,7 @@ export function createApp({ nextOrigin }: AppOptions = {}) {
   app.route("/", itemRoutes);
   app.route("/", pathEvidenceRoutes);
   app.route("/", linkRoutes);
+  app.route("/", accountRoutes);
   app.route("/", adminRoutes);
   app.route("/", internalRoutes);
 

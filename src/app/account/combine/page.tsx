@@ -4,10 +4,7 @@ import { redirect } from "next/navigation";
 import { Header } from "@/components/common/Header";
 import { Footer } from "@/components/common/Footer";
 import { getSession } from "@/lib/session";
-import { loadCombineRunHistory } from "@/lib/stats/runs";
-import { loadAccountStats } from "@/lib/stats/load";
-import { getDb, schema } from "@/db/client";
-import { inArray } from "drizzle-orm";
+import { loadRunHistoryView, type RunHistoryView } from "@/lib/stats/account-views";
 import { RunHistoryList } from "./RunHistoryList";
 import { DailyLeaderboardCard } from "./DailyLeaderboardCard";
 
@@ -20,50 +17,16 @@ export const metadata: Metadata = {
   robots: { index: false },
 };
 
-// Only "everything" has a daily leaderboard today — see THEMES in
-// /src/app/api/combine/daily/leaderboard/route.ts. When more themes grow
-// leaderboards, remove this gate (or move it into the API).
-const LEADERBOARD_THEMES = new Set(["everything"]);
-
 export default async function AccountCombinePage() {
   const session = await getSession();
   if (!session) redirect("/sign-in");
   const user = session.user as typeof session.user & { handle?: string | null };
 
-  const [runs, stats] = await Promise.all([
-    loadCombineRunHistory(session.user.id, 50),
-    loadAccountStats(session.user.id),
-  ]);
-
-  // Build the theme-filter chip list from the themes actually present in
-  // this user's history. Resolving labels requires a themes lookup — do
-  // it once here rather than per-row in the client bundle.
-  const presentThemeCodes = Array.from(new Set(runs.map((r) => r.theme)));
-  const themeLabelRows =
-    presentThemeCodes.length === 0
-      ? []
-      : await getDb()
-          .select({
-            code: schema.combineThemes.code,
-            label: schema.combineThemes.label,
-          })
-          .from(schema.combineThemes)
-          .where(inArray(schema.combineThemes.code, presentThemeCodes));
-  const themeLabelMap = new Map(themeLabelRows.map((r) => [r.code, r.label]));
-  const themeCodes = presentThemeCodes
-    .map((code) => ({ code, label: themeLabelMap.get(code) ?? code }))
-    .sort((a, b) => a.label.localeCompare(b.label));
-
-  // Pick the most recent daily run to seed the inline leaderboard entry
-  // point. Today only "everything" is leaderboarded; fall back silently
-  // for runs on other themes.
-  const mostRecentDaily = runs.find(
-    (r) => r.mode === "daily" && r.daily !== null,
+  // The same view the app reads from GET /api/account/combine (T-0560):
+  // bests, the latest daily's board, the theme chips and the runs.
+  const { bests, leaderboard, themes, runs } = await loadRunHistoryView(
+    session.user.id,
   );
-  const showLeaderboard =
-    mostRecentDaily !== undefined &&
-    mostRecentDaily.daily !== null &&
-    LEADERBOARD_THEMES.has(mostRecentDaily.theme);
 
   const nothingYet = runs.length === 0;
 
@@ -94,13 +57,13 @@ export default async function AccountCombinePage() {
           </section>
         ) : (
           <>
-            <BestsCard stats={stats.combine} />
+            <BestsCard bests={bests} />
 
-            {showLeaderboard && mostRecentDaily && mostRecentDaily.daily && (
+            {leaderboard && (
               <DailyLeaderboardCard
-                day={mostRecentDaily.daily}
-                theme={mostRecentDaily.theme}
-                themeLabel={mostRecentDaily.themeLabel}
+                day={leaderboard.day}
+                theme={leaderboard.theme}
+                themeLabel={leaderboard.themeLabel}
                 myHandle={user.handle ?? null}
               />
             )}
@@ -110,7 +73,7 @@ export default async function AccountCombinePage() {
               <p className="small" style={{ margin: 0, marginBottom: 8 }}>
                 Up to 50 most recent finished runs.
               </p>
-              <RunHistoryList runs={runs} themeCodes={themeCodes} />
+              <RunHistoryList runs={runs} themeCodes={themes} />
             </section>
           </>
         )}
@@ -120,17 +83,7 @@ export default async function AccountCombinePage() {
   );
 }
 
-function BestsCard({
-  stats,
-}: {
-  stats: Awaited<ReturnType<typeof loadAccountStats>>["combine"];
-}) {
-  const themeEntries = Object.entries(stats.bestByTheme).sort(
-    (a, b) => b[1].bestScore - a[1].bestScore,
-  );
-  const fastThemeEntries = Object.entries(stats.bestByFastTheme).sort(
-    (a, b) => b[1].bestScore - a[1].bestScore,
-  );
+function BestsCard({ bests }: { bests: RunHistoryView["bests"] }) {
   return (
     <section className="feat">
       <h3 style={{ marginTop: 0 }}>Personal bests</h3>
@@ -143,22 +96,22 @@ function BestsCard({
       >
         <Stat
           label="Best score"
-          value={stats.bestScoreEver.toLocaleString()}
+          value={bests.bestScoreEver.toLocaleString()}
           hint={
-            stats.totalRuns > 0
-              ? `across ${stats.totalRuns} runs`
+            bests.totalRuns > 0
+              ? `across ${bests.totalRuns} runs`
               : "no runs yet"
           }
         />
-        <Stat label="Total score" value={stats.totalScoreEver.toLocaleString()} />
-        {themeEntries.map(([theme, best]) => (
+        <Stat label="Total score" value={bests.totalScoreEver.toLocaleString()} />
+        {bests.byTheme.map(({ theme, ...best }) => (
           <Stat
             key={theme}
             label={`Best — ${titleCase(theme)}`}
             value={best.bestScore.toLocaleString()}
           />
         ))}
-        {fastThemeEntries.map(([theme, best]) => (
+        {bests.byFastTheme.map(({ theme, ...best }) => (
           <Stat
             key={`fast-${theme}`}
             label={`Best — ${titleCase(theme)} · Fast`}

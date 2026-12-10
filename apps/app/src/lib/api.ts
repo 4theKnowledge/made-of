@@ -73,6 +73,15 @@ export type FeedbackType = z.infer<typeof Contract.FeedbackType>;
 export type AccountStats = Response<typeof Contract.AccountStats>;
 export type NotificationPref = z.infer<typeof Contract.NotificationPref>;
 
+/** `GET /api/account/collections`: the Collections page (live items only). */
+export type AccountCollections = Response<typeof Contract.AccountCollections>;
+export type CollectionScope = AccountCollections['endless'];
+export type CollectionItem = CollectionScope['items'][number];
+
+/** `GET /api/account/combine`: the Run history page (finished runs only). */
+export type AccountRunHistory = Response<typeof Contract.AccountCombine>;
+export type RunHistoryRun = AccountRunHistory['runs'][number];
+
 /**
  * Better Auth's `GET /api/auth/get-session` user (not in the contract: it's
  * the auth library's own route). Only the fields the Account tab shows.
@@ -214,6 +223,9 @@ export const api = {
     send<{ user: SessionUser } | null>('GET', '/api/auth/get-session').then((r) => r?.user ?? null),
   signOut: () => send<unknown>('POST', '/api/auth/sign-out', {}),
   accountStats: () => get<AccountStats>('/api/account/stats', (c) => c.AccountStats.response),
+  accountCollections: () =>
+    get<AccountCollections>('/api/account/collections', (c) => c.AccountCollections.response),
+  accountRunHistory: () => get<AccountRunHistory>('/api/account/combine', (c) => c.AccountCombine.response),
   notifications: () =>
     get<Response<typeof Contract.AccountNotificationsGet>>('/api/account/notifications', (c) => c.AccountNotificationsGet.response).then(
       (r) => r.prefs,

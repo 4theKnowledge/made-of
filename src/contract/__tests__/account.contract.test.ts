@@ -93,6 +93,8 @@ describe("sign-in required", () => {
     );
     expectError(await c.get("/api/account/stats"), 401);
     expectError(await c.post("/api/account/timezone", { timezone: "Europe/London" }), 401);
+    expectError(await c.get("/api/account/collections"), 401);
+    expectError(await c.get("/api/account/combine"), 401);
   });
 });
 
@@ -240,6 +242,79 @@ describe("stats", () => {
     expect(body.link).toMatchObject({ played: 1, solved: 1, atPar: 1, noHints: 1, currentStreak: 1, avgOverPar: 0 });
     expect(res.text).not.toMatch(EMAIL);
     expect(res.text).not.toContain(await userId(other));
+  });
+});
+
+describe("account pages (T-0560)", () => {
+  it("a new player's collections and run history are empty", async () => {
+    const c = await user("pages-new");
+    const col = expectContract("GET /api/account/collections", await c.get("/api/account/collections"));
+    expect(col.endless).toEqual({ total: 0, byTier: { F: 0, N: 0, M: 0, C: 0, P: 0, S: 0 }, items: [] });
+    expect(col.daily.total).toBe(0);
+    const runs = expectContract("GET /api/account/combine", await c.get("/api/account/combine"));
+    expect(runs).toMatchObject({ leaderboard: null, themes: [], runs: [] });
+    expect(runs.bests).toMatchObject({ bestScoreEver: 0, totalRuns: 0, byTheme: [], byFastTheme: [] });
+  });
+
+  it("the caller's own discoveries and finished runs only; live items only; no run state", async () => {
+    const c = await user("pages-own");
+    const other = await user("pages-other");
+    const [uid, otherId] = [await userId(c), await userId(other)];
+    const db = getDb();
+    const [liveItem, otherLive] = await db
+      .select({ id: schema.items.id, slug: schema.items.slug })
+      .from(schema.items)
+      .where(eq(schema.items.status, "live"))
+      .limit(2);
+    const [hidden] = await db
+      .select({ id: schema.items.id, slug: schema.items.slug })
+      .from(schema.items)
+      .where(sql`${schema.items.status} <> 'live'`)
+      .limit(1);
+    await db.insert(schema.combineDiscoveries).values([
+      { userId: uid, itemId: liveItem.id, scope: "endless" },
+      { userId: uid, itemId: liveItem.id, scope: "daily" },
+      ...(hidden ? [{ userId: uid, itemId: hidden.id, scope: "endless" as const }] : []),
+      { userId: otherId, itemId: otherLive.id, scope: "endless" },
+    ]);
+    const day = "2026-01-03";
+    const runRow = (owner: string, result: Record<string, unknown>) => ({
+      id: `contract-${randomUUID()}`,
+      userId: owner,
+      kind: "combine",
+      ref: "everything",
+      result: { mark: PROGRESS_MARK, tag: "pages", ...result },
+    });
+    await db.insert(schema.progress).values([
+      runRow(uid, { score: 120, made: 9, mode: "endless", chapter: 2, season: 1, scoreSeason: 1000, engineVersion: 1 }),
+      runRow(uid, { score: 80, made: 6, mode: "daily", daily: day, manifestFound: 5, manifestSize: 5, turns: 20 }),
+      runRow(otherId, { score: 999, made: 50, mode: "endless" }),
+    ]);
+    await insertRun("user", uid); // an unfinished run: never listed
+
+    const colRes = await c.get("/api/account/collections");
+    const col = expectContract("GET /api/account/collections", colRes);
+    expect(col.endless.items.map((i) => i.slug)).toEqual([liveItem.slug]);
+    expect(col.endless.total).toBe(1);
+    expect(col.daily.items.map((i) => i.slug)).toEqual([liveItem.slug]);
+    expect(col.endless.items[0].code).toMatch(/^[0-9a-hjkmnp-tv-z]{8}$/);
+    if (otherLive.slug !== liveItem.slug) expect(colRes.text).not.toContain(otherLive.slug);
+    expect(colRes.text).not.toMatch(EMAIL);
+
+    const runsRes = await c.get("/api/account/combine");
+    const runs = expectContract("GET /api/account/combine", runsRes);
+    expect(runs.runs.map((r) => [r.mode, r.score])).toEqual(
+      expect.arrayContaining([
+        ["endless", 120],
+        ["daily", 80],
+      ]),
+    );
+    expect(runs.runs).toHaveLength(2);
+    expect(runs.leaderboard).toEqual({ day, theme: "everything", themeLabel: expect.any(String) });
+    expect(runs.themes.map((t) => t.code)).toEqual(["everything"]);
+    expect(runs.bests.bestScoreEver).toBe(120);
+    for (const key of ["seed", "rng", "stateJson", "season", "engineVersion"]) expect(runsRes.text).not.toContain(`"${key}"`);
+    expect(runsRes.text).not.toMatch(EMAIL);
   });
 });
 

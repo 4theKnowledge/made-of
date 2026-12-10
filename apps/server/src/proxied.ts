@@ -27,6 +27,10 @@ export const PROXIED_SOURCES = [
   "/api/link/daily/finish",
   "/api/link/daily/status",
   "/api/link/daily/leaderboard",
+  // Account pages as data (routes/account.ts, T-0560). Only these two: the
+  // other /api/account/* routes are still Next's.
+  "/api/account/collections",
+  "/api/account/combine",
   // Admin (routes/admin.ts, T-0553): every /api/admin/* route, one by one.
   "/api/admin/banners",
   "/api/admin/banners/:id",

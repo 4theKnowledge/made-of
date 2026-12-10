@@ -1,22 +1,21 @@
 "use client";
 
 import { useMemo, useState } from "react";
-import type { CombineRunHistoryRow, CombineRunMode } from "@/lib/stats/runs";
+import type { RunHistoryRun } from "@/lib/stats/account-views";
+
+type CombineRunMode = RunHistoryRun["mode"];
 
 const MODE_LABELS: Record<CombineRunMode, string> = {
   endless: "Endless",
   fast: "Fast",
   daily: "Daily",
-  // Shouldn't surface — loader collapses "classic" to endless — but typed
-  // in case a future mode lands.
-  classic: "Classic",
 };
 
 export function RunHistoryList({
   runs,
   themeCodes,
 }: {
-  runs: CombineRunHistoryRow[];
+  runs: RunHistoryRun[];
   /** All theme codes present in `runs`, with their resolved labels, in the
    *  order they should appear in the filter chip row. */
   themeCodes: { code: string; label: string }[];
@@ -238,7 +237,8 @@ function ModeBadge({ mode }: { mode: CombineRunMode }) {
   );
 }
 
-function fmtDate(d: Date): string {
+function fmtDate(iso: string): string {
+  const d = new Date(iso);
   const y = d.getFullYear();
   const m = String(d.getMonth() + 1).padStart(2, "0");
   const day = String(d.getDate()).padStart(2, "0");
