@@ -1,5 +1,7 @@
 import { MenuView, type MenuAction } from '@expo/ui/community/menu';
+import { useEffect, useRef, useState } from 'react';
 import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
+import Animated, { Easing, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { NowPlayingHeaderChip } from '@/components/now-playing-bar';
@@ -36,7 +38,70 @@ function modeLabel(view: CombineView | null, mode: string) {
   return view?.mode === 'fast' ? 'Fast' : 'Endless';
 }
 
-/** "Endless ⌄" / "Daily · Dec 11 ⌄": the modes and themes, like the web's mode sheet. */
+/** The shown number runs up to a new value (about 400ms), unless motion is reduced. */
+function useCountUp(value: number, reduceMotion: boolean): number {
+  const [shown, setShown] = useState(value);
+  const from = useRef(value);
+  useEffect(() => {
+    const start = from.current;
+    from.current = value;
+    if (reduceMotion || start === value) {
+      setShown(value);
+      return;
+    }
+    const t0 = Date.now();
+    let raf = 0;
+    const tick = () => {
+      const k = Math.min(1, (Date.now() - t0) / 400);
+      setShown(Math.round(start + (value - start) * (1 - (1 - k) * (1 - k))));
+      if (k < 1) raf = requestAnimationFrame(tick);
+    };
+    raf = requestAnimationFrame(tick);
+    return () => cancelAnimationFrame(raf);
+  }, [value, reduceMotion]);
+  return shown;
+}
+
+/** The title's second line: score and best, or the daily's turns and finds (D20). */
+function ScoreLine({ view, best, colors }: { view: CombineView; best: number; colors: Palette }) {
+  const reduceMotion = useReducedMotion();
+  const daily = view.mode === 'daily';
+  const turns = view.coreTurns ?? view.moves;
+  const main = daily ? turns : view.score;
+  const shown = useCountUp(main, reduceMotion);
+  const pulse = useSharedValue(1);
+  useEffect(() => {
+    if (reduceMotion || main === 0) return;
+    pulse.set(withSequence(withTiming(1.12, { duration: 120, easing: Easing.out(Easing.quad) }), withTiming(1, { duration: 260 })));
+  }, [main, reduceMotion, pulse]);
+  const style = useAnimatedStyle(() => ({ transform: [{ scale: pulse.get() }] }));
+  const shownBest = Math.max(best, view.over ? view.score : 0);
+  const total = view.manifest?.length ?? 0;
+  const found = view.manifestFound.length;
+  const rest = daily
+    ? `turn${turns === 1 ? '' : 's'}${total ? ` · ${found} of ${total} found` : ''}${view.coreTurns != null ? ' · done' : ''}`
+    : `· best ${shownBest.toLocaleString('en')}`;
+  return (
+    <View style={styles.scoreLine} testID="combine-score">
+      <Animated.Text style={[styles.scoreNum, { color: colors.ink }, style]}>{shown.toLocaleString('en')}</Animated.Text>
+      <Text style={[styles.scoreRest, { color: colors.muted }]} numberOfLines={1}>
+        {rest}
+      </Text>
+    </View>
+  );
+}
+
+/** What the title's score line says, for screen readers. */
+function scoreA11y(view: CombineView, best: number): string {
+  if (view.mode === 'daily') {
+    const total = view.manifest?.length ?? 0;
+    const head = view.coreTurns != null ? `Core found in ${view.coreTurns} turns` : `${view.moves} turns so far, fewer ranks higher`;
+    return total ? `${head}, ${view.manifestFound.length} of ${total} found` : head;
+  }
+  return `Score ${view.score}, best ${Math.max(best, view.over ? view.score : 0)}`;
+}
+
+/** "Endless ⌄" / "Daily · Dec 11 ⌄" over the score: the modes and themes, like the web's mode sheet. */
 export function ModeTitle({
   view,
   mode,
@@ -45,6 +110,8 @@ export function ModeTitle({
   themeName,
   colors,
   inTutorial,
+  best,
+  spotScore,
   onPick,
   onSheet,
   onExitTutorial,
@@ -56,6 +123,9 @@ export function ModeTitle({
   themeName: string;
   colors: Palette;
   inTutorial: boolean;
+  best: number;
+  /** The tutorial's spotlight on the score. */
+  spotScore: boolean;
   onPick: (mode: 'daily' | 'endless', theme: string) => void;
   /** The web harness: the mode sheet. */
   onSheet: () => void;
@@ -63,20 +133,28 @@ export function ModeTitle({
 }) {
   const label = modeLabel(view, mode);
   const trigger = (
-    <View style={styles.title} pointerEvents={NATIVE_MENUS && !inTutorial ? 'none' : 'auto'}>
-      <Text style={[styles.titleText, { color: mode === 'daily' ? colors.accent : colors.ink }]} numberOfLines={1}>
-        {label}
-      </Text>
-      {inTutorial ? (
-        <Text style={[styles.titleText, { color: colors.muted }]}>✕</Text>
-      ) : (
-        <Chevron color={colors.ink} />
-      )}
+    <View style={styles.titleWrap} pointerEvents={NATIVE_MENUS && !inTutorial ? 'none' : 'auto'}>
+      <View style={styles.title}>
+        <Text style={[styles.titleText, { color: mode === 'daily' ? colors.accent : colors.ink }]} numberOfLines={1}>
+          {label}
+        </Text>
+        {inTutorial ? (
+          <Text style={[styles.titleText, { color: colors.muted }]}>✕</Text>
+        ) : (
+          <Chevron color={colors.ink} />
+        )}
+      </View>
+      {view ? (
+        <Spot on={spotScore} colors={colors} radius={6}>
+          <ScoreLine view={view} best={best} colors={colors} />
+        </Spot>
+      ) : null}
     </View>
   );
+  const score = view ? `. ${scoreA11y(view, best)}` : '';
   const a11y = inTutorial
-    ? 'Exit the tutorial'
-    : `Theme: ${mode === 'daily' ? `Daily, ${view?.daily ?? ''}` : `Endless, ${themeName}`}. Change theme`;
+    ? `Tutorial${score}. Exit the tutorial`
+    : `Theme: ${mode === 'daily' ? `Daily, ${view?.daily ?? ''}` : `Endless, ${themeName}`}${score}. Change theme`;
   // In the tutorial the title leaves it, as the web's mode button does.
   if (inTutorial || !NATIVE_MENUS) {
     return (
@@ -236,8 +314,12 @@ export function HeaderRight({
 }
 
 const styles = StyleSheet.create({
-  title: { flexDirection: 'row', alignItems: 'center', gap: 4, paddingHorizontal: 6, minHeight: 36 },
-  titleText: { fontFamily: Fonts.bold, fontSize: 17 },
+  titleWrap: { alignItems: 'center', paddingHorizontal: 6, maxWidth: 220 },
+  title: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1, maxWidth: '100%' },
+  titleText: { fontFamily: Fonts.bold, fontSize: 16, lineHeight: 20, flexShrink: 1 },
+  scoreLine: { flexDirection: 'row', alignItems: 'baseline', paddingHorizontal: 4 },
+  scoreNum: { fontFamily: Fonts.monoMedium, fontSize: 13, lineHeight: 16, fontWeight: '700' },
+  scoreRest: { fontSize: 12, lineHeight: 16, flexShrink: 1, marginLeft: 4 },
   right: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   webPad: { paddingRight: 12 },
   more: { width: 32, height: 32, borderRadius: 16, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },

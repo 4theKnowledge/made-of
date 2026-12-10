@@ -8,7 +8,6 @@ import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
 
 import type { CatalogItem, CombineView } from './api';
 import { MISSIONS_PER_LEVEL, missionLabel, missionReward, START_LIVES, turnsLeft, URGENT_TURNS } from './format';
-import { Spot } from './spot';
 import { TileFace } from './tile';
 import type { HelperMode } from './use-combine-run';
 
@@ -17,37 +16,6 @@ import type { HelperMode } from './use-combine-run';
  * or turns, the mode button, More), the tip line, the level and missions
  * strip (or the daily's progress), then the run's history.
  */
-
-/** The score (or the daily's turns) at the start of the level and missions row (D20). */
-export function ScoreBlock({ view, best, colors, spot = null }: { view: CombineView; best: number; colors: Palette; spot?: string | null }) {
-  const daily = view.mode === 'daily';
-  const turns = view.coreTurns ?? view.moves;
-  const shownBest = Math.max(best, view.over ? view.score : 0);
-  if (daily) {
-    return (
-      <View
-        style={styles.scoreBlock}
-        accessible
-        accessibilityLabel={view.coreTurns != null ? `Core found in ${view.coreTurns} turns` : `${view.moves} turns so far, fewer ranks higher`}
-        testID="combine-score">
-        <Text style={[styles.big, { color: colors.ink }]}>{turns.toLocaleString('en')}</Text>
-        <Text variant="muted" style={styles.small} numberOfLines={1}>
-          {view.coreTurns != null ? 'turns · done' : `turn${view.moves === 1 ? '' : 's'}`}
-        </Text>
-      </View>
-    );
-  }
-  return (
-    <Spot on={spot === 'score'} colors={colors} radius={6} style={styles.scoreBlock}>
-      <View accessible accessibilityLabel={`Score ${view.score}, best ${shownBest}`} testID="combine-score">
-        <Text style={[styles.big, { color: colors.ink }]}>{view.score.toLocaleString('en')}</Text>
-        <Text variant="muted" style={styles.small} numberOfLines={1}>
-          best {shownBest.toLocaleString('en')}
-        </Text>
-      </View>
-    </Spot>
-  );
-}
 
 /** What a helper mode asks for: spoken to screen readers (the web's phone layout shows no tip). */
 export function helperInstruction(mode: HelperMode | null, moveFrom: number | null): string | null {

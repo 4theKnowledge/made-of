@@ -22,7 +22,7 @@ import { CollectionSheet, ItemDetailSheet } from './detail';
 import { cellCentre, cellSize, type DragShared } from './drag';
 import { ToastStack } from './toasts';
 import { HeaderRight, ModeTitle } from './header';
-import { FxPill, helperInstruction, HistoryRow, Progress, ScoreBlock } from './hud';
+import { FxPill, helperInstruction, HistoryRow, Progress } from './hud';
 import { HowToSheet } from './howto';
 import { Spot } from './spot';
 import { CoachCard, GestureHand, markTutorialSeen, TutorialNudge, useTutorialSeen } from './tutorial';
@@ -272,6 +272,8 @@ function Game({
             themeName={g.themeName}
             colors={c}
             inTutorial={tut != null}
+            best={g.best}
+            spotScore={spot === 'score'}
             onPick={pickMode}
             onSheet={() => sheets.open('mode')}
             onExitTutorial={() => tut?.exit()}
@@ -419,12 +421,9 @@ function Game({
                 />
               ) : null}
               {coach}
-              <View style={styles.scoreRow}>
-                <ScoreBlock view={v} best={g.best} colors={c} spot={spot} />
-                <Spot on={spot === 'chapter'} colors={c} radius={6} style={styles.flex1}>
-                  <Progress view={v} items={g.items} colors={c} onOpen={() => sheets.open('journey')} />
-                </Spot>
-              </View>
+              <Spot on={spot === 'chapter'} colors={c} radius={6}>
+                <Progress view={v} items={g.items} colors={c} onOpen={() => sheets.open('journey')} />
+              </Spot>
               <Spot on={spot === 'shelf'} colors={c} radius={6}>
                 <HistoryRow
                   view={v}
@@ -679,8 +678,6 @@ const styles = StyleSheet.create({
   game: { flex: 1, paddingHorizontal: Spacing.three, paddingTop: Spacing.two, paddingBottom: Spacing.two, gap: Spacing.two },
   // Edge to edge (D20): the board takes the screen's full width.
   boardArea: { flex: 1, minHeight: 200, alignItems: 'center', justifyContent: 'center', marginHorizontal: -Spacing.three },
-  scoreRow: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  flex1: { flex: 1, minWidth: 0 },
   overlay: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, justifyContent: 'center' },
   cover: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0 },
   gate: { flexGrow: 1, justifyContent: 'center', paddingVertical: 8 },
