@@ -1,8 +1,9 @@
 name: Live app
 
 # Contract and end-to-end suites against a running app (T-0522): a fresh
-# Postgres, migrated and seeded, a `next dev` server, then
-# `npm run test:contract` and Playwright. Kept apart from ci.yml so the fast
+# Postgres, migrated and seeded, a `next dev` server and the API server
+# (apps/server, built as it will deploy), then `npm run test:contract`
+# against each and Playwright. Kept apart from ci.yml so the fast
 # checks report in a few minutes and this job can be re-run on its own.
 #
 # The app runs in development mode on purpose: the suites sign in through
@@ -56,6 +57,12 @@ jobs:
       INVITES_REQUIRED: "1"
       CONTRACT_BASE_URL: http://localhost:3000
       E2E_BASE_URL: http://localhost:3000
+      # Like compose (T-0548): Next proxies the route groups apps/server
+      # serves to it, and the server forwards the rest back to Next, so
+      # both ports answer the whole API. CODE_SEED (per run, below) keeps
+      # the two snapshots' item codes in step.
+      SERVER_ORIGIN: http://127.0.0.1:4000
+      NEXT_ORIGIN: http://127.0.0.1:3000
 
     steps:
       - uses: actions/checkout@v4
@@ -70,7 +77,7 @@ jobs:
 
       - name: Per-run secrets
         run: |
-          for name in DEV_LOGIN_KEY BETTER_AUTH_SECRET COMBINE_SIGNING_SECRET; do
+          for name in DEV_LOGIN_KEY BETTER_AUTH_SECRET COMBINE_SIGNING_SECRET CODE_SEED; do
             value="$(openssl rand -hex 32)"
             echo "::add-mask::$value"
             echo "$name=$value" >> "$GITHUB_ENV"
@@ -88,6 +95,15 @@ jobs:
         run: |
           nohup npm run dev -- --port 3000 > app.log 2>&1 &
           echo $! > app.pid
+
+      # The production bundle (apps/server/build.mjs), so CI also proves it
+      # builds and boots. NODE_ENV=development like compose: the suites sign
+      # in through /api/dev/login, and the origin lock stays off.
+      - name: Start the API server
+        run: |
+          npm run build -w apps/server
+          NODE_ENV=development PORT=4000 nohup node apps/server/dist/index.js > server.log 2>&1 &
+          echo $! > server.pid
 
       # A fresh seed has no daily config; without one the Combine daily says
       # "Check back tomorrow". Sets one, measures difficulty (time-budgeted)
@@ -107,6 +123,7 @@ jobs:
             sleep 2
           done
           curl -sf -o /dev/null --max-time 10 http://localhost:3000/api/health || { echo "app never answered"; cat app.log; exit 1; }
+          curl -sf -o /dev/null --max-time 10 http://localhost:4000/api/health || { echo "server never answered"; cat server.log; exit 1; }
           # `next dev` compiles each route on first hit; take that hit here,
           # not inside a test's timeout.
           for p in / /link /combine "/combine?m=daily&t=everything" /i/water /explore/water /account /sign-in \
@@ -116,6 +133,14 @@ jobs:
 
       - name: Contract tests
         run: npm run test:contract
+
+      # The same suite straight at the API server. Runs even when the first
+      # pass failed, so one push reports both.
+      - name: Contract tests (API server)
+        if: ${{ !cancelled() && steps.app.outcome == 'success' }}
+        run: npm run test:contract
+        env:
+          CONTRACT_BASE_URL: http://localhost:4000
 
       - name: Install Playwright
         if: ${{ !cancelled() && steps.app.outcome == 'success' }}
@@ -143,6 +168,10 @@ jobs:
         if: failure()
         run: tail -n 300 app.log || true
 
+      - name: API server log
+        if: failure()
+        run: tail -n 300 server.log || true
+
       - name: Upload reports
         if: failure()
         uses: actions/upload-artifact@v4
@@ -152,5 +181,6 @@ jobs:
             e2e/playwright-report/
             e2e/test-results/
             app.log
+            server.log
           retention-days: 14
           if-no-files-found: ignore

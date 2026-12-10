@@ -4,9 +4,11 @@
  *
  * Env: DATABASE_URL, CODE_SEED (must match the Next app's, so item and link
  * codes agree across both), PORT (default 4000), LISTEN_HOST (default
- * 0.0.0.0), NEXT_ORIGIN (optional: forward unserved paths to Next), and the
+ * 0.0.0.0), NEXT_ORIGIN (optional: forward unserved paths to Next), the
  * gate vars the Next middleware reads (ORIGIN_LOCK_SECRET,
- * ORIGIN_LOCK_DISABLED, STEALTH_MODE, NEXT_PUBLIC_SITE_URL).
+ * ORIGIN_LOCK_DISABLED, STEALTH_MODE, NEXT_PUBLIC_SITE_URL), and Better
+ * Auth's (BETTER_AUTH_SECRET, BETTER_AUTH_URL; the same values as the Next
+ * app's) for the routes that read the session, Link's since T-0548.
  */
 
 import { serve } from "@hono/node-server";

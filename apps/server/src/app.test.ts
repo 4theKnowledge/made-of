@@ -8,35 +8,13 @@
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
-import { loadKnowledgeBase } from "@/data/load";
-import { toRows } from "@/data/rows";
-import { buildCanaryLinks } from "@/data/canaries";
-import { buildSnapshot } from "@/graph/snapshot";
-import { buildCodeMap } from "@/graph/codes";
-import { buildClosedSet } from "@/graph/link";
-import { makeLiveSnapshot, setLiveSnapshotForTesting, type LiveSnapshot } from "@/graph/live";
+import { setLiveSnapshotForTesting, type LiveSnapshot } from "@/graph/live";
 import { searchLive } from "@/graph/search";
 import { resetAllLimiters } from "@/api/rate-limit";
 import { createApp } from "./app";
+import { buildFixture } from "./fixture";
 import { FORWARDED_HEADER } from "./forward";
 import { PROXIED_SOURCES } from "./proxied";
-
-function buildFixture(): LiveSnapshot {
-  const rows = toRows(loadKnowledgeBase());
-  rows.links.push(...buildCanaryLinks(rows.itemIdBySlug).links);
-  const snapshot = buildSnapshot(rows);
-  return makeLiveSnapshot({
-    snapshot,
-    itemCodes: buildCodeMap([...snapshot.nodes.values()].map((n) => n.slug), "test-seed"),
-    linkCodes: buildCodeMap(
-      rows.links.map((l) => l.id).filter((id): id is string => Boolean(id)),
-      "test-seed:links",
-    ),
-    closed: buildClosedSet(snapshot),
-    kindPictograms: new Map([["mineral", "<path d='M0 0'/>"]]),
-    version: 7,
-  });
-}
 
 let live: LiveSnapshot;
 let ipCounter = 0;
@@ -75,7 +53,9 @@ async function withEnv(vars: Record<string, string | undefined>, fn: () => Promi
 
 describe("routes Next proxies here", () => {
   it("serves every proxied source", () => {
-    const served = new Set(app.routes.filter((r) => r.method === "GET").map((r) => r.path));
+    const served = new Set(
+      app.routes.filter((r) => r.method === "GET" || r.method === "POST").map((r) => r.path),
+    );
     for (const source of PROXIED_SOURCES) expect(served, source).toContain(source);
   });
 });

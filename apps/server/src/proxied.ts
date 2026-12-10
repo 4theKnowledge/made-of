@@ -13,4 +13,18 @@ export const PROXIED_SOURCES = [
   "/api/view/:code",
   "/api/pictograms/item/:name",
   "/api/pictograms/kind/:code",
+  // Path and evidence (routes/path-evidence.ts).
+  "/api/path",
+  "/api/links/:code/evidence",
+  // Link (routes/link.ts). Listed one by one: a `/api/link/:path*` source
+  // would also send paths the server doesn't serve.
+  "/api/link",
+  "/api/link/move",
+  "/api/link/hint",
+  "/api/link/neighbours",
+  "/api/link/giveup",
+  "/api/link/freeplay/start",
+  "/api/link/daily/finish",
+  "/api/link/daily/status",
+  "/api/link/daily/leaderboard",
 ] as const;

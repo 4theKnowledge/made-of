@@ -1,8 +1,10 @@
 import { headers } from "next/headers";
-import { getAuth } from "./auth";
+import { getSessionFor } from "./request-session";
 
+/** The session for the current Next request. Outside Next (apps/server),
+ *  use getSessionFor(req.headers) from ./request-session. */
 export async function getSession() {
-  return getAuth().api.getSession({ headers: await headers() });
+  return getSessionFor(await headers());
 }
 
 export async function requireUser() {

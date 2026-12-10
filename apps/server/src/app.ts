@@ -8,6 +8,8 @@ import { Hono } from "hono";
 import { forwardTo } from "./forward";
 import { gates, securityHeaders } from "./gates";
 import { itemRoutes } from "./routes/items";
+import { linkRoutes } from "./routes/link";
+import { pathEvidenceRoutes } from "./routes/path-evidence";
 
 export interface AppOptions {
   /** Where to forward paths the server doesn't serve yet (the Next app). */
@@ -24,6 +26,8 @@ export function createApp({ nextOrigin }: AppOptions = {}) {
   app.get("/api/health", (c) => c.json({ ok: true }));
 
   app.route("/", itemRoutes);
+  app.route("/", pathEvidenceRoutes);
+  app.route("/", linkRoutes);
 
   if (nextOrigin) app.all("*", forwardTo(nextOrigin));
   app.notFound((c) => c.json({ error: "not_found" }, 404));

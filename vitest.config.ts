@@ -47,6 +47,11 @@ const AUTH =
   "src/{middleware,lib/request-rules,lib/dev-gate,lib/auth-ip,lib/anon-session,lib/safe-next,lib/notifications/token,api/rate-limit}.ts";
 /** Leaderboard stats (Combine/Craft/Link). Counted in the global floor only. */
 const STATS = "src/lib/stats/{combine,craft,link}.ts";
+/** The API server (apps/server) and the route handlers it shares with the
+ *  Next route files (src/api, T-0548). Its entry (index.ts: listen, signals)
+ *  and test fixture are left out. */
+const SERVER =
+  "{apps/server/src/{app,forward,gates,proxied,routes/*},src/api/{link,path-evidence,respond},src/lib/request-session}.ts";
 
 const floor = (lines: number, functions: number, branches: number) => ({
   lines,
@@ -67,7 +72,7 @@ export default defineConfig({
       provider: "v8",
       reporter: ["text-summary", "html", "json-summary"],
       reportsDirectory: "coverage",
-      include: [CORE, SHARE, SHARED, GRAPH, AUTH, STATS],
+      include: [CORE, SHARE, SHARED, GRAPH, AUTH, STATS, SERVER],
       exclude: [
         "**/*.test.ts",
         "**/__tests__/**",
@@ -83,6 +88,7 @@ export default defineConfig({
       //   all 92.4 / 85.6 / 89.8    core 93.9 / 86.0 / 90.7
       //   share 99.5 / 97.7 / 85.0  graph 84.1 / 78.2 / 81.2
       //   auth 85.4 / 84.6 / 91.1
+      //   server 99.2 / 100 / 90.6 (T-0548)
       thresholds: {
         ...floor(92, 85, 89),
         // One point of slack where the margin was a hair (core functions
@@ -91,6 +97,7 @@ export default defineConfig({
         [SHARE]: floor(99, 97, 84),
         [GRAPH]: floor(84, 78, 81),
         [AUTH]: floor(85, 84, 90),
+        [SERVER]: floor(98, 99, 89),
       },
     },
   },
