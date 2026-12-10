@@ -11,6 +11,7 @@
 
 import { Hono, type Context } from "hono";
 import { limiters, visitorKey, withRateLimit, type RateLimiter } from "@/api/rate-limit";
+import * as itemsDirectory from "@/api/items/directory";
 import { shapeNeighbourhood } from "@/api/shape";
 import { isValidCode } from "@/graph/codes";
 import { getExploreView } from "@/graph/explore";
@@ -35,6 +36,11 @@ itemRoutes.get("/api/search", (c) =>
     return c.json({ results: searchLive(live, q) });
   }),
 );
+
+/** The Directory (T-0563): live, non-canary items A to Z, no links. The
+ *  handler is shared with Next. Registered before `/api/items/:code`, which
+ *  would otherwise answer it (as a 404: "directory" isn't a code). */
+itemRoutes.get("/api/items/directory", (c) => itemsDirectory.GET(c.req.raw));
 
 itemRoutes.get("/api/items/:code", (c) =>
   limited(c, limiters.items, async () => {

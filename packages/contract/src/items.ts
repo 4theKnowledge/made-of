@@ -134,12 +134,38 @@ export const LinkEvidence = {
   }),
 };
 
+/**
+ * The Directory (`/directory`, and the app's Directory screen): every live,
+ * non-canary item, A to Z by name. Names and tiles only, no links, so it
+ * isn't the graph.
+ */
+export const ItemsDirectory = {
+  response: z.strictObject({
+    items: z.array(
+      z.strictObject({
+        code: Code,
+        slug: z.string().min(1),
+        name: z.string().min(1),
+        tier: Tier,
+        kind: z.string().min(1),
+        symbol: z.string().nullable(),
+      }),
+    ),
+  }),
+};
+
 export const itemRoutes = {
   "GET /api/items/[code]": {
     auth: "none",
     ...ItemNeighbourhood,
     limiter: "items",
     notes: "Includes canary links (bait); item pages filter them out.",
+  },
+  "GET /api/items/directory": {
+    auth: "none",
+    ...ItemsDirectory,
+    limiter: "items",
+    notes: "Live, non-canary items only; no links.",
   },
   "GET /api/items/[code]/everything": { auth: "paid", ...Everything, limiter: "everythingPerUser" },
   "GET /api/view/[code]": { auth: "none", ...ExploreViewContract, limiter: "items" },

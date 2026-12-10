@@ -1,5 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
-import { canaryPairs, insertDraftItem, liveItemCount, makeAdmin } from "./db";
+import { canaryItemCount, canaryPairs, insertDraftItem, liveItemCount, makeAdmin } from "./db";
 import { cleanup, expectRateLimit, expectContract, expectError, guest, user } from "./harness";
 
 let water: string;
@@ -87,6 +87,41 @@ describe("Evidence", () => {
     );
     expect(body.evidence.length).toBeGreaterThan(0);
     expectError(await guest().get("/api/links/zzzzzzzz/evidence"), 404);
+  });
+});
+
+describe("Directory", () => {
+  it("every live item A to Z, names and tiles only", async () => {
+    const res = await guest().get("/api/items/directory");
+    const body = expectContract("GET /api/items/directory", res);
+    expect(res.headers.get("cache-control")).toBe("public, max-age=0, s-maxage=120");
+    expect(body.items.length).toBe(total - (await canaryItemCount()));
+    const names = body.items.map((i) => i.name);
+    expect(names).toEqual([...names].sort((a, b) => a.localeCompare(b)));
+    expect(body.items.find((i) => i.code === water)?.name).toBe("water");
+    // A list of names, never the graph: no item carries links.
+    for (const it of body.items) expect(Object.keys(it).sort()).toEqual(["code", "kind", "name", "slug", "symbol", "tier"]);
+  });
+
+  it("leaves out drafts and canary items", async () => {
+    const admin = await user("directory");
+    await makeAdmin(admin);
+    const draft = await insertDraftItem();
+    const canary = await insertDraftItem({ canary: true });
+    try {
+      expect((await admin.post("/api/admin/snapshot/reload")).status).toBe(200);
+      const body = expectContract("GET /api/items/directory", await guest().get("/api/items/directory"));
+      const slugs = body.items.map((i) => i.slug);
+      expect(slugs).not.toContain(draft.slug);
+      expect(slugs).not.toContain(canary.slug);
+      const page = await guest().get("/directory");
+      expect(page.text).not.toContain(draft.slug);
+      expect(page.text).not.toContain(canary.slug);
+    } finally {
+      await draft.remove();
+      await canary.remove();
+      await admin.post("/api/admin/snapshot/reload");
+    }
   });
 });
 

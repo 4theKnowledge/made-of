@@ -34,6 +34,7 @@ const EVENT_LABEL: Record<HapticEvent, string> = {
   mistake: 'Combine: a mistake',
   crumble: 'Combine: a crumble',
   lifeLost: 'Combine: a life lost',
+  scrub: 'Explore: letter index',
 };
 
 type Health = { state: 'checking' } | { state: 'ok'; ms: number } | { state: 'error'; status: number } | { state: 'down' };

@@ -17,13 +17,18 @@ export async function makeAdmin(client: Client): Promise<void> {
   await client.refreshSession();
 }
 
-/** Insert a draft item; returns its slug and name, and a remover. */
-export async function insertDraftItem(): Promise<{ slug: string; name: string; remove: () => Promise<void> }> {
+/** Insert a draft item (or, with `canary`, a live canary item); returns its
+ *  slug and name, and a remover. */
+export async function insertDraftItem(
+  { canary = false }: { canary?: boolean } = {},
+): Promise<{ slug: string; name: string; remove: () => Promise<void> }> {
   const tag = randomUUID().slice(0, 8);
-  const slug = `contract-draft-${tag}`;
-  const name = `Contract draft ${tag}`;
+  const slug = `contract-${canary ? "canary" : "draft"}-${tag}`;
+  const name = `Contract ${canary ? "canary" : "draft"} ${tag}`;
   const id = randomUUID();
-  await getDb().insert(schema.items).values({ id, slug, name, tier: "M", kind: "substance", status: "draft" });
+  await getDb()
+    .insert(schema.items)
+    .values({ id, slug, name, tier: "M", kind: "substance", status: canary ? "live" : "draft", isCanary: canary });
   return {
     slug,
     name,
@@ -57,6 +62,15 @@ export async function canaryPairs(): Promise<CanaryPair[]> {
 /** Number of live items: the size of "the whole graph". */
 export async function liveItemCount(): Promise<number> {
   const res = await getDb().execute<{ n: number }>(sql`SELECT count(*)::int AS n FROM items WHERE status = 'live'`);
+  const rows = (res as unknown as { rows?: unknown[] }).rows ?? (res as unknown as unknown[]);
+  return Number((rows as Array<{ n: number }>)[0].n);
+}
+
+/** Number of live canary items (the Directory leaves them out). */
+export async function canaryItemCount(): Promise<number> {
+  const res = await getDb().execute<{ n: number }>(
+    sql`SELECT count(*)::int AS n FROM items WHERE status = 'live' AND is_canary`,
+  );
   const rows = (res as unknown as { rows?: unknown[] }).rows ?? (res as unknown as unknown[]);
   return Number((rows as Array<{ n: number }>)[0].n);
 }

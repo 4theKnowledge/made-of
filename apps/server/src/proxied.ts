@@ -8,6 +8,8 @@
 export const PROXIED_SOURCES = [
   // Read-only items group (routes/items.ts).
   "/api/search",
+  // Listed for app.test's served check; `/api/items/:code` matches it too.
+  "/api/items/directory",
   "/api/items/:code",
   "/api/items/:code/everything",
   "/api/view/:code",

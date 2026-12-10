@@ -32,6 +32,10 @@ export type ItemCard = z.infer<typeof Contract.ItemCard>;
 /** One row of `GET /api/search`. */
 export type SearchResult = Response<typeof Contract.Search>['results'][number];
 
+/** `GET /api/items/directory`: every live item A to Z, names and tiles only (T-0563). */
+export type Directory = Response<typeof Contract.ItemsDirectory>;
+export type DirectoryEntry = Directory['items'][number];
+
 /** `GET /api/view/:code`, the Explore page's one-item neighbourhood. */
 export type ExploreView = Response<typeof Contract.ExploreViewContract>;
 export type ExploreItem = ExploreView['item'];
@@ -192,6 +196,8 @@ export const api = {
       `/api/search?q=${encodeURIComponent(q)}`,
       (c) => c.Search.response,
     ).then((r) => r.results),
+  /** Public; the Directory's list (live, non-canary items, no links). */
+  directory: () => get<Directory>('/api/items/directory', (c) => c.ItemsDirectory.response).then((r) => r.items),
   view: (code: string) =>
     get<ExploreView>(
       `/api/view/${encodeURIComponent(code)}`,

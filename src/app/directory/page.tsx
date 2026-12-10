@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { Header } from "@/components/common/Header";
 import { Footer } from "@/components/common/Footer";
 import { getLiveSnapshot } from "@/graph/live";
-import type { Tier, ItemKind } from "@/db/schema";
+import { directoryOf } from "@/graph/directory";
 import { IndexList, type IndexEntry } from "./IndexList";
 
 export const dynamic = "force-dynamic";
@@ -15,22 +15,13 @@ export const metadata: Metadata = {
 };
 
 export default async function DirectoryPage() {
-  const live = await getLiveSnapshot();
-
-  const entries: IndexEntry[] = [];
-  for (const node of live.snapshot.nodes.values()) {
-    // Canaries live only in API responses — never on the Index, item pages,
-    // sitemap, or llms.txt. See the "Only live content is public" hard rule.
-    if (node.isCanary) continue;
-    entries.push({
-      slug: node.slug,
-      name: node.name,
-      tier: node.tier as Tier,
-      kind: node.kind as ItemKind,
-      symbol: node.symbol ?? null,
-    });
-  }
-  entries.sort((a, b) => a.name.localeCompare(b.name));
+  // One loader with GET /api/items/directory (the app's Directory), so the
+  // two can't drift. Live items only; canaries never appear here (they live
+  // only in API responses, per the "Only live content is public" hard rule).
+  // The page links by slug, so the codes stay out of its payload.
+  const entries: IndexEntry[] = directoryOf(await getLiveSnapshot()).items.map(
+    ({ slug, name, tier, kind, symbol }) => ({ slug, name, tier, kind, symbol }),
+  );
 
   return (
     <main className="wrap">

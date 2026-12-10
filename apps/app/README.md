@@ -3,7 +3,7 @@
 The universal Expo app for iOS, Android and web (runbook: `docs/runbooks/10_12_2026-REACT-NATIVE-PORT.md`). This is the early shell (T-0523), with four tabs:
 
 - **Play:** the web home's composition with today's Link, live from the API.
-- **Explore:** search, then an item's neighbourhood, with the recipe switcher.
+- **Explore:** every item A to Z (the web's Directory) with one search field that filters it and a letter index; then an item's neighbourhood, with the recipe switcher.
 - **Leaderboard** and **Account:** placeholders until the games and mobile sign-in arrive.
 
 It's its own npm package for now, like `e2e/`. Phase 2 turns the repo into workspaces and moves the API contracts into a shared package.

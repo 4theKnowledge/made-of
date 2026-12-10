@@ -71,6 +71,10 @@ export const FEEL = {
   crumble: { ios: { impact: I.Soft }, android: [A.Segment_Frequent_Tick, A.Clock_Tick], gapMs: 150 },
   /** Lost a life. */
   lifeLost: { ios: { notify: N.Error }, android: [A.Reject, A.Long_Press] },
+
+  // Lists
+  /** Explore's letter index moved to another letter (T-0563). */
+  scrub: { ios: 'select', android: [A.Segment_Tick, A.Clock_Tick], gapMs: 30 },
 } satisfies Record<string, Feel>;
 
 export type HapticEvent = keyof typeof FEEL;
