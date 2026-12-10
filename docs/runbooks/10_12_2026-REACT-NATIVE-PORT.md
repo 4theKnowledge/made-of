@@ -683,6 +683,7 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 | 11 Dec 2026 | Combine batch 13 confirmed on your phone: drag-to-move, no page scroll or refresh during drags, the title menu's run-detail rows, picker swipe-to-cancel, History search. | — | T-0557 |
 | 11 Dec 2026 | Sign-in on the app confirmed on your phone: guest play, email-code sign-in with guest runs carried over, sign out, one-tap dev sign-in. Privacy page and terms updated with your approval (anonymous accounts; codes, not links). | — | T-0577, T-0588 |
 | 11 Dec 2026 | App: the evidence sheet had a Close button; sheets lacked the VoiceOver escape; missing items were a dead end; the item had no first-appeared date. | C55–C59 | T-0590 |
+| 11 Dec 2026 | Explore and item pages (T-0590) and the sound tiles (T-0591) look right on your phone. | — | T-0590, T-0591 |
 
 ### Waiting for you
 
