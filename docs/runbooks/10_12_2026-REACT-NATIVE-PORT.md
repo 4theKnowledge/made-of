@@ -1,6 +1,6 @@
 # Runbook: Made Of as one universal Expo app
 
-Status: in progress. Phase 1 is [DONE]: steps 1a–1e, and its exit criteria (the `CI` and `Live app` workflows green on main, 10 Dec 2026, T-0522). Phase 2 is under way: 2a (T-0538) and 2b (T-0539) are done; 2c is under way (T-0540: skeleton and items; T-0548: path, evidence, Link, and the server in CI; T-0553: admin and cron). Ahead of the phase order, the Expo app already has a shell, Explore, item pages, a leaderboard and pictograms (T-0523 onward). Sections and steps are marked [DONE] as they're finished. Planning tasks T-0491 (first draft), T-0492 (universal app plus hardening), T-0493 (payments, push, pricing) and T-0494 (sign-in). Written 10 Dec 2026 from a read of the codebase at `fc745f3`, plus research on Expo and app hardening (sources at the end).
+Status: in progress (updated 11 Dec 2026). Phase 1 is [DONE]: steps 1a–1e, and its exit criteria (the `CI` and `Live app` workflows green on main, 10 Dec 2026, T-0522). Phase 2: 2a (T-0538) and 2b (T-0539) are done; 2c is under way (T-0540 skeleton and items; T-0548 path, evidence, Link and the server in CI; T-0553 admin and cron; T-0560 account collections and run history); left are Combine, the rest of account and auth, the scheduler and predeploy; 2d (deploying the server) not started. Phases 4–6 are being built ahead of the phase order against today's API, toward parity with the web (your call, 10 Dec 2026; progress under each phase, decisions and fixes in section 16): the non-game screens are at parity (T-0559), Link's screen is built (T-0555), Combine is at feature parity with motion nearly done (T-0557), and the header-controls trial is under way (D20, T-0561). No phase after 1 is [DONE] yet: their exit criteria need Phase 3's sign-in and endpoints, EAS builds and native test flows. Sections and steps are marked [DONE] as they're finished. Planning tasks T-0491 (first draft), T-0492 (universal app plus hardening), T-0493 (payments, push, pricing) and T-0494 (sign-in). Written 10 Dec 2026 from a read of the codebase at `fc745f3`, plus research on Expo and app hardening (sources at the end).
 
 > **Amended by D18 (10 Dec 2026):** the app targets **iOS and Android only**; the games aren't built for the web. The website keeps its current games until the app is in the stores, then points players to the app; Explore, item pages, share pages, sign-in and admin stay on the web. Where this runbook says "universal", "web" or "mouse" for the app, D18 wins.
 
@@ -209,6 +209,8 @@ Each prompt is one screen with one-tap options:
 
 ## 6. Phase 4: the app shell and the simple screens (iOS, Android, web)
 
+**Progress (11 Dec 2026):** built in `apps/app` against today's API: shell with tabs on every page and the now-playing bar (D19, T-0552), welcome cards, settings and haptics (T-0543), Play home (T-0542), Explore, item pages at parity with the web's Explore page (evidence, recipes, report, share), Account at the web's `/account` order with collections and run history (T-0559, T-0560), leaderboard with `?game` and "You", site banners, feedback, pull to refresh everywhere (T-0558). Not started: the typed API client, `packages/ui`, PostHog, EAS builds and internal testing, Maestro flows, item-page SEO on Expo web (moot under D18), share pages.
+
 Goal: a working app without the games. The screens here are low risk, so they prove the whole pipeline before the hard ones: the typed API client, mobile auth, theme tokens and fonts, platform adapters, EAS builds, TestFlight and Play internal testing, and Expo web server-rendering crawlable item pages.
 
 **Shell:**
@@ -261,6 +263,8 @@ Starts once mobile sign-in (Phase 3) is in, alongside the rest of Phase 4.
 
 ## 7. Phase 5: Link
 
+**Progress (11 Dec 2026):** the native Link screen is built (T-0542, redesigned as layout C in T-0555): daily and free play, start and result cards, hints, give up, large-set rows, pull to refresh, the web's copy. Free-play server fixes landed (T-0556). Left: the rank on a saved daily (needs sign-in), the Maestro flow, and the header trial (D20).
+
 The first game screen: smaller than Combine, and daily.
 
 - Link board and result, daily and free play, hints, and the Link leaderboard.
@@ -269,6 +273,8 @@ The first game screen: smaller than Combine, and daily.
 - Flow 5 from 1a passes on Expo web, and its Maestro twin on native.
 
 ## 8. Phase 6: Combine, rebuilt
+
+**Progress (11 Dec 2026):** the native Combine screen plays as a thin view over the dev-gated move API (T-0547, T-0557): reliability and resync, thin views, the web's toasts, shelf, hold and recipes, daily gate, result, detail card with reactions, collection with mastery, More, How to play, the guided tutorial (server replay, C29), sound (C30) and the web's motion timeline (C31). In progress: the header trial (D20) and the drag ✓ / ✕ badge (C32). Left for this phase: ungating the move API (mobile auth, per-move rate limit, durable replay map), the Combine routes on apps/server, battery profiling and playtesting.
 
 The rebuild is a chance to design for mobile properly rather than port the DOM board. It keeps today's composition (D12): the same HUD, board, tray and overlays, in the same grouping and order. The affordances change; what's on screen doesn't. The public store release waits for this phase, because Combine is what players come for.
 
