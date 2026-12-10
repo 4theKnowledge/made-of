@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { useEffect, useState, type ReactNode } from 'react';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Text } from '@/components/text';
 import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
@@ -8,11 +8,113 @@ import type { CatalogItem } from './api';
 import { cap } from './format';
 import { TileFace } from './tile';
 
+/** The web's `.cbmanifest` sizes: tighter at phone widths (≤420px). */
+function manifestSizes(screenW: number) {
+  const small = screenW <= 420;
+  return { gap: small ? 6 : 8, pic: small ? 24 : 28, font: small ? 10 : 10.5, pad: small ? [6, 4, 4] : [8, 6, 6] };
+}
+
 /**
- * The web's ManifestGrid (T-0244): four columns of tier-filled tiles, a
- * pictogram over the name. `progress` dims found items and ticks them;
- * `end` ticks found and marks missed core items ✗. The bonus row carries
- * a ★ badge instead (a missed bonus is never ✗).
+ * The web's `.cbmanifest` grid: four equal columns filling the measured
+ * width. Every grid of items in Combine uses it (History, the daily list,
+ * the end card), so the tiles can't drift apart.
+ */
+export function ManifestTiles({
+  children,
+  label,
+}: {
+  children: (tileW: number) => ReactNode;
+  label?: string;
+}) {
+  const [w, setW] = useState(0);
+  const { gap } = manifestSizes(useWindowDimensions().width);
+  const tileW = w > 0 ? Math.floor((w - gap * 3) / 4) : 0;
+  return (
+    <View
+      onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}
+      style={[styles.grid, { gap }]}
+      accessibilityRole="list"
+      accessibilityLabel={label}>
+      {tileW > 0 ? children(tileW) : null}
+    </View>
+  );
+}
+
+/**
+ * The web's `.cbmanifest-tile`: tier fill, ink border and offset shadow, the
+ * pictogram with the name inside the tile under it. `count` is the ×N badge
+ * (top right), `badge` the ✓ / ✗ / ★ marker (corner), `look` the web's
+ * found (dimmed) and missed (dimmed, desaturated) variants.
+ */
+export function ManifestTile({
+  item,
+  width,
+  colors,
+  onPress,
+  label,
+  count = 0,
+  badge = null,
+  look = 'plain',
+  ring = false,
+  locked = false,
+}: {
+  item: CatalogItem;
+  width: number;
+  colors: Palette;
+  onPress?: () => void;
+  label: string;
+  count?: number;
+  badge?: '✓' | '✗' | '★' | null;
+  look?: 'plain' | 'found' | 'missed';
+  /** The tutorial's outline on the one tile to tap. */
+  ring?: boolean;
+  /** The tutorial's lock on the rest. */
+  locked?: boolean;
+}) {
+  const z = manifestSizes(useWindowDimensions().width);
+  return (
+    <Pressable
+      disabled={!onPress || locked}
+      onPress={onPress}
+      accessibilityRole={onPress ? 'button' : undefined}
+      accessibilityLabel={label}
+      style={[
+        styles.tile,
+        { width, backgroundColor: TierFill[item.tier], paddingTop: z.pad[0], paddingHorizontal: z.pad[1], paddingBottom: z.pad[2] },
+        look === 'found' && { opacity: 0.55 },
+        look === 'missed' && { opacity: 0.45, filter: [{ saturate: 0.3 }] },
+        locked && { opacity: 0.35 },
+        ring && { outlineWidth: 2, outlineColor: colors.accent, outlineOffset: 2, outlineStyle: 'solid' },
+      ]}>
+      <TileFace item={item} size={z.pic} label={false} style={[styles.bare, { width: z.pic, height: z.pic }, look === 'found' && { opacity: 0.7 }]} />
+      <Text numberOfLines={2} style={[styles.name, { fontSize: z.font, lineHeight: Math.round(z.font * 1.15 * 10) / 10 }, look === 'found' && { color: 'rgba(17,20,23,0.7)' }]}>
+        {cap(item.name)}
+      </Text>
+      {count > 1 ? (
+        <View style={styles.count} pointerEvents="none">
+          <Text style={styles.countText}>×{count > 99 ? '99+' : count}</Text>
+        </View>
+      ) : null}
+      {badge ? (
+        <View
+          pointerEvents="none"
+          style={[
+            styles.badge,
+            badge === '★'
+              ? { backgroundColor: colors.surface, boxShadow: `0 0 0 1.5px ${colors.ink}` }
+              : { backgroundColor: badge === '✗' ? '#6a6f74' : TileInk, boxShadow: `0 0 0 1.5px ${colors.bg}` },
+          ]}>
+          <Text style={[styles.badgeText, { color: badge === '★' ? colors.ink : '#fff' }]}>{badge}</Text>
+        </View>
+      ) : null}
+    </Pressable>
+  );
+}
+
+/**
+ * The web's ManifestGrid (T-0244). `progress` dims found items and ticks
+ * them; `end` ticks found and marks missed core items ✗. The bonus row
+ * carries a ★ badge instead (a missed bonus is never ✗).
  */
 export function ManifestGrid({
   ids,
@@ -33,44 +135,28 @@ export function ManifestGrid({
 }) {
   const got = new Set(found);
   return (
-    <View style={styles.grid} accessibilityRole="list" accessibilityLabel={bonus ? 'Today’s bonus items' : 'Today’s find list'}>
-      {ids.map((id) => {
-        const it = items.get(id);
-        if (!it) return null;
-        const f = got.has(id);
-        const missed = !f && mode === 'end';
-        const badge = f ? '✓' : missed && !bonus ? '✗' : bonus ? '★' : null;
-        return (
-          <Pressable
-            key={id}
-            disabled={!onItem}
-            onPress={() => onItem?.(id)}
-            accessibilityLabel={`${cap(it.name)} · ${mode === 'end' ? (f ? 'found' : bonus ? 'not found' : 'missed') : f ? 'found' : bonus ? 'bonus' : 'to find'}`}
-            style={[
-              styles.tile,
-              { backgroundColor: TierFill[it.tier] },
-              f && mode === 'progress' && { opacity: 0.55 },
-              missed && { opacity: 0.45 },
-            ]}>
-            <TileFace item={it} size={34} label={false} style={styles.bare} />
-            <Text numberOfLines={2} style={styles.name}>
-              {cap(it.name)}
-            </Text>
-            {badge ? (
-              <View
-                style={[
-                  styles.badge,
-                  badge === '★'
-                    ? { backgroundColor: colors.surface, boxShadow: `0 0 0 1.5px ${colors.ink}` }
-                    : { backgroundColor: badge === '✗' ? '#6a6f74' : TileInk, boxShadow: `0 0 0 1.5px ${colors.bg}` },
-                ]}>
-                <Text style={[styles.badgeText, { color: badge === '★' ? colors.ink : '#fff' }]}>{badge}</Text>
-              </View>
-            ) : null}
-          </Pressable>
-        );
-      })}
-    </View>
+    <ManifestTiles label={bonus ? 'Today’s bonus items' : 'Today’s find list'}>
+      {(w) =>
+        ids.map((id) => {
+          const it = items.get(id);
+          if (!it) return null;
+          const f = got.has(id);
+          const missed = !f && mode === 'end';
+          return (
+            <ManifestTile
+              key={id}
+              item={it}
+              width={w}
+              colors={colors}
+              onPress={onItem ? () => onItem(id) : undefined}
+              label={`${cap(it.name)} · ${mode === 'end' ? (f ? 'found' : bonus ? 'not found' : 'missed') : f ? 'found' : bonus ? 'bonus' : 'to find'}`}
+              badge={f ? '✓' : missed && !bonus ? '✗' : bonus ? '★' : null}
+              look={f && mode === 'progress' ? 'found' : missed ? 'missed' : 'plain'}
+            />
+          );
+        })
+      }
+    </ManifestTiles>
   );
 }
 
@@ -103,23 +189,30 @@ function formatLeft(ms: number) {
 }
 
 const styles = StyleSheet.create({
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, width: '100%' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', width: '100%', marginVertical: 6 },
   tile: {
-    width: '23%',
-    flexGrow: 1,
-    maxWidth: '24.5%',
     alignItems: 'center',
     gap: 4,
-    paddingTop: 6,
-    paddingHorizontal: 4,
-    paddingBottom: 4,
     borderWidth: 1.5,
     borderColor: TileInk,
     borderRadius: 4,
     boxShadow: `2px 2px 0 ${TileInk}`,
   },
-  bare: { width: 34, height: 34, borderWidth: 0, boxShadow: 'none', backgroundColor: 'transparent' },
-  name: { fontFamily: Fonts.bold, fontSize: 10, lineHeight: 11.5, color: TileInk, textAlign: 'center' },
+  bare: { borderWidth: 0, boxShadow: 'none', backgroundColor: 'transparent' },
+  name: { fontFamily: Fonts.bold, letterSpacing: 0.1, color: TileInk, textAlign: 'center', maxWidth: '100%' },
+  count: {
+    position: 'absolute',
+    top: 4,
+    right: 4,
+    minWidth: 17,
+    height: 17,
+    paddingHorizontal: 4,
+    borderRadius: 9,
+    backgroundColor: TileInk,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  countText: { fontFamily: Fonts.monoMedium, fontSize: 10.5, lineHeight: 13, color: '#fff' },
   badge: {
     position: 'absolute',
     top: -6,

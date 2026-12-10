@@ -10,8 +10,10 @@ import { Fonts, type Palette } from '@/constants/theme';
 import { deviceStore } from '@/lib/device-store';
 import { useSetting, useSettings } from '@/lib/settings';
 
+import type { SFSymbol } from 'sf-symbols-typescript';
+
 import type { CombineTheme, CombineView } from './api';
-import { shortDay, START_LIVES } from './format';
+import { MISSIONS_PER_LEVEL, shortDay, START_LIVES } from './format';
 import { openSoundSheet } from './sound';
 import { Spot } from './spot';
 
@@ -177,6 +179,56 @@ function useUnseenThemes(themes: CombineTheme[], playing: string | null): Readon
 }
 
 /** "Endless ⌄" / "Daily · Dec 11 ⌄" over the score: the modes and themes, like the web's mode sheet. */
+/** Where a run-detail row in the title menu leads. */
+export type InfoTarget = 'scores' | 'journey' | 'history' | 'howto';
+
+/**
+ * The title menu's first section (D24 trial): the current run in numbers,
+ * from the view the client already holds. Each row is a real item that opens
+ * the matching detail (so iOS draws it at full contrast, not greyed out).
+ * Copy follows the web's end card where it shows the same stat.
+ */
+export function runInfo(
+  view: CombineView,
+  mode: string,
+  themeName: string,
+  best: number,
+): { title: string; rows: { text: string; to: InfoTarget; image: SFSymbol }[] } {
+  const n = (x: number) => x.toLocaleString('en');
+  if (mode === 'daily' || view.daily) {
+    const core = view.manifest?.length ?? 0;
+    const bonus = view.bonus?.length ?? 0;
+    return {
+      title: `Daily · ${view.daily ? shortDay(view.daily) : ''}`.trim(),
+      rows: [
+        { text: `Turns ${n(view.coreTurns ?? view.moves)}`, to: 'scores', image: 'chart.bar' },
+        {
+          text: `Found ${view.manifestFound.length} of ${core}${bonus ? ` · bonus ${view.bonusFound.length} of ${bonus}` : ''}`,
+          to: 'journey',
+          image: 'flag',
+        },
+      ],
+    };
+  }
+  const made = Object.values(view.madeCounts).reduce((a, b) => a + b, 0);
+  const rows: { text: string; to: InfoTarget; image: SFSymbol }[] = [
+    { text: `Score ${n(view.score)}${best > 0 ? ` · best ${n(best)}` : ''}`, to: 'scores', image: 'chart.bar' },
+  ];
+  if (view.missions) {
+    const toNext = MISSIONS_PER_LEVEL - view.levelProgress;
+    rows.push({ text: `Level ${view.chapter + 1} · ${toNext} mission${toNext === 1 ? '' : 's'} to the next`, to: 'journey', image: 'flag' });
+  } else {
+    rows.push({ text: `Chapter ${view.chapter + 1}`, to: 'journey', image: 'flag' });
+  }
+  if (view.lives != null) rows.push({ text: `Lives ${view.lives} of ${START_LIVES}`, to: 'howto', image: 'square.fill' });
+  rows.push({
+    text: `${n(made)} things made${view.longest > 1 ? ` · longest ×${view.longest}` : ''}`,
+    to: 'history',
+    image: 'clock.arrow.circlepath',
+  });
+  return { title: `${mode === 'fast' ? 'Fast' : 'Endless'} · ${themeName}`, rows };
+}
+
 export function ModeTitle({
   view,
   mode,
@@ -189,6 +241,7 @@ export function ModeTitle({
   spotScore,
   tutorialSeen,
   onTutorial,
+  onInfo,
   onPick,
   onSheet,
   onExitTutorial,
@@ -205,6 +258,8 @@ export function ModeTitle({
   spotScore: boolean;
   tutorialSeen: boolean;
   onTutorial: () => void;
+  /** A run-detail row: open the matching sheet. */
+  onInfo: (to: InfoTarget) => void;
   onPick: (mode: 'daily' | 'endless' | 'fast', theme: string) => void;
   /** The web harness: the mode sheet. */
   onSheet: () => void;
@@ -248,7 +303,25 @@ export function ModeTitle({
   // (fixed to today's for the daily), then the tutorial.
   const themeMode = mode === 'fast' ? 'fast' : 'endless';
   const current = themes.find((t) => t.code === theme)?.label ?? themeName;
+  // The run's numbers first: read-only rows (disabled, so a tap does nothing).
+  // Android's dropdown has no section headers, so its title is a row too.
+  const info = view && !view.over ? runInfo(view, mode, current, best) : null;
+  const infoRows: MenuAction[] = info
+    ? [
+        {
+          id: 'run',
+          title: info.title,
+          displayInline: true,
+          subactions: [
+            // Android's dropdown has no section headers: the title is a plain row.
+            ...(Platform.OS === 'android' ? [{ id: 'info:title', title: info.title, titleColor: colors.muted, attributes: { disabled: true } }] : []),
+            ...info.rows.map((r) => ({ id: `info:${r.to}`, title: r.text, image: r.image })),
+          ],
+        },
+      ]
+    : [];
   const actions: MenuAction[] = [
+    ...infoRows,
     {
       id: 'modes',
       title: 'Mode',
@@ -279,6 +352,11 @@ export function ModeTitle({
       actions={actions}
       onPressAction={({ nativeEvent }) => {
         if (nativeEvent.event === 'tutorial') return onTutorial();
+        if (nativeEvent.event.startsWith('info:')) {
+          const to = nativeEvent.event.slice(5);
+          if (to === 'scores' || to === 'journey' || to === 'history' || to === 'howto') onInfo(to);
+          return;
+        }
         const [m, t] = nativeEvent.event.split(':');
         if (m !== 'daily' && m !== 'endless' && m !== 'fast') return;
         if (m === mode && (m === 'daily' || t === theme)) return;

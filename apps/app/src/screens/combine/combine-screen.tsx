@@ -302,6 +302,7 @@ function Game({
             spotScore={spot === 'score'}
             tutorialSeen={seen === true}
             onTutorial={onTutorial}
+            onInfo={(to) => sheets.open(to)}
             onPick={pickMode}
             onSheet={() => sheets.open('mode')}
             onExitTutorial={() => tut?.exit()}

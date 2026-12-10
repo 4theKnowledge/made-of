@@ -1,6 +1,6 @@
 import { BottomSheet, RNHostView } from '@expo/ui';
 import { useContext, createContext, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import Svg, { Circle, Path } from 'react-native-svg';
 
@@ -12,7 +12,7 @@ import type { CatalogItem, CombineTheme, CombineView } from './api';
 import type { DailyShareSummary } from './core';
 import { cap, formatDuration, missionLabel, missionReward, shortDay, START_LIVES, turnsLeft, WIPE_UNLOCK_CHAPTER } from './format';
 import { Lives } from './hud';
-import { ManifestGrid, NextDailyCountdown } from './manifest';
+import { ManifestGrid, ManifestTile, ManifestTiles, NextDailyCountdown } from './manifest';
 import { openSoundSheet } from './sound';
 import { Spot } from './spot';
 import { TileFace } from './tile';
@@ -85,7 +85,7 @@ export function Sheet({
   colors: Palette;
   label: string;
   /** Fixed heights (e.g. half, then full) for long, scrolling content; omitted, the sheet fits its content. */
-  snapPoints?: ('half' | 'full')[];
+  snapPoints?: ('half' | 'full' | { fraction: number })[];
   children: ReactNode;
 }) {
   const coach = useContext(SheetCoach);
@@ -470,8 +470,8 @@ export function JourneySheet({
 }
 
 /** The web's HistorySheet (T-0394): everything the run has had, A–Z or
- *  newest first. An item opens its detail card, which offers the pull.
- *  No search box (D17: no keyboard in the game). */
+ *  newest first, with the web's search over 16 items. An item opens its
+ *  detail card, which offers the pull. */
 export function HistorySheet({
   open,
   onClose,
@@ -491,15 +491,18 @@ export function HistorySheet({
   only?: string[] | null;
 }) {
   const [sort, setSort] = useState<'az' | 'newest'>('az');
+  const [query, setQuery] = useState('');
   const made = new Set(view.found);
+  const q = query.trim().toLowerCase();
   const list = view.history.flatMap((id) => {
     const it = items.get(id);
-    return it ? [{ ...it, id }] : [];
+    return it && (!q || it.name.toLowerCase().includes(q)) ? [{ ...it, id }] : [];
   });
   if (sort === 'az') list.sort((a, b) => a.name.localeCompare(b.name));
   else list.reverse();
+  const searchable = view.history.length > 16;
   return (
-    <Sheet open={open} onClose={onClose} colors={colors} label="History">
+    <Sheet open={open} onClose={onClose} colors={colors} label="History" snapPoints={searchable ? [{ fraction: 0.72 }, 'full'] : undefined}>
       <Text variant="mono" style={{ fontSize: 10.5, letterSpacing: 1, textTransform: 'uppercase', color: colors.accent }}>
         History
       </Text>
@@ -508,95 +511,66 @@ export function HistorySheet({
         Tap an item to see how it’s made, or pull a copy back into your hold (uses a pull and a turn). {view.pulls} pull
         {view.pulls === 1 ? '' : 's'} left; making new things earns more.
       </Text>
-      <View style={[styles.seg, { borderColor: colors.ink, alignSelf: 'flex-end' }]} accessibilityRole="radiogroup" accessibilityLabel="Sort your history">
-        {(
-          [
-            ['az', 'A–Z'],
-            ['newest', 'Newest'],
-          ] as const
-        ).map(([k, label], i) => (
-          <Pressable
-            key={k}
-            onPress={() => setSort(k)}
-            accessibilityRole="radio"
-            accessibilityState={{ checked: sort === k }}
-            style={[styles.segBtn, i > 0 && { borderLeftWidth: 1.5, borderLeftColor: colors.ink }, { backgroundColor: sort === k ? colors.ink : colors.surface }]}>
-            <Text variant="mono" style={{ fontSize: 11, letterSpacing: 0.4, textTransform: 'uppercase', color: sort === k ? colors.bg : colors.ink }}>
-              {label}
-            </Text>
-          </Pressable>
-        ))}
-      </View>
-      <ScrollView style={{ maxHeight: 360 }} contentContainerStyle={styles.grid}>
-        {list.map((it) => {
-          const n = view.madeCounts[it.id] ?? 1;
-          const wasMade = made.has(it.id);
-          return (
+      <View style={styles.histTools}>
+        {searchable ? (
+          <TextInput
+            value={query}
+            onChangeText={setQuery}
+            placeholder={`Search ${view.history.length} items…`}
+            placeholderTextColor={colors.muted}
+            autoCorrect={false}
+            autoCapitalize="none"
+            returnKeyType="search"
+            clearButtonMode="while-editing"
+            accessibilityLabel="Search your history"
+            style={[styles.histSearch, { borderColor: colors.ink, color: colors.ink, backgroundColor: colors.surface }]}
+          />
+        ) : null}
+        <View style={[styles.seg, { borderColor: colors.ink }]} accessibilityRole="radiogroup" accessibilityLabel="Sort your history">
+          {(
+            [
+              ['az', 'A–Z'],
+              ['newest', 'Newest'],
+            ] as const
+          ).map(([k, label], i) => (
             <Pressable
-              key={it.id}
-              onPress={() => onItem(it.id)}
-              disabled={only != null && !only.includes(it.id)}
-              style={[styles.gridItem, only != null && !only.includes(it.id) && { opacity: 0.35 }]}
-              accessibilityRole="button"
-              accessibilityLabel={`${cap(it.name)}${wasMade ? `, made this run${n > 1 ? ` ×${n}` : ''}` : ''}. Show details`}>
-              <View style={only?.includes(it.id) ? { borderRadius: 6, boxShadow: `0 0 0 3px ${colors.accent}` } : undefined}>
-                <TileFace item={it} size={52} label={false} />
-                {wasMade && n > 1 ? (
-                  <View style={styles.histCount}>
-                    <Text style={styles.histCountText}>×{n > 99 ? '99+' : n}</Text>
-                  </View>
-                ) : null}
-              </View>
-              <Text numberOfLines={2} style={[styles.gridName, { color: colors.ink }]}>
-                {cap(it.name)}
+              key={k}
+              onPress={() => setSort(k)}
+              accessibilityRole="radio"
+              accessibilityState={{ checked: sort === k }}
+              style={[styles.segBtn, i > 0 && { borderLeftWidth: 1.5, borderLeftColor: colors.ink }, { backgroundColor: sort === k ? colors.ink : colors.surface }]}>
+              <Text variant="mono" style={{ fontSize: 11, letterSpacing: 0.4, textTransform: 'uppercase', color: sort === k ? colors.bg : colors.ink }}>
+                {label}
               </Text>
             </Pressable>
-          );
-        })}
+          ))}
+        </View>
+      </View>
+      <ScrollView style={searchable ? styles.fill : { maxHeight: 420 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+        <ManifestTiles label="History items">
+          {(w) =>
+            list.map((it) => {
+              const n = view.madeCounts[it.id] ?? 1;
+              const wasMade = made.has(it.id);
+              return (
+                <ManifestTile
+                  key={it.id}
+                  item={it}
+                  width={w}
+                  colors={colors}
+                  onPress={() => onItem(it.id)}
+                  label={`${cap(it.name)}${wasMade ? `, made this run${n > 1 ? ` ×${n}` : ''}` : ''}. Show details`}
+                  count={wasMade ? n : 0}
+                  ring={only?.includes(it.id) ?? false}
+                  locked={only != null && !only.includes(it.id)}
+                />
+              );
+            })
+          }
+        </ManifestTiles>
+        {list.length === 0 ? <Text variant="muted">Nothing matches.</Text> : null}
       </ScrollView>
     </Sheet>
-  );
-}
-
-/** Items to find, ticked when found (the web's ManifestGrid). */
-export function ItemGrid({
-  ids,
-  found,
-  items,
-  colors,
-  onItem,
-}: {
-  ids: string[];
-  found: string[];
-  items: ReadonlyMap<string, CatalogItem>;
-  colors: Palette;
-  /** Tap an item: its detail card. */
-  onItem?: (id: string) => void;
-}) {
-  const done = new Set(found);
-  return (
-    <View style={styles.grid}>
-      {ids.map((id) => {
-        const it = items.get(id);
-        if (!it) return null;
-        const got = done.has(id);
-        return (
-          <Pressable
-            key={id}
-            disabled={!onItem}
-            onPress={() => onItem?.(id)}
-            style={styles.gridItem}
-            accessibilityRole={onItem ? 'button' : undefined}
-            accessibilityLabel={`${cap(it.name)}${got ? ', found' : ''}`}>
-            <TileFace item={it} size={52} label={false} faded={!got} />
-            <Text numberOfLines={2} style={[styles.gridName, { color: got ? colors.ink : colors.muted }]}>
-              {got ? '✓ ' : ''}
-              {cap(it.name)}
-            </Text>
-          </Pressable>
-        );
-      })}
-    </View>
   );
 }
 
@@ -993,7 +967,6 @@ const styles = StyleSheet.create({
   },
   count: { fontFamily: Fonts.monoMedium, fontSize: 15, minWidth: 24, textAlign: 'right' },
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   resSheet: { alignItems: 'center', gap: 12 },
   resX: { position: 'absolute', top: 8, right: 8, width: 32, height: 32, alignItems: 'center', justifyContent: 'center', zIndex: 2 },
   rankRow: { flexDirection: 'row', alignItems: 'baseline', gap: 10, alignSelf: 'stretch', paddingVertical: 10, paddingHorizontal: 14, borderWidth: 1.5, borderRadius: 3 },
@@ -1021,10 +994,8 @@ const styles = StyleSheet.create({
   flex1: { flex: 1 },
   seg: { flexDirection: 'row', borderWidth: 1.5, borderRadius: 4, overflow: 'hidden' },
   segBtn: { paddingVertical: 5, paddingHorizontal: 10 },
-  histCount: { position: 'absolute', right: -6, bottom: -6, minWidth: 18, height: 18, paddingHorizontal: 4, borderRadius: 9, backgroundColor: TileInk, alignItems: 'center', justifyContent: 'center' },
-  histCountText: { fontFamily: Fonts.monoMedium, fontSize: 10.5, lineHeight: 13, color: '#fff' },
-  gridItem: { width: 64, alignItems: 'center', gap: 3 },
-  gridName: { fontFamily: Fonts.medium, fontSize: 10.5, lineHeight: 13, textAlign: 'center' },
+  histTools: { flexDirection: 'row', alignItems: 'stretch', justifyContent: 'flex-end', gap: 8 },
+  histSearch: { flex: 1, minWidth: 0, paddingVertical: 8, paddingHorizontal: 10, fontSize: 14, borderWidth: 1.5, borderRadius: 4 },
   helperRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, paddingVertical: 8, paddingLeft: 6, paddingRight: 10, borderWidth: 1.5, borderRadius: 8, alignSelf: 'stretch' },
   helperIcon: { width: 32, height: 32, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   helperText: { flex: 1, minWidth: 0, flexShrink: 1, gap: 1 },
