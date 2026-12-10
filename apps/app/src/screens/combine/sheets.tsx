@@ -6,17 +6,20 @@ import Svg, { Circle, Path } from 'react-native-svg';
 
 import { Text } from '@/components/text';
 import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
-import { useSetting } from '@/lib/settings';
+import { useSetting, useSettings } from '@/lib/settings';
 
 import type { CatalogItem, CombineTheme, CombineView } from './api';
 import type { DailyShareSummary } from './core';
 import { cap, formatDuration, missionLabel, missionReward, shortDay, START_LIVES, turnsLeft, WIPE_UNLOCK_CHAPTER } from './format';
 import { Lives } from './hud';
 import { ManifestGrid, NextDailyCountdown } from './manifest';
-import { sfx } from './sound';
+import { openSoundSheet } from './sound';
 import { Spot } from './spot';
 import { TileFace } from './tile';
 import type { HelperMode, Result } from './use-combine-run';
+
+/** Wait for the More sheet to go before the sound sheet comes up (two native sheets can't overlap). */
+const SOUND_SHEET_GAP_MS = 420;
 
 /** A button in the board's style (the web's `.cbh`). */
 export function CbButton({
@@ -71,19 +74,29 @@ export function Sheet({
   onClose,
   colors,
   label,
+  snapPoints,
+  dense = false,
   children,
 }: {
+  /** Tighter padding (12 across, 8 down) for dense lists. */
+  dense?: boolean;
   open: boolean;
   onClose: () => void;
   colors: Palette;
   label: string;
+  /** Fixed heights (e.g. half, then full) for long, scrolling content; omitted, the sheet fits its content. */
+  snapPoints?: ('half' | 'full')[];
   children: ReactNode;
 }) {
   const coach = useContext(SheetCoach);
   return (
-    <BottomSheet isPresented={open} onDismiss={onClose} containerColor={colors.surface}>
-      <RNHostView matchContents={{ vertical: true }}>
-        <View style={styles.sheet} accessibilityLabel={label}>
+    <BottomSheet isPresented={open} onDismiss={onClose} containerColor={colors.surface} snapPoints={snapPoints}>
+      <RNHostView matchContents={snapPoints ? undefined : { vertical: true }}>
+        <View
+          style={[styles.sheet, dense && styles.sheetDense, snapPoints && styles.fill]}
+          accessibilityLabel={label}
+          accessibilityViewIsModal
+          onAccessibilityEscape={onClose}>
           {coach}
           {children}
         </View>
@@ -257,6 +270,7 @@ export function MoreSheet({
   colors,
   onEnd,
   onBook,
+  onScores,
   onHelp,
   onTutorial,
   onFeedback,
@@ -273,13 +287,15 @@ export function MoreSheet({
   colors: Palette;
   onEnd: () => void;
   onBook: () => void;
+  onScores: () => void;
   onHelp: () => void;
   /** Null until the tutorial is available. */
   onTutorial: (() => void) | null;
   onFeedback: () => void;
 }) {
   const [confirm, setConfirm] = useState(false);
-  const [sound, setSound] = useSetting('sound');
+  const settings = useSettings();
+  const soundOn = settings.sound && (settings.music !== 'off' || settings.sfxPack !== 'off');
   const [haptics, setHaptics] = useSetting('haptics');
   const close = () => {
     setConfirm(false);
@@ -337,17 +353,22 @@ export function MoreSheet({
         </View>
       ) : (
         <>
-          <View style={styles.toggles}>
-            {toggle('Sound', sound, (on) => {
-              setSound(on);
-              // A sample of the sound you just turned on, as on the web.
-              if (on) sfx('place');
-            })}
-            {toggle('Haptics', haptics, setHaptics)}
-          </View>
+          {/* sound entry: the web's More → Sound opens the Music and sound sheet (T-0575). */}
+          {row({
+            label: 'Sound',
+            a11y: 'Music and sound settings',
+            testID: 'combine-more-sound',
+            onPress: () => {
+              close();
+              openSoundSheet(SOUND_SHEET_GAP_MS);
+            },
+            icon: ic('M4 9h4l5-4v14l-5-4H4z', colors.ink, <Path d={soundOn ? 'M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12' : 'M17 9l5 6M22 9l-5 6'} />),
+          })}
+          <View style={styles.toggles}>{toggle('Haptics', haptics, setHaptics)}</View>
           <View style={[styles.menuSep, { backgroundColor: colors.line }]} />
           <Spot on={spotBook} colors={colors} radius={6}>
             {row({ label: 'Collection', a11y: 'Open collection', testID: 'combine-more-book', onPress: onBook, icon: ic('M4 5c3-1 6-1 8 1v14c-2-2-5-2-8-1zM20 5c-3-1-6-1-8 1v14c2-2 5-2 8-1z') })}
+            {row({ label: 'Your scores', onPress: onScores, icon: ic('M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3') })}
           </Spot>
           {inTutorial ? null : row({
             label: 'End run',
@@ -372,7 +393,6 @@ export function MoreSheet({
           })}
           {onTutorial && !inTutorial ? row({ label: 'Replay tutorial', onPress: onTutorial, icon: ic('M8 5v14l11-7z') }) : null}
           {row({ label: 'Send feedback', onPress: onFeedback, icon: ic('M4 5h16v11H8l-4 4z') })}
-          <CbButton label="Close" onPress={close} colors={colors} style={{ marginTop: 6 }} />
         </>
       )}
     </Sheet>
@@ -534,7 +554,6 @@ export function HistorySheet({
           );
         })}
       </ScrollView>
-      <CbButton label="Done" onPress={onClose} colors={colors} />
     </Sheet>
   );
 }
@@ -615,6 +634,10 @@ export function ChoiceSheet({
   onCancel: () => void;
 }) {
   const c = view.choosing;
+  // Output cards: four to a row, sized from the sheet's measured width (equal side insets).
+  const [gridW, setGridW] = useState(0);
+  const GAP = 10;
+  const cardW = gridW > 0 ? Math.floor((gridW - 3 * GAP) / 4) : 76;
   const unk = { borderStyle: 'dashed' as const, borderColor: colors.accent, backgroundColor: `${colors.accent}1F` };
   const chip = (it: CatalogItem | undefined, key: string) =>
     it ? (
@@ -623,7 +646,7 @@ export function ChoiceSheet({
         <Text style={styles.chipName}>{cap(it.name)}</Text>
       </View>
     ) : (
-      <View key={key} style={[styles.chip, unk]} accessibilityLabel="Something new">
+      <View key={key} style={[styles.chip, unk]} accessibilityLabel="Unknown item">
         <Text style={[styles.unkSmall, { color: colors.accent }]}>?</Text>
       </View>
     );
@@ -634,7 +657,13 @@ export function ChoiceSheet({
           <Text style={[styles.chooseK, { color: colors.ink }]}>
             {c.kind === 'ingredients' ? 'These tiles could combine more than one way. Pick which recipe.' : 'These make more than one thing. Pick one.'}
           </Text>
-          <View style={styles.opts}>
+          <View
+            onLayout={(e) => setGridW(Math.round(e.nativeEvent.layout.width) - 4)}
+            style={[
+              styles.opts,
+              c.kind !== 'ingredients' && { gap: GAP, justifyContent: c.options.length > 4 ? 'flex-start' : 'center' },
+              c.kind === 'ingredients' && styles.optRows,
+            ]}>
             {c.options.map((o, i) => {
               const out = o.out ? items.get(o.out) : undefined;
               if (c.kind === 'ingredients') {
@@ -644,7 +673,7 @@ export function ChoiceSheet({
                     key={i}
                     onPress={() => onChoose(i)}
                     accessibilityRole="button"
-                    accessibilityLabel={`Combine ${names} to make ${out ? cap(out.name) : 'something new'}`}
+                    accessibilityLabel={`Combine ${names} to make ${out ? cap(out.name) : 'an unknown item'}`}
                     style={({ pressed }) => [styles.optIng, { borderColor: TileInk, backgroundColor: colors.surface }, pressed && styles.pressed]}>
                     {o.all.map((x, j) => (
                       <View key={`${x}-${j}`} style={styles.ingPart}>
@@ -663,16 +692,17 @@ export function ChoiceSheet({
                   key={i}
                   onPress={() => onChoose(i)}
                   accessibilityRole="button"
-                  accessibilityLabel={out ? `${cap(out.name)}${made > 0 ? `, made ${made} time${made === 1 ? '' : 's'} this run` : ''}` : 'Something new'}
+                  accessibilityLabel={out ? `${cap(out.name)}${made > 0 ? `, made ${made} time${made === 1 ? '' : 's'} this run` : ''}` : 'Unknown item'}
                   style={({ pressed }) => [
                     styles.opt,
+                    { width: cardW, minHeight: cardW },
                     out ? { backgroundColor: TierFill[out.tier] } : [unk, styles.flat],
                     made > 0 && { opacity: 0.72 },
                     pressed && styles.pressed,
                   ]}>
                   {out ? (
                     <>
-                      <Picto item={out} size={34} />
+                      <Picto item={out} size={Math.min(44, Math.round(cardW * 0.46))} />
                       <Text style={styles.optName} numberOfLines={2}>
                         {cap(out.name)}
                       </Text>
@@ -680,7 +710,6 @@ export function ChoiceSheet({
                   ) : (
                     <>
                       <Text style={[styles.unkBig, { color: colors.accent }]}>?</Text>
-                      <Text style={[styles.optName, { color: colors.ink }]}>Something new</Text>
                     </>
                   )}
                   {made > 0 ? (
@@ -692,9 +721,7 @@ export function ChoiceSheet({
               );
             })}
           </View>
-          {c.cancellable ? (
-            <CbButton label="Cancel" a11y="Cancel — don’t make anything" onPress={onCancel} colors={colors} />
-          ) : null}
+          {/* C46: no Cancel button; swiping the sheet away cancels (onClose). */}
         </>
       ) : null}
     </Sheet>
@@ -943,6 +970,8 @@ export function PlayedPanel({
 
 const styles = StyleSheet.create({
   sheet: { padding: 20, paddingBottom: 32, gap: 10 },
+  fill: { flex: 1 },
+  sheetDense: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 16, gap: 6 },
   button: {
     minHeight: 44,
     paddingHorizontal: 16,
@@ -1002,10 +1031,12 @@ const styles = StyleSheet.create({
   helperWhat: { fontSize: 12, lineHeight: 15, flexShrink: 1 },
   bare: { borderWidth: 0, backgroundColor: 'transparent', boxShadow: 'none', paddingHorizontal: 0 },
   chooseK: { fontFamily: Fonts.monoMedium, fontSize: 10.5, lineHeight: 14, letterSpacing: 0.6, textTransform: 'uppercase', textAlign: 'center', fontWeight: '700' },
-  opts: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, padding: 2 },
+  opts: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, padding: 2, alignSelf: 'stretch' },
+  optRows: { flexDirection: 'column', alignItems: 'stretch' },
   opt: {
     width: 76,
     alignItems: 'center',
+    justifyContent: 'center',
     gap: 3,
     paddingVertical: 7,
     paddingHorizontal: 4,

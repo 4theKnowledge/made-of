@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { AccessibilityInfo, AppState, Share } from 'react-native';
+import { AccessibilityInfo, Alert, AppState, Platform, Share } from 'react-native';
 
 import type { Tier } from '@/constants/theme';
 import { deviceStore } from '@/lib/device-store';
@@ -205,6 +205,7 @@ export function useCombineRun({
   };
   const themeRef = useRef(themeParam);
   const season = useRef(0);
+  const [seasonNo, setSeasonNo] = useState(0);
   const signedIn = useRef<Promise<boolean>>(Promise.resolve(false));
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   const fxKey = useRef(0);
@@ -334,6 +335,7 @@ export function useCombineRun({
       if (!alive.current) return;
       runId.current = started.runId;
       season.current = started.scoreSeason;
+      setSeasonNo(started.scoreSeason);
       banked.current = false;
       clog('run', started.runId, started.resumed ? 'resumed' : 'new', 'seq', started.eventCount);
       adopt({ ...started, seq: started.eventCount });
@@ -990,6 +992,17 @@ export function useCombineRun({
     if (id != null && aff.promote.includes(cell)) submitIdle({ type: 'promote', cell });
   };
 
+  /** Move helper by drag: the tile at `from` dropped on the empty cell `to` (the tap-tap path's action). */
+  const moveDrop = (from: number, to: number) => {
+    const v = shown.current;
+    if (!v || helperMode !== 'move' || busy()) return;
+    if (from === to || v.board[from] == null || v.board[to] != null) return;
+    setHelperMode(null);
+    setMoveFrom(null);
+    haptic('drop');
+    submitIdle({ type: 'move', from, to });
+  };
+
   /** Non-placement actions wait for the board to settle rather than queue. */
   const submitIdle = (action: Action) => {
     if (inFlight.current) return;
@@ -1004,7 +1017,24 @@ export function useCombineRun({
     if (which === 'hint') return submitIdle({ type: 'hint' });
     if (which === 'swap') return submitIdle({ type: 'swap' });
     if (which === 'undo') return submitIdle({ type: 'undo' });
-    if (which === 'wipe') return submitIdle({ type: 'wipe-board' });
+    if (which === 'wipe') {
+      // The web's ConfirmDialog, as a native alert (D21; the browser's confirm in the web harness).
+      const title = 'Wipe the board?';
+      const body = 'Clears every tile on the board and in hold, and uses up all your helpers. Your score, level, discoveries and shelf stay. This can’t be undone.';
+      if (Platform.OS === 'web') {
+        if (globalThis.confirm?.(`${title}\n\n${body}`)) submitIdle({ type: 'wipe-board' });
+        return;
+      }
+      Alert.alert(
+        title,
+        body,
+        [
+          { text: 'Keep playing', style: 'cancel' },
+          { text: 'Wipe', style: 'destructive', onPress: () => submitIdle({ type: 'wipe-board' }) },
+        ],
+      );
+      return;
+    }
     setHelperMode((m) => (m === which ? null : which));
   };
 
@@ -1091,7 +1121,8 @@ export function useCombineRun({
     );
   };
 
-  const finishRun = async (early: boolean) => {
+  /** Bank the run. `restart`: then start a fresh one in the same slot, with no result sheet (C43). */
+  const finishRun = async (early: boolean, restart = false) => {
     const id = runId.current;
     if (!id || finishingRef.current) return;
     finishingRef.current = true;
@@ -1135,6 +1166,10 @@ export function useCombineRun({
         setBest(final.score);
       }
       confirmed.current = final;
+      if (restart) {
+        finishingRef.current = false;
+        return void load(true);
+      }
       show({ ...(shown.current ?? final), ...final, over: true });
       const isDaily = final.mode === 'daily' && !!final.daily;
       if (isDaily) {
@@ -1263,6 +1298,9 @@ export function useCombineRun({
     toHold,
     tapSlot,
     tapCell,
+    /** The score season device bests are kept under (0 until a run starts). */
+    season: seasonNo,
+    moveDrop,
     helper,
     pull,
     choose,
@@ -1272,6 +1310,8 @@ export function useCombineRun({
     /** Bank a run that ended but didn't bank (a failed finish). */
     bank: () => void finishRun(false),
     playAgain: () => void load(true),
+    /** Restart: a scored run is banked first (C43), an empty one just replaced. */
+    restartRun: () => void (view && !view.over && view.score > 0 ? finishRun(true, true) : load(true)),
     retry: () => void load(),
     share,
   };

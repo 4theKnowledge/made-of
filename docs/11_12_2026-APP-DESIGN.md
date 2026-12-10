@@ -36,7 +36,7 @@ How this relates to other docs:
 - Dismissing behaves exactly like cancel (a picker cancels the move; nothing is left half done).
 - Each sheet answers VoiceOver's escape gesture (`onAccessibilityEscape`) and is `accessibilityViewIsModal`.
 - A sheet whose content ends with a single "Done" that only closes it doesn't need the button either; keep "Done" only where the web's flow has it and it confirms something.
-- Open at medium height when the content is short; allow large when there's a list or search.
+- Open at medium height when the content is short; allow large when there's a list or search. On small phones (under 760pt tall), a sheet whose content won't fit opens full height and scrolls (C47).
 - Never squash the board: only the tutorial gets in-layout space; other prompts, such as "New to Combine?", are sheets.
 
 ## 3. Navigation
@@ -89,7 +89,7 @@ How this relates to other docs:
 
 - **Motion** follows the web's timings (C31): fuse 300 ms, pop 420 ms with the web's overshoot, ship 380 ms, chain arcs, floats. Every animation runs on the UI thread (Reanimated) and has a Reduce Motion fallback.
 - **Haptics** come from one map, `apps/app/src/lib/haptics.ts` (`FEEL`): add an event there rather than calling the haptics API directly. Light ticks for scrubbing and drag verdicts; stronger for discoveries and losses.
-- **Sound** (C16, C30, T-0575): the web's synth rendered offline to compressed samples by `scripts/render-combine-sfx.mjs` (requires ffmpeg); the same packs, palettes and music tracks as the web; the Sound switch mutes everything; music pauses in the background and off the game screen; no microphone or background-audio permission.
+- **Sound** (C16, C30, T-0575): the web's synth rendered offline to compressed samples by `scripts/render-combine-sfx.mjs` (requires ffmpeg); the same packs, palettes and music tracks as the web; the Sound switch mutes everything; music fades out (0.4 s) and pauses in the background and off the game screen, and fades back in (1.2 s) on return; sound follows the silent switch and mixes with the player's own music (C47); no microphone or background-audio permission.
 
 ## 8. Words, colour and type
 

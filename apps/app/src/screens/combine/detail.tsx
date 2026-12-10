@@ -225,7 +225,6 @@ export function ItemDetailSheet({
             ) : null}
             <View style={[styles.stack, { marginTop: 12 }]}>
               {d.code ? <CbButton label="Full story in Explore" onPress={() => onExplore(d.code!)} colors={colors} /> : null}
-              <CbButton label="Back to the game" onPress={onClose} colors={colors} />
             </View>
           </>
         )}

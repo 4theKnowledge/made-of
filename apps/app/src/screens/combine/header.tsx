@@ -7,11 +7,12 @@ import Svg, { Circle, Path } from 'react-native-svg';
 import { NowPlayingHeaderChip } from '@/components/now-playing-bar';
 import { Text } from '@/components/text';
 import { Fonts, type Palette } from '@/constants/theme';
-import { useSetting } from '@/lib/settings';
+import { deviceStore } from '@/lib/device-store';
+import { useSetting, useSettings } from '@/lib/settings';
 
 import type { CombineTheme, CombineView } from './api';
-import { shortDay } from './format';
-import { sfx } from './sound';
+import { shortDay, START_LIVES } from './format';
+import { openSoundSheet } from './sound';
 import { Spot } from './spot';
 
 /**
@@ -32,10 +33,10 @@ function Chevron({ color }: { color: string }) {
   );
 }
 
-function modeLabel(view: CombineView | null, mode: string) {
-  if (view?.mode === 'tutorial') return 'Tutorial';
+function modeLabel(view: CombineView | null, mode: string, inTutorial = false) {
+  if (inTutorial || view?.mode === 'tutorial') return 'Tutorial';
   if (mode === 'daily') return view?.daily ? `Daily · ${shortDay(view.daily)}` : 'Daily';
-  return view?.mode === 'fast' ? 'Fast' : 'Endless';
+  return view?.mode === 'fast' || mode === 'fast' ? 'Fast' : 'Endless';
 }
 
 /** The shown number runs up to a new value (about 400ms), unless motion is reduced. */
@@ -78,16 +79,57 @@ function ScoreLine({ view, best, colors }: { view: CombineView; best: number; co
   const shownBest = Math.max(best, view.over ? view.score : 0);
   const total = view.manifest?.length ?? 0;
   const found = view.manifestFound.length;
+  // D24: "1,240 · Lv 3 · ■■□" (level and lives moved up from the mission row;
+  // best lives in More → Your scores). The daily keeps its turns line.
+  void shownBest;
   const rest = daily
     ? `turn${turns === 1 ? '' : 's'}${total ? ` · ${found} of ${total} found` : ''}${view.coreTurns != null ? ' · done' : ''}`
-    : `· best ${shownBest.toLocaleString('en')}`;
+    : view.missions
+      ? `· Lv ${view.chapter + 1}`
+      : '';
   return (
     <View style={styles.scoreLine} testID="combine-score">
       <Animated.Text style={[styles.scoreNum, { color: colors.ink }, style]}>{shown.toLocaleString('en')}</Animated.Text>
-      <Text style={[styles.scoreRest, { color: colors.muted }]} numberOfLines={1}>
-        {rest}
-      </Text>
+      {rest ? (
+        <Text style={[styles.scoreRest, { color: colors.muted }]} numberOfLines={1}>
+          {rest}
+        </Text>
+      ) : null}
+      {view.lives != null ? (
+        <>
+          <Text style={[styles.scoreRest, { color: colors.muted }]}>·</Text>
+          <HeaderLives lives={view.lives} colors={colors} />
+        </>
+      ) : null}
     </View>
+  );
+}
+
+/** The web's life glyph (.cblives: small ink squares, hollow when lost); a lost life shakes and fades out. */
+function HeaderLives({ lives, colors }: { lives: number; colors: Palette }) {
+  const reduce = useReducedMotion();
+  const prev = useRef(lives);
+  const shake = useSharedValue(0);
+  const lost = useSharedValue(1);
+  useEffect(() => {
+    if (lives < prev.current && !reduce) {
+      shake.set(withSequence(withTiming(-3, { duration: 50 }), withTiming(3, { duration: 70 }), withTiming(-2, { duration: 70 }), withTiming(0, { duration: 60 })));
+      lost.set(1);
+      lost.set(withTiming(0, { duration: 600 }));
+    }
+    prev.current = lives;
+  }, [lives, reduce, shake, lost]);
+  const row = useAnimatedStyle(() => ({ transform: [{ translateX: shake.get() }] }));
+  const fading = useAnimatedStyle(() => ({ opacity: lost.get() }));
+  return (
+    <Animated.View style={[styles.lives, row]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+      {Array.from({ length: START_LIVES }, (_, i) => (
+        <View key={i} style={[styles.life, { borderColor: colors.ink }]}>
+          {i < lives ? <View style={[StyleSheet.absoluteFill, { backgroundColor: colors.ink }]} /> : null}
+          {i === lives ? <Animated.View style={[StyleSheet.absoluteFill, { backgroundColor: colors.bad }, fading]} /> : null}
+        </View>
+      ))}
+    </Animated.View>
   );
 }
 
@@ -98,7 +140,40 @@ function scoreA11y(view: CombineView, best: number): string {
     const head = view.coreTurns != null ? `Core found in ${view.coreTurns} turns` : `${view.moves} turns so far, fewer ranks higher`;
     return total ? `${head}, ${view.manifestFound.length} of ${total} found` : head;
   }
-  return `Score ${view.score}, best ${Math.max(best, view.over ? view.score : 0)}`;
+  void best;
+  const lv = view.missions ? `, level ${view.chapter + 1}` : '';
+  const lives = view.lives != null ? `, ${view.lives} of ${START_LIVES} lives` : '';
+  return `Score ${view.score}${lv}${lives}`;
+}
+
+const SEEN_THEMES = 'combine:themes-seen';
+
+/**
+ * Themes this device hasn't played yet get "• New" in the Theme submenu.
+ * The first time any themes load, all of them count as seen (like the web's
+ * age banner priming), so only themes published later are marked; playing a
+ * theme clears its mark.
+ */
+function useUnseenThemes(themes: CombineTheme[], playing: string | null): ReadonlySet<string> {
+  const [seen, setSeen] = useState<string[] | null>(() => {
+    const raw = deviceStore.get(SEEN_THEMES);
+    try {
+      return raw ? (JSON.parse(raw) as string[]) : null;
+    } catch {
+      return null;
+    }
+  });
+  // Adjusting state during render, as React advises; the write follows in an effect.
+  if (themes.length > 0) {
+    const base = seen ?? themes.map((t) => t.code);
+    const next = playing && !base.includes(playing) ? [...base, playing] : base;
+    if (next !== seen) setSeen(next);
+  }
+  useEffect(() => {
+    if (seen) deviceStore.set(SEEN_THEMES, JSON.stringify(seen));
+  }, [seen]);
+  const known = new Set(seen ?? themes.map((t) => t.code));
+  return new Set(themes.filter((t) => !known.has(t.code)).map((t) => t.code));
 }
 
 /** "Endless ⌄" / "Daily · Dec 11 ⌄" over the score: the modes and themes, like the web's mode sheet. */
@@ -135,7 +210,8 @@ export function ModeTitle({
   onSheet: () => void;
   onExitTutorial: () => void;
 }) {
-  const label = modeLabel(view, mode);
+  const label = modeLabel(view, mode, inTutorial);
+  const unseen = useUnseenThemes(themes, inTutorial || mode === 'daily' ? null : theme);
   const trigger = (
     <View style={styles.titleWrap} pointerEvents={NATIVE_MENUS && !inTutorial ? 'none' : 'auto'}>
       <View style={styles.title}>
@@ -158,7 +234,7 @@ export function ModeTitle({
   const score = view ? `. ${scoreA11y(view, best)}` : '';
   const a11y = inTutorial
     ? `Tutorial${score}. Exit the tutorial`
-    : `Theme: ${mode === 'daily' ? `Daily, ${view?.daily ?? ''}` : `Endless, ${themeName}`}${score}. Change theme`;
+    : `Theme: ${mode === 'daily' ? `Daily, ${view?.daily ?? ''}` : `${mode === 'fast' ? 'Fast' : 'Endless'}, ${themeName}`}${score}. Change theme`;
   // In the tutorial the title leaves it, as the web's mode button does.
   if (inTutorial || !NATIVE_MENUS) {
     return (
@@ -188,7 +264,7 @@ export function ModeTitle({
       title: mode === 'daily' ? 'Theme — fixed to today’s daily' : `Theme: ${current}`,
       image: 'square.stack',
       attributes: { disabled: mode === 'daily' },
-      subactions: themes.map((t) => ({ id: `${themeMode}:${t.code}`, title: t.label, state: on(mode !== 'daily' && theme === t.code) })),
+      subactions: themes.map((t) => ({ id: `${themeMode}:${t.code}`, title: unseen.has(t.code) ? `${t.label} • New` : t.label, state: on(mode !== 'daily' && theme === t.code) })),
     },
     {
       id: 'more',
@@ -223,11 +299,13 @@ export function HeaderRight({
   spotMore,
   canEnd,
   canRestart,
+  restartScore,
   canShare,
   onRestart,
   onShare,
   onSheet,
   onBook,
+  onScores,
   onHelp,
   onTutorial,
   onFeedback,
@@ -239,6 +317,8 @@ export function HeaderRight({
   canEnd: boolean;
   /** Endless or Fast, not the daily: Restart current run, as the web's mode sheet offers. */
   canRestart: boolean;
+  /** The score a restart would bank (0: nothing to save). */
+  restartScore: number;
   /** The daily is done: Share today's result. */
   canShare: boolean;
   onRestart: () => void;
@@ -246,12 +326,15 @@ export function HeaderRight({
   /** The More sheet: the web harness and the tutorial. */
   onSheet: () => void;
   onBook: () => void;
+  /** D24: best scores and recent runs. */
+  onScores: () => void;
   onHelp: () => void;
   onTutorial: () => void;
   onFeedback: () => void;
   onEnd: () => void;
 }) {
-  const [sound, setSound] = useSetting('sound');
+  const settings = useSettings();
+  const soundOn = settings.sound && (settings.music !== 'off' || settings.sfxPack !== 'off');
   const [haptics, setHaptics] = useSetting('haptics');
   const dots = (
     <View style={[styles.more, { borderColor: colors.ink, backgroundColor: colors.surface }]} pointerEvents={NATIVE_MENUS && !inTutorial ? 'none' : 'auto'}>
@@ -280,6 +363,7 @@ export function HeaderRight({
         displayInline: true,
         subactions: [
           { id: 'book', title: 'Collection', image: 'books.vertical' },
+          { id: 'scores', title: 'Your scores', image: 'trophy' },
           { id: 'help', title: 'How to play', image: 'questionmark.circle' },
           { id: 'tutorial', title: 'Replay tutorial', image: 'graduationcap' },
           { id: 'feedback', title: 'Send feedback', image: 'bubble.left' },
@@ -290,7 +374,7 @@ export function HeaderRight({
         title: '',
         displayInline: true,
         subactions: [
-          { id: 'sound', title: 'Sound', image: 'speaker.wave.2', state: on(sound) },
+          { id: 'sound', title: 'Sound', image: soundOn ? 'speaker.wave.2' : 'speaker.slash' },
           { id: 'haptics', title: 'Haptics', image: 'iphone.radiowaves.left.and.right', state: on(haptics) },
         ],
       },
@@ -312,6 +396,8 @@ export function HeaderRight({
           switch (nativeEvent.event) {
             case 'book':
               return onBook();
+            case 'scores':
+              return onScores();
             case 'help':
               return onHelp();
             case 'tutorial':
@@ -319,19 +405,21 @@ export function HeaderRight({
             case 'feedback':
               return onFeedback();
             case 'sound':
-              setSound(!sound);
-              // A sample of the sound you just turned on, as on the web.
-              if (!sound) sfx('place');
-              return;
+              // The web's More → Sound: the Music and sound sheet (T-0575).
+              return openSoundSheet();
             case 'haptics':
               return setHaptics(!haptics);
             case 'share':
               return onShare();
             case 'restart':
-              return Alert.alert('Restart this run?', 'Score and board will be lost.', [
-                { text: 'Cancel', style: 'cancel' },
-                { text: 'Restart', style: 'destructive', onPress: onRestart },
-              ]);
+              return Alert.alert(
+                'Restart this run?',
+                restartScore > 0 ? `Your ${restartScore.toLocaleString('en')} points will be saved.` : 'Your board will be cleared.',
+                [
+                  { text: 'Cancel', style: 'cancel' },
+                  { text: restartScore > 0 ? 'Save and restart' : 'Restart', style: restartScore > 0 ? 'default' : 'destructive', onPress: onRestart },
+                ],
+              );
             case 'end':
               return Alert.alert('End this run?', 'Your score is banked as it stands.', [
                 { text: 'Keep playing', style: 'cancel' },
@@ -358,7 +446,9 @@ const styles = StyleSheet.create({
   titleWrap: { alignItems: 'center', paddingHorizontal: 6, maxWidth: 220 },
   title: { flexDirection: 'row', alignItems: 'center', gap: 4, flexShrink: 1, maxWidth: '100%' },
   titleText: { fontFamily: Fonts.bold, fontSize: 16, lineHeight: 20, flexShrink: 1 },
-  scoreLine: { flexDirection: 'row', alignItems: 'baseline', paddingHorizontal: 4 },
+  scoreLine: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: 4 },
+  lives: { flexDirection: 'row', gap: 2, marginLeft: 4 },
+  life: { width: 7, height: 7, borderWidth: 1, borderRadius: 1, overflow: 'hidden' },
   scoreNum: { fontFamily: Fonts.monoMedium, fontSize: 13, lineHeight: 16, fontWeight: '700' },
   scoreRest: { fontSize: 12, lineHeight: 16, flexShrink: 1, marginLeft: 4 },
   right: { flexDirection: 'row', alignItems: 'center', gap: 8 },

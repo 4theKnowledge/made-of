@@ -157,7 +157,7 @@ export type RunEvent =
   | { type: 'hold-crumble'; slots: number[]; tiles: string[] }
   | { type: 'discovery'; out: string; recipe: string[]; recipeId?: string }
   | { type: 'dealt' }
-  | { type: 'wipe' }
+  | { type: 'wipe'; spent: number }
   | { type: 'core-complete'; turns: number }
   | { type: 'bonus-found'; out: string }
   | { type: 'mission-done'; mission: Mission; next: Mission | null }

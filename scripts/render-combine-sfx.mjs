@@ -1,23 +1,39 @@
 #!/usr/bin/env node
 /**
+ * Requires ffmpeg (with its native AAC encoder) on the PATH.
+ *
  * Renders Combine's sound effects for the native app (T-0557) from the web's
- * own synth (src/combine/audio/core.ts + sfx.ts: the default Classic pack on
- * the piano palette, the web's defaults), offline in Chromium's
- * OfflineAudioContext, into apps/app/assets/sounds/*.wav. Re-run it after
- * changing the web's sfx so the app keeps sounding the same.
+ * own synth (src/combine/audio/core.ts + sfx.ts), offline in Chromium's
+ * OfflineAudioContext, into apps/app/assets/sounds/sfx/*.m4a: every pack
+ * (Classic, Wood, Chime) on both palettes (the piano one under the Calm
+ * piano and Hearth tracks, the handpan's D Kurd under the rest). Files that
+ * come out identical are written once. It also writes the require() table,
+ * apps/app/src/screens/combine/sound-sources.ts. Re-run it after changing
+ * the web's sfx so the app keeps sounding the same.
  *
  *   node scripts/render-combine-sfx.mjs
  *
- * Needs the e2e package installed (Playwright and its Chromium) and npx for
- * esbuild. One common gain lifts every file the same (the web mixes them
- * under music), tails are trimmed at -40 dB, 22.05 kHz mono 16-bit.
+ * Needs ffmpeg, the e2e package installed (Playwright and its Chromium) and
+ * npx for esbuild. One common gain lifts every file the same (the web mixes
+ * them under music), tails are trimmed at -40 dB, rendered at 22.05 kHz mono
+ * and encoded to AAC (.m4a, SFX_KBPS) through a temporary WAV that isn't kept.
+ * The music loops come from the sibling scripts/render-combine-music.mjs,
+ * which uses the same gain (SFX_GAIN) so the web's music-to-effects balance holds.
  */
 import { execFileSync } from 'node:child_process';
-import { writeFileSync } from 'node:fs';
+import { createHash } from 'node:crypto';
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs';
+import { tmpdir } from 'node:os';
 import { createRequire } from 'node:module';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
+try {
+  execFileSync('ffmpeg', ['-hide_banner', '-version'], { stdio: 'ignore' });
+} catch {
+  console.error('render-combine-sfx: ffmpeg is required (apt install ffmpeg / brew install ffmpeg).');
+  process.exit(1);
+}
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..');
 const { chromium } = createRequire(join(ROOT, 'e2e/package.json'))('playwright');
 const SRC = execFileSync(
@@ -30,14 +46,29 @@ const SRC = execFileSync(
     maxBuffer: 1 << 24,
   },
 );
-const OUT = join(ROOT, 'apps/app/assets/sounds') + '/';
-/** One gain for every file (the loudest, unlock, peaks near -1 dBFS), so the web's balance holds. */
-const GAIN = 4.5;
-const JOBS = [
+const OUT = join(ROOT, 'apps/app/assets/sounds/sfx') + '/';
+rmSync(OUT, { recursive: true, force: true });
+mkdirSync(OUT, { recursive: true });
+const TMP = mkdtempSync(join(tmpdir(), 'combine-sfx-'));
+/** AAC bitrate for the effects: short, mono, low-passed at 1.8 kHz on the web. */
+const SFX_KBPS = 40;
+/** Each palette and the music track that selects it on the web. */
+const PALETTES = { piano: 'piano', handpan: 'drift' };
+const PACKS = ['classic', 'wood', 'chime'];
+/** One gain for every file (the loudest, wood or chime unlock, peaks near -1 dBFS), so the web's balance holds. */
+const SFX_GAIN = 3.6; // keep in step with render-combine-music.mjs
+const GAIN = SFX_GAIN;
+const KINDS = [
   ...[0, 1, 2, 3, 4].map((i) => ({ file: `place-${i}`, kind: 'place', pick: i })),
   ...[1, 2, 3, 4].map((m) => ({ file: `fuse-${m}`, kind: 'fuse', arg: m })),
   ...['discover', 'unlock', 'age', 'ship', 'nope', 'crumble', 'over'].map((k) => ({ file: k, kind: k })),
 ];
+const JOBS = PACKS.flatMap((pack) =>
+  Object.entries(PALETTES).flatMap(([palette, music]) => KINDS.map((k) => ({ ...k, pack, palette, music }))),
+);
+const written = new Map(); // content hash → file name
+const table = [];
+let loudest = 0;
 const browser = await chromium.launch();
 const page = await browser.newPage();
 await page.goto('about:blank');
@@ -62,7 +93,7 @@ for (const job of JOBS) {
         return ((x ^ (x >>> 14)) >>> 0) / 4294967296;
       };
       const SFX = new Function(`${src}; return SFX;`)();
-      SFX.ensureContext({ music: 'piano', sfxPack: 'classic', vol: 0.8 });
+      SFX.ensureContext({ music: job.music, sfxPack: job.pack, vol: 0.8 });
       // fx()'s first draw picks the note (place: one of five) or the chain's
       // start (fuse); fix it per file, and leave the noise seeded.
       const seeded = Math.random;
@@ -114,7 +145,24 @@ for (const job of JOBS) {
     },
     { src: SRC, job, gain: GAIN },
   );
-  writeFileSync(`${OUT}${job.file}.wav`, Buffer.from(wav.b64, 'base64'));
-  console.log(job.file, wav.secs.toFixed(2) + 's', 'peak', wav.peak.toFixed(3));
+  const bytes = Buffer.from(wav.b64, 'base64');
+  const hash = createHash('sha1').update(bytes).digest('hex');
+  let name = written.get(hash);
+  if (!name) {
+    name = `${job.pack}-${job.palette}-${job.file}.m4a`;
+    written.set(hash, name);
+    const wavPath = join(TMP, name.replace(/\.m4a$/, '.wav'));
+    writeFileSync(wavPath, bytes);
+    execFileSync('ffmpeg', ['-hide_banner', '-loglevel', 'error', '-y', '-i', wavPath, '-c:a', 'aac', '-b:a', `${SFX_KBPS}k`, '-ac', '1', '-movflags', '+faststart', OUT + name]);
+  }
+  loudest = Math.max(loudest, wav.peak * GAIN);
+  table.push(`  '${job.pack}:${job.palette}:${job.file}': require('../../../assets/sounds/sfx/${name}'),`);
+  console.log(job.pack, job.palette, job.file, wav.secs.toFixed(2) + 's', 'peak', (wav.peak * GAIN).toFixed(3), name);
 }
 await browser.close();
+rmSync(TMP, { recursive: true, force: true });
+writeFileSync(
+  join(ROOT, 'apps/app/src/screens/combine/sound-sources.ts'),
+  `// Generated by scripts/render-combine-sfx.mjs. Don't edit by hand.\n\n/** pack:palette:sample → the rendered file (identical renders share one). */\nexport const SFX_SOURCES: Record<string, number> = {\n${table.join('\n')}\n};\n`,
+);
+console.log(written.size, 'files; loudest peak after gain', loudest.toFixed(3));

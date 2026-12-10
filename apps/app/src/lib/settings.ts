@@ -10,13 +10,26 @@ import { deviceStore } from '@/lib/device-store';
 export interface Settings {
   /** Haptic feedback in games (on by default; iOS also honours the system switch). */
   haptics: boolean;
-  /** Game sounds (on by default). */
+  /** Game sounds (on by default): the master switch over music and effects. */
   sound: boolean;
+  /** Combine's music track (the web's Sound menu; 'off' for none). Checked in screens/combine/sound.ts. */
+  music: string;
+  /** Combine's sound-effects pack ('off' for none). Checked in screens/combine/sound.ts. */
+  sfxPack: string;
+  /** Combine's volume, 0..100 (the web's slider). */
+  volume: number;
   /** The first-launch welcome cards were finished or skipped (D15). */
   welcomeSeen: boolean;
 }
 
-export const DEFAULT_SETTINGS: Settings = { haptics: true, sound: true, welcomeSeen: false };
+export const DEFAULT_SETTINGS: Settings = {
+  haptics: true,
+  sound: true,
+  music: 'piano',
+  sfxPack: 'classic',
+  volume: 80,
+  welcomeSeen: false,
+};
 
 const KEY = 'made-of.settings.v1';
 

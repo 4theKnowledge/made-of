@@ -27,7 +27,10 @@ import { HowToSheet } from './howto';
 import { Spot } from './spot';
 import { CoachCard, GestureHand, markTutorialSeen, TutorialNudgeSheet, useTutorialSeen } from './tutorial';
 import { TileFace } from './tile';
-import { HoldRow, Tray } from './rack';
+import { HoldRow, HoldSheetBody, Tray } from './rack';
+import { RecipesSheet } from './recipes-sheet';
+import { ScoresSheet } from './scores-sheet';
+import { SoundHost } from './sound-sheet';
 import {
   CbButton,
   ChoiceSheet,
@@ -39,6 +42,7 @@ import {
   MoreSheet,
   PlayedPanel,
   ResultSheet,
+  Sheet,
   SheetCoach,
 } from './sheets';
 import { useCombineRun, type CombineRun } from './use-combine-run';
@@ -89,7 +93,7 @@ export function CombineScreen() {
   );
 }
 
-type SheetName = 'nudge' | 'choose' | 'helpers' | 'mode' | 'more' | 'journey' | 'history' | 'howto' | 'result' | 'detail' | 'book';
+type SheetName = 'scores' | 'nudge' | 'choose' | 'hold' | 'recipes' | 'helpers' | 'mode' | 'more' | 'journey' | 'history' | 'howto' | 'result' | 'detail' | 'book';
 
 /** Native sheets present one at a time: asking for the next while the last
  *  is still sliding away is silently ignored on iOS. That's how "End run"
@@ -160,7 +164,7 @@ function PullFrame({ g, locked, children }: { g: CombineRun; locked: boolean; ch
       showsVerticalScrollIndicator={false}
       onLayout={(e) => setHeight(e.nativeEvent.layout.height)}
       refreshControl={
-        <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={c.muted} colors={[c.accent]} progressBackgroundColor={c.surface} />
+        <RefreshControl enabled={!locked} refreshing={refreshing} onRefresh={onRefresh} tintColor={c.muted} colors={[c.accent]} progressBackgroundColor={c.surface} />
       }>
       {height > 0 ? <View style={{ height }}>{children(height)}</View> : null}
     </ScrollView>
@@ -191,6 +195,8 @@ function Game({
   const boardRef = useAnimatedRef<Animated.View>();
   const holdRef = useAnimatedRef<Animated.View>();
   const [dragSource, setDragSource] = useState<{ source: TileSource; slot: number } | null>(null);
+  /** A finger is on a draggable tile: the screen's scroll and pull-to-refresh stand down. */
+  const [grabbing, setGrabbing] = useState(false);
   const [area, setArea] = useState({ x: 0, y: 0, w: 0, h: 0 });
   const [trayAt, setTrayAt] = useState({ x: 0, y: 0, w: 0 });
   /** The step whose demo hand the player has waved off by touching a tile. */
@@ -308,14 +314,16 @@ function Game({
             spotMore={spot === 'more'}
             canEnd={!!v && !v.over && v.moves > 0}
             canRestart={mode !== 'daily'}
+            restartScore={v && !v.over ? v.score : 0}
             canShare={mode === 'daily' && !!v?.over}
-            onRestart={g.playAgain}
+            onRestart={g.restartRun}
             onShare={() => void g.share()}
             onSheet={() => {
               sheets.open('more');
               tut?.signal('more-open');
             }}
             onBook={openBook}
+            onScores={() => sheets.open('scores')}
             onHelp={() => sheets.open('howto')}
             onTutorial={onTutorial}
             onFeedback={() => openFeedback('blank')}
@@ -373,7 +381,10 @@ function Game({
       : g.hint?.using
         ? new Set([g.hint.using])
         : null);
+  const tutLock = !!hl && (hl.board.length > 0 || hl.tray.length > 0 || hl.hold.length > 0);
   const rack = {
+    onGrab: setGrabbing,
+    lock: tutLock,
     view: v,
     items: g.items,
     selected: g.selected,
@@ -432,7 +443,7 @@ function Game({
           board takes whatever height is left. Hit-testing measures the board and
           hold views themselves, so the tab bar is never a drop target. */}
       <SafeArea>
-        <PullFrame g={g} locked={dragSource != null}>
+        <PullFrame g={g} locked={dragSource != null || grabbing || g.helperMode != null || g.selected != null}>
           {() => (
             <View style={[styles.column, styles.game]}>
               {banner}
@@ -465,7 +476,8 @@ function Game({
                     promote={g.aff.promote}
                     helperMode={g.helperMode}
                     moveFrom={g.moveFrom}
-                    hintCells={hl?.board.length ? hl.board : lit ? lit.board : (g.hint?.cells ?? null)}
+                    hintCells={hl?.board.length ? null : lit ? lit.board : (g.hint?.cells ?? null)}
+                    tutCells={hl?.board.length ? hl.board : null}
                     promoteN={g.aff.promoteN}
                     drag={drag}
                     boardRef={boardRef}
@@ -473,6 +485,8 @@ function Game({
                     colors={c}
                     reduceMotion={reduceMotion}
                     onCellTap={g.tapCell}
+                    onMoveDrop={g.moveDrop}
+                    onGrab={setGrabbing}
                     onCellInfo={(cell) => {
                       const id = v.board[cell];
                       if (id) openItem(id);
@@ -513,13 +527,16 @@ function Game({
                         tut?.signal('helpers-open');
                       }
                     }}
-                    onHoldTap={() => g.selected?.source === 'tray' && g.toHold(g.selected.slot)}
-                    ready={ready}
-                    activeReady={lit ? activeReady : null}
-                    onReady={(id) => {
-                      setActiveReady(id);
-                      if (id) tut?.signal('recipe-chip');
+                    onHoldOpen={() => {
+                      // A tray tile is up: tapping Hold keeps it (the tap path to the drop).
+                      if (g.selected?.source === 'tray') return void g.toHold(g.selected.slot);
+                      sheets.open('hold');
                     }}
+                    onRecipes={() => {
+                      setActiveReady(null);
+                      sheets.open('recipes');
+                    }}
+                    ready={ready}
                   />
                   <View onLayout={(e) => setTrayAt({ x: e.nativeEvent.layout.x, y: e.nativeEvent.layout.y, w: e.nativeEvent.layout.width })}>
                     <Spot on={spot === 'tray'} colors={c} radius={8}>
@@ -592,6 +609,32 @@ function Game({
           g.cancelChoice();
         }}
       />
+      <Sheet open={sheets.sheet === 'hold'} onClose={() => sheets.close('hold')} colors={c} label="Hold">
+        <HoldSheetBody
+          view={v}
+          items={g.items}
+          colors={c}
+          lockTo={tutLock && hl ? hl.hold : null}
+          onPick={(slot) => {
+            sheets.close('hold');
+            if (!(g.selected?.source === 'hold' && g.selected.slot === slot)) rack.onSlotTap('hold', slot);
+            haptic('pickup');
+          }}
+        />
+      </Sheet>
+      <RecipesSheet
+        open={sheets.sheet === 'recipes'}
+        onClose={() => sheets.close('recipes')}
+        view={v}
+        items={g.items}
+        colors={c}
+        ready={ready}
+        onPick={(id) => {
+          sheets.close('recipes');
+          setActiveReady(id);
+          tut?.signal('recipe-chip');
+        }}
+      />
       <HelpersSheet
         open={sheets.sheet === 'helpers'}
         onClose={() => sheets.close('helpers')}
@@ -608,6 +651,16 @@ function Game({
         colors={c}
         onPick={pickMode}
       />
+      <ScoresSheet
+        open={sheets.sheet === 'scores'}
+        onClose={() => sheets.close('scores')}
+        colors={c}
+        signedIn={signedIn}
+        theme={theme}
+        themeName={g.themeName}
+        season={g.season}
+      />
+      <SoundHost colors={c} />
       <MoreSheet
         open={sheets.sheet === 'more'}
         onClose={() => sheets.close('more')}
@@ -617,6 +670,7 @@ function Game({
         colors={c}
         onEnd={g.endRun}
         onBook={openBook}
+        onScores={() => sheets.open('scores')}
         onHelp={() => sheets.open('howto')}
         onTutorial={() => {
           sheets.closeAll();

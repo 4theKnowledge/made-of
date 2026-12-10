@@ -102,7 +102,7 @@ function Section({ title, hint, right, children }: { title: string; hint?: strin
   );
 }
 
-function Bests({ bests }: { bests: AccountRunHistory['bests'] }) {
+export function Bests({ bests }: { bests: AccountRunHistory['bests'] }) {
   return (
     <Section title="Personal bests">
       <Grid>
@@ -201,7 +201,7 @@ function BoardRow({ rank, row, isMe }: { rank: number; row: CombineLeaderboardRo
 }
 
 /** The web's RunHistoryList: Mode and Theme chips, then one row per run. */
-function RunList({ runs, themes }: { runs: RunHistoryRun[]; themes: AccountRunHistory['themes'] }) {
+export function RunList({ runs, themes }: { runs: RunHistoryRun[]; themes: AccountRunHistory['themes'] }) {
   const c = useTheme();
   const [mode, setMode] = useState<Mode | 'all'>('all');
   const [theme, setTheme] = useState<string>('all');

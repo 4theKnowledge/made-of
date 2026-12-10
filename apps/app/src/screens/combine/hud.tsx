@@ -1,7 +1,6 @@
 import { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
-import Svg, { Path } from 'react-native-svg';
 
 import { Text } from '@/components/text';
 import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
@@ -72,16 +71,12 @@ export function Progress({
 }) {
   if (view.missions) {
     const level = view.chapter + 1;
+    // D24: level and lives moved to the header; the missions get the width,
+    // with a thin bar under them for progress to the next level.
+    const toNext = MISSIONS_PER_LEVEL - view.levelProgress;
     return (
+      <View style={styles.missionsWrap}>
       <View style={styles.missions}>
-        <Pressable
-          onPress={onOpen}
-          accessibilityRole="button"
-          accessibilityLabel={`Level ${level}.${view.lives != null ? ` ${view.lives} of ${START_LIVES} lives.` : ''} ${MISSIONS_PER_LEVEL - view.levelProgress} missions to the next level.`}
-          style={[styles.level, { borderColor: colors.ink, backgroundColor: colors.surface }]}>
-          <Text style={[styles.levelText, { color: colors.ink }]}>Lv {level}</Text>
-          {view.lives != null ? <Lives lives={view.lives} colors={colors} /> : null}
-        </Pressable>
         {view.missions.map((m) => {
           const left = turnsLeft(m, view.moves);
           const urgent = left != null && left <= URGENT_TURNS;
@@ -105,6 +100,16 @@ export function Progress({
             </Pressable>
           );
         })}
+      </View>
+        <Pressable
+          onPress={onOpen}
+          accessibilityRole="progressbar"
+          accessibilityLabel={`Level ${level}. ${toNext} mission${toNext === 1 ? '' : 's'} to the next level.`}
+          accessibilityValue={{ min: 0, max: MISSIONS_PER_LEVEL, now: view.levelProgress }}
+          hitSlop={6}
+          style={[styles.levelBar, { backgroundColor: colors.line }]}>
+          <View style={[styles.levelFill, { width: `${Math.round((view.levelProgress / MISSIONS_PER_LEVEL) * 100)}%`, backgroundColor: colors.ink }]} />
+        </Pressable>
       </View>
     );
   }
@@ -158,7 +163,7 @@ export function HistoryRow({
   onOpen: () => void;
 }) {
   // The web's Shelf in history mode: everything the run has had, newest first;
-  // dealt-but-not-made tiles muted; the pull tally at the end.
+  // dealt-but-not-made tiles muted.
   const ids = view.history.slice().reverse().filter((id) => items.has(id));
   const made = new Set(view.found);
   const empty = ids.length === 0;
@@ -168,6 +173,7 @@ export function HistoryRow({
       onPress={onOpen}
       accessibilityRole="button"
       accessibilityLabel={`History: ${ids.length} item${ids.length === 1 ? '' : 's'}, ${view.found.length} made, ${pulls} left. Open your history`}
+      // D23: the pull tally is gone; the row keeps its outline.
       style={[
         styles.shelf,
         { borderColor: pulling ? colors.accent : colors.line, backgroundColor: empty ? colors.soft : 'transparent' },
@@ -192,13 +198,6 @@ export function HistoryRow({
           ? [0, 1, 2, 3].map((i) => <View key={i} style={[styles.slotPh, { borderColor: colors.line }]} />)
           : <View style={[styles.slotPh, { borderColor: colors.line }]} />}
       </View>
-      <View style={[styles.tally, { borderLeftColor: colors.line }]}>
-        <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={colors.muted} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-          <Path d="M4 4h16v6H4zM8 10v4h8v-4M12 14v6M9 17l3 3 3-3" />
-        </Svg>
-        <Text style={[styles.tallyText, { color: colors.muted }]}>{pulls}</Text>
-        <Text style={[styles.tallyOpen, { color: colors.muted }]}>›</Text>
-      </View>
     </Pressable>
   );
 }
@@ -210,9 +209,6 @@ const styles = StyleSheet.create({
   slotPh: { width: 30, height: 30, borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 3 },
   slotBadge: { position: 'absolute', right: -6, bottom: -6, minWidth: 17, height: 17, paddingHorizontal: 4, borderRadius: 9, backgroundColor: TileInk, alignItems: 'center', justifyContent: 'center' },
   slotBadgeText: { fontFamily: Fonts.monoMedium, fontSize: 10, lineHeight: 13, color: '#fff' },
-  tally: { flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 8, borderLeftWidth: 1.5 },
-  tallyText: { fontFamily: Fonts.mono, fontSize: 12, letterSpacing: 0.5, textTransform: 'uppercase' },
-  tallyOpen: { fontFamily: Fonts.mono, fontSize: 15, lineHeight: 17 },
   top: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
   score: { marginRight: 'auto' },
   scoreBlock: { minWidth: 52, justifyContent: 'center' },
@@ -236,7 +232,10 @@ const styles = StyleSheet.create({
   pillCentre: { position: 'absolute', top: '40%', left: 0, right: 0, alignItems: 'center', zIndex: 90 },
   pill: { paddingHorizontal: 9, paddingVertical: 3, borderWidth: 1.5, borderRadius: 3 },
   pillText: { fontFamily: Fonts.bold, fontSize: 14, lineHeight: 18, color: TileInk },
+  missionsWrap: { gap: 4 },
   missions: { flexDirection: 'row', gap: 4, height: 40 },
+  levelBar: { height: 3, borderRadius: 2, overflow: 'hidden' },
+  levelFill: { height: 3 },
   level: { borderWidth: 1.5, borderRadius: 5, paddingHorizontal: 7, alignItems: 'center', justifyContent: 'center', gap: 3 },
   levelText: { fontFamily: Fonts.bold, fontSize: 12 },
   lives: { flexDirection: 'row', gap: 2 },

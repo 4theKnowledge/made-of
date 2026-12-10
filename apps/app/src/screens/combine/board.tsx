@@ -1,12 +1,16 @@
 import { memo, useEffect } from 'react';
+import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import { scheduleOnRN } from 'react-native-worklets';
 import { Pressable, StyleSheet, View } from 'react-native';
 import Animated, {
   cancelAnimation,
   Easing,
   interpolate,
+  measure,
   useAnimatedProps,
   withDelay,
   useAnimatedStyle,
+  useReducedMotion,
   useSharedValue,
   withRepeat,
   withSequence,
@@ -20,7 +24,7 @@ import { Text } from '@/components/text';
 import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
 
 import type { CatalogItem, CombineView, Preview } from './api';
-import { BOARD_BORDER, BOARD_GAP, BOARD_PAD, cellSize, type DragShared } from './drag';
+import { BOARD_BORDER, BOARD_GAP, BOARD_PAD, cellAt, cellSize, type DragShared } from './drag';
 import { cap } from './format';
 import { TileFace } from './tile';
 import type { CellFx, Fx, HelperMode, Trace } from './use-combine-run';
@@ -45,12 +49,15 @@ export function Board({
   helperMode,
   moveFrom,
   hintCells,
+  tutCells = null,
   drag,
   boardRef,
   size,
   colors,
   reduceMotion,
   onCellTap,
+  onMoveDrop,
+  onGrab,
   onCellInfo,
 }: {
   view: CombineView;
@@ -65,12 +72,18 @@ export function Board({
   helperMode: HelperMode | null;
   moveFrom: number | null;
   hintCells: readonly number[] | null;
+  /** The tutorial step's outlined cells: the rest dim (the web's .cbboard-hl). */
+  tutCells?: readonly number[] | null;
   drag: DragShared;
   boardRef: DragShared['boardRef'];
   size: number;
   colors: Palette;
   reduceMotion: boolean;
   onCellTap: (cell: number) => void;
+  /** Move helper: a tile dragged from one cell to another. */
+  onMoveDrop?: (from: number, to: number) => void;
+  /** A finger is on a draggable tile (true) or let go (false): the screen stops scrolling meanwhile. */
+  onGrab?: (on: boolean) => void;
   /** Long-press a tile: its detail card. */
   onCellInfo: (cell: number) => void;
 }) {
@@ -80,7 +93,7 @@ export function Board({
     <Animated.View
       ref={boardRef}
       accessibilityLabel="Board"
-      style={[styles.board, { width: size, height: size, borderColor: colors.ink, backgroundColor: colors.soft }]}>
+      style={[styles.board, { width: size, height: size, borderColor: 'transparent', backgroundColor: colors.soft }]}>
       {view.board.map((id, i) => {
         const ghost = fx.ghosts[i]?.id;
         const member = fx.trace && !fx.trace.solo && fx.trace.members.includes(i) ? TierFill[fx.trace.tier] : null;
@@ -111,11 +124,15 @@ export function Board({
             mode={helperMode}
             moving={moveFrom === i}
             hinted={hintCells?.includes(i) ?? false}
+            tut={tutCells == null ? 0 : tutCells.includes(i) ? 1 : -1}
             hover={drag.hover}
             colors={colors}
             reduceMotion={reduceMotion}
             onTap={onCellTap}
             onInfo={onCellInfo}
+            drag={drag}
+            onMoveDrop={onMoveDrop}
+            onGrab={onGrab}
           />
         );
       })}
@@ -238,12 +255,19 @@ const Cell = memo(function Cell({
   mode,
   moving,
   hinted,
+  tut,
   hover,
   colors,
   reduceMotion,
   onTap,
   onInfo,
+  drag,
+  onMoveDrop,
+  onGrab,
 }: {
+  drag: DragShared;
+  onMoveDrop?: (from: number, to: number) => void;
+  onGrab?: (on: boolean) => void;
   index: number;
   n: number;
   size: number;
@@ -266,6 +290,8 @@ const Cell = memo(function Cell({
   mode: HelperMode | null;
   moving: boolean;
   hinted: boolean;
+  /** Tutorial outline: 1 outlined, -1 dimmed, 0 neither. */
+  tut: number;
   hover: SharedValue<number>;
   colors: Palette;
   reduceMotion: boolean;
@@ -385,9 +411,49 @@ const Cell = memo(function Cell({
     }
   }, [pending, reduceMotion, pulse]);
 
+  // Move helper by drag: the tile follows the finger, starting at once (no
+  // long press), and lands on the cell it's let go over.
+  const mx = useSharedValue(0);
+  const my = useSharedValue(0);
+  const movable = mode === 'move' && item != null && !empty;
+  const grab = (on: boolean) => onGrab?.(on);
+  const drop = (to: number) => onMoveDrop?.(index, to);
+  const movePan = usePanGesture({
+    enabled: movable,
+    minDistance: 4,
+    onBegin: () => {
+      'worklet';
+      scheduleOnRN(grab, true);
+    },
+    onUpdate: (e) => {
+      'worklet';
+      mx.set(e.translationX);
+      my.set(e.translationY);
+      const b = measure(drag.boardRef);
+      drag.hover.set(b ? cellAt(e.absoluteX, e.absoluteY, b.pageX, b.pageY, b.width, drag.n) : -1);
+    },
+    onDeactivate: () => {
+      'worklet';
+      const to = drag.hover.get();
+      drag.hover.set(-1);
+      mx.set(withTiming(0, { duration: 120 }));
+      my.set(withTiming(0, { duration: 120 }));
+      if (to >= 0) scheduleOnRN(drop, to);
+    },
+    onFinalize: () => {
+      'worklet';
+      scheduleOnRN(grab, false);
+    },
+  });
   const content = useAnimatedStyle(() => ({
     opacity: fade.get() * pulse.get(),
-    transform: [{ translateX: shake.get() }, { translateY: lift.get() }, { rotate: `${turn.get()}deg` }, { scale: scale.get() }],
+    zIndex: mx.get() !== 0 || my.get() !== 0 ? 50 : 0,
+    transform: [
+      { translateX: shake.get() + mx.get() },
+      { translateY: lift.get() + my.get() },
+      { rotate: `${turn.get()}deg` },
+      { scale: scale.get() * (mx.get() !== 0 || my.get() !== 0 ? 1.1 : 1) },
+    ],
   }));
   const fuseRing = useAnimatedStyle(() => ({ opacity: ring.get() }));
   const haloA = useAnimatedStyle(() => {
@@ -430,80 +496,105 @@ const Cell = memo(function Cell({
       : `Empty, row ${Math.floor(index / n) + 1}, column ${(index % n) + 1}`;
 
   return (
-    <Pressable
-      onPress={() => onTap(index)}
-      onLongPress={item && !empty ? () => onInfo(index) : undefined}
-      delayLongPress={450}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      accessibilityState={{ selected: moving }}
-      testID={`combine-cell-${index}`}
-      style={[
-        styles.cell,
-        { width: size, height: size },
-        empty && { borderColor: colors.line, borderStyle: 'dashed', backgroundColor: colors.surface },
-        empty && canDrop && { borderColor: accent, borderStyle: 'solid', borderWidth: 2, backgroundColor: colors.bg },
-      ]}>
-      <Animated.View style={[StyleSheet.absoluteFill, styles.center, content]}>
-        {item && !empty ? (
-          <TileFace item={item} size={size} style={[(canDrop || hinted || moving || targetable) && { boxShadow: `0 0 0 2.5px ${accent}, 2px 2px 0 ${TileInk}` }]}>
-            {crumbleLeft > 0 && !shored ? (
-              <View style={[styles.badge, styles.crk, { backgroundColor: colors.bad }]}>
-                <Text style={styles.badgeText}>{crumbleLeft}</Text>
-              </View>
-            ) : null}
-            {shored ? (
-              <View style={[styles.badge, styles.crk, { backgroundColor: colors.good }]}>
-                <Text style={styles.badgeText}>⌂</Text>
-              </View>
-            ) : null}
-            {promote > 0 ? (
-              <View style={[styles.pmk, { backgroundColor: colors.accent }]}>
-                <Svg width={9} height={9} viewBox="0 0 10 10" fill="none" stroke="#FFFFFF" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
-                  <Path d="M5 8.5 L5 2 M2 4.5 L5 2 L8 4.5" />
-                </Svg>
-                {promote > 1 ? <Text style={styles.pmkText}>{promote}</Text> : null}
-              </View>
-            ) : null}
-          </TileFace>
-        ) : previewItem ? (
-          <View style={styles.center}>
-            <TileFace item={previewItem} size={size * 0.72} label={false} faded />
-            {previewAlts > 1 ? <Text style={[styles.alts, { color: accent }]}>+{previewAlts - 1}</Text> : null}
-          </View>
-        ) : null}
-      </Animated.View>
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.ring, { borderColor: accent }, hoverRing]} />
-      <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.fuseRing, { borderColor: accent }, fuseRing]} />
-      {member && !cellFx ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.aura, { borderColor: member, boxShadow: `0 0 12px ${member}` }, auraStyle]} /> : null}
-      {cellFx === 'discover' ? (
-        <>
-          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.halo, haloA]} />
-          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.halo, haloB]} />
-          <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.spark, spark]} />
-        </>
-      ) : null}
-      {float ? (
-        <Animated.View pointerEvents="none" style={[styles.float, floatStyle]}>
-          <Text
-            style={[
-              styles.floatText,
-              float.tone === 'ship'
-                ? { color: TileInk, backgroundColor: TierFill.M, borderColor: TileInk }
-                : { color: float.tone === 'nope' ? colors.bad : colors.good, backgroundColor: colors.surface, borderColor: float.tone === 'nope' ? colors.bad : colors.good },
-            ]}>
-            {float.text}
-          </Text>
+    <GestureDetector gesture={movePan}>
+      <Pressable
+        onPress={() => onTap(index)}
+        onLongPress={item && !empty ? () => onInfo(index) : undefined}
+        delayLongPress={450}
+        accessibilityRole="button"
+        accessibilityLabel={label}
+        accessibilityState={{ selected: moving }}
+        testID={`combine-cell-${index}`}
+        style={[
+          styles.cell,
+          { width: size, height: size },
+          empty && { borderColor: colors.line, borderStyle: 'dashed', backgroundColor: colors.surface },
+          empty && canDrop && { borderColor: accent, borderStyle: 'solid', borderWidth: 2, backgroundColor: colors.bg },
+          tut < 0 && { opacity: 0.35 },
+        ]}>
+   {moving ? <PulseRing color={accent} /> : null}
+        {tut > 0 ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.tutRing, { borderColor: accent }]} /> : null}
+        <Animated.View style={[StyleSheet.absoluteFill, styles.center, content]}>
+          {item && !empty ? (
+            <TileFace
+              item={item}
+              size={size}
+              style={[
+                (canDrop || hinted || targetable) && !moving && { boxShadow: `0 0 0 2.5px ${accent}, 2px 2px 0 ${TileInk}` },
+                moving && { boxShadow: `3px 5px 0 ${TileInk}`, transform: [{ translateY: -3 }] },
+              ]}>
+              {crumbleLeft > 0 && !shored ? (
+                <View style={[styles.badge, styles.crk, { backgroundColor: colors.bad }]}>
+                  <Text style={styles.badgeText}>{crumbleLeft}</Text>
+                </View>
+              ) : null}
+              {shored ? (
+                <View style={[styles.badge, styles.crk, { backgroundColor: colors.good }]}>
+                  <Text style={styles.badgeText}>⌂</Text>
+                </View>
+              ) : null}
+              {promote > 0 ? (
+                <View style={[styles.pmk, { backgroundColor: colors.accent }]}>
+                  <Svg width={9} height={9} viewBox="0 0 10 10" fill="none" stroke="#FFFFFF" strokeWidth={2.5} strokeLinecap="round" strokeLinejoin="round">
+                    <Path d="M5 8.5 L5 2 M2 4.5 L5 2 L8 4.5" />
+                  </Svg>
+                  {promote > 1 ? <Text style={styles.pmkText}>{promote}</Text> : null}
+                </View>
+              ) : null}
+            </TileFace>
+          ) : previewItem ? (
+            <View style={styles.center}>
+              <TileFace item={previewItem} size={size * 0.72} label={false} faded />
+              {previewAlts > 1 ? <Text style={[styles.alts, { color: accent }]}>+{previewAlts - 1}</Text> : null}
+            </View>
+          ) : null}
         </Animated.View>
-      ) : null}
-    </Pressable>
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.ring, { borderColor: accent }, hoverRing]} />
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.fuseRing, { borderColor: accent }, fuseRing]} />
+        {member && !cellFx ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.aura, { borderColor: member, boxShadow: `0 0 12px ${member}` }, auraStyle]} /> : null}
+        {cellFx === 'discover' ? (
+          <>
+            <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.halo, haloA]} />
+            <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.halo, haloB]} />
+            <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.spark, spark]} />
+          </>
+        ) : null}
+        {float ? (
+          <Animated.View pointerEvents="none" style={[styles.float, floatStyle]}>
+            <Text
+              style={[
+                styles.floatText,
+                float.tone === 'ship'
+                  ? { color: TileInk, backgroundColor: TierFill.M, borderColor: TileInk }
+                  : { color: float.tone === 'nope' ? colors.bad : colors.good, backgroundColor: colors.surface, borderColor: float.tone === 'nope' ? colors.bad : colors.good },
+              ]}>
+              {float.text}
+            </Text>
+          </Animated.View>
+        ) : null}
+      </Pressable>
+    </GestureDetector>
   );
 });
 
 const TIER_WORD = { F: 'fundamental', N: 'natural', M: 'material', C: 'component', P: 'product', S: 'system' } as const;
 const tierWord = (t: keyof typeof TIER_WORD) => TIER_WORD[t];
 
+/** The picked-up tile's ring: a calm 0.4↔1 pulse (~900ms); static and thicker with Reduce Motion. */
+function PulseRing({ color }: { color: string }) {
+  const reduce = useReducedMotion();
+  const o = useSharedValue(1);
+  useEffect(() => {
+    if (reduce) return;
+    o.set(withRepeat(withSequence(withTiming(0.4, { duration: 900 }), withTiming(1, { duration: 900 })), -1, false));
+  }, [o, reduce]);
+  const st = useAnimatedStyle(() => ({ opacity: o.get() }));
+  return <Animated.View pointerEvents="none" style={[styles.pulseRing, { borderColor: color, borderWidth: reduce ? 4 : 3 }, st]} />;
+}
+
 const styles = StyleSheet.create({
+  pulseRing: { position: 'absolute', top: -6, left: -3, right: -3, bottom: 0, borderRadius: 5, zIndex: 2 },
+  tutRing: { borderWidth: 2, borderRadius: 3, zIndex: 1 },
   board: {
     flexDirection: 'row',
     flexWrap: 'wrap',
