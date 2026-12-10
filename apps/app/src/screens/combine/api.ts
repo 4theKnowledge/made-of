@@ -122,6 +122,8 @@ export interface Affordances {
   promoteN?: Record<string, number>;
   /** Recipes whose ingredients are all in play (the recipes button). */
   ready?: ReadyRecipe[];
+  /** `"tray:0"` → occupied cells a drop would combine on: the drag tile's ✓ / ✕. */
+  onOk?: Record<string, number[]>;
 }
 
 export interface ReadyRecipe {

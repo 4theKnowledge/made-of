@@ -19,6 +19,7 @@ import { hasHistory, type GameState } from "@/combine/engine";
 import type { ThemeBundle } from "@/combine/types";
 import { catalogueByKind } from "@/combine/data";
 import { reachableNow } from "@/combine/progression";
+import { matchOn } from "@/combine/match";
 
 /** `?view=thin` on /runs/start and /runs/[id]/finish: answer with the
  *  client view instead of the full state (T-0557). Off by default, so the
@@ -45,6 +46,11 @@ export interface Affordances {
   /** Board cell → how many things its tile can promote into, when more than one (the badge's number). */
   promoteN: Record<number, number>;
   ready: ReadyRecipe[];
+  /** Per tray/hold tile (`tray:0`), the occupied cells where dropping it
+   *  would combine (any recipe, found or not): the drag ghost's ✓ / ✕, as
+   *  the web's captureOver works it out with matchOn. Empty cells are
+   *  always ✓. */
+  onOk: Record<string, number[]>;
 }
 
 /** What a thin client needs to draw affordances without the recipe list:
@@ -63,6 +69,19 @@ export function affordances(bundle: ThemeBundle, state: GameState): Affordances 
   };
   add("tray", state.tray);
   add("hold", state.hold);
+  const onOk: Record<string, number[]> = {};
+  const verdicts = (source: "tray" | "hold", tiles: Array<string | null>) => {
+    tiles.forEach((t, slot) => {
+      if (t == null) return;
+      const cells: number[] = [];
+      state.board.forEach((id, cell) => {
+        if (id != null && matchOn(bundle, state.board, cell, t, state.n)) cells.push(cell);
+      });
+      if (cells.length) onOk[`${source}:${slot}`] = cells;
+    });
+  };
+  verdicts("tray", state.tray);
+  verdicts("hold", state.hold);
   const promote: number[] = [];
   const promoteN: Record<number, number> = {};
   state.board.forEach((id, cell) => {
@@ -88,7 +107,7 @@ export function affordances(bundle: ThemeBundle, state: GameState): Affordances 
     };
     return { id: r.id, out: found.has(r.out) ? r.out : null, board: take(state.board), tray: take(state.tray), hold: take(state.hold) };
   });
-  return { targets, promote, promoteN, ready };
+  return { targets, promote, promoteN, ready, onOk };
 }
 
 /** What a thin client needs to draw an item: never recipes. */

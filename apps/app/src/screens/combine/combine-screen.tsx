@@ -354,6 +354,7 @@ function Game({
     colors: c,
     reduceMotion,
     hintIds,
+    onOk: g.aff.onOk,
     onSlotTap: (source: TileSource, slot: number) => {
       if (stepKey) setHandOff(stepKey);
       g.tapSlot(source, slot);

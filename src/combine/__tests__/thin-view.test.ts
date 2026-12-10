@@ -57,6 +57,27 @@ describe("thin view", () => {
     expect(named.items[simple.out]).toBeTruthy();
   });
 
+  it("marks the occupied cells a tray or hold tile would combine on, found or not", () => {
+    const two = bundle.recipes.find((r) => r.all.length === 2 && r.all[0] !== r.all[1])!;
+    const state = fresh();
+    state.board.fill(null);
+    state.tray = state.tray.map(() => null);
+    state.hold = state.hold.map(() => null);
+    state.found = [];
+    state.lifetimeKnown = [];
+    state.board[7] = two.all[0];
+    state.board[20] = "__nothing__";
+    state.tray[0] = two.all[1];
+    state.hold[0] = two.all[1];
+    const aff = thinView(bundle, state).affordances;
+    expect(aff.onOk["tray:0"]).toEqual([7]);
+    expect(aff.onOk["hold:0"]).toEqual([7]);
+    // Not known yet, so no glow: the verdict doesn't depend on discovery.
+    expect(aff.targets["tray:0"]?.[7]).toBeUndefined();
+    state.board[7] = "__nothing__";
+    expect(thinView(bundle, state).affordances.onOk["tray:0"]).toBeUndefined();
+  });
+
   it("finds item ids in keys and values, and the catalog skips what the client has", () => {
     const [a, b] = [...bundle.items.keys()];
     expect([...itemIds(bundle, [{ [a]: [b, "nope"] }])].sort()).toEqual([a, b].sort());

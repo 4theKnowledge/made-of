@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
+  Easing,
   measure,
   useAnimatedRef,
   useAnimatedStyle,
@@ -52,7 +53,16 @@ function DragTile({
   onInfo,
   accessibilityLabel,
   badge,
+  okCells,
+  occupied,
+  holdRoom,
 }: {
+  /** Occupied cells a drop here would combine on (the server's onOk). */
+  okCells: readonly number[];
+  /** Which cells hold a tile. */
+  occupied: readonly boolean[];
+  /** The hold has a free slot. */
+  holdRoom: boolean;
   item: CatalogItem;
   source: TileSource;
   slot: number;
@@ -80,6 +90,9 @@ function DragTile({
   const tx = useSharedValue(0);
   const ty = useSharedValue(0);
   const lift = useSharedValue(0);
+  /** The web's drag ghost verdict (cbghost-v): 0 none, 1 ✓, 2 ✕. */
+  const verdict = useSharedValue(0);
+  const vpop = useSharedValue(1);
   /** A drag just ended: swallow the press that may follow it. */
   const dragged = useRef(false);
   const { hover, boardRef, holdRef, n } = drag;
@@ -132,11 +145,23 @@ function DragTile({
         }
       }
       hover.set(over);
+      // The web's captureOver: an empty cell is always fine, a tile only if a
+      // recipe fires, the hold only from the tray with room.
+      const v = over >= 0 ? (occupied[over] ? (okCells.includes(over) ? 1 : 2) : 1) : over === -2 ? (holdRoom ? 1 : 2) : 0;
+      if (v !== verdict.get()) {
+        verdict.set(v);
+        if (v) {
+          vpop.set(0.4);
+          vpop.set(withTiming(1, { duration: 180, easing: Easing.out(Easing.quad) }));
+          scheduleOnRN(haptic, 'move');
+        }
+      }
     },
     onDeactivate: () => {
       'worklet';
       const target = hover.get();
       hover.set(-1);
+      verdict.set(0);
       const me = measure(ref);
       const b = measure(boardRef);
       if (target >= 0 && me && b) {
@@ -170,6 +195,9 @@ function DragTile({
     opacity: lift.get() * 0.9,
     transform: [{ translateX: 4 * lift.get() }, { translateY: 6 * lift.get() }],
   }));
+
+  const okBadge = useAnimatedStyle(() => ({ opacity: verdict.get() === 1 ? 1 : 0, transform: [{ rotate: '5deg' }, { scale: vpop.get() }] }));
+  const badBadge = useAnimatedStyle(() => ({ opacity: verdict.get() === 2 ? 1 : 0, transform: [{ rotate: '5deg' }, { scale: vpop.get() }] }));
 
   return (
     <GestureDetector gesture={pan}>
@@ -211,6 +239,12 @@ function DragTile({
             ) : null}
           </TileFace>
         </Pressable>
+        <Animated.View pointerEvents="none" style={[styles.verdict, { backgroundColor: '#1B8A3A' }, okBadge]}>
+          <Text style={styles.verdictText}>✓</Text>
+        </Animated.View>
+        <Animated.View pointerEvents="none" style={[styles.verdict, { backgroundColor: colors.bad }, badBadge]}>
+          <Text style={styles.verdictText}>✕</Text>
+        </Animated.View>
       </Animated.View>
     </GestureDetector>
   );
@@ -231,9 +265,12 @@ interface RackProps {
   onHoldDrop: (slot: number) => void;
   onRelease: () => void;
   onInfo: (id: string) => void;
+  /** Per tray/hold tile, the occupied cells a drop would combine on. */
+  onOk?: Record<string, number[]>;
 }
 
 const HOLD_TILE = 36;
+const NONE: readonly number[] = [];
 /** Two tiles feeding into a third: "combine these" (the web's RECIPES_ICON). */
 const RECIPES_ICON = 'M3 3h6v6H3zM15 3h6v6h-6zM9 15h6v6H9zM6 9v3h12V9M12 12v3';
 
@@ -370,6 +407,9 @@ export function HoldRow({
                   onTap={() => p.onSlotTap('hold', slot)}
                   onInfo={() => p.onInfo(id)}
                   accessibilityLabel={`Held: ${cap(it.name)}`}
+                  okCells={p.onOk?.[`hold:${slot}`] ?? NONE}
+                  occupied={view.board.map((c) => c != null)}
+                  holdRoom={false}
                 />
               );
             })}
@@ -453,6 +493,9 @@ export function Tray({ width, ...p }: RackProps & { width: number }) {
             onInfo={() => p.onInfo(id)}
             accessibilityLabel={`Tray ${slot + 1}: ${cap(it.name)}`}
             badge={it.tool ? 'tool' : undefined}
+            okCells={p.onOk?.[`tray:${slot}`] ?? NONE}
+            occupied={view.board.map((c) => c != null)}
+            holdRoom={view.hold.some((h) => h == null)}
           />
         );
       })}
@@ -463,6 +506,21 @@ export function Tray({ width, ...p }: RackProps & { width: number }) {
 const styles = StyleSheet.create({
   spotFill: { flex: 1, minWidth: 0 },
   dragTile: {},
+  verdict: {
+    position: 'absolute',
+    top: -10,
+    right: -10,
+    width: 22,
+    height: 22,
+    borderRadius: 11,
+    borderWidth: 2,
+    borderColor: TileInk,
+    alignItems: 'center',
+    justifyContent: 'center',
+    boxShadow: '2px 2px 0 rgba(17,20,23,0.3)',
+    zIndex: 3,
+  },
+  verdictText: { fontFamily: Fonts.bold, fontSize: 12, lineHeight: 14, color: '#FFFFFF' },
   plate: { position: 'absolute', top: 0, left: 0, borderRadius: 3, backgroundColor: TileInk },
   tool: { position: 'absolute', top: -8, right: -8, borderRadius: 2, paddingHorizontal: 5, paddingVertical: 1 },
   toolText: { fontFamily: Fonts.mono, fontSize: 9, lineHeight: 12, letterSpacing: 0.5, textTransform: 'uppercase' },
