@@ -14,20 +14,15 @@ import { useFetch } from '@/lib/use-fetch';
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /**
- * Play, the app's home (D15): today first. The web hero's pitch moves to
- * first-launch onboarding (Phase 4); here it's a one-line tagline.
+ * Play, the app's home (D15): the tagline as the title, then today's games.
+ * The web hero's paragraph moves to first-launch onboarding (Phase 4).
  */
 export default function PlayScreen() {
   const c = useTheme();
   const today = useFetch(() => api.linkToday(), []);
-  const date = new Date().toLocaleDateString(undefined, { weekday: 'long', day: 'numeric', month: 'long' });
   return (
     <Screen onRefresh={today.retry} refreshing={today.refreshing}>
-      <View style={{ gap: 4 }}>
-        <Text variant="kicker">{date}</Text>
-        <Text variant="title">Today</Text>
-        <Text variant="muted">Everything is made of something.</Text>
-      </View>
+      <Text variant="title">Everything is made of something.</Text>
 
       <Card>
         <Text variant="kicker">Daily puzzle</Text>
