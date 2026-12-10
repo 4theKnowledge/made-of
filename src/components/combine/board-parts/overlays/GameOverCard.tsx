@@ -258,7 +258,11 @@ export function GameOverCard({
               ? `Daily game · ${state.daily}`
               : state.lives === 0
                 ? "Out of lives"
-                : "Board full"}
+                : state.board.every((c) => c != null)
+                  ? "Board full"
+                  : state.score > 0
+                    ? "Run banked"
+                    : "Run ended"}
         </span>
         <b className="big">{state.score.toLocaleString("en")}</b>
         <span className="sub">
