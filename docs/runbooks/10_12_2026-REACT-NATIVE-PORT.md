@@ -631,7 +631,7 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 | 11 Dec 2026 | Combine's first sound render flattened every noise source (attack noise, the crumble hush) because it pinned `Math.random` for the whole effect. | Seeded random throughout, fixing only the note pick; all 16 samples re-rendered. | T-0557 |
 | 11 Dec 2026 | Combine showed an empty two-line row under the top bar outside the tutorial (the tip line's reserved space, empty since C6). | The tip is a floating pill just above the board (covers the history shelf while it shows, taps pass through) and takes no space when empty; the board never moves while a tile is up. The tutorial's coach card keeps its slot. | T-0557 |
 | 11 Dec 2026 | Combine's discovery sparkle often missed its tile: discovery events come before their combine, and the cell was looked up from the previous combine. Ships had no visual at all. | The web's `discoveredOuts` approach; the web's ship lift-and-fade with a "shipped +N" float. | T-0557 |
-| 11 Dec 2026 | Combine's recipe chooser ("pick which recipe" / "pick one") and promote picker don't match the web (reported from the phone). | In progress: side-by-side and match. | T-0557 |
+| 11 Dec 2026 | Combine's recipe chooser ("pick which recipe" / "pick one") and promote picker don't match the web (reported from the phone): thin borders, undiscovered options shown by name (a spoiler; the web shows "?" in random order, known ones alphabetically), and the dialog sat at the wrong layer. | In progress: the server sends names only for discovered options (contract-tested), and the pickers become the app's bottom sheets with the web's look and order (your call). | T-0557 |
 
 ### Waiting for you
 
