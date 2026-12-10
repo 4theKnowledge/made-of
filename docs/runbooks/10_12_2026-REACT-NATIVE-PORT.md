@@ -2,6 +2,8 @@
 
 Status: in progress. Phase 1 is [DONE]: steps 1a–1e, and its exit criteria (the `CI` and `Live app` workflows green on main, 10 Dec 2026, T-0522). Phase 2 is under way: 2a (T-0538) and 2b (T-0539) are done; 2c has started (T-0540: the server skeleton and the items group). Ahead of the phase order, the Expo app already has a shell, Explore, item pages, a leaderboard and pictograms (T-0523 onward). Sections and steps are marked [DONE] as they're finished. Planning tasks T-0491 (first draft), T-0492 (universal app plus hardening), T-0493 (payments, push, pricing) and T-0494 (sign-in). Written 10 Dec 2026 from a read of the codebase at `fc745f3`, plus research on Expo and app hardening (sources at the end).
 
+> **Amended by D18 (10 Dec 2026):** the app targets **iOS and Android only**; the games aren't built for the web. The website keeps its current games until the app is in the stores, then points players to the app; Explore, item pages, share pages, sign-in and admin stay on the web. Where this runbook says "universal", "web" or "mouse" for the app, D18 wins.
+
 This runbook moves the **whole** Made Of experience (games, Explore, item pages, share pages, account and eventually admin) onto one Expo (React Native) codebase. That one app runs on iOS, Android and the web, and works with touch, mouse, keyboard and screen readers. Next.js is retired at the end. Phase 1 makes the current app well enough tested that we can tell when the move breaks something; no app code is written until it's done.
 
 ---
@@ -52,8 +54,8 @@ So we can show that the rules are right, but not that the product works. Phase 1
 
 | # | Decision | Recommendation |
 | --- | --- | --- |
-| D1 | One universal app, or native beside the web? | **One universal Expo app** (your call, 10 Dec 2026). Next.js is retired once the web has moved over. |
-| D2 | Platforms | iOS 16+, Android 10+, and evergreen desktop and mobile browsers. Phone, tablet and desktop layouts. |
+| D1 | One universal app, or native beside the web? | **One universal Expo app** (your call, 10 Dec 2026). Next.js is retired once the web has moved over. **Amended by D18:** native only (iOS and Android). |
+| D2 | Platforms | iOS 16+, Android 10+, and evergreen desktop and mobile browsers. Phone, tablet and desktop layouts. **Amended by D18:** iOS and Android phones; no web or desktop target for the app. |
 | D3 | Order | **A working app without the games first** (your call, 10 Dec 2026). The shell with Explore, item pages (SEO), account, sign-in, leaderboards and share pages (Phase 4), then Link (Phase 5), then Combine (Phase 6). Phone-friendly admin lands after mobile sign-in (D16); the dense admin editors come last. Internal builds from Phase 4; the public store release waits for Combine. |
 | D4 | Patron payments | **Yes, with the fewest taps on each platform** (your call, 10 Dec 2026). App Store and Play in-app purchase on native (one tap plus Face ID or fingerprint), Stripe wallet buttons on web (one tap plus Apple Pay or Google Pay), and RevenueCat as the one record of who is a Patron. Costs and flows in section 10b. **Still open: the Patron price.** |
 | D5 | Sign-in | **No sign-in to start playing** (your call, 10 Dec 2026). A silent anonymous account on first launch; upgrade with Sign in with Apple, Google or a passkey; email one-time code as the fallback and recovery path. Magic links retire. No other providers. Section 5a. |
@@ -69,6 +71,7 @@ So we can show that the rules are right, but not that the product works. Phase 1
 | D15 | The app's home | **Today's games first** (your call, 10 Dec 2026; T-0532). The native Play tab keeps the tagline "Everything is made of something." as its title (no date or "Today" heading: tried and dropped), then today's games (Link daily, Combine daily, continue a run, streaks) and a search entry to Explore. The web hero's pitch moves to first-launch onboarding: two or three swipeable cards (the hero line, then Link and Combine), skippable, shown once. The launch splash stays a static tile, no text. The web keeps its hero. A deliberate exception to D12 for the home screen only. |
 | D16 | Admin in the app | **Yes, for management on the go** (your call, 10 Dec 2026; T-0535). Admin screens ship in the one universal app, shown only to admin accounts; the server stays the gate (every `/api/admin/*` route checks the role, proven by a per-route test before the first admin screen ships). Admin actions need a fresh Face ID or passkey check and short admin sessions; no admin data is cached on the device; admin changes are audit-logged. App Store: say so in the review notes (staff tools for staff accounts); if review objects, move admin to an internal build variant. Phone-friendly screens (review queue, feedback, banners, Combine daily schedule, quick item edits, share and email previews) come right after mobile sign-in (Phase 4b); the dense editors (tree, bulk edit, themes) stay for Phase 7. Replaces "admin is web-only, last". |
 | D17 | Keyboard affordances | **None in the app** (your call, 10 Dec 2026). No arrow-key focus, keyboard shortcuts or Enter/Space/Esc handling on the board or elsewhere. Screen-reader support stays (tap to select, tap to combine, announced results), and text fields still use the system keyboard. |
+| D18 | Where the games run | **iOS and Android only, for now** (your call, 10 Dec 2026; T-0550). The app isn't built or tuned for the web: no desktop or tablet-web layouts, no mouse, hover or cursor work. The website keeps its current games until the app is in the stores, then each game page becomes "Play in the app" with store links. The web keeps Explore and item pages (search), share pages and preview images (with a "Get the app" link), sign-in, account and admin. The Expo web build stays only as a test harness: agents check screens through it in Playwright because there's no iOS or Android simulator on the dev machine; players never see it. Real-device checks (Expo Go now, EAS cloud simulators later) carry the weight. |
 
 ---
 
@@ -238,10 +241,10 @@ Each screen keeps today's composition and content: what's on screen, in what gro
 The app has to be good on all of these, not merely work on them:
 
 - **Touch:** big targets (at least 44 pt), haptics on combine, level-up and mistakes, gestures with tap alternatives, bottom sheets, one-handed reach (main actions in the bottom third), safe areas.
-- **Mouse and trackpad:** hover states, a cursor that shows what can be dragged, right-click and long-press giving the same detail card.
+- **Mouse and trackpad:** none (D18: phones only).
 - **Keyboard:** none (D17). No board focus, shortcuts or Esc handling.
 - **Screen readers:** each tile announces its name and tier, there's a tap-to-select then tap-to-combine path, and results are announced through a live region. VoiceOver, TalkBack, and NVDA on web.
-- **Size:** phone portrait, phone landscape, tablet (two panes: board plus collection or journey) and desktop.
+- **Size:** phone portrait first; phone landscape and tablets work but get no layouts of their own (D18).
 - **Settings:** honour reduced motion (Reanimated), larger text and dark mode.
 
 ### Phase 4b: admin on the phone (D16)
@@ -290,6 +293,8 @@ The rebuild is a chance to design for mobile properly rather than port the DOM b
 9. **Playtesting:** log each round in `09_12_2026-COMBINE-ENDLESS-FUN.md`, per the ways-of-working doc.
 
 ## 9. Phase 7: move the web over, then admin
+
+> **Changed by D18.** The games don't move to an Expo web build. Once the app is in the stores, `/link` and `/combine` become "Play in the app" pages with store links (share pages keep their result card plus "Get the app"). Explore, item pages, share pages, sign-in, account and admin stay on the web; whether they stay on Next or move to Expo web is decided then. The path-by-path plan below applies only to what does move.
 
 - **Move path by path, as each phase lands.** Run Expo web on a staging host and point the Phase 1 suite at it. Then use Cloudflare origin rules to send one path at a time to the Expo web service, with everything else still on Next: `/i/*` and `/explore/*` once Phase 4 is in, then `/link` and `/link/s` after Phase 5, then `/combine` and `/combine/s` after Phase 6. Roll back by flipping the rule. This phase finishes the move.
 - **The rest of admin** (the dense tables and forms: tree, bulk edit, themes, kinds and the like) moves last. Phone-friendly screens are already in from Phase 4b (D16); these work best on tablet and desktop but ship in the same app, admin-only. To get there sooner, wrap the existing admin React components as Expo DOM components (`"use dom"`) and rewrite them piece by piece later. Expo says DOM components are no silver bullet, but performance matters little for admin. Server Functions don't work inside DOM components, so admin calls the API.
