@@ -32,8 +32,6 @@ import {
   BottomArea,
   type BoardProps,
   groupEdges,
-  ICONS,
-  IconButton,
   type LinkGame,
   marksFor,
   RecipeSwitch,
@@ -51,11 +49,11 @@ const ACROSS = 4;
 
 type Dir = 'up' | 'down';
 
-export function Board(props: BoardProps & { onHelp: () => void }) {
+export function Board(props: BoardProps) {
   return <Inner key={props.g.board!.view.item.code} {...props} />;
 }
 
-function Inner({ g, puzzle, onHelp }: BoardProps & { onHelp: () => void }) {
+function Inner({ g, puzzle }: BoardProps) {
   const c = useTheme();
   const dark = useColorScheme() === 'dark';
   const view = g.board!.view;
@@ -92,7 +90,6 @@ function Inner({ g, puzzle, onHelp }: BoardProps & { onHelp: () => void }) {
           </Text>
           <Squares deltas={g.game.deltas} size={10} />
         </View>
-        <IconButton label="How to play" onPress={onHelp} icon={ICONS.help} />
       </View>
 
       <View style={{ flex: 1, justifyContent: 'space-evenly', gap: Spacing.one, paddingVertical: Spacing.one }}>

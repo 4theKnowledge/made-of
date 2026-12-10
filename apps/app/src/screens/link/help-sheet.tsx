@@ -22,15 +22,17 @@ const STEPS = [
   ['Stuck? Take a free hint', 'Hints point at a neighbour that gets you closer. You can also undo your last move, or ask to see one shortest way.'],
 ] as const;
 
-export function HelpSheet({ open, onClose, puzzle }: { open: boolean; onClose: () => void; puzzle: BoardPuzzle }) {
+export function HelpSheet({ open, onClose, puzzle }: { open: boolean; onClose: () => void; puzzle?: BoardPuzzle }) {
   const c = useTheme();
   return (
     <BottomSheet isPresented={open} onDismiss={onClose} containerColor={c.surface}>
       <RNHostView matchContents={{ vertical: true }}>
         <View style={styles.body}>
-          <Text variant="kicker">{puzzle.free ? 'Free play' : `Daily link #${puzzle.number}`}</Text>
+          <Text variant="kicker">{!puzzle || puzzle.free ? 'Free play' : `Daily link #${puzzle.number}`}</Text>
           <Text variant="heading">
-            Get from {cap(puzzle.start.name)} to {puzzle.goal.name} in {puzzle.par} moves.
+            {puzzle
+              ? `Get from ${cap(puzzle.start.name)} to ${puzzle.goal.name} in ${puzzle.par} moves.`
+              : 'Pick a start and a goal, then get from one to the other.'}
           </Text>
           {STEPS.map(([title, body], i) => (
             <View key={title} style={styles.step}>
@@ -41,7 +43,7 @@ export function HelpSheet({ open, onClose, puzzle }: { open: boolean; onClose: (
               </View>
             </View>
           ))}
-          <Text variant="mono">Par is {puzzle.par} moves. Hints are free, but they show up on your result card.</Text>
+          {puzzle ? <Text variant="mono">Par is {puzzle.par} moves. Hints are free, but they show up on your result card.</Text> : null}
           <LinkButton label="Play" primary onPress={onClose} />
         </View>
       </RNHostView>

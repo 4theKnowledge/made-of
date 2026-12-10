@@ -1,13 +1,13 @@
 import { router, Stack } from 'expo-router';
-import { useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
-import { ActivityIndicator, Pressable, RefreshControl, ScrollView, StyleSheet, View, type RefreshControlProps } from 'react-native';
+import { createContext, use, useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { ActivityIndicator, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View, type RefreshControlProps } from 'react-native';
 
 import { ItemTile } from '@/components/item-tile';
 import { LoadState } from '@/components/load-state';
 import { SafeArea } from '@/components/safe-area';
-import { Segmented } from '@/components/segmented';
+import { NowPlayingHeaderChip } from '@/components/now-playing-bar';
 import { Text } from '@/components/text';
-import { Border, Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
+import { Border, Fonts, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { deviceStore } from '@/lib/device-store';
 import { haptic } from '@/lib/haptics';
@@ -28,14 +28,10 @@ import {
   verdict,
 } from './game';
 import { HelpSheet } from './help-sheet';
-import { BottomArea, Button, type LinkGame, RouteText, Squares, TextButton } from './parts';
+import { ModeTitle } from './mode-title';
+import { BottomArea, Button, ICONS, IconButton, type LinkGame, RouteText, Squares, TextButton } from './parts';
 import { type FinishState, storageKey, useLinkGame } from './use-link-game';
 import { WayChain } from './way';
-
-const MODES = [
-  { value: 'daily', label: 'Daily' },
-  { value: 'free', label: 'Free play' },
-] as const;
 
 /**
  * Link (T-0542, redesigned in T-0555). Three states, one at a time:
@@ -57,38 +53,48 @@ export function LinkScreen({ mode }: { mode: LinkMode }) {
   const c = useTheme();
   const [mounted, setMounted] = useState<readonly LinkMode[]>([mode]);
   if (!mounted.includes(mode)) setMounted([...mounted, mode]);
-  const choose = (m: LinkMode) => router.setParams({ mode: m });
-  const sw = <ModeSwitch mode={mode} onChange={choose} />;
+  const choose = (m: LinkMode) => {
+    if (m !== mode) haptic('move');
+    router.setParams({ mode: m });
+  };
+  const [dailyNumber, setDailyNumber] = useState<number | null>(null);
+  const [help, setHelp] = useState(false);
+  const title = mode === 'free' ? 'Free play' : dailyNumber ? `Daily Link #${dailyNumber}` : 'Daily Link';
 
   return (
     <SafeArea style={{ backgroundColor: c.bg }}>
-      <Stack.Screen options={{ title: 'Link' }} />
-      {mounted.includes('daily') ? (
-        <View style={[styles.fill, mode !== 'daily' && styles.hidden]}>
-          <DailyLink modeSwitch={sw} />
-        </View>
-      ) : null}
-      {mounted.includes('free') ? (
-        <View style={[styles.fill, mode !== 'free' && styles.hidden]}>
-          <FreeLink modeSwitch={sw} onDaily={() => choose('daily')} />
-        </View>
-      ) : null}
+      {/* D20 (T-0561): the header holds the controls. Back · the mode as a
+          native drop-down title · the other game's switch chip, then help. */}
+      <Stack.Screen
+        options={{
+          title,
+          headerTitle: () => <ModeTitle title={title} mode={mode} onChange={choose} />,
+          headerRight: () => (
+            <View style={styles.headerRight}>
+              <NowPlayingHeaderChip exclude="link" compact />
+              <IconButton label="How to play" onPress={() => setHelp(true)} icon={ICONS.help} />
+            </View>
+          ),
+        }}
+      />
+      {(['daily', 'free'] as const).map((m) =>
+        mounted.includes(m) ? (
+          <HelpContext key={m} value={{ open: help && mode === m, show: () => setHelp(true), hide: () => setHelp(false) }}>
+            <View style={[styles.fill, mode !== m && styles.hidden]}>
+              {m === 'daily' ? <DailyLink onNumber={setDailyNumber} /> : <FreeLink onDaily={() => choose('daily')} />}
+            </View>
+          </HelpContext>
+        ) : null,
+      )}
     </SafeArea>
   );
 }
 
-function ModeSwitch({ mode, onChange }: { mode: LinkMode; onChange: (m: LinkMode) => void }) {
-  return (
-    <View style={styles.modeBar}>
-      <View style={styles.column}>
-        <Segmented options={MODES} value={mode} onChange={onChange} label="Link mode" />
-      </View>
-    </View>
-  );
-}
+/** How to play, opened from the header's ? (or the start card), shown by the visible mode. */
+const HelpContext = createContext({ open: false, show: () => {}, hide: () => {} });
 
 /** Today's daily. */
-function DailyLink({ modeSwitch }: { modeSwitch: ReactNode }) {
+function DailyLink({ onNumber }: { onNumber: (n: number) => void }) {
   // The player's own day (local-midnight dailies, T-0470).
   const [day, setDay] = useState(localDayKey);
   const fetched = useFetch(() => linkApi.daily(day), [day]);
@@ -99,12 +105,15 @@ function DailyLink({ modeSwitch }: { modeSwitch: ReactNode }) {
     fetched.retry();
   };
   const pull = usePull(refetch);
+  const number = puzzle?.number;
+  useEffect(() => {
+    if (number) onNumber(number);
+  }, [number, onNumber]);
   // Keyed by day so a new day starts a fresh board.
   return puzzle ? (
-    <Game key={puzzle.date} puzzle={puzzle} modeSwitch={modeSwitch} onRefetch={refetch} />
+    <Game key={puzzle.date} puzzle={puzzle} onRefetch={refetch} />
   ) : (
     <PullScroll pull={pull}>
-      {modeSwitch}
       <View style={[styles.fill, styles.center]}>
         <LoadState {...fetched} />
       </View>
@@ -122,8 +131,14 @@ function savedFreePuzzle(): BoardPuzzle | null {
   }
 }
 
+/** How to play while no pair is picked yet: the steps, without a puzzle. */
+function PickerHelp() {
+  const help = use(HelpContext);
+  return <HelpSheet open={help.open} onClose={help.hide} />;
+}
+
 /** Free play: pick a pair, then the same start card and board as the daily, unrecorded. */
-function FreeLink({ modeSwitch, onDaily }: { modeSwitch: ReactNode; onDaily: () => void }) {
+function FreeLink({ onDaily }: { onDaily: () => void }) {
   const [puzzle, setPuzzle] = useState(savedFreePuzzle);
   const start = (p: BoardPuzzle) => {
     deviceStore.set(FREE_PUZZLE_KEY, JSON.stringify(p));
@@ -141,24 +156,22 @@ function FreeLink({ modeSwitch, onDaily }: { modeSwitch: ReactNode; onDaily: () 
   // Nothing to fetch before a pair is picked: pulling re-reads the saved pair.
   const pull = usePull(() => setPuzzle(savedFreePuzzle()));
   return puzzle ? (
-    <Game key={storageKey(puzzle)} puzzle={puzzle} modeSwitch={modeSwitch} onNewGame={newGame} onDaily={onDaily} />
+    <Game key={storageKey(puzzle)} puzzle={puzzle} onNewGame={newGame} onDaily={onDaily} />
   ) : (
     <>
-      {modeSwitch}
       <FreePlayPicker onStart={start} refreshControl={pull} />
+      <PickerHelp />
     </>
   );
 }
 
 function Game({
   puzzle,
-  modeSwitch,
   onNewGame,
   onDaily,
   onRefetch,
 }: {
   puzzle: BoardPuzzle;
-  modeSwitch: ReactNode;
   onNewGame?: () => void;
   onDaily?: () => void;
   /** Daily: fetch today's puzzle again. */
@@ -171,21 +184,21 @@ function Game({
     onRefetch?.();
     return g.refresh();
   });
-  const [help, setHelp] = useState(false);
+  const help = use(HelpContext);
   // A game already under way (back from another tab, or the now-playing
   // bar) skips the start card; a finished one shows its result.
   const [playing, setPlaying] = useState(() => g.game.moveCount > 0 || g.game.path.length > 1 || g.game.hintCodes.length > 0);
 
   let body: ReactNode;
   if (g.game.done)
-    body = <ResultCard g={g} puzzle={puzzle} modeSwitch={modeSwitch} onNewGame={onNewGame} onDaily={onDaily} pull={pull} />;
+    body = <ResultCard g={g} puzzle={puzzle} onNewGame={onNewGame} onDaily={onDaily} pull={pull} />;
   else if (!playing)
     body = (
       <StartCard
         puzzle={puzzle}
-        modeSwitch={modeSwitch}
+       
         onPlay={() => setPlaying(true)}
-        onHelp={() => setHelp(true)}
+        onHelp={help.show}
         onNewGame={onNewGame}
         pull={pull}
       />
@@ -195,7 +208,7 @@ function Game({
     // own carries the pull. Its rows still swipe sideways.
     body = (
       <PullScroll pull={pull}>
-        <Board g={g} puzzle={puzzle} onHelp={() => setHelp(true)} />
+        <Board g={g} puzzle={puzzle} />
       </PullScroll>
     );
   else if (g.boardError)
@@ -216,7 +229,7 @@ function Game({
   return (
     <View style={styles.fill}>
       {body}
-      <HelpSheet open={help} onClose={() => setHelp(false)} puzzle={puzzle} />
+      <HelpSheet open={help.open} onClose={help.hide} puzzle={puzzle} />
     </View>
   );
 }
@@ -271,14 +284,12 @@ const shortDate = (key: string) => {
 
 function StartCard({
   puzzle,
-  modeSwitch,
   onPlay,
   onHelp,
   onNewGame,
   pull,
 }: {
   puzzle: BoardPuzzle;
-  modeSwitch: ReactNode;
   onPlay: () => void;
   onHelp: () => void;
   onNewGame?: () => void;
@@ -287,7 +298,6 @@ function StartCard({
   const c = useTheme();
   return (
     <View style={styles.fill}>
-      {modeSwitch}
       <ScrollView contentContainerStyle={styles.startBody} contentInsetAdjustmentBehavior="never" refreshControl={pull}>
         <Text variant="kicker">
           {puzzle.free ? 'Free play' : `Link #${puzzle.number} · ${shortDate(puzzle.date)}`}
@@ -341,14 +351,12 @@ function EndPoint({ label, item }: { label: string; item: ItemCard }) {
 function ResultCard({
   g,
   puzzle,
-  modeSwitch,
   onNewGame,
   onDaily,
   pull,
 }: {
   g: LinkGame;
   puzzle: BoardPuzzle;
-  modeSwitch: ReactNode;
   onNewGame?: () => void;
   onDaily?: () => void;
   pull: Pull;
@@ -358,7 +366,6 @@ function ResultCard({
   const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
   return (
     <View style={styles.fill} testID="link-result" accessibilityLabel="Link result">
-      {modeSwitch}
       <ScrollView contentContainerStyle={styles.resultBody} contentInsetAdjustmentBehavior="never" refreshControl={pull}>
         <Text variant="kicker">{puzzle.free ? 'Link · Free play' : `Daily Link #${puzzle.number} · ${puzzle.date}`}</Text>
         <Text style={{ fontFamily: Fonts.heavy, fontSize: 30, lineHeight: 34, color: c.ink }} accessibilityRole="header">
@@ -467,8 +474,8 @@ const styles = StyleSheet.create({
   grow: { flexGrow: 1 },
   hidden: { display: 'none' },
   center: { alignItems: 'center', justifyContent: 'center', padding: Spacing.four },
-  modeBar: { paddingHorizontal: Spacing.four, paddingTop: Spacing.three },
-  column: { width: '100%', maxWidth: MaxContentWidth, alignSelf: 'center' },
+  // Native headers pad their trailing items; the web test harness's doesn't.
+  headerRight: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, marginRight: Platform.OS === 'web' ? Spacing.three : 0 },
   startBody: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: Spacing.five, paddingVertical: Spacing.four, gap: Spacing.five },
   resultBody: { padding: Spacing.five, gap: Spacing.four },
   dash: { flex: 1, borderLeftWidth: 2, borderStyle: 'dashed' },
