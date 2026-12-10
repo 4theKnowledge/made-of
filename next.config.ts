@@ -58,7 +58,13 @@ const nextConfig: NextConfig = {
   poweredByHeader: false,
   // typedRoutes stayed experimental in Next 15 and makes dynamic `/[slug]`
   // links painful; the extra safety isn't worth it at this phase.
-  experimental: {},
+  experimental: {
+    // The rewrite proxy to apps/server (SERVER_ORIGIN, below) cuts requests
+    // off at 30 s by default. The daily schedule extend (cron and admin
+    // regenerate) can wait minutes on a difficulty measurement, so allow
+    // what the cron allows (--max-time 300; T-0568).
+    proxyTimeout: 300_000,
+  },
   // PostHog uses a reverse-proxy under /ingest so ad-blockers don't swallow
   // analytics and the host isn't baked into the client bundle.
   skipTrailingSlashRedirect: true,

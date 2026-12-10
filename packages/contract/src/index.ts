@@ -1,9 +1,11 @@
 /**
  * The API contract (T-0498): zod schemas for every player-facing route,
  * shared by the server's contract tests and the clients (T-0538).
- * Per-area modules are also importable as `@made-of/contract/<area>`.
+ * Per-area modules are also importable as `@made-of/contract/<area>`; the
+ * typed client is `@made-of/contract/client` (T-0568).
  */
 export * from "./account";
+export * from "./client";
 export * from "./combine";
 export * from "./combine-runs";
 export * from "./common";

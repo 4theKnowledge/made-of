@@ -11,7 +11,7 @@ COPY package.json package-lock.json* .npmrc* ./
 # Workspace packages (T-0538): npm ci needs their package.json files.
 COPY packages ./packages
 # apps/server is a workspace too (T-0540); only its manifest is needed here.
-# This image doesn't run it: it gets its own build in Phase 2d.
+# This image doesn't run it: its own image is apps/server/Dockerfile (2d).
 COPY apps/server/package.json ./apps/server/package.json
 # Named cache mount: Railway rejects BuildKit cache mounts without an id so it
 # can scope the cache per-service. The literal value here is given to us by
@@ -38,6 +38,12 @@ ARG NEXT_PUBLIC_SITE_URL
 ENV NEXT_PUBLIC_POSTHOG_KEY=${NEXT_PUBLIC_POSTHOG_KEY} \
     NEXT_PUBLIC_POSTHOG_HOST=${NEXT_PUBLIC_POSTHOG_HOST} \
     NEXT_PUBLIC_SITE_URL=${NEXT_PUBLIC_SITE_URL}
+# apps/server's private origin (Phase 2d, T-0568). next.config.ts fixes its
+# proxy rewrites at build time, so it must be a build arg; the runtime also
+# reads it (src/instrumentation-node.ts) from the service variable. Unset or
+# empty, Next serves every route itself, as before.
+ARG SERVER_ORIGIN
+ENV SERVER_ORIGIN=${SERVER_ORIGIN}
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
 RUN npm run build \

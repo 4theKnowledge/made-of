@@ -17,6 +17,7 @@
 import { randomBytes } from "node:crypto";
 import { expect } from "vitest";
 import type { z } from "zod";
+import type { ApiAuth } from "@made-of/contract/client";
 import { routes } from "@made-of/contract/routes";
 
 export const BASE_URL = (process.env.CONTRACT_BASE_URL ?? "http://localhost:3000").replace(/\/$/, "");
@@ -82,6 +83,24 @@ export class Client {
 
   post(path: string, body?: unknown, headers?: Record<string, string>) {
     return this.req("POST", path, { body: body ?? {}, headers });
+  }
+
+  /**
+   * This client as the typed apiClient's auth (T-0568): its own IP and
+   * cookies on every request, and Set-Cookie kept from every response.
+   */
+  apiAuth(): ApiAuth {
+    return {
+      headers: () => ({
+        "cf-connecting-ip": this.ip,
+        ...(this.cookies.size ? { cookie: [...this.cookies].map(([k, v]) => `${k}=${v}`).join("; ") } : {}),
+      }),
+      fetch: async (url, init) => {
+        const res = await fetch(url, { ...init, redirect: "manual" });
+        this.keepCookies(res);
+        return res;
+      },
+    };
   }
 
   private keepCookies(res: Response) {

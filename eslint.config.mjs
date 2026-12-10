@@ -11,6 +11,31 @@ const NODE_BUILTINS = [
 
 const CORE_FENCE =
   "packages/core is shared by the server, the web and the native app: keep it pure (T-0539). Put platform needs behind an interface the caller passes in.";
+const CONTRACT_FENCE =
+  "packages/contract is shared by the server, the web and the native app (its apiClient runs on all three): keep it platform-neutral (T-0568). Put platform needs (cookies, storage) behind ApiAuth.";
+
+/** The shared packages' fence: no Next, no DOM, no Node, no app code. */
+const packageFence = (message) => ({
+  "no-restricted-imports": [
+    "error",
+    {
+      paths: NODE_BUILTINS.map((name) => ({ name, message })),
+      patterns: [
+        { group: ["next", "next/*"], message },
+        { group: ["react-dom", "react-dom/*"], message },
+        { group: ["@/*"], message },
+        { group: ["node:*"], message },
+        { regex: "^(\\.\\./){3,}", message },
+      ],
+    },
+  ],
+  "no-restricted-globals": [
+    "error",
+    ...["window", "document", "navigator", "localStorage", "sessionStorage", "Buffer", "process"].map(
+      (name) => ({ name, message }),
+    ),
+  ],
+});
 
 export default [
   ...compat.extends("next/core-web-vitals", "next/typescript"),
@@ -39,26 +64,11 @@ export default [
   // Next, no DOM, no Node, no app code (`@/…` is the Next app's src/).
   {
     files: ["packages/core/**/*.ts"],
-    rules: {
-      "no-restricted-imports": [
-        "error",
-        {
-          paths: NODE_BUILTINS.map((name) => ({ name, message: CORE_FENCE })),
-          patterns: [
-            { group: ["next", "next/*"], message: CORE_FENCE },
-            { group: ["react-dom", "react-dom/*"], message: CORE_FENCE },
-            { group: ["@/*"], message: CORE_FENCE },
-            { group: ["node:*"], message: CORE_FENCE },
-            { regex: "^(\\.\\./){3,}", message: CORE_FENCE },
-          ],
-        },
-      ],
-      "no-restricted-globals": [
-        "error",
-        ...["window", "document", "navigator", "localStorage", "sessionStorage", "Buffer", "process"].map(
-          (name) => ({ name, message: CORE_FENCE }),
-        ),
-      ],
-    },
+    rules: packageFence(CORE_FENCE),
+  },
+  // Same fence for the contract and its typed client (T-0568).
+  {
+    files: ["packages/contract/**/*.ts"],
+    rules: packageFence(CONTRACT_FENCE),
   },
 ];
