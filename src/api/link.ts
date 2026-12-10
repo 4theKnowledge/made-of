@@ -463,9 +463,11 @@ export function linkDaysHandler(req: Request): Promise<Response> {
  *
  * The signed-in player's place among the day's ranked solves, in the
  * leaderboard's order, and how many there are (not capped at the board's
- * 100). Like the board, only signed-in accounts count, so a guest's silent
- * anonymous account gets null too (T-0584). Null signed out, or when the
- * player has no ranked solve that day.
+ * 100). The field is the board's players (signed-in accounts) plus the
+ * asking player: a guest's silent anonymous account is ranked privately
+ * against the public board, never on it (T-0577, runbook 5a), so other
+ * anonymous players never count. Null signed out, or when the player has
+ * no ranked solve that day.
  */
 export function linkRankHandler(req: Request): Promise<Response> {
   return limited(req, limiters.search, async () => {
@@ -488,7 +490,9 @@ export function linkRankHandler(req: Request): Promise<Response> {
           FROM progress p
           INNER JOIN "user" u ON u.id = p.user_id
           WHERE ${rankedSolves(day)}
-            AND NOT u.is_anonymous -- the board's players only (T-0577, T-0584)
+            -- the board's players, plus the asking player even when
+            -- anonymous (ranked privately, T-0577)
+            AND (NOT u.is_anonymous OR p.user_id = ${uid})
         ) p
       ) ranked
       WHERE ranked.user_id = ${uid}

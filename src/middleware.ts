@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { SHARE_PATH, hasShareResult, pickShareParams } from "@made-of/core/combine/share-card";
 import {
   isCrossOriginWrite,
+  isFullSession,
   isStealthPublic,
   originLockRejection,
   stealthModeOn,
@@ -14,7 +15,7 @@ import {
  * check, stealth allowlist) live in src/lib/request-rules.ts, shared with
  * apps/server (T-0540), so both entry points enforce the same thing.
  */
-export function middleware(req: NextRequest) {
+export function middleware(req: NextRequest): NextResponse | Promise<NextResponse> {
   const { pathname } = req.nextUrl;
 
   // Origin lock first, so a request that skipped Cloudflare learns nothing,
@@ -36,20 +37,21 @@ export function middleware(req: NextRequest) {
     return NextResponse.redirect(url, 308);
   }
 
-  // Stealth gate: when STEALTH_MODE=1, require a session cookie for every
-  // route except the sign-in flow and a short allowlist. We only check the
-  // cookie's presence here (middleware runs on the Edge, no DB); the real
-  // session is still validated server-side by getSession() wherever it
-  // matters. Flip STEALTH_MODE off to open the site publicly.
+  // Stealth gate: when STEALTH_MODE=1, every route except the sign-in flow
+  // and a short allowlist needs a full session. No cookie: straight to
+  // sign-in. A cookie: asked of Better Auth's get-session (no DB on the
+  // Edge), and only a real, non-anonymous account counts (T-0577), since
+  // anyone can make an anonymous one. Flip STEALTH_MODE off to open the site.
   if (stealthModeOn() && !isStealthPublic(pathname)) {
-    const hasSession = getSessionCookie(req, { cookiePrefix: "madeof" });
-    if (!hasSession) {
+    const toSignIn = () => {
       const target = new URL(stealthSignInTarget(pathname, req.nextUrl.search), req.nextUrl);
       const url = req.nextUrl.clone();
       url.pathname = target.pathname;
       url.search = target.search;
       return NextResponse.redirect(url);
-    }
+    };
+    if (!getSessionCookie(req, { cookiePrefix: "madeof" })) return toSignIn();
+    return fetchSession(req).then((session) => (isFullSession(session) ? NextResponse.next() : toSignIn()));
   }
 
   return NextResponse.next();
@@ -60,3 +62,25 @@ export const config = {
   // network without the Cloudflare header.
   matcher: ["/((?!_next/static|_next/image|favicon.ico|api/health).*)"],
 };
+
+/**
+ * The visitor's session from Better Auth's get-session, asked in-house:
+ * apps/server when Next proxies auth to it, else this Next server. The
+ * cookie, origin-lock header and client IP go along so the origin lock and
+ * rate limits see the visitor. Any failure counts as no session (fails
+ * closed). Only runs in stealth mode, for requests carrying a session cookie.
+ */
+async function fetchSession(req: NextRequest): Promise<unknown> {
+  const base = (process.env.SERVER_ORIGIN ?? `http://127.0.0.1:${process.env.PORT ?? 3000}`).replace(/\/$/, "");
+  const headers = new Headers({ accept: "application/json" });
+  for (const h of ["cookie", "x-origin-lock", "cf-connecting-ip"]) {
+    const v = req.headers.get(h);
+    if (v) headers.set(h, v);
+  }
+  try {
+    const res = await fetch(`${base}/api/auth/get-session`, { headers, cache: "no-store" });
+    return res.ok ? await res.json() : null;
+  } catch {
+    return null;
+  }
+}

@@ -1,7 +1,11 @@
 /** CSRF Origin check for state-changing API calls (security audit L3). */
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
-import { NextRequest } from "next/server";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { NextRequest, type NextResponse } from "next/server";
 import { middleware } from "./middleware";
+
+/** middleware, for the paths that answer synchronously: only the stealth
+ *  gate with a session cookie returns a promise (it asks get-session). */
+const mw = (r: NextRequest) => middleware(r) as NextResponse;
 
 function req(method: string, path: string, origin?: string) {
   const headers: Record<string, string> = { host: "madeof.test" };
@@ -11,36 +15,36 @@ function req(method: string, path: string, origin?: string) {
 
 describe("middleware CSRF origin check", () => {
   it("rejects a cross-origin POST to /api", () => {
-    const res = middleware(req("POST", "/api/feedback", "https://evil.example"));
+    const res = mw(req("POST", "/api/feedback", "https://evil.example"));
     expect(res.status).toBe(403);
   });
 
   it("rejects an opaque (null) Origin", () => {
-    const res = middleware(req("POST", "/api/feedback", "null"));
+    const res = mw(req("POST", "/api/feedback", "null"));
     expect(res.status).toBe(403);
   });
 
   it("allows a same-origin POST", () => {
-    const res = middleware(req("POST", "/api/feedback", "https://madeof.test"));
+    const res = mw(req("POST", "/api/feedback", "https://madeof.test"));
     expect(res.status).not.toBe(403);
   });
 
   it("allows a POST with no Origin (server-to-server)", () => {
-    const res = middleware(req("POST", "/api/feedback"));
+    const res = mw(req("POST", "/api/feedback"));
     expect(res.status).not.toBe(403);
   });
 
   it("ignores cross-origin GETs and Better Auth routes", () => {
-    expect(middleware(req("GET", "/api/search", "https://evil.example")).status).not.toBe(403);
+    expect(mw(req("GET", "/api/search", "https://evil.example")).status).not.toBe(403);
     expect(
-      middleware(req("POST", "/api/auth/sign-in/magic-link", "https://evil.example")).status,
+      mw(req("POST", "/api/auth/sign-in/magic-link", "https://evil.example")).status,
     ).not.toBe(403);
   });
 });
 
 describe("middleware share links (T-0448)", () => {
   const get = (path: string) =>
-    middleware(new NextRequest(`https://madeof.test${path}`, { headers: { host: "madeof.test" } }));
+    mw(new NextRequest(`https://madeof.test${path}`, { headers: { host: "madeof.test" } }));
 
   it("redirects old /combine share links to the share page", () => {
     const res = get("/combine?d=2026-12-09&s=10&m=3&t=14&utm_source=x");
@@ -80,12 +84,54 @@ describe("middleware share links (T-0448)", () => {
     it("does not let a lookalike path through", () => {
       expect(get("/combine/sx").headers.get("location")).toContain("/sign-in");
     });
+
+    // T-0577: a cookie isn't enough. Better Auth's get-session decides, and
+    // only a full account counts: anyone can make an anonymous one.
+    describe("with a session cookie", () => {
+      const withCookie = (path: string) =>
+        mw(
+          new NextRequest(`https://madeof.test${path}`, {
+            headers: { host: "madeof.test", cookie: "madeof.session_token=tok", "cf-connecting-ip": "10.2.0.1" },
+          }),
+        );
+      const answer = (body: unknown, status = 200) =>
+        vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response(JSON.stringify(body), { status }));
+      afterEach(() => vi.restoreAllMocks());
+
+      it("lets a full account through, asking get-session with the visitor's cookie", async () => {
+        const f = answer({ session: { id: "s" }, user: { id: "u", isAnonymous: false } });
+        const res = await withCookie("/combine");
+        expect(res.headers.get("location")).toBeNull();
+        const [url, init] = f.mock.calls[0];
+        expect(String(url)).toMatch(/\/api\/auth\/get-session$/);
+        const h = new Headers((init as RequestInit).headers);
+        expect(h.get("cookie")).toBe("madeof.session_token=tok");
+        expect(h.get("cf-connecting-ip")).toBe("10.2.0.1");
+      });
+
+      it("sends an anonymous account, a dead session, or a failed lookup to sign-in", async () => {
+        answer({ session: { id: "s" }, user: { id: "u", isAnonymous: true } });
+        expect((await withCookie("/combine")).headers.get("location")).toContain("/sign-in");
+        answer(null);
+        expect((await withCookie("/link")).headers.get("location")).toContain("/sign-in");
+        answer({}, 500);
+        expect((await withCookie("/link")).headers.get("location")).toContain("/sign-in");
+        vi.spyOn(globalThis, "fetch").mockRejectedValue(new Error("down"));
+        expect((await withCookie("/link")).headers.get("location")).toContain("/sign-in");
+      });
+
+      it("never asks for the allowlist", async () => {
+        const f = answer(null);
+        expect((await withCookie("/sign-in")).headers.get("location")).toBeNull();
+        expect(f).not.toHaveBeenCalled();
+      });
+    });
   });
 });
 
 describe("middleware Link share links (T-0474)", () => {
   const get = (path: string) =>
-    middleware(new NextRequest(`https://madeof.test${path}`, { headers: { host: "madeof.test" } }));
+    mw(new NextRequest(`https://madeof.test${path}`, { headers: { host: "madeof.test" } }));
   const prev = process.env.STEALTH_MODE;
   beforeEach(() => {
     process.env.STEALTH_MODE = "1";
@@ -124,7 +170,7 @@ describe("middleware origin lock (T-0530)", () => {
   });
 
   const get = (path: string, lock?: string) =>
-    middleware(
+    mw(
       new NextRequest(`https://madeof.test${path}`, {
         headers: { host: "madeof.test", ...(lock ? { "x-origin-lock": lock } : {}) },
       }),

@@ -15,6 +15,7 @@ import { haptic } from '@/lib/haptics';
 import { clearNowPlaying } from '@/lib/now-playing';
 import { useSession } from '@/lib/session';
 import { openSignIn } from '@/lib/sign-in';
+import { rankRowText, wantsRank, type RankState } from '../../../../../packages/core/src/link/rank-row';
 import { useFetch } from '@/lib/use-fetch';
 
 import { linkApi, type BoardPuzzle, type ItemCard } from './api';
@@ -438,12 +439,13 @@ function ResultCard({
       </ScrollView>
       <BottomArea>
         <View style={{ flexDirection: 'row', gap: Spacing.two }}>
-          {!gaveUp ? <Button label="Share" primary size="lg" onPress={() => void g.share()} style={{ flex: 1 }} /> : null}
+          {!gaveUp ? <Button label="Share" primary size={puzzle.free ? 'lg' : 'md'} onPress={() => void g.share()} style={{ flex: 1 }} /> : null}
           {puzzle.free ? (
             <Button label="New game" primary={gaveUp} size="lg" onPress={onNewGame} style={{ flex: 1 }} />
           ) : (
-            // The longer label gets the wider half, so it fits a 375pt phone.
-            <Button label="Play Combine’s daily" primary={gaveUp} size="lg" onPress={playCombineDaily} style={{ flex: gaveUp ? 1 : 1.7 }} />
+            // Beside Share, the longer label takes the wider part at the
+            // web's button size, so it fits a 375pt phone.
+            <Button label="Play Combine’s daily" primary={gaveUp} size={gaveUp ? 'lg' : 'md'} onPress={playCombineDaily} style={{ flex: gaveUp ? 1 : 1.7 }} />
           )}
         </View>
         {puzzle.free && onDaily ? (
@@ -471,8 +473,10 @@ const openLinkBoard = () => router.navigate({ pathname: '/leaderboard', params: 
  * signed-in account, not just the board's top 100), "… ranking" while that
  * loads, and "Saved · on today’s leaderboard" if the rank can't be had
  * (C10). A result saved with moves the server didn't tally is "unranked:
- * played signed out". A guest, silent anonymous account or not, gets the
- * web's sign-in prompt, which opens the sign-in sheet (T-0577). App only:
+ * played signed out". A guest on a silent anonymous account sees its
+ * private rank, "#N of M today · sign in to appear on the board"; with no
+ * account at all, the web's sign-in prompt. Both open the sign-in sheet
+ * (T-0577). App only:
  * a result that couldn't be saved says so, and tapping sends it again.
  */
 function RankRow({
@@ -491,13 +495,15 @@ function RankRow({
 }) {
   const c = useTheme();
   const session = useSession();
-  const guest = finish === 'guest' || (session.status === 'ready' && !session.user);
-  const [rank, setRank] = useState<{ position: number; total: number } | null | 'loading' | 'none'>(null);
-  const wantRank = !guest && finish === 'saved' && ranked && !!day;
+  // A guest playing on a silent anonymous account (T-0577) is ranked
+  // privately against the public board; no account at all is a 401 on
+  // finish ('guest'). The words live in packages/core/src/link/rank-row.ts.
+  const anonymous = session.status === 'ready' && !session.user;
+  const [rank, setRank] = useState<RankState>(null);
+  const wantRank = wantsRank({ finish, ranked }) && !!day;
   useEffect(() => {
     if (!wantRank) return;
     let live = true;
-    setRank((r) => (r && typeof r === 'object' ? r : 'loading'));
     api.linkRank(day).then(
       (r) => live && setRank(r ?? 'none'),
       () => live && setRank((r) => (r && typeof r === 'object' ? r : 'none')),
@@ -506,33 +512,23 @@ function RankRow({
       live = false;
     };
   }, [wantRank, day, saved]);
-  const [pos, label] = guest
-    ? ['Sign in', 'to save it and rank from tomorrow']
-    : finish === 'saved'
-      ? !ranked
-        ? ['—', 'unranked: played signed out']
-        : rank && typeof rank === 'object'
-          ? [`#${rank.position}`, `of ${rank.total} today`]
-          : rank === 'none'
-            ? ['Saved', 'on today’s leaderboard']
-            : ['…', 'ranking']
-      : finish === 'failed'
-        ? ['—', 'couldn’t save the result · try again']
-        : ['…', 'saving result'];
-  const onPress = guest
-    ? () => openSignIn('Sign in to save today’s result and rank on the leaderboard from tomorrow.')
-    : finish === 'failed'
-      ? onRetry
+  const { pos, label, tap } = rankRowText({ finish, anonymous, ranked, rank });
+  const onPress =
+    tap === 'sign-in'
+      ? () => openSignIn('Sign in to save today’s result and rank on the leaderboard.')
+      : tap === 'retry'
+        ? onRetry
+        : tap === 'board'
+          ? openLinkBoard
+          : undefined;
+  const a11y =
+    tap === 'sign-in'
+      ? `${pos} ${label}. Sign in`
       : finish === 'saved'
-        ? openLinkBoard
-        : undefined;
-  const a11y = guest
-    ? 'Sign in to save it and rank from tomorrow'
-    : finish === 'saved'
-      ? `${pos === '…' ? 'Ranking' : `${pos} ${label}`}. Open today's Link leaderboard`
-      : finish === 'failed'
-        ? 'Couldn’t save the result. Try again'
-        : 'Saving result';
+        ? `${pos === '…' ? 'Ranking' : `${pos} ${label}`}. Open today's Link leaderboard`
+        : finish === 'failed'
+          ? 'Couldn’t save the result. Try again'
+          : 'Saving result';
   return (
     <Pressable
       onPress={onPress}
@@ -542,7 +538,7 @@ function RankRow({
       style={({ pressed }) => [styles.rank, { borderColor: c.ink, backgroundColor: pressed && onPress ? c.soft : c.surface }]}>
       {/* A word ("Sign in", "Saved") sets smaller than a rank, so its line fits a phone. */}
       <Text style={[styles.rankPos, /^[#…—]/.test(pos) ? null : styles.rankWord, { color: c.ink }]}>{pos}</Text>
-      <Text numberOfLines={1} style={[styles.rankLabel, { color: c.muted }]}>
+      <Text numberOfLines={2} style={[styles.rankLabel, { color: c.muted }]}>
         {label}
       </Text>
       {onPress ? <Text style={[styles.rankChev, { color: c.muted }]}>›</Text> : null}

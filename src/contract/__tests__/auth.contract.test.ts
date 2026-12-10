@@ -314,6 +314,38 @@ describe("anonymous accounts, flag on", () => {
     const link = await guest().get("/api/link/daily/leaderboard", { day });
     expect(link.text).not.toContain(handle);
   });
+
+  // 5a: anonymous players play and see their rank privately, against the
+  // public board (themselves added), never on it.
+  it.runIf(!!DEV_KEY)("an anonymous player's Link rank counts the public board plus themselves", async () => {
+    if (!flagOn) return;
+    const db = getDb();
+    // A day nobody else plays: a random one in 1950–1999.
+    const r = randomBytes(3);
+    const day = `${1950 + (r[0] % 50)}-${String(1 + (r[1] % 12)).padStart(2, "0")}-${String(1 + (r[2] % 28)).padStart(2, "0")}`;
+    const solve = (userId: string, moves: number) => ({
+      id: `link:${userId}:${day}`,
+      userId,
+      kind: "link",
+      ref: day,
+      result: { day, moves, par: 1, hints: 0, gaveUp: false, ranked: true, durationMs: 1000 },
+    });
+    const pub = await user("rank-public");
+    const [pubRow] = await db.select({ id: schema.authUser.id }).from(schema.authUser).where(eq(schema.authUser.email, pub.email!));
+    const other = guest();
+    const otherAnon = await anonymousPlayer(other);
+    const c = guest();
+    const anon = await anonymousPlayer(c);
+    await db.insert(schema.progress).values([solve(pubRow.id, 1), solve(otherAnon, 2), solve(anon, 3)]);
+
+    const rank = await c.get("/api/link/daily/rank", { day });
+    // The public player ahead, the other anonymous player not counted at all.
+    expect(expectContract("GET /api/link/daily/rank", rank)).toEqual({ rank: { position: 2, total: 2 } });
+    // The public player's own rank doesn't count either anonymous player.
+    const pubRank = await pub.get("/api/link/daily/rank", { day });
+    expect(expectContract("GET /api/link/daily/rank", pubRank)).toEqual({ rank: { position: 1, total: 1 } });
+    await db.delete(schema.progress).where(eq(schema.progress.ref, day));
+  });
 });
 
 describe("anonymous accounts, flag off", () => {

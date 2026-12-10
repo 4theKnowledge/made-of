@@ -144,7 +144,17 @@ export function isStealthPublic(pathname: string): boolean {
   );
 }
 
-/** Stealth mode is on: every non-public route needs a session cookie. */
+/**
+ * Whether a get-session answer is a full account: a session whose user is
+ * not anonymous (T-0577). Stealth mode lets only these through, so an
+ * anonymous account (anyone can make one) never opens the site.
+ */
+export function isFullSession(session: unknown): boolean {
+  const user = (session as { user?: { isAnonymous?: boolean | null } } | null)?.user;
+  return !!user && !user.isAnonymous;
+}
+
+/** Stealth mode is on: every non-public route needs a full session. */
 export function stealthModeOn(): boolean {
   return process.env.STEALTH_MODE === "1";
 }

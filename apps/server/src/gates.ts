@@ -7,8 +7,10 @@
 
 import type { MiddlewareHandler } from "hono";
 import { getSessionCookie } from "better-auth/cookies";
+import { getAuth } from "@/lib/auth";
 import {
   isCrossOriginWrite,
+  isFullSession,
   isStealthPublic,
   originLockRejection,
   stealthModeOn,
@@ -33,7 +35,14 @@ export const gates: MiddlewareHandler = async (c, next) => {
   }
 
   if (stealthModeOn() && !isStealthPublic(pathname)) {
-    if (!getSessionCookie(headers, { cookiePrefix: "madeof" })) {
+    // Only a full, non-anonymous session counts (T-0577): anyone can make
+    // an anonymous account, so it must not open the site.
+    const session = getSessionCookie(headers, { cookiePrefix: "madeof" })
+      ? await getAuth()
+          .api.getSession({ headers })
+          .catch(() => null)
+      : null;
+    if (!isFullSession(session)) {
       // Relative Location: when Next proxies to us its middleware has
       // already run this same gate, so this only fires on direct hits, and
       // the browser resolves it against whichever host it asked.

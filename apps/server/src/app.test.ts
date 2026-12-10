@@ -7,7 +7,7 @@
 
 import { createServer, type Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, afterEach, beforeAll, describe, expect, it } from "vitest";
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { setLiveSnapshotForTesting, type LiveSnapshot } from "@/graph/live";
 import { searchLive } from "@/graph/search";
 import { resetAllLimiters } from "@/api/rate-limit";
@@ -15,6 +15,19 @@ import { createApp } from "./app";
 import { buildFixture } from "./fixture";
 import { FORWARDED_HEADER } from "./forward";
 import { PROXIED_SOURCES } from "./proxied";
+
+/** Better Auth's session lookup, by session token: "full" is a real account,
+ *  "anon" an anonymous one (T-0577), anything else no session. */
+vi.mock("@/lib/auth", async (importOriginal) => {
+  const real = await importOriginal<typeof import("@/lib/auth")>();
+  const getSession = async ({ headers }: { headers: Headers }) => {
+    const token = /madeof\.session_token=([^;]+)/.exec(headers.get("cookie") ?? "")?.[1];
+    if (token === "full") return { session: { id: "s1" }, user: { id: "u1", isAnonymous: false } };
+    if (token === "anon") return { session: { id: "s2" }, user: { id: "u2", isAnonymous: true } };
+    return null;
+  };
+  return { ...real, getAuth: () => ({ api: { getSession } }) };
+});
 
 let live: LiveSnapshot;
 let ipCounter = 0;
@@ -171,13 +184,19 @@ describe("gates (parity with src/middleware.ts)", () => {
     expect((await post()).status).toBe(404);
   });
 
-  it("stealth mode: no session cookie, no API; the allowlist stays open", async () => {
+  it("stealth mode: only a full session opens the API; the allowlist stays open", async () => {
     await withEnv({ STEALTH_MODE: "1" }, async () => {
       const res = await get("/api/search?q=water");
       expect(res.status).toBe(307);
       expect(res.headers.get("location")).toBe("/sign-in");
-      const signedIn = await get("/api/search?q=water", { cookie: "madeof.session_token=abc" });
+      const signedIn = await get("/api/search?q=water", { cookie: "madeof.session_token=full" });
       expect(signedIn.status).toBe(200);
+      // A cookie alone isn't enough: a forged token, or an anonymous
+      // account (anyone can make one, T-0577), still goes to sign-in.
+      for (const token of ["forged", "anon"]) {
+        const r = await get("/api/search?q=water", { cookie: `madeof.session_token=${token}` });
+        expect(r.status, token).toBe(307);
+      }
       expect((await get("/api/health")).status).toBe(200);
     });
   });
