@@ -42,7 +42,7 @@ export async function GET() {
   const items = [...live.snapshot.nodes.values()]
     .filter((n) => !n.isCanary)
     .sort((a, b) => a.name.localeCompare(b.name))
-    .map((n) => `- [${n.name}](${BASE_URL}/i/${n.id})`)
+    .map((n) => `- [${n.name}](${BASE_URL}/i/${n.slug})`)
     .join("\n");
 
   const body = header + items + "\n";
