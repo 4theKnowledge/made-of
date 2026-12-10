@@ -48,7 +48,7 @@ export default function TermsPage() {
           <h3>Accounts</h3>
           <ul className="dots">
             <li>
-              <b>Sign-in is by email link.</b> We send a one-time link to your
+              <b>Sign-in is by email code.</b> We send a one-time code to your
               email. We don&rsquo;t store a password.
             </li>
             <li>
@@ -119,7 +119,7 @@ export default function TermsPage() {
             will land here before paid plans open.
           </p>
           <p className="small" style={{ color: "var(--muted)" }}>
-            Last updated: 2026-12-10.
+            Last updated: 2026-12-11.
           </p>
         </section>
       </div>

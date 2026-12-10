@@ -53,10 +53,21 @@ export default function PrivacyPage() {
         </section>
 
         <section className="feat">
+          <h3>When you play without signing in</h3>
+          <p>
+            When you first play, we create an anonymous account so your runs
+            and collection are saved on this device. It holds no email or name
+            and never appears on leaderboards. If you sign in, its progress
+            moves to your account and the anonymous account is deleted.
+            &ldquo;Reset everything&rdquo; deletes it at any time.
+          </p>
+        </section>
+
+        <section className="feat">
           <h3>What we store when you have an account</h3>
           <ul className="dots">
             <li>
-              <b>Email address,</b> so we can send you sign-in links.
+              <b>Email address,</b> so we can send you sign-in codes.
             </li>
             <li>
               <b>Sign-in sessions,</b> which are rotating tokens stored in a
@@ -126,7 +137,7 @@ export default function PrivacyPage() {
             within 30 days.
           </p>
           <p className="small" style={{ color: "var(--muted)" }}>
-            Last updated: 2026-12-10.
+            Last updated: 2026-12-11.
           </p>
         </section>
       </div>
