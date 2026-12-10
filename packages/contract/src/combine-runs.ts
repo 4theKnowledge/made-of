@@ -131,7 +131,18 @@ export const MoveItem = z.strictObject({
 /** The client view a thin client (the native app, D14) draws: the run
  *  state minus rng, seed, the undo snapshot and dealer bookkeeping, plus
  *  `canUndo`. Loose past what the board reads, like `RunState`. */
+/** The open picker, cut down to what it shows (T-0557): an output only once known, ingredients only for the "which recipe" picker. */
+const ThinChoosing = z.strictObject({
+  kind: z.enum(["outputs", "ingredients"]),
+  cancellable: z.boolean(),
+  mult: z.number(),
+  cells: z.array(NonNegInt),
+  optionCells: z.array(z.array(NonNegInt)).optional(),
+  options: z.array(z.strictObject({ out: z.string().nullable(), all: z.array(z.string()) })),
+});
+
 export const ThinState = z.looseObject({
+  choosing: ThinChoosing.nullable().optional(),
   theme: z.string().min(1),
   mode: RunMode,
   board: z.array(Slot),

@@ -1,8 +1,8 @@
 import { NextResponse, type NextRequest } from "next/server";
 import { devHooksAllowed } from "@/lib/dev-gate";
 import { validateActionShape } from "@/combine/server-engine";
-import { affordances, catalog, collectionBook, itemDetail, itemIds } from "@/combine/thin-view";
-import { clientView, diffViews } from "@made-of/core/combine/move-view";
+import { affordances, catalog, collectionBook, itemDetail, itemIds, thinClientView } from "@/combine/thin-view";
+import { diffViews } from "@made-of/core/combine/move-view";
 import {
   TUTORIAL_LOG_MAX,
   TutorialLogError,
@@ -54,8 +54,8 @@ export async function POST(req: NextRequest) {
     throw err;
   }
   const bundle = tutorialBundle();
-  const prevView = clientView(r.prev);
-  const view = clientView(r.state);
+  const prevView = thinClientView(r.prev);
+  const view = thinClientView(r.state);
   const afford = affordances(bundle, r.state);
   const detail =
     typeof body.item === "string" ? itemDetail(bundle, r.state, body.item, NO_COLLECTION) : null;

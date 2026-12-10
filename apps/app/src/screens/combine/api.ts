@@ -44,16 +44,19 @@ export interface Mission {
   turns: number | null;
 }
 
+/** One picker option, as the server cuts it down (T-0557): the output
+ *  only once known, the ingredients only for the "which recipe" picker. */
 export interface ChoiceOption {
-  out: string;
+  out: string | null;
   all: string[];
 }
 
 export interface Choosing {
   options: ChoiceOption[];
   cells: number[];
-  cancellable?: boolean;
-  kind?: 'outputs' | 'ingredients';
+  cancellable: boolean;
+  kind: 'outputs' | 'ingredients';
+  mult: number;
   optionCells?: number[][];
 }
 

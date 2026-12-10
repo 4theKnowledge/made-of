@@ -25,12 +25,12 @@ import { HeaderRight, ModeTitle } from './header';
 import { FxPill, helperInstruction, HistoryRow, Progress } from './hud';
 import { HowToSheet } from './howto';
 import { Spot } from './spot';
-import { CoachCard, GestureHand, markTutorialSeen, TutorialNudge, useTutorialSeen } from './tutorial';
+import { CoachCard, GestureHand, markTutorialSeen, TutorialNudgeSheet, useTutorialSeen } from './tutorial';
 import { TileFace } from './tile';
 import { HoldRow, Tray } from './rack';
 import {
   CbButton,
-  ChoicePanel,
+  ChoiceSheet,
   DailyStartPanel,
   HelpersSheet,
   HistorySheet,
@@ -89,7 +89,7 @@ export function CombineScreen() {
   );
 }
 
-type SheetName = 'helpers' | 'mode' | 'more' | 'journey' | 'history' | 'howto' | 'result' | 'detail' | 'book';
+type SheetName = 'nudge' | 'choose' | 'helpers' | 'mode' | 'more' | 'journey' | 'history' | 'howto' | 'result' | 'detail' | 'book';
 
 /** Native sheets present one at a time: asking for the next while the last
  *  is still sliding away is silently ignored on iOS. That's how "End run"
@@ -126,7 +126,9 @@ function useSheets() {
   const close = (s: SheetName) => {
     if (current.current === s) set(null);
   };
-  return { sheet, open, close, closeAll: () => set(null) };
+  /** Nothing up and nothing on its way. */
+  const idle = () => !current.current && !pending.current;
+  return { sheet, open, close, idle, closeAll: () => set(null) };
 }
 
 /** Pull to refresh (T-0558) over a fixed-height screen: re-reads the
@@ -223,6 +225,24 @@ function Game({
     // A page sheet over a closing bottom sheet: wait like useSheets does.
     setTimeout(() => setFeedback(f), SHEET_GAP_MS);
   };
+
+  // The tutorial nudge, as a sheet (D21): a fresh or finished board, until
+  // seen, never over a lifted tile or another sheet.
+  const wantNudge =
+    !tut && seen === false && !!g.view && !(g.view.mode === 'daily' && !g.startedAt && !g.view.over) && (g.view.moves === 0 || g.view.over) && dragSource == null && !g.selected;
+  useEffect(() => {
+    if (wantNudge && sheets.idle()) sheets.open('nudge');
+    else if (!wantNudge && sheets.sheet === 'nudge') sheets.close('nudge');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [wantNudge, sheets.sheet]);
+
+  // A picker opens as a sheet while the run waits on a choice (D21).
+  const choosingKey = g.view?.choosing ? `${g.view.moves}:${g.view.choosing.kind}:${g.view.choosing.options.length}` : null;
+  useEffect(() => {
+    if (choosingKey) sheets.open('choose');
+    else sheets.close('choose');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [choosingKey]);
 
   // The result goes up once the run is banked (after any sheet that was open).
   const resultKey = g.result ? `${g.result.final.score}:${g.result.final.moves}` : null;
@@ -410,16 +430,6 @@ function Game({
           {() => (
             <View style={[styles.column, styles.game]}>
               {banner}
-              {!tut && seen === false && !waitingStart && (v.moves === 0 || v.over) ? (
-                <TutorialNudge
-                  colors={c}
-                  onTry={onTutorial}
-                  onDismiss={() => {
-                    markTutorialSeen(signedIn);
-                    dismissNudge();
-                  }}
-                />
-              ) : null}
               {coach}
               <Spot on={spot === 'chapter'} colors={c} radius={6}>
                 <Progress view={v} items={g.items} colors={c} onOpen={() => sheets.open('journey')} />
@@ -462,11 +472,6 @@ function Game({
                       if (id) openItem(id);
                     }}
                   />
-                ) : null}
-                {v.choosing ? (
-                  <View style={styles.overlay}>
-                    <ChoicePanel view={v} items={g.items} colors={c} onChoose={g.choose} onCancel={g.cancelChoice} />
-                  </View>
                 ) : null}
                 {waitingStart ? (
                   // The commitment gate covers the board, so the tray can't be peeked at first.
@@ -548,6 +553,39 @@ function Game({
         }}
       />
 
+      <TutorialNudgeSheet
+        open={sheets.sheet === 'nudge'}
+        colors={c}
+        onTry={() => {
+          sheets.close('nudge');
+          onTutorial();
+        }}
+        onDismiss={() => {
+          sheets.close('nudge');
+          markTutorialSeen(signedIn);
+          dismissNudge();
+        }}
+      />
+      <ChoiceSheet
+        open={sheets.sheet === 'choose'}
+        onClose={() => {
+          sheets.close('choose');
+          // The web's promote picker cancels; the others must be answered, so it comes back.
+          if (v.choosing?.cancellable) g.cancelChoice();
+          else if (v.choosing) sheets.open('choose');
+        }}
+        view={v}
+        items={g.items}
+        colors={c}
+        onChoose={(i) => {
+          sheets.close('choose');
+          g.choose(i);
+        }}
+        onCancel={() => {
+          sheets.close('choose');
+          g.cancelChoice();
+        }}
+      />
       <HelpersSheet
         open={sheets.sheet === 'helpers'}
         onClose={() => sheets.close('helpers')}

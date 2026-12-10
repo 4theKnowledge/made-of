@@ -9,13 +9,13 @@ import {
   validateActionShape,
   type ServerMode,
 } from "@/combine/server-engine";
-import { affordances, catalog, itemIds, thinView } from "@/combine/thin-view";
+import { affordances, catalog, itemIds, thinView, thinClientView } from "@/combine/thin-view";
 import { cachedBundle, knownBefore } from "@/combine/thin-view-db";
 import { SCORE_SEASON } from "@/combine/score-season";
 import { getRunForOwner, saveRunMove } from "@/combine/run-store";
 import { writeDiscoveriesFromState } from "@/combine/discoveries-writer";
 import { reduce, upgradeState, type Action, type Event, type GameState } from "@/combine/engine";
-import { clientView, diffViews } from "@made-of/core/combine/move-view";
+import { diffViews } from "@made-of/core/combine/move-view";
 import { findHint, type HintResult } from "@/combine/hint";
 import type { ThemeBundle } from "@/combine/types";
 
@@ -157,7 +157,7 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
   if (seq !== run.eventCount + 1) {
     return NextResponse.json(
-      { error: "seq mismatch", expected: run.eventCount + 1, state: clientView(prev) },
+      { error: "seq mismatch", expected: run.eventCount + 1, state: thinClientView(prev) },
       { status: 409 },
     );
   }
@@ -225,8 +225,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   }
   lap("disc");
 
-  const prevView = clientView(prev);
-  const nextView = clientView(result.state);
+  const prevView = thinClientView(prev);
+  const nextView = thinClientView(result.state);
   const diff = diffViews(prevView, nextView);
   const afford = affordances(bundle, result.state);
   // A refused hint (no charges left) is a noop: it must not leak the hint.

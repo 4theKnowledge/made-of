@@ -8,7 +8,7 @@ import { Fonts, type Palette } from '@/constants/theme';
 import { deviceStore } from '@/lib/device-store';
 
 import { combineRunApi, type TutorialStep } from './api';
-import { CbButton } from './sheets';
+import { CbButton, Sheet } from './sheets';
 
 /**
  * The guided tutorial's chrome (T-0557), after the web's TutorialOverlay:
@@ -54,6 +54,21 @@ export function TutorialNudge({ colors: c, onTry, onDismiss }: { colors: Palette
         <CbButton label="Not now" onPress={onDismiss} colors={c} style={styles.small} />
       </View>
     </View>
+  );
+}
+
+/** The nudge as a small sheet over the game (D21): it never takes the board's room. Swiping it away is Not now. */
+export function TutorialNudgeSheet({ open, colors: c, onTry, onDismiss }: { open: boolean; colors: Palette; onTry: () => void; onDismiss: () => void }) {
+  return (
+    <Sheet open={open} onClose={onDismiss} colors={c} label="Tutorial">
+      <Text accessibilityLiveRegion="polite" style={{ fontSize: 15, lineHeight: 21, color: c.ink, fontFamily: Fonts.bold }}>
+        New to Combine? Play a short guided tutorial.
+      </Text>
+      <View style={styles.nudgeSheetActions}>
+        <CbButton label="Not now" onPress={onDismiss} colors={c} style={styles.flexBtn} />
+        <CbButton label="Try it" primary onPress={onTry} colors={c} style={styles.flexBtn} />
+      </View>
+    </Sheet>
   );
 }
 
@@ -201,6 +216,8 @@ export function CoachCard({
 }
 
 const styles = StyleSheet.create({
+  nudgeSheetActions: { flexDirection: 'row', gap: 8 },
+  flexBtn: { flex: 1 },
   abs: { position: 'absolute', left: 0, top: 0 },
   nudge: { gap: 8, padding: 10, paddingHorizontal: 12, borderWidth: 2.5, borderRadius: 6 },
   nudgeActions: { flexDirection: 'row', gap: 6, justifyContent: 'flex-end' },

@@ -5,7 +5,7 @@ import { Pressable, ScrollView, StyleSheet, Switch, View, type StyleProp, type V
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { Text } from '@/components/text';
-import { Fonts, TileInk, type Palette } from '@/constants/theme';
+import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
 import { useSetting } from '@/lib/settings';
 
 import type { CatalogItem, CombineTheme, CombineView } from './api';
@@ -27,8 +27,11 @@ export function CbButton({
   colors,
   style,
   testID,
+  a11y,
 }: {
   label: string;
+  /** The spoken label, when it says more than the button. */
+  a11y?: string;
   onPress: () => void;
   primary?: boolean;
   disabled?: boolean;
@@ -42,6 +45,7 @@ export function CbButton({
       disabled={disabled}
       testID={testID}
       accessibilityRole="button"
+      accessibilityLabel={a11y}
       accessibilityState={{ disabled: !!disabled }}
       style={({ pressed }) => [
         styles.button,
@@ -553,13 +557,32 @@ export function ItemGrid({
 }
 
 /** The engine is waiting for a choice: shown over the board, not dismissable unless cancellable. */
-export function ChoicePanel({
+/** A tile's pictogram alone, small (the web's `.ic` in a chip or option). */
+function Picto({ item, size }: { item: CatalogItem; size: number }) {
+  return <TileFace item={item} size={size} label={false} style={styles.bare} />;
+}
+
+/**
+ * The web's ChoicePicker (CombineBoard's `.cbchoose`), in a bottom sheet
+ * (D21). Both kinds: "which recipe" (each option its ingredients → the
+ * output, "?" until known) and "which output" (tier-filled cards, a dashed
+ * "?" for anything not yet known, ×N if made this run). The server sends
+ * the options in the engine's order (this run's finds first, the rest
+ * shuffled by the run) and only names what the player knows. A promote
+ * picker has Cancel, which takes the promote back; the others must be
+ * answered, so swiping the sheet away brings it straight back.
+ */
+export function ChoiceSheet({
+  open,
+  onClose,
   view,
   items,
   colors,
   onChoose,
   onCancel,
 }: {
+  open: boolean;
+  onClose: () => void;
   view: CombineView;
   items: ReadonlyMap<string, CatalogItem>;
   colors: Palette;
@@ -567,34 +590,89 @@ export function ChoicePanel({
   onCancel: () => void;
 }) {
   const c = view.choosing;
-  if (!c) return null;
-  const ingredients = c.kind === 'ingredients';
-  return (
-    <View style={[styles.panel, { borderColor: colors.ink, backgroundColor: colors.surface }]} accessibilityViewIsModal>
-      <Text variant="kicker">{ingredients ? 'Which recipe?' : 'Make which?'}</Text>
-      <Text variant="muted">{ingredients ? 'These tiles could combine more than one way.' : 'These make more than one thing. Pick one.'}</Text>
-      <View style={styles.grid}>
-        {c.options.map((o, i) => {
-          const it = items.get(o.out);
-          return (
-            <Pressable
-              key={i}
-              onPress={() => onChoose(i)}
-              accessibilityRole="button"
-              accessibilityLabel={`Make ${cap(it?.name ?? 'this')}`}
-              style={({ pressed }) => [styles.choice, { borderColor: colors.line, backgroundColor: pressed ? colors.soft : 'transparent' }]}>
-              {it ? <TileFace item={it} size={64} /> : null}
-              {ingredients ? (
-                <Text variant="mono" numberOfLines={2} style={{ fontSize: 10, textAlign: 'center' }}>
-                  {o.all.map((x) => items.get(x)?.name ?? '?').join(' + ')}
-                </Text>
-              ) : null}
-            </Pressable>
-          );
-        })}
+  const unk = { borderStyle: 'dashed' as const, borderColor: colors.accent, backgroundColor: `${colors.accent}1F` };
+  const chip = (it: CatalogItem | undefined, key: string) =>
+    it ? (
+      <View key={key} style={[styles.chip, { backgroundColor: TierFill[it.tier] }]}>
+        <Picto item={it} size={20} />
+        <Text style={styles.chipName}>{cap(it.name)}</Text>
       </View>
-      {c.cancellable ? <CbButton label="Cancel" onPress={onCancel} colors={colors} /> : null}
-    </View>
+    ) : (
+      <View key={key} style={[styles.chip, unk]} accessibilityLabel="Something new">
+        <Text style={[styles.unkSmall, { color: colors.accent }]}>?</Text>
+      </View>
+    );
+  return (
+    <Sheet open={open && c != null} onClose={onClose} colors={colors} label={c?.kind === 'ingredients' ? 'Pick which recipe to combine' : 'Pick what to make'}>
+      {c ? (
+        <>
+          <Text style={[styles.chooseK, { color: colors.ink }]}>
+            {c.kind === 'ingredients' ? 'These tiles could combine more than one way. Pick which recipe.' : 'These make more than one thing. Pick one.'}
+          </Text>
+          <View style={styles.opts}>
+            {c.options.map((o, i) => {
+              const out = o.out ? items.get(o.out) : undefined;
+              if (c.kind === 'ingredients') {
+                const names = o.all.map((x) => cap(items.get(x)?.name ?? '?')).join(' + ');
+                return (
+                  <Pressable
+                    key={i}
+                    onPress={() => onChoose(i)}
+                    accessibilityRole="button"
+                    accessibilityLabel={`Combine ${names} to make ${out ? cap(out.name) : 'something new'}`}
+                    style={({ pressed }) => [styles.optIng, { borderColor: TileInk, backgroundColor: colors.surface }, pressed && styles.pressed]}>
+                    {o.all.map((x, j) => (
+                      <View key={`${x}-${j}`} style={styles.ingPart}>
+                        {j > 0 ? <Text style={[styles.op, { color: colors.muted }]}>+</Text> : null}
+                        {chip(items.get(x), `${x}-${j}`)}
+                      </View>
+                    ))}
+                    <Text style={[styles.op, { color: colors.muted, marginHorizontal: 2 }]}>→</Text>
+                    {chip(out, 'out')}
+                  </Pressable>
+                );
+              }
+              const made = o.out ? (view.madeCounts?.[o.out] ?? 0) : 0;
+              return (
+                <Pressable
+                  key={i}
+                  onPress={() => onChoose(i)}
+                  accessibilityRole="button"
+                  accessibilityLabel={out ? `${cap(out.name)}${made > 0 ? `, made ${made} time${made === 1 ? '' : 's'} this run` : ''}` : 'Something new'}
+                  style={({ pressed }) => [
+                    styles.opt,
+                    out ? { backgroundColor: TierFill[out.tier] } : [unk, styles.flat],
+                    made > 0 && { opacity: 0.72 },
+                    pressed && styles.pressed,
+                  ]}>
+                  {out ? (
+                    <>
+                      <Picto item={out} size={34} />
+                      <Text style={styles.optName} numberOfLines={2}>
+                        {cap(out.name)}
+                      </Text>
+                    </>
+                  ) : (
+                    <>
+                      <Text style={[styles.unkBig, { color: colors.accent }]}>?</Text>
+                      <Text style={[styles.optName, { color: colors.ink }]}>Something new</Text>
+                    </>
+                  )}
+                  {made > 0 ? (
+                    <View style={[styles.madeBadge, { backgroundColor: colors.ink }]}>
+                      <Text style={[styles.madeText, { color: colors.bg }]}>×{made}</Text>
+                    </View>
+                  ) : null}
+                </Pressable>
+              );
+            })}
+          </View>
+          {c.cancellable ? (
+            <CbButton label="Cancel" a11y="Cancel — don’t make anything" onPress={onCancel} colors={colors} />
+          ) : null}
+        </>
+      ) : null}
+    </Sheet>
   );
 }
 
@@ -692,7 +770,7 @@ export function ResultSheet({
             <Text style={{ fontSize: 22, lineHeight: 24, color: colors.ink }}>×</Text>
           </Pressable>
           <Text style={[styles.resK, { color: colors.ink }]}>
-            {daily ? `${won ? 'Daily complete' : 'Daily stopped'} · ${s.daily}` : s.daily ? `Daily game · ${s.daily}` : s.lives === 0 ? 'Out of lives' : 'Board full'}
+            {daily ? `${won ? 'Daily complete' : 'Daily stopped'} · ${s.daily}` : s.daily ? `Daily game · ${s.daily}` : s.lives === 0 ? 'Out of lives' : s.board.every((b) => b != null) ? 'Board full' : s.score > 0 ? 'Run banked' : 'Run ended'}
           </Text>
           <Text style={[styles.resBig, { color: colors.ink }]} testID="combine-result-score">
             {s.score.toLocaleString('en')}
@@ -893,6 +971,44 @@ const styles = StyleSheet.create({
   histCountText: { fontFamily: Fonts.monoMedium, fontSize: 10.5, lineHeight: 13, color: '#fff' },
   gridItem: { width: 64, alignItems: 'center', gap: 3 },
   gridName: { fontFamily: Fonts.medium, fontSize: 10.5, lineHeight: 13, textAlign: 'center' },
+  bare: { borderWidth: 0, backgroundColor: 'transparent', boxShadow: 'none', paddingHorizontal: 0 },
+  chooseK: { fontFamily: Fonts.monoMedium, fontSize: 10.5, lineHeight: 14, letterSpacing: 0.6, textTransform: 'uppercase', textAlign: 'center', fontWeight: '700' },
+  opts: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, padding: 2 },
+  opt: {
+    width: 76,
+    alignItems: 'center',
+    gap: 3,
+    paddingVertical: 7,
+    paddingHorizontal: 4,
+    borderWidth: 2,
+    borderColor: TileInk,
+    borderRadius: 4,
+    boxShadow: `2px 2px 0 ${TileInk}`,
+  },
+  flat: { boxShadow: 'none' },
+  pressed: { transform: [{ translateY: 1 }] },
+  optName: { fontFamily: Fonts.bold, fontSize: 11.5, lineHeight: 13, textAlign: 'center', color: TileInk },
+  unkBig: { fontFamily: Fonts.monoMedium, fontSize: 26, lineHeight: 34, fontWeight: '700' },
+  unkSmall: { fontFamily: Fonts.monoMedium, fontSize: 16, lineHeight: 20, fontWeight: '700' },
+  madeBadge: { position: 'absolute', top: -6, right: -6, minWidth: 19, height: 15, paddingHorizontal: 4, borderRadius: 8, alignItems: 'center', justifyContent: 'center', opacity: 0.8 },
+  madeText: { fontFamily: Fonts.monoMedium, fontSize: 9.5, lineHeight: 15, fontWeight: '700' },
+  optIng: {
+    minWidth: 76,
+    maxWidth: '100%',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    padding: 8,
+    borderWidth: 2,
+    borderRadius: 4,
+    boxShadow: `2px 2px 0 ${TileInk}`,
+  },
+  ingPart: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  op: { fontFamily: Fonts.monoMedium, fontSize: 13, fontWeight: '700' },
+  chip: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingVertical: 3, paddingHorizontal: 6, borderWidth: 1.5, borderColor: TileInk, borderRadius: 3, minHeight: 28 },
+  chipName: { fontFamily: Fonts.bold, fontSize: 11.5, color: TileInk },
   panel: { borderWidth: 1.5, borderRadius: 8, padding: 16, gap: 10, boxShadow: `3px 3px 0 ${TileInk}` },
   choice: { alignItems: 'center', gap: 4, padding: 6, borderWidth: 1, borderRadius: 6, width: 92 },
   foundChip: { flexDirection: 'row', alignItems: 'center', gap: 3, borderWidth: 1.5, borderRadius: 3, paddingVertical: 2, paddingLeft: 3, paddingRight: 7 },

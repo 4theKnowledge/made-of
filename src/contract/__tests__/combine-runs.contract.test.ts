@@ -911,6 +911,21 @@ describe("POST /api/combine/tutorial (T-0557)", () => {
     expect(b.complete).toBe(true);
     expectError(await c.post(TUT, { lesson: 99, log: [] }, dev()), 400);
   });
+
+  it("an open picker names only what the player knows: unknown options carry no output", async () => {
+    const c = guest();
+    const lesson = (await step(c, { lesson: 0, log: [] })).tutorial.lessons.findIndex((l) => /promote/i.test(l));
+    expect(lesson).toBeGreaterThan(0);
+    const res = await c.post(TUT, { lesson, log: [{ action: { type: "promote", cell: 14 } }] }, dev());
+    const r = expectContract("POST /api/combine/tutorial", res) as Tut;
+    noSecrets(res);
+    const choosing = (r.state as { choosing: { kind: string; options: { out: string | null; all: string[] }[] } }).choosing;
+    expect(choosing.kind).toBe("outputs");
+    expect(choosing.options.length).toBeGreaterThan(1);
+    for (const o of choosing.options) expect(o).toEqual({ out: null, all: [] });
+    // Nor anywhere else in the answer: no name of what the milk could become.
+    expect(res.text).not.toMatch(/butter|cream/i);
+  });
 });
 
 describe("GET /api/combine/tutorial-seen (T-0557)", () => {

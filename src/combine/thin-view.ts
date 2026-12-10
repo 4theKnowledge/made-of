@@ -53,6 +53,18 @@ export interface Affordances {
   onOk: Record<string, number[]>;
 }
 
+/** A stable token for a recipe the player may not have made: recipe ids
+ *  can spell out their output (`recipe-butter-milk`), so the ready list
+ *  keys on a hash instead (FNV-1a, 32-bit). */
+function opaqueId(id: string): string {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < id.length; i++) {
+    h ^= id.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return `r${(h >>> 0).toString(36)}`;
+}
+
 /** What a thin client needs to draw affordances without the recipe list:
  *  for each tray and hold tile, the cells where it makes something the
  *  player already knows (the drop-target glow), and which board cells can
@@ -105,7 +117,7 @@ export function affordances(bundle: ThemeBundle, state: GameState): Affordances 
       });
       return hit;
     };
-    return { id: r.id, out: found.has(r.out) ? r.out : null, board: take(state.board), tray: take(state.tray), hold: take(state.hold) };
+    return { id: opaqueId(r.id), out: found.has(r.out) ? r.out : null, board: take(state.board), tray: take(state.tray), hold: take(state.hold) };
   });
   return { targets, promote, promoteN, ready, onOk };
 }
@@ -161,8 +173,36 @@ export function catalog(bundle: ThemeBundle, ids: Iterable<string>, skip?: Reado
 
 /** The whole thin view of a run: what GET /move answers and what
  *  `?view=thin` adds to /runs/start. */
-export function thinView(bundle: ThemeBundle, state: GameState) {
+/**
+ * The client view for the thin client, with the open picker cut down to
+ * what it shows (T-0557): an output only once the player knows it (this
+ * run or lifetime: the web's knownIds), and ingredients only for the
+ * "which recipe" picker, whose ingredients are tiles on the board. The
+ * web hides the rest client-side; the app never receives it (D14). The
+ * order is the engine's (known first, the unknown shuffled by the run's
+ * rng), and the player picks by index, as `choose` takes it.
+ */
+export function thinClientView(state: GameState) {
   const view = clientView(state);
+  const c = state.choosing;
+  if (!c) return view;
+  const known = new Set<string>([...state.found, ...(state.lifetimeKnown ?? [])]);
+  const ingredients = c.kind === "ingredients";
+  return {
+    ...view,
+    choosing: {
+      kind: ingredients ? ("ingredients" as const) : ("outputs" as const),
+      cancellable: !!c.cancellable,
+      mult: c.mult,
+      cells: [...c.cells],
+      ...(c.optionCells ? { optionCells: c.optionCells.map((x) => [...x]) } : {}),
+      options: c.options.map((r) => ({ out: known.has(r.out) ? r.out : null, all: ingredients ? [...r.all] : [] })),
+    },
+  };
+}
+
+export function thinView(bundle: ThemeBundle, state: GameState) {
+  const view = thinClientView(state);
   const afford = affordances(bundle, state);
   return { state: view, affordances: afford, items: catalog(bundle, itemIds(bundle, [view, afford])) };
 }

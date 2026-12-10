@@ -6,7 +6,7 @@
 import { describe, expect, it } from "vitest";
 import { newGame, type GameState } from "../engine";
 import { HIDDEN_FIELDS } from "@made-of/core/combine/move-view";
-import { catalog, collectionBook, itemDetail, itemIds, thinView, wantsThinView } from "../thin-view";
+import { catalog, collectionBook, itemDetail, itemIds, thinClientView, thinView, wantsThinView } from "../thin-view";
 import { loadBundle, loadFixtures } from "./run-fixtures/format";
 
 const fixture = loadFixtures().find((f) => f.name === "endless-returning-large")!;
@@ -47,13 +47,17 @@ describe("thin view", () => {
     state.tray = state.tray.map(() => null);
     state.hold = state.hold.map(() => null);
     simple.all.forEach((p, i) => (state.board[empty + i] = p));
-    const ready = thinView(bundle, state).affordances.ready.find((r) => r.id === simple.id)!;
+    const same = (r: { board: number[] }) => r.board.map((c) => state.board[c]).sort().join("+") === [...simple.all].sort().join("+");
+    const ready = thinView(bundle, state).affordances.ready.find(same)!;
+    // Keyed by an opaque token: recipe ids can spell out their output.
+    expect(ready.id).not.toContain(simple.id);
+    expect(thinView(bundle, state).affordances.ready.find(same)!.id).toBe(ready.id);
     expect(ready.out).toBeNull();
     expect(ready.board.map((c) => state.board[c]).sort()).toEqual([...simple.all].sort());
     expect(ready.tray).toEqual([]);
     state.found = [simple.out];
     const named = thinView(bundle, state);
-    expect(named.affordances.ready.find((r) => r.id === simple.id)!.out).toBe(simple.out);
+    expect(named.affordances.ready.find(same)!.out).toBe(simple.out);
     expect(named.items[simple.out]).toBeTruthy();
   });
 
@@ -76,6 +80,26 @@ describe("thin view", () => {
     expect(aff.targets["tray:0"]?.[7]).toBeUndefined();
     state.board[7] = "__nothing__";
     expect(thinView(bundle, state).affordances.onOk["tray:0"]).toBeUndefined();
+  });
+
+  it("cuts an open picker down to what it shows: known outputs, and ingredients only for which-recipe", () => {
+    const [a, b] = bundle.recipes.filter((r) => r.all.length === 2).slice(0, 2);
+    const state = fresh();
+    state.found = [a.out];
+    state.lifetimeKnown = [];
+    state.choosing = { options: [a, b], cells: [0, 1], mult: 1, kind: "ingredients", optionCells: [[0, 1], [0, 2]] };
+    const c = thinClientView(state).choosing!;
+    expect(c).toMatchObject({ kind: "ingredients", cancellable: false, optionCells: [[0, 1], [0, 2]] });
+    expect(c.options).toEqual([{ out: a.out, all: a.all }, { out: null, all: b.all }]);
+    // Lifetime finds count as known, as on the web; the outputs picker sends no ingredients.
+    state.lifetimeKnown = [b.out];
+    state.choosing = { options: [a, b], cells: [0, 1], mult: 1, cancellable: true };
+    expect(thinClientView(state).choosing!.options).toEqual([{ out: a.out, all: [] }, { out: b.out, all: [] }]);
+    state.found = [];
+    state.lifetimeKnown = [];
+    const out = thinView(bundle, state);
+    expect(out.state.choosing!.options.every((o) => o.out === null)).toBe(true);
+    if (!state.board.includes(a.out) && !state.tray.includes(a.out) && !state.hold.includes(a.out)) expect(out.items[a.out]).toBeUndefined();
   });
 
   it("finds item ids in keys and values, and the catalog skips what the client has", () => {

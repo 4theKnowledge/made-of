@@ -18,8 +18,7 @@ import { loadSeason } from "@/combine/season";
 import { writeDiscoveriesFromState } from "@/combine/discoveries-writer";
 import { finalizeFromStoredState } from "@/combine/progress-writer";
 import { ENGINE_VERSION, SCORE_SEASON, upgradeState, type Action, type GameState } from "@/combine/engine";
-import { clientView } from "@made-of/core/combine/move-view";
-import { wantsThinView } from "@/combine/thin-view";
+import { wantsThinView, thinClientView } from "@/combine/thin-view";
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
@@ -114,7 +113,7 @@ export async function POST(
   // `?view=thin` (T-0557): every state in the answer is the client view
   // (no rng, seed or undo snapshot), for a client that runs no reducer.
   const thin = wantsThinView(req);
-  const shape = (s: unknown) => (thin ? clientView(upgradeState(s as GameState)) : s);
+  const shape = (s: unknown) => (thin ? thinClientView(upgradeState(s as GameState)) : s);
 
   const run = await getRunForOwner(id, owner);
   if (!run) {
