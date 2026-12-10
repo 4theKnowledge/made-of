@@ -27,7 +27,7 @@ How this relates to other docs:
 | Confirming something destructive or final | **Native alert** (system `Alert`) with the web's wording | A custom confirm sheet |
 | A short list of actions or modes | **Native menu** (`@expo/ui` `MenuView`, SF Symbols on iOS) (C33) | A custom dropdown |
 | Feedback during play (toasts, floats, the first-find card, ✓/✕) | **On the board**, as the web draws it (D21) | A sheet or alert |
-| A commitment gate (the Combine daily start) | **In-place cover** over the board (C27) | A swipeable sheet |
+| A commitment gate (a daily's start) | **Start card** in place of the whole game area, as Link's (C27, C60) | A swipeable sheet, or a cover that leaves the list strip showing |
 | Long reading (About, Privacy, Terms) | The web page in the **in-app browser** (C21) | A re-implementation |
 
 **Sheets** (C46, D21):
@@ -56,7 +56,7 @@ How this relates to other docs:
 **Header** (D20, settled):
 
 - Left: back. Centre: the mode as a native drop-down title. Right: a compact game-switch chip (glyph only) when the other game is in progress, then Combine's ⋮ More or Link's ? help, as native menus.
-- **Combine's title menu** (C42): Mode (Endless, Fast, Daily, with a check on the current one), a Theme submenu (fixed on the daily; unseen themes show "• New"), and the tutorial. Picking switches at once; the run you leave stays active. Run actions (Restart, Share, End run) live in ⋮ More.
+- **Combine's title menu** (C42, C61): Mode (Endless, Daily, with a check on the current one; Fast is retired), a Theme submenu (fixed on the daily; unseen themes show "• New"), and the tutorial. Picking switches at once; the run you leave stays active. Run actions (Restart, Share, End run) live in ⋮ More.
 - **Combine's header subtitle** (D24, *trial*): "1,240 · Lv 3 · ▪▪▪" — score in bold mono, level, lives (the web's life glyph). Best isn't in the header; it's in ⋮ More → "Your scores" and the result sheet. Daily: "turns · N of M found". The score counts up and pulses on change; a lost life shakes and fades (skipped under Reduce Motion).
 - **Link's header** (C35): "Daily Link #N ⌄" / "Free play ⌄", then the chip and ?.
 
@@ -73,6 +73,14 @@ How this relates to other docs:
 - **Rank rows** (Link and Combine) follow the web's `.cbrankrow`: 1.5 ink border, 28pt mono rank, 12pt muted label up to two lines, chevron when tappable. Word states ("Sign in", "Saved") are 18pt.
 - **Game result buttons sit side by side.** A long label takes the wider share of the row at the medium size rather than being cut off.
 - **Link's title menu** holds "Today's puzzle", "Free play" and, in free play, "Pick a new pair".
+
+**Daily intros** (C60, T-0582), Link's and Combine's, before the player commits:
+
+- One pattern for both games (Link's start card): the start card takes the whole game area (Combine's list strip and board stay hidden until Start), centred body, then the main action in the bottom area as a large primary button with text buttons under it ("How to play", and Combine's "Not ready").
+- Body, in order: a kicker with the day's number and short date ("Daily Combine #46 · Fri 11 Dec", the same number as that day's Link, `packages/core/src/combine/daily-number.ts`); the goal as a 30pt heavy headline ("Find the 8 core items"); one muted 15pt line on how it's scored; then, signed in, three boxed stat cells (the web's `.cb3`: day streak, best streak, yesterday).
+- **Counts only.** A daily intro never shows, names or hints at the day's targets (Combine's core and bonus items); they appear on the board after Start.
+- Once today is done, the same card shows the result ("You've played today's daily", the result line and cells) with Play endless as the main action and Share under it, instead of Start.
+- Copy comes from `packages/core/src/combine/daily-intro.ts`, which the web's start sheet reads too, so the two say the same thing.
 
 ## 5. Tiles
 
@@ -101,6 +109,7 @@ How this relates to other docs:
 - **No app-wide sound or haptics switches** (C49): they're game settings (Combine's ⋮ More), and the phone's silent switch and system haptics setting cover the rest.
 - **Settings sheets** show each choice as tiles that apply at once (no Done button), and there's no volume control: loudness is the phone's buttons. The active music tile shows a playing indicator, held still under Reduce Motion (C47).
 - **Sound** (C16, C30, T-0575): the web's synth rendered offline to compressed samples by `scripts/render-combine-sfx.mjs` (requires ffmpeg); the same packs, palettes and music tracks as the web; the Sound switch mutes everything; music fades out (0.4 s) and pauses in the background and off the game screen, and fades back in (1.2 s) on return; sound follows the silent switch and mixes with the player's own music (C47); no microphone or background-audio permission.
+- **Alerts are toasts, never inline.** Errors and notices ("Couldn't reach the server", rescues, warnings) float under the header and never shift the layout. They auto-hide unless they need an action, can be dismissed with a swipe or tap, and VoiceOver announces them.
 
 ## 8. Words, colour and type
 
