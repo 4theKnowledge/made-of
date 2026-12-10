@@ -427,6 +427,12 @@ export const authUser = pgTable(
     // the client when it changes. Used to time daily reminders (T-0429);
     // null until the first sync, in which case reminders assume UTC.
     timezone: text("timezone"),
+    // Better Auth's `anonymous` plugin (T-0577): a silent account made on
+    // first play, before the player signs in. Only ever true while
+    // ANON_ACCOUNTS_ENABLED=1 (src/lib/anon-accounts.ts). Anonymous players
+    // have no handle and never appear on public leaderboards; signing in
+    // moves their data to the full account and deletes this row.
+    isAnonymous: boolean("is_anonymous").notNull().default(false),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),

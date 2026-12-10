@@ -1,21 +1,24 @@
 import { useSyncExternalStore } from 'react';
 
 import { api, type SessionUser } from '@/lib/api';
-import { forgetCookies } from '@/lib/cookies';
+import { authClient } from '@/lib/auth-client';
+import { forgetSession as forgetSessionCookies, hasGuestCookie, onSessionCookieChange, setBeforePlay } from '@/lib/cookies';
 import { deviceStore } from '@/lib/device-store';
 
 /**
- * Who's signed in, shared by every screen (Account, the leaderboard's "You",
+ * Who's playing, shared by every screen (Account, the leaderboard's "You",
  * feedback's recipe suggestions). Read from Better Auth's get-session with
- * the cookies the app holds (lib/cookies.ts); null when signed out.
+ * the session the app holds (lib/cookies.ts).
  *
- * The app has no sign-in screen of its own until mobile auth (runbook
- * Phase 3). A session arrives today only through development's Dev sign-in,
- * or on the web harness from the website's cookies.
+ * `user` is a signed-in account only. A guest's silent anonymous account
+ * (T-0577, only while the server has ANON_ACCOUNTS_ENABLED=1) shows as
+ * `guest: true` with `user: null`, so every "signed in?" check keeps
+ * meaning a real account: guests still see the sign-in prompts, and their
+ * play still saves on the server.
  */
-type State = { status: 'loading' | 'ready' | 'error'; user: SessionUser | null };
+type State = { status: 'loading' | 'ready' | 'error'; user: SessionUser | null; guest: boolean };
 
-let state: State = { status: 'loading', user: null };
+let state: State = { status: 'loading', user: null, guest: false };
 let inflight: Promise<void> | null = null;
 let started = false;
 const listeners = new Set<() => void>();
@@ -32,17 +35,58 @@ export function refreshSession(): Promise<void> {
     .session()
     .then(
       (user) => {
-        set({ status: 'ready', user });
+        const anonymous = (user as { isAnonymous?: boolean } | null)?.isAnonymous === true;
+        set({ status: 'ready', user: anonymous ? null : user, guest: anonymous });
         if (user) syncTimezone(user.id);
+        // A guest from before accounts (the `madeof_anon` cookie): adopt it
+        // on first contact, so their runs move to an account.
+        if (!user && hasGuestCookie()) void ensureGuestAccount();
       },
       // Keep whoever we last knew; the screen can offer a retry.
-      () => set({ status: 'error', user: state.user }),
+      () => set({ status: 'error', user: state.user, guest: state.guest }),
     )
     .finally(() => {
       inflight = null;
     });
   return inflight;
 }
+
+// A response that changed the session (a sign-in, a deleted account) reloads it.
+onSessionCookieChange(() => void refreshSession());
+
+/** The server has no anonymous accounts (flag off), or refused one: don't ask again this launch. */
+let guestUnavailable = false;
+let guestInflight: Promise<void> | null = null;
+
+/**
+ * Make the silent guest account if there's no session yet (T-0577): before
+ * the first game request (lib/cookies.ts calls this), and on launch for a
+ * pre-account guest. A 404 means the server has them switched off; the
+ * game then carries on as a cookie guest, as before.
+ */
+export async function ensureGuestAccount(): Promise<void> {
+  if (guestUnavailable) return;
+  if (!started || inflight) await refreshSession();
+  if (state.user || state.guest || state.status !== 'ready') return;
+  guestInflight ??= authClient.signIn
+    .anonymous()
+    .then(async (r) => {
+      if (r.error) {
+        // 404 (switched off), 429 (too many from this network), 400 (already
+        // one): play on without; a network failure tries again next time.
+        if (r.error.status && r.error.status < 500) guestUnavailable = true;
+        return;
+      }
+      await refreshSession();
+    })
+    .catch(() => undefined)
+    .finally(() => {
+      guestInflight = null;
+    });
+  return guestInflight;
+}
+
+setBeforePlay(() => ensureGuestAccount());
 
 const TZ_KEY = 'madeof:tz';
 
@@ -67,17 +111,22 @@ function syncTimezone(userId: string) {
   );
 }
 
-/** Sign out: tell the server, then forget the session cookies on this device either way. */
+/** Sign out: tell the server, then forget the session on this device either way. */
 export async function signOut(): Promise<void> {
-  await api.signOut().catch(() => undefined);
-  forgetCookies('madeof.');
-  set({ status: 'ready', user: null });
+  await authClient.signOut().catch(() => undefined);
+  await forgetSessionCookies();
+  set({ status: 'ready', user: null, guest: false });
 }
 
 /** After the account is deleted the server has cleared the session; mirror that here. */
 export function forgetSession() {
-  forgetCookies('madeof.');
-  set({ status: 'ready', user: null });
+  void forgetSessionCookies();
+  set({ status: 'ready', user: null, guest: false });
+}
+
+/** After signing in (lib/sign-in.ts): read the new account. */
+export async function signedIn(): Promise<void> {
+  await refreshSession();
 }
 
 function subscribe(l: () => void) {
@@ -88,7 +137,7 @@ function subscribe(l: () => void) {
   };
 }
 
-const SERVER: State = { status: 'loading', user: null };
+const SERVER: State = { status: 'loading', user: null, guest: false };
 
 export function useSession(): State {
   return useSyncExternalStore(

@@ -8,6 +8,8 @@
 
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { resetAllLimiters } from "@/api/rate-limit";
+import { ENGINE_VERSION } from "@/combine/engine";
+import { MIN_APP_VERSION } from "@/lib/app-version";
 import { setPref } from "@/lib/notifications/prefs";
 import { signUnsubscribe } from "@/lib/notifications/token";
 import { createApp } from "./app";
@@ -95,9 +97,14 @@ it.each(ROUTES)("%s: other methods are 405", async (path, methods) => {
   expect((await call(other, path)).status).toBe(405);
 });
 
-it("GET /api/version names the build", async () => {
+it("GET /api/version names the build and the version gate (T-0578)", async () => {
   const res = await call("GET", "/api/version");
-  expect(await res.json()).toEqual({ version: expect.any(String) });
+  expect(res.headers.get("cache-control")).toBe("no-store");
+  expect(await res.json()).toEqual({
+    version: expect.any(String),
+    engineVersion: ENGINE_VERSION,
+    minAppVersion: MIN_APP_VERSION,
+  });
 });
 
 describe("GET /api/banners/active", () => {

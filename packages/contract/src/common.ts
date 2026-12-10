@@ -15,6 +15,31 @@
  * - Error bodies are not standardised yet. The contract fixes the status
  *   codes; `ErrorBody` only says "JSON with an error string" where routes
  *   send one.
+ *
+ * Ids: one scheme for the app (T-0578)
+ * - An item is named by its opaque 8-char `code` wherever the contract
+ *   names it outside a run: path params, query params, bodies and
+ *   responses (Link, items, search, path, view, directory, account
+ *   collections, home). `slug` may ride along only to build a public web
+ *   URL (share links, "open on the web"); it's never sent back as an API
+ *   id. (Feedback payloads are free text for admins and name items as the
+ *   page shows them, slug included, on the web and in the app.)
+ *   Links use the same 8-char codes; recipes `RecipeCode`.
+ * - A Combine run is named by its UUID (`RunId`).
+ * - Inside a run, items and recipes are named by the run's own handles
+ *   (today the engine's UUIDs): board and tray slots, the `items` map,
+ *   affordances, the item card and book, and reactions raised from a run's
+ *   cards. The client treats them as opaque strings that only go back to
+ *   that run's routes, and never navigates with them: an item page opens
+ *   from the run's item card, whose `code` is set only once Explore can't
+ *   spoil a discovery.
+ * - Pictogram images are keyed by item name (`/api/pictograms/item/[name]`):
+ *   a run's tiles carry a name but no code. Live items only.
+ * - Other records (banners, feedback, changelog) keep their row UUIDs.
+ * - Routes marked `client: "web"` (the web Combine's collection and theme
+ *   completion) still ship raw item UUIDs for the web's local reducer. The
+ *   app doesn't call them (its collection is `/api/account/collections`,
+ *   by code); they change or retire with the web in Phase 7.
  */
 
 import { z } from "zod";

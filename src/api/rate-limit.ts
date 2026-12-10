@@ -126,6 +126,15 @@ export const limiters = {
   // T-0431). Human-paced; 20/min absorbs double taps and mail-client
   // prefetches.
   notifications: new RateLimiter({ limit: 20, windowMs: MINUTE }),
+  // New anonymous accounts per IP (T-0577, src/lib/anon-accounts.ts): 10 at
+  // once, then 10 an hour. Enough for a household or a carrier's shared
+  // address; a script minting accounts gets 429s.
+  anonAccounts: new RateLimiter({ limit: 10, windowMs: HOUR }),
+  // Sign-in codes by email (T-0577): per address, so nobody can flood an
+  // inbox, and per IP, so nobody can walk a list of addresses. A mistyped
+  // address or a slow inbox still has room to ask again.
+  signInCodeEmail: new RateLimiter({ limit: 5, windowMs: 15 * MINUTE }),
+  signInCodeIp: new RateLimiter({ limit: 20, windowMs: HOUR }),
 };
 
 /** Reset every limiter — tests use this between runs. */

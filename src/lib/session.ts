@@ -1,10 +1,17 @@
 import { headers } from "next/headers";
+import { isAnonymousUser } from "./anon-accounts";
 import { getSessionFor } from "./request-session";
 
-/** The session for the current Next request. Outside Next (apps/server),
- *  use getSessionFor(req.headers) from ./request-session. */
+/** The session for the current Next request: the website's pages. Outside
+ *  Next (apps/server), use getSessionFor(req.headers) from ./request-session.
+ *
+ *  An anonymous account (T-0577, only while ANON_ACCOUNTS_ENABLED=1) reads
+ *  as signed out here: the website still offers it sign-in, and signing in
+ *  merges it (src/lib/account-merge.ts). The API routes see it as the
+ *  account it is. */
 export async function getSession() {
-  return getSessionFor(await headers());
+  const session = await getSessionFor(await headers());
+  return session && !isAnonymousUser(session.user) ? session : null;
 }
 
 export async function requireUser() {

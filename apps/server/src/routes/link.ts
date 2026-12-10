@@ -21,6 +21,8 @@ import {
   linkMoveHandler,
   linkNeighboursHandler,
   linkStatusHandler,
+  linkDaysHandler,
+  linkRankHandler,
 } from "@/api/link";
 
 export const linkRoutes = new Hono();
@@ -34,3 +36,6 @@ linkRoutes.post("/api/link/freeplay/start", (c) => linkFreeplayStartHandler(c.re
 linkRoutes.post("/api/link/daily/finish", (c) => linkFinishHandler(c.req.raw));
 linkRoutes.get("/api/link/daily/status", (c) => linkStatusHandler(c.req.raw));
 linkRoutes.get("/api/link/daily/leaderboard", (c) => linkLeaderboardHandler(c.req.raw));
+// Phase 3 data endpoints (T-0578).
+linkRoutes.get("/api/link/daily", (c) => linkDaysHandler(c.req.raw));
+linkRoutes.get("/api/link/daily/rank", (c) => linkRankHandler(c.req.raw));

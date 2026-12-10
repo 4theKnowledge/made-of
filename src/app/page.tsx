@@ -17,8 +17,7 @@ import {
 } from "@/components/home/ModeVisual";
 import { getLiveSnapshot } from "@/graph/live";
 import { LINK_PAUSED } from "@/graph/link-live";
-import { dailyPuzzleFor } from "@/graph/link-puzzle";
-import { openDays } from "@made-of/core/combine/daily-window";
+import { linkDayPuzzles } from "@/graph/link-days";
 import { utcDayKey } from "@made-of/core/combine/daily-window";
 import {
   LinkTodayLine,
@@ -199,16 +198,12 @@ export default async function HomePage() {
 async function linkTodayDays(
   live: Awaited<ReturnType<typeof getLiveSnapshot>>,
 ): Promise<LinkTodayDays> {
+  // The same loader as GET /api/link/daily (T-0578).
   const out: LinkTodayDays = {};
-  for (const day of openDays()) {
-    try {
-      const p = await dailyPuzzleFor(live, day);
-      const start = toMini(live.snapshot.nodes.get(p.startId));
-      const goal = toMini(live.snapshot.nodes.get(p.goalId));
-      if (start && goal) out[day] = { number: p.n, par: p.par, start, goal };
-    } catch (err) {
-      console.error("[home] link daily", day, err);
-    }
+  for (const p of await linkDayPuzzles(live)) {
+    const start = toMini(p.start);
+    const goal = toMini(p.goal);
+    if (start && goal) out[p.day] = { number: p.number, par: p.par, start, goal };
   }
   return out;
 }

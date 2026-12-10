@@ -8,6 +8,7 @@
  */
 
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { resetAllLimiters } from "@/api/rate-limit";
 import { signAnonId } from "@/lib/anon-cookie";
 import { checkInvite } from "@/lib/invites";
 import { createApp } from "./app";
@@ -15,16 +16,20 @@ import { PROXIED_SOURCES } from "./proxied";
 import { AUTH_ROUTES } from "./routes/auth";
 
 const auth = vi.hoisted(() => ({
-  signInMagicLink: vi.fn(),
+  sendVerificationOTP: vi.fn(),
+  createVerificationOTP: vi.fn(async () => "123456"),
   handler: vi.fn(),
-  devMagicLinks: new Map<string, string>(),
+  devSignInCodes: new Map<string, string>(),
   stashPendingInvite: vi.fn(),
   stashPendingAnonMerge: vi.fn(),
   invitesRequired: vi.fn(() => true),
 }));
 vi.mock("@/lib/auth", () => ({
-  getAuth: () => ({ api: { signInMagicLink: auth.signInMagicLink }, handler: auth.handler }),
-  devMagicLinks: auth.devMagicLinks,
+  getAuth: () => ({
+    api: { sendVerificationOTP: auth.sendVerificationOTP, createVerificationOTP: auth.createVerificationOTP },
+    handler: auth.handler,
+  }),
+  devSignInCodes: auth.devSignInCodes,
   isDevAdminEmail: (e: string) => e.startsWith("admin@"),
   invitesRequired: auth.invitesRequired,
   stashPendingInvite: auth.stashPendingInvite,
@@ -57,7 +62,8 @@ beforeAll(() => {
 });
 afterEach(() => {
   vi.clearAllMocks();
-  auth.devMagicLinks.clear();
+  resetAllLimiters();
+  auth.devSignInCodes.clear();
   auth.invitesRequired.mockReturnValue(true);
   db.users = [];
   db.updates = [];
@@ -89,27 +95,20 @@ function post(path: string, body: unknown, headers: Record<string, string> = {})
   });
 }
 
-/** Better Auth "captures" the link as sendMagicLink does outside production,
- *  and its verify endpoint answers with session cookies. */
-function captureLinks() {
-  auth.signInMagicLink.mockImplementation(async ({ body }: { body: { email: string } }) => {
-    auth.devMagicLinks.set(body.email, `http://localhost:3000/api/auth/magic-link/verify?token=t-${body.email}`);
-  });
+/** Better Auth's code verify endpoint answers with session cookies. */
+function verifyGivesCookies() {
   auth.handler.mockImplementation(
     async () =>
-      new Response(null, {
-        status: 302,
-        headers: [
-          ["location", "/account"],
-          ["set-cookie", "madeof.session_token=tok; Path=/; HttpOnly; SameSite=Lax"],
-        ],
+      new Response("{}", {
+        status: 200,
+        headers: [["set-cookie", "madeof.session_token=tok; Path=/; HttpOnly; SameSite=Lax"]],
       }),
   );
 }
 
 it("every sign-in route is served and proxied", () => {
-  expect(AUTH_ROUTES.map(([p]) => p)).toEqual(["/api/auth/*", "/api/sign-in/request", "/api/dev/login", "/api/dev/sign-in"]);
-  for (const p of ["/api/auth/:path*", "/api/sign-in/request", "/api/dev/login", "/api/dev/sign-in"]) {
+  expect(AUTH_ROUTES.map(([p]) => p)).toEqual(["/api/auth/*", "/api/sign-in/request", "/api/dev/login", "/api/dev/sign-in", "/api/dev/users"]);
+  for (const p of ["/api/auth/:path*", "/api/sign-in/request", "/api/dev/login", "/api/dev/sign-in", "/api/dev/users"]) {
     expect(PROXIED_SOURCES).toContain(p);
   }
 });
@@ -155,11 +154,11 @@ describe("POST /api/sign-in/request", () => {
       const res = await post("/api/sign-in/request", { email: "new@example.test", invite: "X" });
       expect(await res.json()).toEqual({ error: msg });
     }
-    expect(auth.signInMagicLink).not.toHaveBeenCalled();
+    expect(auth.sendVerificationOTP).not.toHaveBeenCalled();
   });
 
   it("a valid invite is stashed for the user-create hook, with the guest's anon id", async () => {
-    auth.signInMagicLink.mockResolvedValue({ status: true });
+    auth.sendVerificationOTP.mockResolvedValue({ success: true });
     const anon = "0b5c1f7e-1d7a-4c39-9f53-3d5b8f2b9a11";
     const res = await post(
       "/api/sign-in/request",
@@ -170,12 +169,12 @@ describe("POST /api/sign-in/request", () => {
     expect(await res.json()).toEqual({ ok: true });
     expect(auth.stashPendingInvite).toHaveBeenCalledWith("new@example.test", "hello");
     expect(auth.stashPendingAnonMerge).toHaveBeenCalledWith("new@example.test", anon);
-    // safeNext drops an off-site callback.
-    expect(auth.signInMagicLink.mock.calls[0][0].body.callbackURL).not.toContain("evil");
+    // A code, never a link (T-0577); the old callbackURL is ignored.
+    expect(auth.sendVerificationOTP.mock.calls[0][0].body).toEqual({ email: "new@example.test", type: "sign-in" });
   });
 
   it("a forged guest cookie is ignored", async () => {
-    auth.signInMagicLink.mockResolvedValue({ status: true });
+    auth.sendVerificationOTP.mockResolvedValue({ success: true });
     const anon = "0b5c1f7e-1d7a-4c39-9f53-3d5b8f2b9a11";
     await post("/api/sign-in/request", { email: "new@example.test", invite: "hello" }, { cookie: `madeof_anon=${anon}.forged` });
     expect(auth.stashPendingAnonMerge).not.toHaveBeenCalled();
@@ -183,7 +182,7 @@ describe("POST /api/sign-in/request", () => {
 
   it("gate off: an invalid code is ignored, a valid one still stashed; returning players skip it", async () => {
     auth.invitesRequired.mockReturnValue(false);
-    auth.signInMagicLink.mockResolvedValue({ status: true });
+    auth.sendVerificationOTP.mockResolvedValue({ success: true });
     vi.mocked(checkInvite).mockResolvedValueOnce({ ok: false, reason: "unknown" });
     expect((await post("/api/sign-in/request", { email: "a@example.test", invite: "bad" })).status).toBe(200);
     expect(auth.stashPendingInvite).not.toHaveBeenCalled();
@@ -208,7 +207,7 @@ describe("POST /api/dev/login: four fail-closed gates", () => {
   }
 
   it("404 in production, without DEV_LOGIN_KEY, with x-origin-lock, or without the right bearer", async () => {
-    captureLinks();
+    verifyGivesCookies();
     await withEnv({ NODE_ENV: "production", DEV_LOGIN_KEY: KEY, ORIGIN_LOCK_DISABLED: "1" }, async () => {
       await expectHidden(await login(bearer));
     });
@@ -222,12 +221,12 @@ describe("POST /api/dev/login: four fail-closed gates", () => {
       await expectHidden(await login({ authorization: `Bearer ${KEY}x` }));
       await expectHidden(await login({ authorization: "Bearer wrong" }));
     });
-    expect(auth.signInMagicLink).not.toHaveBeenCalled();
+    expect(auth.createVerificationOTP).not.toHaveBeenCalled();
     expect(auth.handler).not.toHaveBeenCalled();
   });
 
-  it("all four pass: follows the captured link in process and returns its cookies", async () => {
-    captureLinks();
+  it("all four pass: spends a minted code in process and returns its cookies", async () => {
+    verifyGivesCookies();
     await withEnv({ DEV_LOGIN_KEY: KEY }, async () => {
       const res = await login({ ...bearer, host: "localhost:4000", origin: "http://localhost:4000" });
       expect(res.status).toBe(200);
@@ -235,9 +234,9 @@ describe("POST /api/dev/login: four fail-closed gates", () => {
       expect(await res.json()).toEqual({ ok: true, cookies: [cookie] });
       expect(res.headers.getSetCookie()).toEqual([cookie]);
       const verify = auth.handler.mock.calls[0][0] as Request;
-      expect(new URL(verify.url).pathname).toBe("/api/auth/magic-link/verify");
-      expect(verify.headers.get("origin")).toBe("http://localhost:4000");
-      expect(auth.devMagicLinks.size).toBe(0);
+      expect(new URL(verify.url).pathname).toBe("/api/auth/sign-in/email-otp");
+      expect(verify.method).toBe("POST");
+      expect(await verify.json()).toEqual({ email: "p@example.test", otp: "123456" });
       expect(db.updates).toEqual([]);
 
       await login(bearer, { email: "admin@example.test" });
@@ -247,12 +246,11 @@ describe("POST /api/dev/login: four fail-closed gates", () => {
     });
   });
 
-  it("500 when the link wasn't captured", async () => {
-    auth.signInMagicLink.mockResolvedValue({ status: true });
+  it("500 when the code doesn't verify", async () => {
+    auth.handler.mockResolvedValue(new Response("{}", { status: 400 }));
     await withEnv({ DEV_LOGIN_KEY: KEY }, async () => {
       const res = await login(bearer);
       expect(res.status).toBe(500);
-      expect(auth.handler).not.toHaveBeenCalled();
     });
   });
 });
@@ -263,19 +261,76 @@ describe("POST /api/dev/sign-in", () => {
       const res = await post("/api/dev/sign-in", { email: "p@example.test" });
       expect(res.status).toBe(404);
     });
-    expect(auth.signInMagicLink).not.toHaveBeenCalled();
+    expect(auth.createVerificationOTP).not.toHaveBeenCalled();
   });
 
   it("keyless outside production: session cookies, no cookie list in the body", async () => {
-    captureLinks();
+    verifyGivesCookies();
     const res = await post("/api/dev/sign-in", { email: "p@example.test" });
     expect(await res.json()).toEqual({ ok: true });
     expect(res.headers.getSetCookie()).toHaveLength(1);
     expect((await post("/api/dev/sign-in", "{nope")).status).toBe(400);
   });
 
-  it("500 when the link wasn't captured", async () => {
-    auth.signInMagicLink.mockResolvedValue({ status: true });
+  it("500 when the code doesn't verify", async () => {
+    auth.handler.mockResolvedValue(new Response("{}", { status: 400 }));
     expect((await post("/api/dev/sign-in", { email: "p@example.test" })).status).toBe(500);
+  });
+});
+
+describe("POST /api/sign-in/request: the dev hook (T-0577)", () => {
+  it("hands back the code just sent only with the dev key, and only once", async () => {
+    auth.sendVerificationOTP.mockImplementation(async ({ body }: { body: { email: string } }) => {
+      auth.devSignInCodes.set(body.email, "654321");
+    });
+    db.users = [{ id: "u1" }];
+    await withEnv({ DEV_LOGIN_KEY: KEY }, async () => {
+      const res = await post("/api/sign-in/request", { email: "old@example.test" }, { "x-dev-key": KEY });
+      expect(await res.json()).toEqual({ ok: true, devCode: "654321" });
+      expect(auth.devSignInCodes.size).toBe(0);
+      const plain = await post("/api/sign-in/request", { email: "old@example.test" });
+      expect(await plain.json()).toEqual({ ok: true });
+    });
+  });
+});
+
+describe("GET /api/dev/users: the same four gates", () => {
+  const list = (headers: Record<string, string> = {}) =>
+    app.request("http://localhost:4000/api/dev/users", { headers: { "cf-connecting-ip": "10.9.0.2", ...headers } });
+  const bearer = { authorization: `Bearer ${KEY}` };
+
+  it("404 in production, without DEV_LOGIN_KEY, with x-origin-lock, or without the right bearer", async () => {
+    await withEnv({ NODE_ENV: "production", DEV_LOGIN_KEY: KEY, ORIGIN_LOCK_DISABLED: "1" }, async () => {
+      expect((await list(bearer)).status).toBe(404);
+    });
+    await withEnv({ DEV_LOGIN_KEY: undefined }, async () => {
+      expect((await list(bearer)).status).toBe(404);
+    });
+    await withEnv({ DEV_LOGIN_KEY: KEY }, async () => {
+      expect((await list({ ...bearer, "x-origin-lock": "x" })).status).toBe(404);
+      expect((await list()).status).toBe(404);
+      expect((await list({ authorization: "Bearer wrong" })).status).toBe(404);
+    });
+  });
+
+  it("lists admins then players, labelled; a default player when none is set", async () => {
+    await withEnv({ DEV_LOGIN_KEY: KEY, DEV_ADMIN_EMAILS: "A@example.test", DEV_PLAYER_EMAILS: undefined }, async () => {
+      const res = await list(bearer);
+      expect(res.status).toBe(200);
+      expect(res.headers.get("cache-control")).toBe("no-store");
+      const { users } = (await res.json()) as { users: { email: string; label: string; role: string }[] };
+      expect(users.map((u) => [u.label, u.role])).toEqual([
+        ["admin", "admin"],
+        ["player", "user"],
+      ]);
+      expect(users[0].email).toBe("a@example.test");
+    });
+    await withEnv(
+      { DEV_LOGIN_KEY: KEY, DEV_ADMIN_EMAILS: undefined, DEV_PLAYER_EMAILS: "p1@example.test, p2@example.test,a@example.test" },
+      async () => {
+        const { users } = (await (await list(bearer)).json()) as { users: { label: string; role: string }[] };
+        expect(users.map((u) => u.label)).toEqual(["player 1", "player 2", "player 3"]);
+      },
+    );
   });
 });

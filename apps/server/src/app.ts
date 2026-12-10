@@ -11,6 +11,7 @@ import { accountRoutes } from "./routes/account";
 import { adminRoutes } from "./routes/admin";
 import { authRoutes } from "./routes/auth";
 import { combineRoutes } from "./routes/combine";
+import { dataRoutes } from "./routes/data";
 import { internalRoutes } from "./routes/internal";
 import { itemRoutes } from "./routes/items";
 import { linkRoutes } from "./routes/link";
@@ -38,6 +39,7 @@ export function createApp({ nextOrigin }: AppOptions = {}) {
   app.route("/", authRoutes);
   app.route("/", miscRoutes);
   app.route("/", combineRoutes);
+  app.route("/", dataRoutes);
   app.route("/", adminRoutes);
   app.route("/", internalRoutes);
 

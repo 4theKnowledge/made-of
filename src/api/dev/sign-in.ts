@@ -5,7 +5,7 @@
  */
 
 import { json, text } from "@/api/respond";
-import { devMagicSession } from "./magic-session";
+import { devCodeSession } from "./code-session";
 
 export async function POST(req: Request): Promise<Response> {
   if (process.env.NODE_ENV === "production") {
@@ -17,7 +17,7 @@ export async function POST(req: Request): Promise<Response> {
     return json({ error: "email required" }, 400);
   }
 
-  const { cookies, error } = await devMagicSession(req, email);
+  const { cookies, error } = await devCodeSession(req, email);
   if (error) return error;
 
   const res = json({ ok: true });

@@ -30,6 +30,12 @@ async function forward(req: Request): Promise<Response> {
   // proxy holds the key (DEV_LOGIN_KEY in Metro's env), so it never reaches
   // the bundle, and adds it for those routes only (T-0547; item and book,
   // the detail card and collection, T-0557).
+  // The app's one-tap Dev sign in (T-0577) lists the dev accounts from a
+  // route behind the dev-login key; the key stays here, never in the bundle.
+  if (src.pathname === '/api/dev/users') {
+    const key = process.env.DEV_LOGIN_KEY;
+    if (key) headers.set('authorization', `Bearer ${key}`);
+  }
   if (MOVE_ROUTE.test(src.pathname) || TUTORIAL_ROUTE.test(src.pathname)) {
     const key = process.env.DEV_LOGIN_KEY;
     if (key) headers.set('x-dev-key', key);

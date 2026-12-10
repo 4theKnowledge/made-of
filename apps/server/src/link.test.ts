@@ -420,3 +420,53 @@ describe("GET /api/link/daily/leaderboard", () => {
     expect(await res.json()).toEqual({ error: "Invalid day" });
   });
 });
+
+describe("GET /api/link/daily (T-0578)", () => {
+  it("every open day's puzzle by default: ends and par, never the path", async () => {
+    const res = await get("/api/link/daily");
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("public, max-age=0, s-maxage=60");
+    const { days } = (await res.json()) as { days: Record<string, Record<string, unknown>> };
+    expect(Object.keys(days)).toContain(today);
+    expect(days[today]).toEqual({
+      number: expect.any(Number),
+      par: puzzle.par,
+      start: expect.objectContaining({ code: puzzle.start }),
+      goal: expect.objectContaining({ code: puzzle.goal }),
+    });
+    expect(Object.keys(days[today].start as object).sort()).toEqual(["code", "kind", "name", "symbol", "tier"]);
+  });
+
+  it("only the asked days that are open; closed and future ones are left out", async () => {
+    const res = await get(`/api/link/daily?days=${today},${dayOffset(-5)},${dayOffset(5)}`);
+    expect(res.status).toBe(200);
+    expect(Object.keys(((await res.json()) as { days: object }).days)).toEqual([today]);
+  });
+
+  it("400 for a malformed day or too many", async () => {
+    expect((await get("/api/link/daily?days=nope")).status).toBe(400);
+    const many = Array.from({ length: 9 }, () => today).join(",");
+    expect((await get(`/api/link/daily?days=${many}`)).status).toBe(400);
+  });
+});
+
+describe("GET /api/link/daily/rank (T-0578)", () => {
+  it("signed out: null, and no query", async () => {
+    boardRows.push({ position: 1, total: 1 });
+    const res = await get(`/api/link/daily/rank?day=${today}`);
+    expect(res.headers.get("cache-control")).toBe("private, no-store");
+    expect(await res.json()).toEqual({ rank: null });
+  });
+
+  it("signed in: the player's position and the day's total", async () => {
+    boardRows.push({ position: "3", total: "12" });
+    expect(await (await get(`/api/link/daily/rank?day=${today}`, { user: "u5" })).json()).toEqual({
+      rank: { position: 3, total: 12 },
+    });
+  });
+
+  it("no ranked solve: null; 400 for a bad day key", async () => {
+    expect(await (await get(`/api/link/daily/rank?day=${today}`, { user: "u5" })).json()).toEqual({ rank: null });
+    expect((await get("/api/link/daily/rank?day=x")).status).toBe(400);
+  });
+});

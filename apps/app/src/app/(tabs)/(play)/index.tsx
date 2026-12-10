@@ -10,16 +10,13 @@ import { SearchField } from '@/components/search-field';
 import { Text } from '@/components/text';
 import { Border, Fonts, Spacing, TierFill, TileInk } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api, type SearchResult } from '@/lib/api';
+import { api, type ItemCard } from '@/lib/api';
 import { deviceStore } from '@/lib/device-store';
 import { useFetch } from '@/lib/use-fetch';
-import { linkApi } from '@/screens/link/api';
 import { gameKey, localDayKey } from '@/screens/link/game';
 import { readDailyRecord } from '@/screens/combine/use-combine-run';
-import { combineApi } from '@/screens/play/combine';
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
-const STARTERS = ['bread', 'glass', 'smartphone'];
 
 const DAYS = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
 const MONTHS = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
@@ -44,24 +41,11 @@ function readLinkDone(day: string): 'solved' | 'gave-up' | null {
 export default function PlayScreen() {
   // The player's local day, as the games pick it (T-0470).
   const day = localDayKey();
-  const link = useFetch(() => linkApi.daily(day), [day]);
-  const themes = useFetch(() => combineApi.themes(), []);
-  // Signed out this is null: only the device knows a guest's finish.
-  const combineDone = useFetch(() => combineApi.dailyStatus(day), [day]);
-  // How many core items today's Combine daily asks for, once anyone has played it.
-  const board = useFetch(() => api.combineLeaderboard(day), [day]);
-  const coreSize = board.data?.rows[0]?.manifestSize ?? null;
-  // A few things to open straight away. Item codes are opaque, so they're
-  // looked up by name; one that isn't found is just left out.
-  const starters = useFetch(
-    () =>
-      Promise.all(
-        STARTERS.map((name) =>
-          api.search(name).then((r) => r.find((x) => x.name.toLowerCase() === name) ?? null, () => null),
-        ),
-      ).then((r) => r.filter((x): x is SearchResult => x != null)),
-    [],
-  );
+  // Everything Play shows, in one request (GET /api/home, T-0578): today's
+  // Link (never its path), the Combine daily's host theme, status and list
+  // size, the themes and the starter items.
+  const home = useFetch(() => api.home(day), [day]);
+  const h = home.data;
 
   // Re-read the local Link result each time Play comes back into view.
   const [linkDone, setLinkDone] = useState<ReturnType<typeof readLinkDone>>(null);
@@ -72,18 +56,18 @@ export default function PlayScreen() {
   );
 
   const refresh = () => {
-    link.retry();
-    themes.retry();
-    combineDone.retry();
-    board.retry();
+    home.retry();
     setLinkDone(readLinkDone(day));
     void refreshBanner();
   };
-  const l = link.data;
-  const themeNames = themes.data?.map((t) => t.label).join(', ');
+  const l = h?.link ?? null;
+  const themeNames = h?.themes.map((t) => t.label).join(', ');
+  // A signed-in player's result from any device, else this device's.
+  const linkBadge = linkDone ?? (h?.linkResult ? (h.linkResult.gaveUp ? 'gave-up' : 'solved') : null);
+  const coreSize = h?.combine.target ?? null;
 
   return (
-    <Screen onRefresh={refresh} refreshing={link.refreshing}>
+    <Screen onRefresh={refresh} refreshing={home.refreshing}>
       <SiteBanner />
       <View style={styles.header}>
         <Text variant="mono">{longDate(new Date())}</Text>
@@ -95,15 +79,15 @@ export default function PlayScreen() {
           // A fresh value per tap, so Explore focuses its field every time.
           onPress={() => router.navigate({ pathname: '/explore', params: { focus: String(Date.now()) } })}
         />
-        <Starters items={starters.data ?? []} />
+        <Starters items={h?.starters ?? []} />
       </View>
 
       <Section label="Dailies">
         <Row
           title={l ? `Daily Link #${l.number}` : 'Daily Link'}
-          badge={linkDone === 'solved' ? 'Solved' : linkDone === 'gave-up' ? 'Played' : undefined}
+          badge={linkBadge === 'solved' ? 'Solved' : linkBadge === 'gave-up' ? 'Played' : undefined}
           detail={
-            l ? `${cap(l.start.name)} → ${l.goal.name} · par ${l.par}` : link.error ? 'Couldn’t load today’s puzzle. Pull to retry.' : 'Loading today’s puzzle…'
+            l ? `${cap(l.start.name)} → ${l.goal.name} · par ${l.par}` : home.error ? 'Couldn’t load today’s puzzle. Pull to retry.' : 'Loading today’s puzzle…'
           }
           leading={
             l ? (
@@ -121,7 +105,7 @@ export default function PlayScreen() {
         />
         <Row
           title="Daily Combine"
-          badge={combineDone.data === true || readDailyRecord(day) ? 'Done' : undefined}
+          badge={h?.combine.finished === true || readDailyRecord(day) ? 'Done' : undefined}
           detail={coreSize ? `Everything · find ${coreSize} things` : 'Everything theme'}
           leading={<GlyphTile kind="combine" />}
           onPress={() => router.push({ pathname: '/combine', params: { mode: 'daily' } })}
@@ -244,7 +228,7 @@ function GlyphTile({ kind }: { kind: 'link' | 'combine' }) {
 }
 
 /** A row of small item chips that open those item pages directly. */
-function Starters({ items }: { items: SearchResult[] }) {
+function Starters({ items }: { items: ItemCard[] }) {
   const c = useTheme();
   if (items.length === 0) return null;
   return (

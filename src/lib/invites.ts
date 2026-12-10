@@ -4,7 +4,7 @@ import { getDb, schema } from "@/db/client";
 /**
  * Invite / promo code helpers.
  *
- * The sign-in flow calls `checkInvite()` before firing a magic link for a
+ * The sign-in flow calls `checkInvite()` before sending a sign-in code for a
  * brand-new email. Existing users (anyone with a row in `authUser`) skip
  * the gate entirely so returning players aren't locked out if we rotate
  * codes. On the first successful sign-in that creates a user we call

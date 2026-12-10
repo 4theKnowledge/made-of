@@ -30,6 +30,7 @@ import {
   type PuzzleRefBody,
 } from "@/graph/link-puzzle";
 import { finishRun, linkResult, recordGiveUp, tallyHint, tallyMove } from "@/graph/link-runs";
+import { linkDayPuzzles } from "@/graph/link-days";
 import { getLiveSnapshot, type LiveSnapshot } from "@/graph/live";
 import type { GraphNode } from "@/graph/types";
 import { sessionUserId } from "@/lib/request-session";
@@ -46,7 +47,7 @@ async function bodyOf<T>(req: Request): Promise<T | null> {
 }
 
 /** An item as the Link board shows it: opaque code, never the slug. */
-function card(live: LiveSnapshot, node: GraphNode) {
+export function card(live: LiveSnapshot, node: GraphNode) {
   return {
     code: live.itemCodes.toCode(node.slug),
     name: node.name,
@@ -365,6 +366,19 @@ export async function linkStatusHandler(req: Request): Promise<Response> {
   return json({ result: await linkResult(uid, day) });
 }
 
+/** A day's ranked Link solves in `progress` (alias `p`): not given up, and
+ *  tallied by the server (rows from before T-0508 have no flag and count). */
+const rankedSolves = (day: string) => sql`
+  p.kind = 'link'
+  AND p.ref = ${day}
+  AND COALESCE((p.result->>'gaveUp')::boolean, false) = false
+  AND COALESCE((p.result->>'ranked')::boolean, true) = true`;
+
+/** The leaderboard's order: moves, then hints, then time, then who finished first. */
+const BOARD_ORDER = sql.raw(
+  "moves ASC, hints ASC, duration_ms ASC NULLS LAST, p.created_at ASC",
+);
+
 interface BoardRow {
   handle: string | null;
   moves: number;
@@ -396,11 +410,9 @@ export function linkLeaderboardHandler(req: Request): Promise<Response> {
              (p.result->>'durationMs')::bigint AS duration_ms
       FROM progress p
       INNER JOIN "user" u ON u.id = p.user_id
-      WHERE p.kind = 'link'
-        AND p.ref = ${day}
-        AND COALESCE((p.result->>'gaveUp')::boolean, false) = false
-        AND COALESCE((p.result->>'ranked')::boolean, true) = true
-      ORDER BY moves ASC, hints ASC, duration_ms ASC NULLS LAST, p.created_at ASC
+      WHERE ${rankedSolves(day)}
+        AND NOT u.is_anonymous -- public boards need a signed-in account (T-0577)
+      ORDER BY ${BOARD_ORDER}
       LIMIT 100
     `);
     const rows = (res as unknown as { rows?: unknown[] }).rows ?? (res as unknown as unknown[]);
@@ -419,4 +431,78 @@ export function boardRow(r: BoardRow) {
     hints: Number(r.hints) || 0,
     durationMs: ms != null && Number.isFinite(ms) && ms <= 24 * 3600_000 ? ms : null,
   };
+}
+
+/**
+ * GET /api/link/daily?days=YYYY-MM-DD,YYYY-MM-DD (T-0578)
+ * returns: { days: { [day]: { number, par, start, goal } } }
+ *
+ * The dailies for the asked days that are open somewhere right now
+ * (default: every open day), so a client can pick the player's local day
+ * without a second round trip. Never the path. The web home's Link card
+ * renders the same loader (src/graph/link-days.ts). Public and the same
+ * for everyone, so it's edge-cached briefly.
+ */
+export function linkDaysHandler(req: Request): Promise<Response> {
+  return limited(req, limiters.daily, async () => {
+    const raw = queryOf(req).get("days");
+    const asked = raw == null ? undefined : raw.split(",").map((d) => d.trim()).filter(Boolean);
+    if (asked && (asked.length > 8 || !asked.every(isDayKey))) return json({ error: "bad_request" }, 400);
+    const live = await getLiveSnapshot();
+    const days: Record<string, unknown> = {};
+    for (const p of await linkDayPuzzles(live, asked)) {
+      days[p.day] = { number: p.number, par: p.par, start: card(live, p.start), goal: card(live, p.goal) };
+    }
+    return json({ days }, 200, { "cache-control": "public, max-age=0, s-maxage=60" });
+  });
+}
+
+/**
+ * GET /api/link/daily/rank?day=YYYY-MM-DD (T-0578, runbook C10)
+ * returns: { rank: { position, total } | null }
+ *
+ * The signed-in player's place among the day's ranked solves, in the
+ * leaderboard's order, and how many there are (not capped at the board's
+ * 100). Like the board, only signed-in accounts count, so a guest's silent
+ * anonymous account gets null too (T-0584). Null signed out, or when the
+ * player has no ranked solve that day.
+ */
+export function linkRankHandler(req: Request): Promise<Response> {
+  return limited(req, limiters.search, async () => {
+    const day = queryOf(req).get("day") ?? "";
+    if (!isDayKey(day)) return json({ error: "bad_request" }, 400);
+    const headers = { "cache-control": "private, no-store" };
+    const uid = await sessionUserId(req.headers);
+    if (!uid) return json({ rank: null }, 200, headers);
+    const res = await getDb().execute<{ user_id: string; position: number | string; total: number | string }>(sql`
+      SELECT ranked.position, ranked.total
+      FROM (
+        SELECT p.user_id,
+               ROW_NUMBER() OVER (ORDER BY ${BOARD_ORDER}) AS position,
+               COUNT(*) OVER () AS total
+        FROM (
+          SELECT p.user_id, p.created_at,
+                 COALESCE((p.result->>'moves')::int, 0) AS moves,
+                 COALESCE((p.result->>'hints')::int, 0) AS hints,
+                 (p.result->>'durationMs')::bigint AS duration_ms
+          FROM progress p
+          INNER JOIN "user" u ON u.id = p.user_id
+          WHERE ${rankedSolves(day)}
+            AND NOT u.is_anonymous -- the board's players only (T-0577, T-0584)
+        ) p
+      ) ranked
+      WHERE ranked.user_id = ${uid}
+      LIMIT 1
+    `);
+    const rows = ((res as unknown as { rows?: unknown[] }).rows ?? (res as unknown as unknown[])) as Array<{
+      position: number | string;
+      total: number | string;
+    }>;
+    const row = rows[0];
+    return json(
+      { rank: row ? { position: Number(row.position), total: Number(row.total) } : null },
+      200,
+      headers,
+    );
+  });
 }

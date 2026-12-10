@@ -161,17 +161,17 @@ describe("as an admin", () => {
     const send = (body: unknown) => call("POST", "/api/admin/email-test", { ...admin, body });
 
     expect((await send({ kind: "nope", to: "a@example.com" })).status).toBe(400);
-    expect((await send({ kind: "magic_link", to: "not-an-email" })).status).toBe(400);
-    const ok = await send({ kind: "magic_link", to: "a@example.com" });
+    expect((await send({ kind: "sign_in_code", to: "not-an-email" })).status).toBe(400);
+    const ok = await send({ kind: "sign_in_code", to: "a@example.com" });
     expect(ok.status).toBe(200);
     expect(await ok.json()).toEqual({ ok: true, status: "logged" });
-    expect(renderTestEmail).toHaveBeenCalledWith("magic_link", { timeZone: null });
+    expect(renderTestEmail).toHaveBeenCalledWith("sign_in_code", { timeZone: null });
     expect(sendTestEmail).toHaveBeenCalledTimes(1);
 
     // Every attempt spends a token, the two refused above included.
-    expect((await send({ kind: "magic_link", to: "a@example.com" })).status).toBe(200);
-    expect((await send({ kind: "magic_link", to: "a@example.com" })).status).toBe(200);
-    const res = await send({ kind: "magic_link", to: "a@example.com" });
+    expect((await send({ kind: "sign_in_code", to: "a@example.com" })).status).toBe(200);
+    expect((await send({ kind: "sign_in_code", to: "a@example.com" })).status).toBe(200);
+    const res = await send({ kind: "sign_in_code", to: "a@example.com" });
     expect(res.status).toBe(429);
     expect(sendTestEmail).toHaveBeenCalledTimes(3);
     expect(res.headers.get("retry-after")).toBeTruthy();

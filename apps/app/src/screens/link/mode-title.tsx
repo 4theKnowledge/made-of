@@ -9,16 +9,21 @@ import { useTheme } from '@/hooks/use-theme';
 import type { LinkMode } from './game';
 import { TitleLabel } from './mode-title.shared';
 
+/** The web's LinkModeDialog options, by their bold titles (a native menu item has no second line). */
 const OPTIONS: { value: LinkMode; label: string }[] = [
-  { value: 'daily', label: 'Daily' },
+  { value: 'daily', label: 'Today’s puzzle' },
   { value: 'free', label: 'Free play' },
 ];
+/** Free play's "Pick a new pair" (the web's dialog action), shown while a pair is in play. */
+const NEW_PAIR = 'Pick a new pair';
 
 export interface ModeTitleProps {
   /** "Daily Link #45" or "Free play". */
   title: string;
   mode: LinkMode;
   onChange: (mode: LinkMode) => void;
+  /** Free play with a pair picked: drop it and pick again. */
+  onNewPair?: () => void;
 }
 
 /**
@@ -28,16 +33,19 @@ export interface ModeTitleProps {
  * doesn't fire in the web test harness, so there it opens a small list.
  */
 export function ModeTitle(props: ModeTitleProps) {
-  const { title, mode, onChange } = props;
+  const { title, mode, onChange, onNewPair } = props;
   if (Platform.OS === 'web') return <WebModeTitle {...props} />;
   const actions: MenuAction[] = OPTIONS.map((o) => ({ id: o.value, title: o.label, state: o.value === mode ? 'on' : 'off' }));
+  if (mode === 'free' && onNewPair)
+    actions.push({ id: 'pair', title: '', displayInline: true, subactions: [{ id: 'new-pair', title: NEW_PAIR, image: 'arrow.triangle.2.circlepath' }] });
   return (
     <MenuView
       title="Link mode"
       actions={actions}
       onPressAction={({ nativeEvent }) => {
         const m = nativeEvent.event;
-        if ((m === 'daily' || m === 'free') && m !== mode) onChange(m);
+        if (m === 'new-pair') onNewPair?.();
+        else if ((m === 'daily' || m === 'free') && m !== mode) onChange(m);
       }}
       testID="link-mode">
       <View accessible accessibilityRole="button" accessibilityLabel={`${title}. Change mode`}>
@@ -49,7 +57,7 @@ export function ModeTitle(props: ModeTitleProps) {
   );
 }
 
-function WebModeTitle({ title, mode, onChange }: ModeTitleProps) {
+function WebModeTitle({ title, mode, onChange, onNewPair }: ModeTitleProps) {
   const c = useTheme();
   const [open, setOpen] = useState(false);
   return (
@@ -72,6 +80,18 @@ function WebModeTitle({ title, mode, onChange }: ModeTitleProps) {
                 <Text style={{ fontFamily: Fonts.medium, fontSize: 16, color: c.ink }}>{o.label}</Text>
               </Pressable>
             ))}
+            {mode === 'free' && onNewPair ? (
+              <Pressable
+                accessibilityRole="menuitem"
+                onPress={() => {
+                  setOpen(false);
+                  onNewPair();
+                }}
+                style={({ pressed }) => [styles.item, { borderTopWidth: 1, borderTopColor: c.line, backgroundColor: pressed ? c.soft : 'transparent' }]}>
+                <Text style={{ width: 18 }} />
+                <Text style={{ fontFamily: Fonts.medium, fontSize: 16, color: c.ink }}>{NEW_PAIR}</Text>
+              </Pressable>
+            ) : null}
           </View>
         </Pressable>
       </Modal>

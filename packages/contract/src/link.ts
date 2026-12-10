@@ -109,6 +109,30 @@ export const LinkDailyLeaderboard = {
   }),
 };
 
+/** One day's puzzle as `GET /api/link/daily` lists it: never the path. */
+export const LinkDayPuzzle = z.strictObject({
+  number: z.number().int().positive(),
+  par: z.number().int().positive(),
+  start: ItemCard,
+  goal: ItemCard,
+});
+
+export const LinkDailyDays = {
+  /** Comma-separated day keys; omitted means every open day. Days that
+   *  aren't open somewhere right now are left out of the answer. */
+  query: z.object({ days: z.string().max(200).optional() }),
+  response: z.strictObject({ days: z.record(DayKey, LinkDayPuzzle) }),
+};
+
+export const LinkDailyRank = {
+  query: z.object({ day: DayKey }),
+  /** The caller's place among the day's ranked solves (the leaderboard's
+   *  order); null signed out, or with no ranked solve that day. */
+  response: z.strictObject({
+    rank: z.strictObject({ position: z.number().int().positive(), total: z.number().int().positive() }).nullable(),
+  }),
+};
+
 export const LinkFreeplayStart = {
   body: z.strictObject({ start: Code, goal: Code }),
   /** Par only: free play never ships its path either. */
@@ -151,5 +175,17 @@ export const linkRoutes = {
       "Scores from the server's move/hint tally; ranked only when the tally covers the route, else stored unranked (T-0508).",
   },
   "GET /api/link/daily/leaderboard": { auth: "none", ...LinkDailyLeaderboard, limiter: "search" },
+  "GET /api/link/daily": {
+    auth: "none",
+    ...LinkDailyDays,
+    limiter: "daily",
+    notes: "T-0578: the web home's Link load (src/graph/link-days.ts). Open days only; never the path. Edge-cached 60 s.",
+  },
+  "GET /api/link/daily/rank": {
+    auth: "optional",
+    ...LinkDailyRank,
+    limiter: "search",
+    notes: "T-0578 (runbook C10): signed out, { rank: null }. 400 for a malformed day. private, no-store.",
+  },
   "POST /api/link/freeplay/start": { auth: "none", ...LinkFreeplayStart, limiter: "daily" },
 } satisfies RouteMap;

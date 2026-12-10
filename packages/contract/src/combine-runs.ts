@@ -35,6 +35,8 @@ import { DayKey, NonNegInt } from "./common";
 import type { RouteMap } from "./route";
 
 export const RunId = z.uuid();
+/** The Combine reducer's ENGINE_VERSION a run was started on. */
+export const EngineVersion = z.number().int().positive();
 export const RunMode = z.enum(["endless", "fast", "daily"]);
 /** `Date.toISOString()`. */
 export const IsoTime = z.iso.datetime();
@@ -152,6 +154,9 @@ export const ThinState = z.looseObject({
   moves: NonNegInt,
   over: z.boolean(),
   canUndo: z.boolean(),
+  /** History id → the level it was first had at (T-0580). Absent on runs
+   *  saved before it; items had before then have no entry. */
+  historyLevel: z.record(z.string(), z.number().int().positive()).optional(),
 });
 
 /** Drop-target glow per tray/hold tile and the promotable cells. */
@@ -199,6 +204,8 @@ export const RunStart = {
       startedAt: IsoTime.nullable(),
       /** True when an active run for the slot was returned instead of a new one. */
       resumed: z.boolean(),
+      /** The run's ENGINE_VERSION (T-0578): which reducer a resumed run expects. */
+      engineVersion: EngineVersion,
     }),
     /** `?view=thin`: no seed; the client view, its affordances and items. */
     z.strictObject({
@@ -207,6 +214,7 @@ export const RunStart = {
       epoch: z.number().int().positive(),
       startedAt: IsoTime.nullable(),
       resumed: z.boolean(),
+      engineVersion: EngineVersion,
       state: ThinState,
       affordances: ThinAffordances,
       items: z.record(z.string(), MoveItem),
@@ -216,23 +224,45 @@ export const RunStart = {
   ]),
 };
 
+/** One active run as "continue a run" shows it (T-0578): no seed and no
+ *  state (D14), just enough to label the row and resume the slot. */
+export const RunSummary = z.strictObject({
+  runId: RunId,
+  mode: RunMode,
+  theme: z.string().min(1),
+  dailyKey: DayKey.nullable(),
+  score: z.number().nonnegative(),
+  moves: NonNegInt,
+  /** Daily only: core items found and the core list's size. */
+  found: NonNegInt.nullable(),
+  of: NonNegInt.nullable(),
+  engineVersion: EngineVersion,
+  startedAt: IsoTime.nullable(),
+  updatedAt: IsoTime,
+});
+
 export const RunsActive = {
-  response: z.strictObject({
-    runs: z.array(
-      z.strictObject({
-        runId: RunId,
-        mode: RunMode,
-        theme: z.string().min(1),
-        dailyKey: DayKey.nullable(),
-        seed: z.number().int(),
-        state: RunState,
-        eventCount: NonNegInt,
-        epoch: z.number().int().positive(),
-        startedAt: IsoTime.nullable(),
-        updatedAt: IsoTime,
-      }),
-    ),
-  }),
+  /** `?view=thin` (T-0578): summaries only, never seed or state. */
+  query: ThinViewQuery,
+  response: z.union([
+    z.strictObject({ runs: z.array(RunSummary) }),
+    z.strictObject({
+      runs: z.array(
+        z.strictObject({
+          runId: RunId,
+          mode: RunMode,
+          theme: z.string().min(1),
+          dailyKey: DayKey.nullable(),
+          seed: z.number().int(),
+          state: RunState,
+          eventCount: NonNegInt,
+          epoch: z.number().int().positive(),
+          startedAt: IsoTime.nullable(),
+          updatedAt: IsoTime,
+        }),
+      ),
+    }),
+  ]),
 };
 
 export const RunsStaleDaily = {
@@ -577,7 +607,8 @@ export const combineRunRoutes = {
   "GET /api/combine/runs/active": {
     auth: "optional",
     ...RunsActive,
-    notes: "No identity: { runs: [] } and no cookie set. Stale-engine runs are invalidated on read and left out.",
+    notes:
+      "No identity: { runs: [] } and no cookie set. Stale-engine runs are invalidated on read and left out. ?view=thin (T-0578): RunSummary rows, no seed or state.",
   },
   "GET /api/combine/runs/stale-daily": {
     auth: "optional",

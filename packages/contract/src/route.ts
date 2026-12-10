@@ -23,6 +23,13 @@ export interface RouteContract {
   response?: z.ZodType;
   /** Name of the limiter in `src/api/rate-limit.ts`, when the route has one. */
   limiter?: string;
+  /**
+   * `"web"`: only the website calls it, and it keeps the web's raw item
+   * UUIDs (the web's local Combine reducer works on them). The app never
+   * calls these; they change or retire with the web in Phase 7. See the id
+   * scheme in `common.ts` (T-0578).
+   */
+  client?: "web";
   notes?: string;
 }
 

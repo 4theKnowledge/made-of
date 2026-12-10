@@ -7,8 +7,15 @@
     "icon": "./assets/images/icon.png",
     "scheme": "madeof",
     "userInterfaceStyle": "automatic",
-    "ios": {},
+    "ios": {
+      "bundleIdentifier": "app.madeof",
+      "supportsTablet": false,
+      "config": {
+        "usesNonExemptEncryption": false
+      }
+    },
     "android": {
+      "package": "app.madeof",
       "adaptiveIcon": {
         "backgroundColor": "#C9B8F5",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
@@ -43,7 +50,8 @@
           "recordAudioAndroid": false,
           "enableBackgroundPlayback": false
         }
-      ]
+      ],
+      "expo-secure-store"
     ],
     "experiments": {
       "typedRoutes": true,
@@ -59,6 +67,12 @@
         "projectId": "3d8db0bb-2052-4a6a-aed5-8b5b8148c0e9"
       }
     },
-    "owner": "tylerbikauns-team"
+    "owner": "tylerbikauns-team",
+    "runtimeVersion": {
+      "policy": "appVersion"
+    },
+    "updates": {
+      "url": "https://u.expo.dev/3d8db0bb-2052-4a6a-aed5-8b5b8148c0e9"
+    }
   }
 }

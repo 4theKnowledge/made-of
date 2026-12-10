@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { useSearchParams } from "next/navigation";
+import { CodeEntry, requestSignInCode } from "@/components/auth/CodeEntry";
 
 const isDev = process.env.NODE_ENV !== "production";
 const DEV_EMAIL = process.env.NEXT_PUBLIC_DEV_ADMIN_EMAIL ?? "";
@@ -47,6 +48,8 @@ export function SignInForm({
     }
   }
 
+  // Email codes (T-0577): magic links have retired. The same invite rules
+  // apply server-side (/api/sign-in/request).
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (!confirmed) {
@@ -55,19 +58,10 @@ export function SignInForm({
     }
     setStatus("sending");
     setError(null);
-    const res = await fetch("/api/sign-in/request", {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        email,
-        invite: invite || undefined,
-        callbackURL: next,
-      }),
-    });
-    if (!res.ok) {
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
+    const err = await requestSignInCode(email.trim(), invite || undefined);
+    if (err) {
       setStatus("error");
-      setError(body.error ?? "Something went wrong. Try again.");
+      setError(err);
       return;
     }
     setStatus("sent");
@@ -77,29 +71,17 @@ export function SignInForm({
     return (
       <div>
         <h3 style={{ marginTop: 0 }}>Check your email</h3>
-        <p>
-          We sent a sign-in link to <b>{email}</b>. The link expires in 15
-          minutes.
-        </p>
-        <p style={{ color: "var(--muted)", fontSize: 13 }}>
-          Didn&rsquo;t arrive? Check spam, or{" "}
-          <button
-            type="button"
-            onClick={() => setStatus("idle")}
-            style={{
-              background: "none",
-              border: 0,
-              color: "inherit",
-              textDecoration: "underline",
-              cursor: "pointer",
-              padding: 0,
-              font: "inherit",
-            }}
-          >
-            try again
-          </button>
-          .
-        </p>
+        <CodeEntry
+          email={email.trim().toLowerCase()}
+          onSignedIn={() => {
+            window.location.href = next;
+          }}
+          onResend={() => requestSignInCode(email.trim(), invite || undefined)}
+          onChangeEmail={() => {
+            setStatus("idle");
+            setError(null);
+          }}
+        />
       </div>
     );
   }
@@ -185,7 +167,7 @@ export function SignInForm({
         disabled={status === "sending"}
         style={{ alignSelf: "flex-start" }}
       >
-        {status === "sending" ? "Sending…" : "Send sign-in link"}
+        {status === "sending" ? "Sending…" : "Send code"}
       </button>
       {isDev && (
         <button

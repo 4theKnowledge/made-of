@@ -59,4 +59,22 @@ describe("API contract registry", () => {
       .map(([k, c]) => `${k}: ${c.limiter}`);
     expect(bad).toEqual([]);
   });
+
+  // The app's id scheme (packages/contract/src/common.ts, T-0578): items by
+  // code, runs by id, pictograms by name. A new path param needs a decision.
+  it("names path params by the id scheme", () => {
+    const allowed: Record<string, RegExp> = {
+      code: /^\/api\/(items|view|links|pictograms\/kind)\//,
+      id: /^\/api\/combine\/runs\//,
+      name: /^\/api\/pictograms\/item\//,
+    };
+    const bad = Object.keys(routes).flatMap((key) => {
+      const path = key.split(" ")[1];
+      return [...path.matchAll(/\[(\w+)\]/g)]
+        .map((m) => m[1])
+        .filter((param) => !allowed[param]?.test(path))
+        .map((param) => `${key}: [${param}]`);
+    });
+    expect(bad).toEqual([]);
+  });
 });

@@ -45,9 +45,19 @@ export const FeedbackPost = {
 
 export const Health = { response: z.strictObject({ ok: z.literal(true) }) };
 
+/** `major.minor.patch`, as app.json's `version` (T-0578). */
+export const AppVersion = z.string().regex(/^\d+\.\d+\.\d+$/);
+
 export const Version = {
-  /** The deployed commit SHA, or "dev". */
-  response: z.strictObject({ version: z.string().min(1) }),
+  response: z.strictObject({
+    /** The deployed commit SHA, or "dev". */
+    version: z.string().min(1),
+    /** The Combine reducer's ENGINE_VERSION. An app whose runs expect
+     *  another one checks for an EAS Update (T-0578). */
+    engineVersion: z.number().int().positive(),
+    /** Native builds below this must update from the store before playing. */
+    minAppVersion: AppVersion,
+  }),
 };
 
 export const Unsubscribe = {
@@ -66,9 +76,17 @@ export const SignInRequest = {
   body: z.object({
     email: z.email(),
     invite: z.string().optional(),
+    /** Ignored since magic links retired (T-0577); still accepted from old clients. */
     callbackURL: z.string().optional(),
+    /** Ignored: both send a 6-digit code for POST /api/auth/sign-in/email-otp
+     *  (T-0577). "link" is accepted so an old client still gets a code. */
+    method: z.enum(["link", "code"]).optional(),
   }),
-  response: z.strictObject({ ok: z.literal(true) }),
+  response: z.strictObject({
+    ok: z.literal(true),
+    /** Development dev-hook requests only (x-dev-key): the code just sent. */
+    devCode: z.string().nullable().optional(),
+  }),
 };
 
 export const miscRoutes = {
@@ -84,7 +102,11 @@ export const miscRoutes = {
     notes: "201 on success. suggest_recipe is 401 signed out. Limited per user when signed in, else per IP.",
   },
   "GET /api/health": { auth: "none", ...Health },
-  "GET /api/version": { auth: "none", ...Version },
+  "GET /api/version": {
+    auth: "none",
+    ...Version,
+    notes: "The app's version gate (T-0578): checked at launch and on resume. Not cached.",
+  },
   "POST /api/notifications/unsubscribe": {
     auth: "none",
     ...Unsubscribe,
@@ -106,6 +128,6 @@ export const miscRoutes = {
     auth: "none",
     ...SignInRequest,
     notes:
-      "Sends a magic link (dev: captured, never mailed). 400 on a missing, non-string or malformed email (the route applies Better Auth's `z.email()` rule itself, whatever INVITES_REQUIRED says), or a new email without a valid invite when INVITES_REQUIRED=1. Better Auth 4xx errors (e.g. its rate limit) pass through with their status; only a send failure is 500.",
+      "Sends a 6-digit sign-in code, redeemed at POST /api/auth/sign-in/email-otp (T-0577; magic links retired, so `method` and `callbackURL` are ignored; dev: logged, never mailed; a dev-hook request gets it back as `devCode`). Codes are rate-limited per address (signInCodeEmail) and per IP (signInCodeIp), 429 with Retry-After. 400 on a missing, non-string or malformed email (the route applies Better Auth's `z.email()` rule itself, whatever INVITES_REQUIRED says), or a new email without a valid invite when INVITES_REQUIRED=1. Better Auth 4xx errors (e.g. its rate limit) pass through with their status; only a send failure is 500.",
   },
 } satisfies RouteMap;

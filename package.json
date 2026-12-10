@@ -26,6 +26,7 @@
     "predeploy": "node dist-scripts/migrate.js && node dist-scripts/seed-if-empty.js && node dist-scripts/backfill-handles.js && node dist-scripts/compute-daily-difficulty.js"
   },
   "dependencies": {
+    "@better-auth/expo": "^1.7.14",
     "@made-of/contract": "*",
     "@made-of/core": "*",
     "@tanstack/react-virtual": "^3.14.25",

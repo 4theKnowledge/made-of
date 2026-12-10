@@ -3,8 +3,10 @@ import type { ReactNode } from 'react';
 import { StyleSheet, View } from 'react-native';
 
 import { Card } from '@/components/card';
+import { Btn } from '@/components/feedback-sheet';
 import { Text } from '@/components/text';
 import { Fonts } from '@/constants/theme';
+import { openSignIn } from '@/lib/sign-in';
 
 /** The web's `YYYY-MM-DD` in the player's own time zone. */
 export function fmtDay(iso: string): string {
@@ -32,11 +34,14 @@ export function PageHead({ kicker, title, intro }: { kicker: string; title: stri
   );
 }
 
-/** Signed out (the web redirects to sign-in): point at the Account tab. */
+/** Signed out (the web redirects to sign-in): the sign-in sheet, here. */
 export function SignedOutNote({ what }: { what: string }) {
   return (
     <Card>
-      <Text variant="muted">Sign in on the Account tab to see {what}.</Text>
+      <Text variant="muted">Sign in to see {what}.</Text>
+      <View style={{ alignSelf: 'flex-start' }}>
+        <Btn label="Sign in" primary onPress={() => openSignIn()} />
+      </View>
     </Card>
   );
 }

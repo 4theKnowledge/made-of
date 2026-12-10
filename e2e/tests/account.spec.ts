@@ -36,4 +36,34 @@ test.describe("Account", () => {
       if (!deleted) await deleteAccount(context.request, baseURL!).catch(() => {});
     }
   });
+
+  // Email codes (T-0577): magic links retired. A returning player asks for a
+  // code on /sign-in and types it in. The dev key on the request makes the
+  // server hand the code back (never outside development), so no mailbox.
+  test("signing in with an email code", async ({ page, context, baseURL }) => {
+    const email = testEmail("code");
+    await signIn(context, baseURL!, email);
+    await context.clearCookies();
+    let code = "";
+    await page.route("**/api/sign-in/request", async (route) => {
+      const res = await route.fetch({ headers: { ...route.request().headers(), "x-dev-key": process.env.DEV_LOGIN_KEY ?? "" } });
+      code = ((await res.json()) as { devCode?: string }).devCode ?? "";
+      await route.fulfill({ response: res, json: { ok: true } });
+    });
+    try {
+      await page.goto("/sign-in?next=/account");
+      await page.getByLabel(/email/i).first().fill(email);
+      await page.getByRole("checkbox").check();
+      await page.getByRole("button", { name: "Send code" }).click();
+      await expect(page.getByText("Check your email")).toBeVisible();
+      await expect(page.getByText(/send a new code in 0:\d\d/)).toBeVisible();
+      expect(code).toMatch(/^\d{6}$/);
+      await page.getByLabel("Code").fill(code);
+      await expect(page).toHaveURL(/\/account$/);
+      await expect(page.getByText("Verified", { exact: true })).toBeVisible();
+      expect((await context.request.get("/api/account/stats")).status()).toBe(200);
+    } finally {
+      await deleteAccount(context.request, baseURL!).catch(() => {});
+    }
+  });
 });

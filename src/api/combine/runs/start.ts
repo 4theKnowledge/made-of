@@ -33,6 +33,9 @@ import { SCORE_SEASON } from "@/combine/score-season";
  * client view (no seed, rng or undo snapshot), its affordances and the
  * items to draw, plus `scoreSeason` for the device's best-score key. A thin
  * client runs no reducer, so it never needs the full state.
+ *
+ * Both shapes carry the run's `engineVersion` (T-0578), so a client can
+ * tell which engine a resumed run expects.
  */
 export async function POST(req: Request): Promise<Response> {
   // A guest's first start mints their id; its cookie goes on whatever the
@@ -90,6 +93,7 @@ async function start(req: Request, owner: RunOwner): Promise<Response> {
         epoch: existing.epoch,
         startedAt: existing.startedAt?.toISOString() ?? null,
         resumed: true,
+        engineVersion: existing.engineVersion,
         ...thinView(resumedBundle, upgradeState(existing.stateJson as unknown as GameState)),
         scoreSeason: SCORE_SEASON,
       });
@@ -102,6 +106,7 @@ async function start(req: Request, owner: RunOwner): Promise<Response> {
       epoch: existing.epoch,
       startedAt: existing.startedAt?.toISOString() ?? null,
       resumed: true,
+      engineVersion: existing.engineVersion,
     });
   }
   if (existing && restart) {
@@ -172,6 +177,7 @@ async function start(req: Request, owner: RunOwner): Promise<Response> {
       epoch: row.epoch,
       startedAt: row.startedAt?.toISOString() ?? null,
       resumed: false,
+      engineVersion: row.engineVersion,
       ...thinView(bundle, state),
       scoreSeason: SCORE_SEASON,
     });
@@ -184,6 +190,7 @@ async function start(req: Request, owner: RunOwner): Promise<Response> {
     epoch: row.epoch,
     startedAt: row.startedAt?.toISOString() ?? null,
     resumed: false,
+    engineVersion: row.engineVersion,
   });
 }
 

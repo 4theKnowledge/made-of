@@ -8,6 +8,7 @@ import { Fonts, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError, type AccountStats, type NotificationPref, type SessionUser } from '@/lib/api';
 import { forgetSession, refreshSession, signOut } from '@/lib/session';
+import { openSignIn } from '@/lib/sign-in';
 import { StatsPanel } from '@/screens/account/stats-panel';
 
 /**
@@ -113,8 +114,12 @@ function Verification({ verified }: { verified: boolean }) {
     <View style={{ gap: 4 }}>
       <Badge tone="warn" label="Not verified" />
       <Text variant="muted" style={{ fontSize: 13 }}>
-        Click the link in your sign-in email to verify.
+        Enter a sign-in code from your email to verify.
       </Text>
+      {/* Signing in by code marks the address verified (T-0577). */}
+      <View style={{ alignSelf: 'flex-start' }}>
+        <Btn label="Send a code" onPress={() => openSignIn('Signing in with a code from your email verifies it.')} />
+      </View>
     </View>
   );
 }

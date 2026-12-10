@@ -9,7 +9,9 @@ import { accountRoutes } from "./account";
 import { combineRoutes } from "./combine";
 import { combineRunRoutes } from "./combine-runs";
 import { craftRoutes } from "./craft";
+import { homeRoutes } from "./home";
 import { itemRoutes } from "./items";
+import { leaderboardRoutes } from "./leaderboard";
 import { linkRoutes } from "./link";
 import { miscRoutes } from "./misc";
 import type { RouteMap } from "./route";
@@ -22,6 +24,8 @@ export const routes = {
   ...craftRoutes,
   ...accountRoutes,
   ...miscRoutes,
+  ...homeRoutes,
+  ...leaderboardRoutes,
 } satisfies RouteMap;
 
 /** Route prefixes outside the player contract, and why. */

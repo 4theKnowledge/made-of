@@ -1,7 +1,7 @@
 "use client";
 
 import { useState } from "react";
-import { signIn } from "@/lib/auth-client";
+import { CodeEntry, requestSignInCode } from "@/components/auth/CodeEntry";
 
 export function EmailVerification({
   email,
@@ -26,16 +26,15 @@ export function EmailVerification({
     );
   }
 
+  // Verifying is signing in with a code (T-0577; magic links have retired):
+  // Better Auth marks the address verified when its code is used.
   async function resend() {
     setStatus("sending");
     setError(null);
-    const { error: err } = await signIn.magicLink({
-      email,
-      callbackURL: "/account",
-    });
+    const err = await requestSignInCode(email);
     if (err) {
       setStatus("error");
-      setError(err.message ?? "Something went wrong. Try again.");
+      setError(err);
       return;
     }
     setStatus("sent");
@@ -46,13 +45,11 @@ export function EmailVerification({
       <div style={{ display: "flex", alignItems: "center", gap: 8 }}>
         <Badge tone="warn" label="Not verified" />
         <span style={{ color: "var(--muted)", fontSize: 13 }}>
-          Click the link in your sign-in email to verify.
+          Enter a sign-in code from your email to verify.
         </span>
       </div>
       {status === "sent" ? (
-        <p style={{ fontSize: 13, margin: 0 }}>
-          Sent a new link to <b>{email}</b>. Check your inbox.
-        </p>
+        <CodeEntry email={email} onSignedIn={() => window.location.reload()} onResend={() => requestSignInCode(email)} />
       ) : (
         <button
           type="button"
@@ -60,7 +57,7 @@ export function EmailVerification({
           onClick={resend}
           disabled={status === "sending"}
         >
-          {status === "sending" ? "Sending…" : "Resend verification email"}
+          {status === "sending" ? "Sending…" : "Send a code"}
         </button>
       )}
       {error && (

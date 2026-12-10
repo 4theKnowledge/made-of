@@ -7,16 +7,27 @@
 import { and, eq, isNull, sql } from "drizzle-orm";
 import { json, text } from "@/api/respond";
 import { getDb, schema } from "@/db/client";
+import { isAnonymousUser } from "@/lib/anon-accounts";
 import { isValidHandle, randomHandleCandidate } from "@/lib/handle-words";
-import { sessionUserId } from "@/lib/request-session";
+import { getSessionFor } from "@/lib/request-session";
+
+/** The signed-in user's id, or the response to send: 401 signed out, 403
+ *  for an anonymous account (T-0577), which has no handle until it signs in. */
+async function handleOwner(req: Request): Promise<{ userId: string } | { error: Response }> {
+  const session = await getSessionFor(req.headers);
+  if (!session?.user?.id) return { error: text("Unauthorized", 401) };
+  if (isAnonymousUser(session.user)) return { error: json({ error: "Sign in to choose a handle." }, 403) };
+  return { userId: session.user.id };
+}
 
 // Lock the user's handle in. Rejects if a handle is already locked (immutable
 // after confirm) or if the submitted value isn't a well-formed, available
 // adjective-noun pair. The write is guarded with `handleLockedAt IS NULL` in
 // the WHERE clause so a race between two tabs can only win once.
 export async function POST(req: Request): Promise<Response> {
-  const userId = await sessionUserId(req.headers);
-  if (!userId) return text("Unauthorized", 401);
+  const owner = await handleOwner(req);
+  if ("error" in owner) return owner.error;
+  const { userId } = owner;
 
   let body: { handle?: unknown };
   try {
@@ -65,8 +76,9 @@ export async function POST(req: Request): Promise<Response> {
 // the handle is already locked. The suggestion is written to the user row so
 // the client can refresh and read it back from the session.
 export async function PATCH(req: Request): Promise<Response> {
-  const userId = await sessionUserId(req.headers);
-  if (!userId) return text("Unauthorized", 401);
+  const owner = await handleOwner(req);
+  if ("error" in owner) return owner.error;
+  const { userId } = owner;
 
   const db = getDb();
 

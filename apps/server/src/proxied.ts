@@ -29,6 +29,12 @@ export const PROXIED_SOURCES = [
   "/api/link/daily/finish",
   "/api/link/daily/status",
   "/api/link/daily/leaderboard",
+  // Phase 3 data endpoints (T-0578): the Link dailies (routes/link.ts),
+  // the Play tab and the leaderboard page's load (routes/data.ts).
+  "/api/link/daily",
+  "/api/link/daily/rank",
+  "/api/home",
+  "/api/leaderboard",
   // Combine (routes/combine.ts, T-0566): every /api/combine/* route.
   "/api/combine/collection",
   "/api/combine/daily/leaderboard",
@@ -57,11 +63,12 @@ export const PROXIED_SOURCES = [
   "/api/account/stats",
   "/api/account/timezone",
   // Sign-in (routes/auth.ts, T-0567): Better Auth's catch-all, the
-  // magic-link request and the dev sign-ins, together (in-memory stashes).
+  // sign-in code request and the dev sign-ins, together (in-memory stashes).
   "/api/auth/:path*",
   "/api/sign-in/request",
   "/api/dev/login",
   "/api/dev/sign-in",
+  "/api/dev/users",
   // Small routes (routes/misc.ts, T-0567).
   "/api/banners/active",
   "/api/feedback",

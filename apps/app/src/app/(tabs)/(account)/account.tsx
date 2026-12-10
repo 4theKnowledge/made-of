@@ -1,6 +1,6 @@
 import Constants from 'expo-constants';
 import { useEffect, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
 import { Card } from '@/components/card';
 import { Btn, FeedbackSheet } from '@/components/feedback-sheet';
@@ -11,32 +11,14 @@ import { Text } from '@/components/text';
 import { Border, Fonts, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, apiBase, ApiError, type NotificationPref } from '@/lib/api';
-import { haptic, HAPTIC_EVENTS, hapticsSupported, type HapticEvent } from '@/lib/haptics';
-import { reloadSettings, setSetting, useSetting } from '@/lib/settings';
-import { refreshSession, useSession } from '@/lib/session';
+import { apiFetch } from '@/lib/cookies';
+import { reloadSettings, setSetting } from '@/lib/settings';
+import { forgetSession, refreshSession, useSession } from '@/lib/session';
+import { openSignIn } from '@/lib/sign-in';
 import { openWeb } from '@/lib/site';
 import { useFetch } from '@/lib/use-fetch';
 import { SignedInAccount } from '@/screens/account/signed-in';
 
-/** What each event is called in the "Try haptics" row. */
-const EVENT_LABEL: Record<HapticEvent, string> = {
-  move: 'Link: a move',
-  wrong: 'Link: a wrong move',
-  solved: 'Link: solved',
-  hint: 'Link: a hint',
-  pickup: 'Combine: pick up',
-  drop: 'Combine: drop',
-  made: 'Combine: made something',
-  discovery: 'Combine: a new discovery',
-  chain: 'Combine: a chain',
-  mission: 'Combine: mission complete',
-  levelUp: 'Combine: level up',
-  mistake: 'Combine: a mistake',
-  crumble: 'Combine: a crumble',
-  lifeLost: 'Combine: a life lost',
-  scrub: 'Explore: letter index',
-  pick: 'Combine: sound choice',
-};
 
 type Health = { state: 'checking' } | { state: 'ok'; ms: number } | { state: 'error'; status: number } | { state: 'down' };
 
@@ -65,9 +47,12 @@ const SITE_PAGES: { label: string; path: string; detail: string }[] = [
 /**
  * Account (the web's /account, plus the footer's links and the app's device
  * settings). Signed in: details, display name, notifications, stats and
- * manage, as on the web. Signed out: what signing in is for; the sign-in
- * itself arrives with mobile auth (runbook Phase 3), and development builds
- * get the web's Dev sign in meanwhile.
+ * manage, as on the web. Signed out: what signing in is for and the Sign in
+ * button (the email-code sheet, T-0577); a guest with a silent account can
+ * also reset everything. Development builds keep the web's Dev sign in.
+ *
+ * No Haptics or Sound rows (your call, 11 Dec 2026): Combine's ⋮ More keeps
+ * both, and the system settings silence app haptics.
  */
 export default function AccountScreen() {
   const c = useTheme();
@@ -103,27 +88,14 @@ export default function AccountScreen() {
     setRefreshing(false);
   }
 
-  const [haptics, setHaptics] = useSetting('haptics');
-  const [sound, setSound] = useSetting('sound');
-  const [next, setNext] = useState(0);
-
-  function tryHaptics() {
-    const event = HAPTIC_EVENTS[next];
-    if (event === 'chain') {
-      // Show the rise: three steps, spaced past the chain's debounce.
-      [1, 2, 3].forEach((step, i) => setTimeout(() => haptic('chain', step), i * 160));
-    } else {
-      haptic(event);
-    }
-    setNext((next + 1) % HAPTIC_EVENTS.length);
-  }
-
   return (
     <Screen onRefresh={refresh} refreshing={refreshing}>
       <SiteBanner />
       <View style={{ gap: 6 }}>
         <Text variant="kicker">Account</Text>
-        <Text variant="title">{user ? 'Your account' : 'Account'}</Text>
+        <Text variant="title" numberOfLines={1} accessibilityRole="header">
+          {greeting(user)}
+        </Text>
       </View>
       {user ? (
         <SignedInAccount
@@ -133,35 +105,13 @@ export default function AccountScreen() {
           onPrefs={(p) => setPrefs({ user: user.id, prefs: p })}
         />
       ) : session.status === 'loading' ? null : (
-        <SignedOut error={session.status === 'error'} />
+        <SignedOut error={session.status === 'error'} guest={session.guest} />
       )}
 
       <Section title="Settings" note="Saved on this device.">
         <Card style={styles.group}>
-          <SwitchRow
+          <ActionRow
             first
-            label="Haptics"
-            detail={hapticsSupported ? 'Taps and buzzes as you play.' : 'Taps and buzzes as you play, on phones.'}
-            value={haptics}
-            onChange={(on) => {
-              setHaptics(on);
-              if (on) haptic('move');
-            }}
-          />
-          <SwitchRow label="Sound" detail="Sound effects in games." value={sound} onChange={setSound} />
-          <ActionRow
-            label="Try haptics"
-            detail={
-              !hapticsSupported
-                ? 'Phones only.'
-                : haptics
-                  ? `Next: ${EVENT_LABEL[HAPTIC_EVENTS[next]]}`
-                  : 'Haptics are off.'
-            }
-            onPress={tryHaptics}
-            disabled={!hapticsSupported || !haptics}
-          />
-          <ActionRow
             label="Show the welcome again"
             detail="The cards from your first launch."
             onPress={() => setSetting('welcomeSeen', false)}
@@ -169,7 +119,7 @@ export default function AccountScreen() {
         </Card>
       </Section>
 
-      <Section title="Made Of" note="Free for everyone. No ads.">
+      <Section title="More" note="Free for everyone. No ads.">
         <Card style={styles.group}>
           <ActionRow first label="Send feedback" detail="Suggest an item or a recipe, or tell us what looks wrong." onPress={() => setFeedback(true)} />
           {SITE_PAGES.map((p) => (
@@ -202,6 +152,19 @@ export default function AccountScreen() {
   );
 }
 
+/**
+ * The heading under the ACCOUNT eyebrow (screen headings don't repeat their
+ * eyebrow): "Hi there!" signed out or as a guest; signed in, "Hi, <first
+ * name>", else the email's local part, capitalised. Never the full email.
+ */
+function greeting(user: { name?: string | null; email?: string | null } | null): string {
+  if (!user) return 'Hi there!';
+  const first = user.name?.trim().split(/\s+/)[0];
+  const local = user.email?.split('@')[0]?.trim();
+  const name = first || (local ? local.charAt(0).toUpperCase() + local.slice(1) : '');
+  return name ? `Hi, ${name}` : 'Hi there!';
+}
+
 function Section({ title, note, children }: { title: string; note?: string; children: ReactNode }) {
   return (
     <View style={styles.section}>
@@ -216,81 +179,108 @@ function Section({ title, note, children }: { title: string; note?: string; chil
   );
 }
 
-function SwitchRow({
-  first,
-  label,
-  detail,
-  value,
-  onChange,
-}: {
-  first?: boolean;
-  label: string;
-  detail: string;
-  value: boolean;
-  onChange: (v: boolean) => void;
-}) {
+/**
+ * Signed out: the web sign-in page's pitch and Sign in (the email-code sheet).
+ * A guest playing on a silent account (T-0577) can also reset everything:
+ * delete that account and its play, as Delete account does for a real one.
+ * Development builds keep the web's Dev sign in.
+ */
+function SignedOut({ error, guest }: { error: boolean; guest: boolean }) {
   const c = useTheme();
-  return (
-    <View style={[styles.row, first && styles.first, { borderColor: c.line }]}>
-      <View style={styles.rowText}>
-        <Text style={styles.rowLabel}>{label}</Text>
-        <Text variant="muted">{detail}</Text>
-      </View>
-      <Switch
-        value={value}
-        onValueChange={onChange}
-        accessibilityLabel={label}
-        trackColor={{ false: c.line, true: c.accent }}
-        // White thumb in both themes, as the system switch draws it.
-        thumbColor="#FFFFFF"
-        ios_backgroundColor={c.line}
-        // react-native-web: the thumb colour when on.
-        {...({ activeThumbColor: '#FFFFFF' } as object)}
-      />
-    </View>
-  );
-}
+  const [busy, setBusy] = useState(false);
+  const [resetError, setResetError] = useState<string | null>(null);
 
-/** Signed out: the web sign-in page's pitch; development builds can sign in with the web's dev route. */
-function SignedOut({ error }: { error: boolean }) {
+  async function reset() {
+    if (!(await confirmReset())) return;
+    setBusy(true);
+    setResetError(null);
+    try {
+      await api.deleteAccount();
+      forgetSession();
+    } catch {
+      setResetError('Could not reset. Try again later.');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
     <Card>
       <Text variant="heading">No password. Just an email.</Text>
       <Text variant="muted">
-        Signing in lets you save your Combine collection, personal bests and pinned items across devices. Sign-in comes to the app
-        soon; until then everything you play is kept on this device.
+        Signing in lets you save your Combine collection, personal bests and pinned items across devices.
+        {guest ? ' Until then, what you play is kept for this phone.' : ''}
       </Text>
       {error && (
         <Text variant="muted" style={{ fontSize: 13 }}>
           Couldn’t check whether you’re signed in. Pull to try again.
         </Text>
       )}
+      <View style={{ alignSelf: 'flex-start' }}>
+        <Btn label="Sign in" primary onPress={() => openSignIn()} />
+      </View>
+      {guest && (
+        <View style={{ gap: 6, marginTop: 8 }}>
+          <View style={{ alignSelf: 'flex-start' }}>
+            <Btn label={busy ? 'Resetting…' : 'Reset everything'} tone="bad" onPress={reset} disabled={busy} />
+          </View>
+          {resetError && <Text style={{ color: c.bad, fontSize: 13 }}>{resetError}</Text>}
+        </View>
+      )}
       {__DEV__ && <DevSignIn />}
     </Card>
   );
 }
 
+const RESET_BODY =
+  'This deletes everything you’ve played on this phone: your collection, unfinished runs and settings saved to your guest account. Finished scores stay with nothing linking them to you. This can’t be undone.';
+
+/** Ask before resetting: the system alert on phones, the browser's confirm on the web harness. */
+function confirmReset(): Promise<boolean> {
+  if (Platform.OS === 'web') return Promise.resolve(globalThis.confirm?.(`Reset everything?\n\n${RESET_BODY}`) ?? false);
+  return new Promise((resolve) =>
+    Alert.alert(
+      'Reset everything?',
+      RESET_BODY,
+      [
+        { text: 'Cancel', style: 'cancel', onPress: () => resolve(false) },
+        { text: 'Reset everything', style: 'destructive', onPress: () => resolve(true) },
+      ],
+      { cancelable: true, onDismiss: () => resolve(false) },
+    ),
+  );
+}
+
+type DevUser = { email: string; label: string; role: string };
+
 /**
- * Development only (the server route 404s in production, and `__DEV__`
- * strips this from release builds): the web's keyless "Dev sign in", so the
- * signed-in screens can be tried before mobile auth lands. The session
- * cookie comes back through the dev proxy into the app's cookie jar.
+ * Development only (`__DEV__` strips this from release builds, and every
+ * route it uses 404s in production): one tap per dev account. The list comes
+ * from GET /api/dev/users, which needs the dev-login key; the dev proxy adds
+ * it, so neither the key nor any email is in the bundle. The typed email
+ * (the web's keyless "Dev sign in") folds under "Other email".
  */
 function DevSignIn() {
   const c = useTheme();
+  const users = useFetch(async () => {
+    const res = await apiFetch(`${apiBase()}/api/dev/users`, { headers: { accept: 'application/json' } });
+    if (!res.ok) return [] as DevUser[];
+    return ((await res.json()) as { users: DevUser[] }).users;
+  }, []);
+  const [other, setOther] = useState(false);
   const [email, setEmail] = useState('');
-  const [busy, setBusy] = useState(false);
+  const [busy, setBusy] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  async function go() {
-    setBusy(true);
+  async function go(addr: string, key: string) {
+    setBusy(key);
     setError(null);
     try {
-      await api.devSignIn(email.trim());
+      await api.devSignIn(addr.trim());
       await refreshSession();
     } catch (e) {
       setError((e instanceof ApiError && e.serverMessage) || 'Dev sign-in failed.');
     } finally {
-      setBusy(false);
+      setBusy(null);
     }
   }
   return (
@@ -298,20 +288,42 @@ function DevSignIn() {
       <Text variant="kicker" style={{ color: c.warn }}>
         Development
       </Text>
-      <TextInput
-        value={email}
-        onChangeText={setEmail}
-        placeholder="Email"
-        placeholderTextColor={c.muted}
-        autoCapitalize="none"
-        autoCorrect={false}
-        keyboardType="email-address"
-        accessibilityLabel="Email for dev sign in"
-        style={[styles.input, { borderColor: c.ink, color: c.ink, backgroundColor: c.surface }]}
-      />
-      <View style={{ alignSelf: 'flex-start' }}>
-        <Btn label={busy ? 'Signing in…' : 'Dev sign in'} onPress={go} disabled={busy || !email.trim()} />
+      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+        {(users.data ?? []).map((u) => (
+          <Btn
+            key={u.email}
+            label={busy === u.email ? 'Signing in…' : `Sign in as ${u.label}`}
+            onPress={() => go(u.email, u.email)}
+            disabled={busy !== null}
+          />
+        ))}
       </View>
+      {users.data && users.data.length === 0 && (
+        <Text variant="muted" style={{ fontSize: 13 }}>
+          No dev accounts: the dev proxy needs DEV_LOGIN_KEY in Metro’s env.
+        </Text>
+      )}
+      <Pressable onPress={() => setOther(!other)} accessibilityRole="button" accessibilityState={{ expanded: other }} hitSlop={8}>
+        <Text style={{ color: c.accent, fontFamily: Fonts.bold, fontSize: 14 }}>{other ? 'Other email ▴' : 'Other email ▾'}</Text>
+      </Pressable>
+      {other && (
+        <>
+          <TextInput
+            value={email}
+            onChangeText={setEmail}
+            placeholder="Email"
+            placeholderTextColor={c.muted}
+            autoCapitalize="none"
+            autoCorrect={false}
+            keyboardType="email-address"
+            accessibilityLabel="Email for dev sign in"
+            style={[styles.input, { borderColor: c.ink, color: c.ink, backgroundColor: c.surface }]}
+          />
+          <View style={{ alignSelf: 'flex-start' }}>
+            <Btn label={busy === 'typed' ? 'Signing in…' : 'Dev sign in'} onPress={() => go(email, 'typed')} disabled={busy !== null || !email.trim()} />
+          </View>
+        </>
+      )}
       {error && <Text style={{ color: c.bad, fontSize: 13 }}>{error}</Text>}
     </View>
   );

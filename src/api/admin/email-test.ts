@@ -13,7 +13,7 @@ import {
 /**
  * Admin test emails (T-0444).
  *
- * GET  ?kind=daily_reminder|magic_link  → { subject, html, text } preview.
+ * GET  ?kind=daily_reminder|sign_in_code (the magic-link preview retired with magic links, T-0577) → { subject, html, text } preview.
  * POST { kind, to }                      → sends a test copy to `to`.
  *
  * Admin only. Sends are rate-limited per admin, and the audit line logs the

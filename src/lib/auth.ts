@@ -1,9 +1,21 @@
+import { expo } from "@better-auth/expo";
 import { betterAuth } from "better-auth";
 import { drizzleAdapter } from "better-auth/adapters/drizzle";
-import { magicLink } from "better-auth/plugins";
+import { APIError, createAuthMiddleware } from "better-auth/api";
+import { anonymous, emailOTP, magicLink } from "better-auth/plugins";
+import { eq } from "drizzle-orm";
 import { Resend } from "resend";
-import { renderMagicLink } from "./email/magic-link";
+import {
+  renderSignInCode,
+  SIGN_IN_CODE_ATTEMPTS,
+  SIGN_IN_CODE_LENGTH,
+  SIGN_IN_CODE_TTL_SEC,
+} from "./email/sign-in-code";
 import { getDb, schema } from "@/db/client";
+import { limiters, visitorKey } from "@/api/rate-limit";
+import { mergeAnonymousAccount } from "./account-merge";
+import { ANON_COOKIE_NAME, readAnonIdFrom } from "./anon-cookie";
+import { anonAccountsEnabled, isAnonymousUser } from "./anon-accounts";
 import { AUTH_IP_ADDRESS_HEADERS } from "./auth-ip";
 import { suggestAvailableHandle } from "./handle";
 import { randomHandleCandidate } from "./handle-words";
@@ -19,10 +31,10 @@ export function getAuth() {
   return _auth;
 }
 
-// Dev-only: /api/dev/sign-in captures the magic-link URL here so it can
-// follow the real verify flow without an email round-trip. Never populated
-// in production (sendMagicLink only writes when NODE_ENV !== "production").
-export const devMagicLinks = new Map<string, string>();
+// Dev-only, the same for sign-in codes (T-0577): sendVerificationOTP logs
+// the code and keeps it here instead of mailing it, so /api/sign-in/request
+// can hand it to tests (dev hooks only) and agents can sign in by code.
+export const devSignInCodes = new Map<string, string>();
 
 // Pending invite codes: email → code to redeem when the user actually
 // signs up. Written by /api/sign-in/request after a successful invite
@@ -37,6 +49,11 @@ const INVITE_TTL_MS = 30 * 60 * 1000;
 export function stashPendingInvite(email: string, code: string): void {
   const key = email.trim().toLowerCase();
   pendingInvites.set(key, { code, expiresAt: Date.now() + INVITE_TTL_MS });
+}
+
+function hasPendingInvite(email: string): boolean {
+  const entry = pendingInvites.get(email.trim().toLowerCase());
+  return !!entry && entry.expiresAt >= Date.now();
 }
 
 function takePendingInvite(email: string): string | null {
@@ -103,6 +120,10 @@ function buildAuth() {
   };
 
   return betterAuth({
+    // The native app's origins (T-0577): its URL scheme in builds; the
+    // @better-auth/expo plugin adds Expo Go's exp:// in development. Through
+    // the dev proxy the app speaks as the API's own origin instead.
+    trustedOrigins: ["madeof://"],
     database: drizzleAdapter(getDb(), {
       provider: "pg",
       schema: {
@@ -138,6 +159,12 @@ function buildAuth() {
           // never — ~14k combos), fall back to a bare candidate; the unique
           // index will reject it and the user will see an error on first load.
           before: async (user) => {
+            // An anonymous account (T-0577) is made before anyone has
+            // confirmed their age or chosen to appear anywhere: no consent
+            // stamp, no handle (anonymous players never show on public
+            // boards, and they'd use up the handle space). Both arrive with
+            // the real account they sign in to.
+            if (isAnonymousUser(user)) return { data: user };
             const suggested =
               (await suggestAvailableHandle()) ?? randomHandleCandidate();
             const role = isDevAdminEmail(user.email) ? "admin" : undefined;
@@ -199,6 +226,36 @@ function buildAuth() {
       // Better Auth also clears any leftover session_data cookie it sees.
       cookieCache: { enabled: false },
     },
+    hooks: {
+      // New anonymous accounts are rate-limited per client IP (T-0577).
+      before: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== "/sign-in/anonymous") return;
+        const verdict = limiters.anonAccounts.take(visitorKey({ headers: ctx.headers ?? new Headers() }));
+        if (!verdict.ok) {
+          throw new APIError("TOO_MANY_REQUESTS", {
+            message: "Too many new players from this network. Try again later.",
+          });
+        }
+      }),
+      // A guest from before anonymous accounts (`madeof_anon`, T-0175) gets
+      // their account on first contact: the runs their cookie owns move to
+      // it and the cookie is cleared, so the cookie path can retire.
+      after: createAuthMiddleware(async (ctx) => {
+        if (ctx.path !== "/sign-in/anonymous") return;
+        const userId = ctx.context.newSession?.user.id;
+        const anonId = ctx.headers ? readAnonIdFrom(ctx.headers) : null;
+        if (!userId || !anonId) return;
+        const { mergeAnonRuns } = await import("@/combine/run-merge");
+        await mergeAnonRuns(anonId, userId);
+        ctx.setCookie(ANON_COOKIE_NAME, "", {
+          path: "/",
+          maxAge: 0,
+          httpOnly: true,
+          sameSite: "lax",
+          secure: process.env.NODE_ENV === "production",
+        });
+      }),
+    },
     advanced: {
       cookiePrefix: "madeof",
       ipAddress: { ipAddressHeaders: AUTH_IP_ADDRESS_HEADERS },
@@ -210,21 +267,49 @@ function buildAuth() {
       },
     },
     plugins: [
-      magicLink({
-        expiresIn: 60 * 15,
-        sendMagicLink: async ({ email, url }) => {
+      // Native sessions (T-0577): the app keeps its session cookie in the
+      // secure store and sends it by hand; this trusts its expo-origin.
+      expo(),
+      // The 6-digit email code: the app's sign-in, everyone's fallback and
+      // recovery path (runbook 5a). Requested through /api/sign-in/request
+      // (the invite gate), verified at /api/auth/sign-in/email-otp.
+      emailOTP({
+        otpLength: SIGN_IN_CODE_LENGTH,
+        expiresIn: SIGN_IN_CODE_TTL_SEC,
+        allowedAttempts: SIGN_IN_CODE_ATTEMPTS,
+        storeOTP: "hashed",
+        sendVerificationOTP: async ({ email, otp, type }) => {
+          // Only sign-in codes are used; the plugin's other kinds (email
+          // verification, password reset, change email) send nothing.
+          if (type !== "sign-in") return;
+          // The invite gate, for callers that skip /api/sign-in/request: a
+          // brand-new address needs the invite that route stashed.
+          if (invitesRequired() && !hasPendingInvite(email)) {
+            const [existing] = await getDb()
+              .select({ id: schema.authUser.id })
+              .from(schema.authUser)
+              .where(eq(schema.authUser.email, email))
+              .limit(1);
+            if (!existing) {
+              // Better Auth stored the code before calling us: drop it, so
+              // a refused address holds no live code at all.
+              await getDb()
+                .delete(schema.authVerification)
+                .where(eq(schema.authVerification.identifier, `sign-in-otp-${email.toLowerCase()}`));
+              throw new APIError("BAD_REQUEST", { message: "An invite code is required to sign up." });
+            }
+          }
           if (process.env.NODE_ENV !== "production") {
-            devMagicLinks.set(email, url);
-            console.log(`[auth] magic link for ${email}: ${url}`);
+            devSignInCodes.set(email, otp);
+            console.log(`[auth] sign-in code for ${email}: ${otp}`);
             return;
           }
           if (!process.env.RESEND_API_KEY) {
-            // Fail closed: the URL is a one-time credential, so never log it
-            // in production. The sign-in POST errors instead.
-            console.error("[auth] RESEND_API_KEY is not set; refusing to send magic link");
-            throw new Error("Magic-link email is not configured");
+            // Fail closed, as the magic link does: never log a code in production.
+            console.error("[auth] RESEND_API_KEY is not set; refusing to send a sign-in code");
+            throw new Error("Sign-in code email is not configured");
           }
-          const mail = renderMagicLink(url);
+          const mail = renderSignInCode(otp);
           const { error } = await getResend().emails.send({
             from,
             to: email,
@@ -232,9 +317,37 @@ function buildAuth() {
             text: mail.text,
             html: mail.html,
           });
-          if (error) {
-            throw new Error(`Resend error: ${error.message}`);
-          }
+          if (error) throw new Error(`Resend error: ${error.message}`);
+        },
+      }),
+      // Anonymous accounts (T-0577), only while ANON_ACCOUNTS_ENABLED=1
+      // (src/lib/anon-accounts.ts). Signing in from one moves its data to
+      // the account signed in to, then the plugin deletes it.
+      ...(anonAccountsEnabled()
+        ? [
+            anonymous({
+              onLinkAccount: async ({ anonymousUser, newUser }) => {
+                // Throwing here stops the plugin deleting the anonymous
+                // account, so a failed merge loses nothing; the player can
+                // sign in again to retry.
+                const moved = await mergeAnonymousAccount(anonymousUser.user.id, newUser.user.id);
+                console.log(
+                  `[auth] merged anonymous account into ${newUser.user.id}: ${moved.runsMoved} runs, ${moved.discoveries} discoveries, ${moved.progress} results`,
+                );
+              },
+            }),
+          ]
+        : []),
+      // Magic links retired (T-0577): sign-in is by email code. The plugin
+      // stays only so links already in inboxes still verify (they live 15
+      // minutes; stragglers get a clear refusal). New links are never sent.
+      // TODO(2026-12-18): remove magicLink (here and its import) and
+      // src/lib/email/magic-link.ts, after moving EMAIL_STYLE and
+      // signInEmailShell into src/lib/email/sign-in-code.ts.
+      magicLink({
+        expiresIn: 60 * 15,
+        sendMagicLink: async () => {
+          throw new APIError("BAD_REQUEST", { message: "Sign-in links have retired. Ask for a sign-in code instead." });
         },
       }),
     ],

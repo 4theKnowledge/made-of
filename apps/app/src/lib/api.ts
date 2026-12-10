@@ -1,16 +1,21 @@
 /**
- * Read-only client for the Made Of API (the Next app's /api routes).
+ * The app's client for the Made Of API, on the shared typed client
+ * (`apiClient` from `@made-of/contract/client`, T-0568, T-0578).
  *
- * Types come from the shared zod contract, `@made-of/contract`
- * (packages/contract at the repo root, T-0541). The exported names below are
- * the ones the screens use; each is inferred from the route's schema, so a
- * contract change shows up here as a type error rather than drift.
+ * Route keys, params, bodies and results are typed from the zod contract
+ * (`@made-of/contract`, packages/contract at the repo root). The exported
+ * names below are the ones the screens use; each is inferred from the
+ * route's schema, so a contract change shows up here as a type error
+ * rather than drift.
  *
- * The imports are type-only, so zod stays out of the bundle. In development
- * each response is also checked against its schema (`devCheck`), and a
- * mismatch is logged as a warning; production builds drop that code.
+ * The contract's runtime half (zod and the schemas) stays out of release
+ * builds: the client module itself imports types only, and the route map
+ * it validates against is required inside `if (__DEV__)`, which production
+ * builds fold away. In development every JSON response is checked against
+ * its route's schema and a mismatch is logged as a warning.
  *
- * Where requests go:
+ * Requests go through `apiFetch` (the native cookie jar, lib/cookies.ts).
+ * Where they go:
  * - EXPO_PUBLIC_API_URL, when set (e.g. a staging API).
  * - Otherwise, in development, the Metro dev server itself: its
  *   src/app/api/[...path]+api.ts route forwards /api/* to the Next app
@@ -19,6 +24,12 @@
  *   reachable, over LAN or `expo start --tunnel`. No CORS, one port.
  */
 import type * as Contract from '@made-of/contract';
+import {
+  apiClient,
+  ApiError as ContractApiError,
+  type ApiClient,
+  type ApiClientOptions,
+} from '@made-of/contract/client';
 import Constants from 'expo-constants';
 import { Platform } from 'react-native';
 import type { z } from 'zod';
@@ -86,6 +97,17 @@ export type CollectionItem = CollectionScope['items'][number];
 export type AccountRunHistory = Response<typeof Contract.AccountCombine>;
 export type RunHistoryRun = AccountRunHistory['runs'][number];
 
+/** `GET /api/home`: the Play tab in one request (T-0578). */
+export type Home = Response<typeof Contract.Home>;
+/** One active Combine run as "continue a run" shows it: no seed, no state. */
+export type RunSummary = Home['runs'][number];
+
+/** `GET /api/leaderboard`: the days, their targets and the viewer's handle. */
+export type LeaderboardView = Response<typeof Contract.Leaderboard>;
+
+/** `GET /api/version`: the build, the Combine engine and the version gate. */
+export type VersionInfo = Response<typeof Contract.Version>;
+
 /**
  * Better Auth's `GET /api/auth/get-session` user (not in the contract: it's
  * the auth library's own route). Only the fields the Account tab shows.
@@ -123,7 +145,7 @@ export function apiBase(): string {
 }
 
 export class ApiError extends Error {
-  /** The body's `error` string, when a write failed with one. */
+  /** The body's `error` string, when the server sent one. */
   serverMessage: string | null = null;
   constructor(
     readonly status: number,
@@ -133,46 +155,42 @@ export class ApiError extends Error {
   }
 }
 
-/** Picks a response schema out of the contract module (dev checks only). */
-type PickSchema = (contract: typeof Contract) => z.ZodType;
+let shared: ApiClient | null = null;
 
-async function get<T>(path: string, schema: PickSchema): Promise<T> {
-  const url = `${apiBase()}${path}`;
-  const res = await apiFetch(url, { headers: { accept: 'application/json' } });
-  if (!res.ok) throw new ApiError(res.status, url);
-  const body: unknown = await res.json();
-  if (__DEV__) devCheck(url, body, schema);
-  return body as T;
-}
-
-/**
- * Development only: parse the body with the contract's schema and warn on a
- * mismatch, so server drift shows up in the console. The require sits inside
- * `if (__DEV__)`, which production builds fold away, so zod and the schemas
- * are never bundled for release.
- */
-function devCheck(url: string, body: unknown, schema: PickSchema) {
+/** The typed client, made on first use (dev: validating, warn only). */
+function client(): ApiClient {
+  if (shared) return shared;
+  const options: ApiClientOptions = {};
   if (__DEV__) {
     // eslint-disable-next-line @typescript-eslint/no-require-imports
-    const contract = require('@made-of/contract') as typeof Contract;
-    const result = schema(contract).safeParse(body);
-    if (!result.success) {
-      console.warn(`[contract] ${url} does not match @made-of/contract`, result.error.issues);
-    }
+    const { routes } = require('@made-of/contract/routes') as typeof import('@made-of/contract/routes');
+    options.validate = { routes, onInvalid: 'warn' };
   }
+  shared = apiClient(apiBase(), { fetch: apiFetch }, options);
+  return shared;
 }
 
-/** The server's `{ error }` message when it sent one, else null. */
-async function errorOf(res: globalThis.Response): Promise<string | null> {
-  try {
-    const body = (await res.json()) as { error?: unknown };
-    return typeof body?.error === 'string' ? body.error : null;
-  } catch {
-    return null;
-  }
+/** The contract client's error as the screens know it: status, url and the server's message. */
+function screenError(e: unknown): unknown {
+  if (!(e instanceof ContractApiError)) return e;
+  const err = new ApiError(e.status, e.url);
+  err.serverMessage = e.serverMessage;
+  return err;
 }
 
-/** A write (or a read whose failure the screen handles itself): throws ApiError with the server's message. */
+/** Call a contract route; non-2xx throws this module's ApiError. */
+const call: ApiClient['call'] = (key, ...args) =>
+  client()
+    .call(key, ...args)
+    .catch((e: unknown) => {
+      throw screenError(e);
+    });
+
+/**
+ * Better Auth's own routes and the dev sign-in aren't in the contract
+ * (exempt prefixes): a plain request, throwing ApiError with the server's
+ * message. An empty body is null.
+ */
 async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
   const url = `${apiBase()}${path}`;
   const res = await apiFetch(url, {
@@ -180,70 +198,74 @@ async function send<T>(method: string, path: string, body?: unknown): Promise<T>
     headers: { accept: 'application/json', ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
     body: body !== undefined ? JSON.stringify(body) : undefined,
   });
+  const text = await res.text();
+  let parsed: unknown = null;
+  try {
+    parsed = text ? JSON.parse(text) : null;
+  } catch {
+    parsed = null;
+  }
   if (!res.ok) {
     const err = new ApiError(res.status, url);
-    err.serverMessage = await errorOf(res);
+    const msg = (parsed as { error?: unknown } | null)?.error;
+    err.serverMessage = typeof msg === 'string' ? msg : null;
     throw err;
   }
-  const text = await res.text();
-  return (text ? JSON.parse(text) : null) as T;
+  return parsed as T;
 }
 
 export const api = {
-  linkToday: () => get<LinkDaily>('/api/link', (c) => c.LinkDaily.response),
-  search: (q: string) =>
-    get<Response<typeof Contract.Search>>(
-      `/api/search?q=${encodeURIComponent(q)}`,
-      (c) => c.Search.response,
-    ).then((r) => r.results),
+  linkToday: () => call('GET /api/link'),
+  search: (q: string) => call('GET /api/search', { query: { q } }).then((r) => r.results),
   /** Public; the Directory's list (live, non-canary items, no links). */
-  directory: () => get<Directory>('/api/items/directory', (c) => c.ItemsDirectory.response).then((r) => r.items),
-  view: (code: string) =>
-    get<ExploreView>(
-      `/api/view/${encodeURIComponent(code)}`,
-      (c) => c.ExploreViewContract.response,
-    ),
+  directory: () => call('GET /api/items/directory').then((r) => r.items),
+  view: (code: string) => call('GET /api/view/[code]', { params: { code } }),
   /** Public; `day` is a YYYY-MM-DD key. */
-  linkLeaderboard: (day: string) =>
-    get<LinkLeaderboard>(
-      `/api/link/daily/leaderboard?day=${encodeURIComponent(day)}`,
-      (c) => c.LinkDailyLeaderboard.response,
-    ),
+  linkLeaderboard: (day: string) => call('GET /api/link/daily/leaderboard', { query: { day } }),
   /** Public; `day` is a YYYY-MM-DD key. */
   combineLeaderboard: (day: string, theme: CombineDailyTheme = 'everything') =>
-    get<CombineLeaderboard>(
-      `/api/combine/daily/leaderboard?day=${encodeURIComponent(day)}&theme=${encodeURIComponent(theme)}`,
-      (c) => c.CombineDailyLeaderboard.response,
-    ),
+    call('GET /api/combine/daily/leaderboard', { query: { day, theme } }),
   /** Public; the evidence and sources behind one link. */
-  evidence: (linkCode: string) =>
-    get<LinkEvidence>(`/api/links/${encodeURIComponent(linkCode)}/evidence`, (c) => c.LinkEvidence.response),
+  evidence: (linkCode: string) => call('GET /api/links/[code]/evidence', { params: { code: linkCode } }),
   /** Public; audience filtering happens on the server. */
-  banner: () =>
-    get<Response<typeof Contract.BannerActive>>('/api/banners/active', (c) => c.BannerActive.response).then((r) => r.banner),
+  banner: () => call('GET /api/banners/active').then((r) => r.banner),
   /** Anyone may send feedback, except recipe suggestions (signed in). 429 after a burst. */
   feedback: (type: FeedbackType, payload: Record<string, unknown>, url?: string) =>
-    send<{ ok: true }>('POST', '/api/feedback', { type, payload, ...(url ? { url } : {}) }),
+    call('POST /api/feedback', { body: { type, payload, ...(url ? { url } : {}) } }).then(() => ({ ok: true as const })),
   /** The signed-in user, or null when signed out. */
   session: () =>
     send<{ user: SessionUser } | null>('GET', '/api/auth/get-session').then((r) => r?.user ?? null),
   signOut: () => send<unknown>('POST', '/api/auth/sign-out', {}),
-  accountStats: () => get<AccountStats>('/api/account/stats', (c) => c.AccountStats.response),
-  accountCollections: () =>
-    get<AccountCollections>('/api/account/collections', (c) => c.AccountCollections.response),
-  accountRunHistory: () => get<AccountRunHistory>('/api/account/combine', (c) => c.AccountCombine.response),
-  notifications: () =>
-    get<Response<typeof Contract.AccountNotificationsGet>>('/api/account/notifications', (c) => c.AccountNotificationsGet.response).then(
-      (r) => r.prefs,
-    ),
+  accountStats: () => call('GET /api/account/stats'),
+  accountCollections: () => call('GET /api/account/collections'),
+  accountRunHistory: () => call('GET /api/account/combine'),
+  notifications: () => call('GET /api/account/notifications').then((r) => r.prefs),
   setNotification: (pref: Pick<NotificationPref, 'kind' | 'channel'>, enabled: boolean) =>
-    send<{ prefs: NotificationPref[] }>('PUT', '/api/account/notifications', { kind: pref.kind, channel: pref.channel, enabled }).then(
+    call('PUT /api/account/notifications', { body: { kind: pref.kind, channel: pref.channel, enabled } }).then(
       (r) => r.prefs,
     ),
-  rerollHandle: () => send<{ ok: true; handle: string }>('PATCH', '/api/account/handle').then((r) => r.handle),
-  keepHandle: (handle: string) => send<{ ok: true; handle: string }>('POST', '/api/account/handle', { handle }).then((r) => r.handle),
-  setTimezone: (timezone: string) => send<{ ok: true }>('POST', '/api/account/timezone', { timezone }),
-  deleteAccount: () => send<{ ok: true }>('DELETE', '/api/account'),
+  rerollHandle: () => call('PATCH /api/account/handle').then((r) => r.handle),
+  keepHandle: (handle: string) => call('POST /api/account/handle', { body: { handle } }).then((r) => r.handle),
+  setTimezone: (timezone: string) => call('POST /api/account/timezone', { body: { timezone } }),
+  deleteAccount: () => call('DELETE /api/account'),
   /** Development only (404 in production): the web's keyless "Dev sign in". */
   devSignIn: (email: string) => send<{ ok: true }>('POST', '/api/dev/sign-in', { email }),
+
+  // Phase 3 data endpoints (T-0578).
+  /**
+   * The Play tab in one request; `day` is the player's local day. A device
+   * clock far enough off that the server calls the day closed gets the
+   * server's UTC day instead, as Link's daily does.
+   */
+  home: (day: string) =>
+    call('GET /api/home', { query: { day } }).catch((e: unknown) => {
+      if (e instanceof ApiError && e.status === 400) return call('GET /api/home');
+      throw e;
+    }),
+  /** The leaderboard page's days, targets and the viewer's handle. */
+  leaderboard: () => call('GET /api/leaderboard'),
+  /** The signed-in player's place on a day's Link board, or null. */
+  linkRank: (day: string) => call('GET /api/link/daily/rank', { query: { day } }).then((r) => r.rank),
+  /** The build, the Combine engine and the oldest app version served (the version gate). */
+  version: () => call('GET /api/version'),
 };

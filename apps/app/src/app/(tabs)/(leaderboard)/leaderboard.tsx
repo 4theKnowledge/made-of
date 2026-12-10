@@ -66,20 +66,25 @@ export default function LeaderboardScreen() {
       return b;
     });
   }, [key]);
+  // The days' targets (GET /api/leaderboard, T-0578).
+  const meta = useFetch(() => api.leaderboard(), []);
   const refresh = () => {
     cache.current.delete(key);
     board.retry();
+    meta.retry();
     void refreshBanner();
   };
 
   const shown = board.data?.game === game ? board.data : null;
-  // The web reads the day's list size from the schedule; the API has no
-  // public route for it, so use the size the day's runs recorded.
+  // Each day's target, as the web's page load reads it (GET /api/leaderboard,
+  // T-0578): the Combine list size from the schedule, Link's par. Until it
+  // loads, or for a day it doesn't cover, the size the day's runs recorded.
+  const planned = meta.data?.days.find((d) => d.day === day);
   const target =
     shown?.game === 'combine'
-      ? (shown.data.rows.find((r) => r.manifestSize > 0)?.manifestSize ?? null)
+      ? (planned?.combineTarget ?? shown.data.rows.find((r) => r.manifestSize > 0)?.manifestSize ?? null)
       : shown?.game === 'link'
-        ? (shown.data.rows[0]?.par ?? null)
+        ? (planned?.linkPar ?? shown.data.rows[0]?.par ?? null)
         : null;
 
   return (

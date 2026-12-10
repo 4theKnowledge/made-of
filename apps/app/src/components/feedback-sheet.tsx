@@ -6,6 +6,7 @@ import { Border, Fonts, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError, type FeedbackType } from '@/lib/api';
 import { useSession } from '@/lib/session';
+import { openSignIn } from '@/lib/sign-in';
 
 export interface FeedbackPrefill {
   type: FeedbackType;
@@ -213,9 +214,21 @@ export function FeedbackSheet({
               </View>
 
               {blocked ? (
-                <Text variant="muted" style={{ fontSize: 13 }}>
-                  Recipe suggestions need an account so we can credit you and reply. Sign-in comes to the app soon.
-                </Text>
+                <View style={{ gap: Spacing.two }}>
+                  <Text variant="muted" style={{ fontSize: 13 }}>
+                    Recipe suggestions need an account so we can credit you and reply.
+                  </Text>
+                  <View style={{ alignSelf: 'flex-start' }}>
+                    <Btn
+                      label="Sign in"
+                      onPress={() => {
+                        // One sheet at a time: this page sheet goes, then sign-in opens.
+                        onDismiss();
+                        setTimeout(() => openSignIn(), 450);
+                      }}
+                    />
+                  </View>
+                </View>
               ) : type === 'suggest_item' ? (
                 <>
                   <Field label="Item name" required value={form.itemName} onChange={(v) => set({ itemName: v })} placeholder="e.g. opal" />

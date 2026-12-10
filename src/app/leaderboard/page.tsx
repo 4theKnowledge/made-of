@@ -2,10 +2,7 @@ import type { Metadata } from "next";
 import { Header } from "@/components/common/Header";
 import { Footer } from "@/components/common/Footer";
 import { getSession } from "@/lib/session";
-import { getDailyPayload } from "@/combine/daily-schedule-db";
-import { utcDayKey } from "@made-of/core/combine/daily-window";
-import { latestOpenDay } from "@made-of/core/combine/daily-window";
-import { prevDay } from "@/combine/daily-schedule";
+import { loadLeaderboardView } from "@/lib/stats/leaderboard-view";
 import { DailyLeaderboard } from "./DailyLeaderboard";
 
 export const dynamic = "force-dynamic";
@@ -36,37 +33,21 @@ export default async function LeaderboardPage({
 }) {
   // ?game=link opens the Link tab, e.g. from Link's result sheet (T-0473).
   const initialGame = (await searchParams).game === "link" ? "link" : "combine";
-  // Local-midnight dailies (T-0436): the viewer's today may be a day ahead
-  // of the server's UTC date. Load 8 days from the newest open one; the
-  // client shows 7 ending at the viewer's local date.
-  const today = utcDayKey();
-  const theme = "everything" as const;
-
-  // Pre-resolve the manifest size for the 7 visible days so the UI can
-  // render `X / N` without a second round-trip per day. Days without a
-  // payload resolve to null (hide the divisor).
-  const days: string[] = [];
-  let cursor = latestOpenDay();
-  for (let i = 0; i < 8; i++) {
-    days.push(cursor);
-    cursor = prevDay(cursor);
-  }
-  const payloadEntries = await Promise.all(
-    days.map(async (d) => {
-      try {
-        const payload = await getDailyPayload(theme, d);
-        const size = payload?.manifest?.length ?? 0;
-        return [d, size > 0 ? size : null] as const;
-      } catch {
-        return [d, null] as const;
-      }
-    }),
-  );
-  const manifestSizeByDay: Record<string, number | null> = Object.fromEntries(payloadEntries);
-
   const session = await getSession();
   const currentUserHandle =
     (session?.user as { handle?: string | null } | undefined)?.handle ?? null;
+  // The same loader as GET /api/leaderboard (T-0578). Local-midnight
+  // dailies (T-0436): the viewer's today may be a day ahead of the
+  // server's UTC date, so it's 8 days from the newest open one (the
+  // client shows 7 ending at the viewer's local date)
+  // and each day's Combine list size, so the UI can render `X / N` without
+  // a round trip per day. Days without a list are null (no divisor).
+  const view = await loadLeaderboardView(currentUserHandle);
+  const { theme, today } = view;
+  const days = view.days.map((d) => d.day);
+  const manifestSizeByDay: Record<string, number | null> = Object.fromEntries(
+    view.days.map((d) => [d.day, d.combineTarget]),
+  );
 
   return (
     <main className="wrap">

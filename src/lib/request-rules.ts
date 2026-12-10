@@ -106,7 +106,7 @@ export function isCrossOriginWrite(
 }
 
 // Routes reachable without a session when STEALTH_MODE=1. Everything else
-// is bounced to /sign-in. Auth endpoints must stay open so the magic link
+// is bounced to /sign-in. Auth endpoints must stay open so the sign-in code
 // round-trip works; terms/privacy stay open because the sign-in form links
 // to them.
 const STEALTH_PUBLIC_PREFIXES = [
@@ -115,6 +115,7 @@ const STEALTH_PUBLIC_PREFIXES = [
   "/api/auth",
   "/api/dev/sign-in",
   "/api/dev/login",
+  "/api/dev/users",
   "/api/health",
   "/terms",
   "/privacy",

@@ -55,6 +55,8 @@ jobs:
       # Matches the local dev setup the suites are written against; also
       # runs the contract test for the invite gate.
       INVITES_REQUIRED: "1"
+      # Anonymous accounts (T-0577), on as in .env.local.
+      ANON_ACCOUNTS_ENABLED: "1"
       CONTRACT_BASE_URL: http://localhost:3000
       E2E_BASE_URL: http://localhost:3000
       # Like compose (T-0548): Next proxies the route groups apps/server

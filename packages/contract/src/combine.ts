@@ -6,7 +6,10 @@
  * Those responses are strict so a stray field fails the contract.
  *
  * Ids here are raw item / recipe UUIDs, not the opaque 8-char codes the
- * item and Link APIs use: the Combine client works on the bundle's ids.
+ * item and Link APIs use: the web's Combine client works on the bundle's
+ * ids. Under the app's id scheme (common.ts, T-0578) reactions take a
+ * run's own handles (they're raised from a run's cards); the collection
+ * and theme completion are `client: "web"`.
  */
 
 import { z } from "zod";
@@ -136,6 +139,7 @@ export const ThemeCompletionPost = {
 export const combineRoutes = {
   "GET /api/combine/collection": {
     auth: "user",
+    client: "web",
     ...CombineCollection,
     notes: "Endless and daily collections are separate; scope defaults to endless.",
   },
@@ -168,9 +172,10 @@ export const combineRoutes = {
   },
   "POST /api/combine/tutorial-seen": { auth: "user", ...CombineTutorialSeen },
   "GET /api/combine/tutorial-seen": { auth: "user", ...CombineTutorialSeenGet },
-  "GET /api/me/combine/theme-completion": { auth: "user", ...ThemeCompletionGet },
+  "GET /api/me/combine/theme-completion": { auth: "user", client: "web", ...ThemeCompletionGet },
   "POST /api/me/combine/theme-completion": {
     auth: "user",
+    client: "web",
     ...ThemeCompletionPost,
     notes:
       "404 unknown theme; 409 { error: 'version_mismatch', currentVersion } on a stale version; " +

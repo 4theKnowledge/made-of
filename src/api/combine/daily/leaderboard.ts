@@ -18,6 +18,8 @@ const THEMES = new Set(["everything"] as const);
  * every `progress` row with `kind='combine'` starts with a real `user_id`.
  * Deleting an account sets it to NULL (T-0509, the score is kept
  * anonymised), and the `INNER JOIN "user"` below leaves those rows out.
+ * Anonymous accounts (T-0577) bank results too but never appear here:
+ * public boards need a signed-in account (runbook 5a).
  *
  * Rate-limited per visitor (security audit M4). Not edge-cached: the
  * game-over card fetches this right after `/finish`, and a shared cache
@@ -73,6 +75,7 @@ async function leaderboard(req: Request): Promise<Response> {
       FROM progress p
       INNER JOIN "user" u ON u.id = p.user_id
       WHERE p.kind = 'combine'
+        AND NOT u.is_anonymous
         AND p.ref = ${theme}
         AND p.result->>'daily' = ${day}
       ORDER BY p.user_id,

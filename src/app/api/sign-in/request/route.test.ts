@@ -1,14 +1,16 @@
 import { APIError } from "better-auth/api";
 import { beforeEach, describe, expect, it, vi } from "vitest";
+import { resetAllLimiters } from "@/api/rate-limit";
 
 /**
  * POST /api/sign-in/request with the invite gate off (T-0536). The contract
  * suite runs against a dev server with INVITES_REQUIRED=1, where the invite
  * check would answer 400 for a malformed email anyway; here the gate is off,
- * so these prove the route's own validation and error mapping.
+ * so these prove the route's own validation and error mapping. Since
+ * T-0577 the route sends codes only.
  */
 
-const signInMagicLink = vi.fn();
+const sendVerificationOTP = vi.fn();
 const dbSelect = vi.fn();
 
 vi.mock("@/db/client", () => ({
@@ -21,7 +23,8 @@ vi.mock("@/db/client", () => ({
   schema: { authUser: { id: "id", email: "email" } },
 }));
 vi.mock("@/lib/auth", () => ({
-  getAuth: () => ({ api: { signInMagicLink } }),
+  getAuth: () => ({ api: { sendVerificationOTP } }),
+  devSignInCodes: new Map<string, string>(),
   invitesRequired: () => false,
   stashPendingAnonMerge: vi.fn(),
   stashPendingInvite: vi.fn(),
@@ -44,7 +47,8 @@ const post = (body: unknown) =>
   );
 
 beforeEach(() => {
-  signInMagicLink.mockReset();
+  resetAllLimiters();
+  sendVerificationOTP.mockReset();
   dbSelect.mockReset();
 });
 
@@ -55,26 +59,35 @@ describe("POST /api/sign-in/request, invites off", () => {
       expect(res.status, email).toBe(400);
     }
     expect(dbSelect).not.toHaveBeenCalled();
-    expect(signInMagicLink).not.toHaveBeenCalled();
+    expect(sendVerificationOTP).not.toHaveBeenCalled();
   });
 
   it("refuses missing, blank and non-string emails, bad JSON and a non-string invite", async () => {
     for (const body of [{}, { email: "  " }, { email: 42 }, { email: null }, "{not json", "null", { email: "a@b.co", invite: 5 }]) {
       expect((await post(body)).status, JSON.stringify(body)).toBe(400);
     }
-    expect(signInMagicLink).not.toHaveBeenCalled();
+    expect(sendVerificationOTP).not.toHaveBeenCalled();
   });
 
-  it("sends a trimmed, lowercased email on to Better Auth", async () => {
-    signInMagicLink.mockResolvedValue({ status: true });
-    const res = await post({ email: "  Player@Example.TEST ", callbackURL: "/link" });
+  it("sends a code for a trimmed, lowercased email (an old client's link request too)", async () => {
+    sendVerificationOTP.mockResolvedValue({ success: true });
+    const res = await post({ email: "  Player@Example.TEST ", callbackURL: "/link", method: "link" });
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ ok: true });
-    expect(signInMagicLink.mock.calls[0][0].body).toEqual({ email: "player@example.test", callbackURL: "/link" });
+    expect(sendVerificationOTP.mock.calls[0][0].body).toEqual({ email: "player@example.test", type: "sign-in" });
+  });
+
+  it("limits codes per address: the sixth in a row is a 429 with Retry-After", async () => {
+    sendVerificationOTP.mockResolvedValue({ success: true });
+    for (let i = 0; i < 5; i++) expect((await post({ email: "same@example.test" })).status).toBe(200);
+    const res = await post({ email: "same@example.test" });
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toBeTruthy();
+    expect(sendVerificationOTP).toHaveBeenCalledTimes(5);
   });
 
   it("passes a Better Auth 4xx through with its status", async () => {
-    signInMagicLink.mockRejectedValue(new APIError("TOO_MANY_REQUESTS", { message: "Slow down" }));
+    sendVerificationOTP.mockRejectedValue(new APIError("TOO_MANY_REQUESTS", { message: "Slow down" }));
     const res = await post({ email: "player@example.test" });
     expect(res.status).toBe(429);
     expect(await res.json()).toEqual({ error: "Slow down" });
@@ -82,10 +95,10 @@ describe("POST /api/sign-in/request, invites off", () => {
 
   it("is a 500 with a generic message when sending fails", async () => {
     const log = vi.spyOn(console, "error").mockImplementation(() => {});
-    signInMagicLink.mockRejectedValue(new Error("Resend error: secret detail"));
+    sendVerificationOTP.mockRejectedValue(new Error("Resend error: secret detail"));
     const res = await post({ email: "player@example.test" });
     expect(res.status).toBe(500);
-    expect(await res.json()).toEqual({ error: "Could not send sign-in link." });
+    expect(await res.json()).toEqual({ error: "Could not send a sign-in code." });
     log.mockRestore();
   });
 });

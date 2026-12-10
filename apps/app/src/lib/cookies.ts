@@ -1,3 +1,6 @@
+import { getCookie, getSetCookie, storageAdapter } from '@better-auth/expo/client';
+import * as Linking from 'expo-linking';
+import * as SecureStore from 'expo-secure-store';
 import { Platform } from 'react-native';
 
 import { deviceStore } from '@/lib/device-store';
@@ -15,7 +18,11 @@ import { deviceStore } from '@/lib/device-store';
  * Native can fold several Set-Cookie headers into one or hide them.
  * Web keeps the browser's jar: `credentials: 'include'`.
  *
- * Sessions (Phase 3) ride the same jar. Only ever sent to `apiBase()`.
+ * Sessions (T-0577) are kept apart, in the secure store (Keychain on iOS,
+ * Keystore on Android) under the key @better-auth/expo's client uses
+ * (`madeof_cookie`), so the auth client (lib/auth-client.ts) and every other
+ * call share one session. The device-store jar keeps the rest (the guest's
+ * `madeof_anon`). Only ever sent to `apiBase()`.
  */
 
 const KEY = 'api.cookies.v1';
@@ -23,6 +30,80 @@ const KEY = 'api.cookies.v1';
 type Jar = Record<string, { value: string; expires?: number }>;
 
 const native = Platform.OS !== 'web';
+
+/** The secure-store key and cookie prefix the auth client uses (lib/auth-client.ts). */
+export const SESSION_STORAGE_PREFIX = 'madeof';
+export const SESSION_COOKIE_PREFIX = 'madeof';
+const SESSION_KEY = `${SESSION_STORAGE_PREFIX}_cookie`;
+/** Better Auth's cookies: `madeof.session_token` (and `__Secure-` in production). */
+const isSessionCookie = (name: string) => name.replace(/^__Secure-/, '').startsWith(`${SESSION_COOKIE_PREFIX}.`);
+
+/** Chunked, queued access to the secure store, as @better-auth/expo does it (same store object, same queue). */
+const secure = native ? storageAdapter(SecureStore) : null;
+
+async function sessionJson(): Promise<string | null> {
+  try {
+    return (await secure?.getItemAsync(SESSION_KEY)) ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** The session part of the `cookie` header, or '' (native only). */
+async function sessionCookie(): Promise<string> {
+  return native ? getCookie((await sessionJson()) ?? '{}') : '';
+}
+
+const sessionListeners = new Set<() => void>();
+/** Called when a response changes the session cookie outside the auth client (lib/session.ts reloads). */
+export function onSessionCookieChange(l: () => void): () => void {
+  sessionListeners.add(l);
+  return () => sessionListeners.delete(l);
+}
+
+/** Save Set-Cookie lines for Better Auth's cookies into the secure store. */
+async function rememberSession(lines: string[]) {
+  if (!secure || lines.length === 0) return;
+  const prev = await sessionJson();
+  const next = getSetCookie(lines.join(', '), prev ?? undefined);
+  if (next === prev) return;
+  await secure.setItemAsync(SESSION_KEY, next);
+  const token = (json: string | null) => {
+    try {
+      const all = JSON.parse(json ?? '{}') as Record<string, { value?: string }>;
+      return Object.entries(all).find(([k]) => k.includes('session_token'))?.[1]?.value ?? null;
+    } catch {
+      return null;
+    }
+  };
+  if (token(prev) !== token(next)) for (const l of sessionListeners) l();
+}
+
+let migrated = false;
+/** Once: a session cookie the jar held from before (Dev sign in) moves to the secure store. */
+async function migrateSession() {
+  if (migrated || !native) return;
+  migrated = true;
+  const held = Object.entries(current()).filter(([name]) => isSessionCookie(name));
+  if (held.length === 0) return;
+  const lines = held.map(([name, c]) => `${name}=${c.value}${c.expires ? `; Expires=${new Date(c.expires).toUTCString()}` : ''}`);
+  const next = { ...current() };
+  for (const [name] of held) delete next[name];
+  jar = next;
+  deviceStore.set(KEY, JSON.stringify(next));
+  await rememberSession(lines);
+}
+
+/** The origin the app speaks as (`madeof://`, or exp:// in Expo Go); the server's expo plugin trusts it. */
+const appOrigin = () => Linking.createURL('');
+
+/** A first-play hook (lib/session.ts): makes the guest account before the first game request. */
+let beforePlay: ((path: string) => Promise<void>) | null = null;
+export function setBeforePlay(hook: (path: string) => Promise<void>) {
+  beforePlay = hook;
+}
+/** Requests that start or make a move in a game: the player's first play. */
+const PLAY = /^\/api\/(combine\/runs\/start|link\/(move|hint|giveup|freeplay\/start))$/;
 
 function load(): Jar {
   try {
@@ -41,10 +122,18 @@ function current(): Jar {
   return jar;
 }
 
-/** The `cookie` request header for what we hold, or null. */
-export function cookieHeader(): string | null {
+/** The `cookie` request header for what we hold (the jar, then the session), or null. */
+export async function cookieHeader(): Promise<string | null> {
+  await migrateSession();
   const pairs = Object.entries(current()).map(([name, c]) => `${name}=${c.value}`);
+  const session = await sessionCookie();
+  if (session) pairs.push(session);
   return pairs.length ? pairs.join('; ') : null;
+}
+
+/** True when the jar holds a pre-account guest cookie (`madeof_anon`) to adopt. */
+export function hasGuestCookie(): boolean {
+  return native ? 'madeof_anon' in current() : false;
 }
 
 /** One Set-Cookie line into the jar: a new value, or a deletion. */
@@ -86,13 +175,20 @@ function setCookieLines(res: Response): string[] {
   return raw ? raw.split(/,(?=\s*[A-Za-z0-9!#$%&'*+.^_`|~-]+=)/) : [];
 }
 
-function remember(res: Response) {
+/** Keep a response's cookies: Better Auth's in the secure store, the rest in the jar. */
+export async function remember(res: Response) {
+  if (!native) return;
   const lines = setCookieLines(res);
   if (lines.length === 0) return;
-  const next = { ...current() };
-  for (const line of lines) take(line, next);
-  jar = next;
-  deviceStore.set(KEY, JSON.stringify(next));
+  const session = lines.filter((l) => isSessionCookie(l.slice(0, l.indexOf('=')).trim()));
+  const rest = lines.filter((l) => !session.includes(l));
+  if (rest.length) {
+    const next = { ...current() };
+    for (const line of rest) take(line, next);
+    jar = next;
+    deviceStore.set(KEY, JSON.stringify(next));
+  }
+  await rememberSession(session);
 }
 
 /**
@@ -100,9 +196,15 @@ function remember(res: Response) {
  * browser's jar. Use it for every call to `apiBase()`.
  */
 export async function apiFetch(url: string, init: RequestInit = {}): Promise<Response> {
+  const path = pathOf(url);
+  if (beforePlay && PLAY.test(path)) await beforePlay(path);
   if (!native) return fetch(url, { ...init, credentials: 'include' });
   const headers = new Headers(init.headers);
-  const cookie = cookieHeader();
+  // Better Auth checks the origin of cookie-carrying writes; native fetch
+  // sends none. The server's expo plugin takes this instead (the dev proxy
+  // also stands in for it).
+  if (path.startsWith('/api/auth/') && !headers.has('expo-origin')) headers.set('expo-origin', appOrigin());
+  const cookie = await cookieHeader();
   if (cookie) {
     headers.set('cookie', cookie);
     // Some native fetch implementations drop a hand-set Cookie header (it's a
@@ -111,19 +213,27 @@ export async function apiFetch(url: string, init: RequestInit = {}): Promise<Res
     headers.set('x-cookie', cookie);
   }
   const res = await fetch(url, { ...init, headers, credentials: 'omit' });
-  remember(res);
+  await remember(res);
   return res;
 }
 
+function pathOf(url: string): string {
+  const start = url.indexOf('/api/');
+  if (start < 0) return '';
+  const end = url.slice(start).search(/[?#]/);
+  return end < 0 ? url.slice(start) : url.slice(start, start + end);
+}
+
 /**
- * Drop the held cookies whose names start with `prefix` (native only; the
- * web's jar is the browser's). Sign-out uses it for the session cookies
- * (`madeof.`), leaving the guest's `madeof_anon` in place (T-0559).
+ * Forget the session on this device (native only; the web's jar is the
+ * browser's): the secure store's session cookies, and any left in the jar.
+ * The guest's `madeof_anon` stays (T-0559).
  */
-export function forgetCookies(prefix: string) {
+export async function forgetSession() {
   if (!native) return;
   const next = { ...current() };
-  for (const name of Object.keys(next)) if (name.startsWith(prefix)) delete next[name];
+  for (const name of Object.keys(next)) if (isSessionCookie(name)) delete next[name];
   jar = next;
   deviceStore.set(KEY, JSON.stringify(next));
+  await secure?.setItemAsync(SESSION_KEY, '{}');
 }

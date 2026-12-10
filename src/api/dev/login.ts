@@ -12,40 +12,23 @@
  * storage-state file and without breaking the UI button's keyless flow.
  */
 
-import { timingSafeEqual } from "node:crypto";
 import { json, text } from "@/api/respond";
-import { devMagicSession } from "./magic-session";
+import { devLoginGatesPass } from "./gate";
+import { devCodeSession } from "./code-session";
 
 function notFound() {
   return text("Not found", 404);
 }
 
-function constantTimeEqualsString(a: string, b: string): boolean {
-  const ab = Buffer.from(a);
-  const bb = Buffer.from(b);
-  if (ab.length !== bb.length) return false;
-  return timingSafeEqual(ab, bb);
-}
-
 export async function POST(req: Request): Promise<Response> {
-  if (process.env.NODE_ENV === "production") return notFound();
-
-  const expectedKey = process.env.DEV_LOGIN_KEY;
-  if (!expectedKey) return notFound();
-
-  if (req.headers.get("x-origin-lock")) return notFound();
-
-  const authz = req.headers.get("authorization") ?? "";
-  const match = /^Bearer\s+(.+)$/.exec(authz);
-  if (!match) return notFound();
-  if (!constantTimeEqualsString(match[1], expectedKey)) return notFound();
+  if (!devLoginGatesPass(req)) return notFound();
 
   const { email } = (await req.json().catch(() => ({}))) as { email?: string };
   if (!email) {
     return json({ error: "email required" }, 400);
   }
 
-  const { cookies, error } = await devMagicSession(req, email);
+  const { cookies, error } = await devCodeSession(req, email);
   if (error) return error;
 
   const res = json({ ok: true, cookies });

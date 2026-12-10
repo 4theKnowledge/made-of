@@ -1,5 +1,5 @@
 import { router, Stack } from 'expo-router';
-import { createContext, use, useEffect, useMemo, useState, type ReactElement, type ReactNode } from 'react';
+import { createContext, use, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View, type RefreshControlProps } from 'react-native';
 
 import { ItemTile } from '@/components/item-tile';
@@ -9,9 +9,12 @@ import { NowPlayingHeaderChip } from '@/components/now-playing-bar';
 import { Text } from '@/components/text';
 import { Border, Fonts, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { api } from '@/lib/api';
 import { deviceStore } from '@/lib/device-store';
 import { haptic } from '@/lib/haptics';
 import { clearNowPlaying } from '@/lib/now-playing';
+import { useSession } from '@/lib/session';
+import { openSignIn } from '@/lib/sign-in';
 import { useFetch } from '@/lib/use-fetch';
 
 import { linkApi, type BoardPuzzle, type ItemCard } from './api';
@@ -59,6 +62,8 @@ export function LinkScreen({ mode }: { mode: LinkMode }) {
   };
   const [dailyNumber, setDailyNumber] = useState<number | null>(null);
   const [help, setHelp] = useState(false);
+  // Free play's "Pick a new pair", while a pair is in play (the web's mode dialog).
+  const [newPair, setNewPair] = useState<{ run: () => void } | null>(null);
   const title = mode === 'free' ? 'Free play' : dailyNumber ? `Daily Link #${dailyNumber}` : 'Daily Link';
 
   return (
@@ -68,7 +73,7 @@ export function LinkScreen({ mode }: { mode: LinkMode }) {
       <Stack.Screen
         options={{
           title,
-          headerTitle: () => <ModeTitle title={title} mode={mode} onChange={choose} />,
+          headerTitle: () => <ModeTitle title={title} mode={mode} onChange={choose} onNewPair={newPair?.run} />,
           headerRight: () => (
             <View style={styles.headerRight}>
               <NowPlayingHeaderChip exclude="link" compact />
@@ -81,7 +86,7 @@ export function LinkScreen({ mode }: { mode: LinkMode }) {
         mounted.includes(m) ? (
           <HelpContext key={m} value={{ open: help && mode === m, show: () => setHelp(true), hide: () => setHelp(false) }}>
             <View style={[styles.fill, mode !== m && styles.hidden]}>
-              {m === 'daily' ? <DailyLink onNumber={setDailyNumber} /> : <FreeLink onDaily={() => choose('daily')} />}
+              {m === 'daily' ? <DailyLink onNumber={setDailyNumber} /> : <FreeLink onDaily={() => choose('daily')} onPair={setNewPair} />}
             </View>
           </HelpContext>
         ) : null,
@@ -138,7 +143,7 @@ function PickerHelp() {
 }
 
 /** Free play: pick a pair, then the same start card and board as the daily, unrecorded. */
-function FreeLink({ onDaily }: { onDaily: () => void }) {
+function FreeLink({ onDaily, onPair }: { onDaily: () => void; onPair: (p: { run: () => void } | null) => void }) {
   const [puzzle, setPuzzle] = useState(savedFreePuzzle);
   const start = (p: BoardPuzzle) => {
     deviceStore.set(FREE_PUZZLE_KEY, JSON.stringify(p));
@@ -153,6 +158,16 @@ function FreeLink({ onDaily }: { onDaily: () => void }) {
     deviceStore.set(FREE_PUZZLE_KEY, '');
     setPuzzle(null);
   };
+  // The header menu's "Pick a new pair" while a pair is in play.
+  const hasPair = !!puzzle;
+  const newGameRef = useRef(newGame);
+  useEffect(() => {
+    newGameRef.current = newGame;
+  });
+  useEffect(() => {
+    onPair(hasPair ? { run: () => newGameRef.current() } : null);
+  }, [hasPair, onPair]);
+  useEffect(() => () => onPair(null), [onPair]);
   // Nothing to fetch before a pair is picked: pulling re-reads the saved pair.
   const pull = usePull(() => setPuzzle(savedFreePuzzle()));
   return puzzle ? (
@@ -348,6 +363,17 @@ function EndPoint({ label, item }: { label: string; item: ItemCard }) {
 
 /* ---------------- Result card (finished, or already played today) ---------------- */
 
+/** Combine's daily, from Link's result: the web's "Play Combine’s daily". */
+const playCombineDaily = () => router.push({ pathname: '/combine', params: { mode: 'daily' } });
+
+/**
+ * The web's LinkResultSheet, as the screen's own state (layout C, C1): the
+ * kicker, the verdict, the route line, the rank row, three stat cells, the
+ * squares and the next-daily countdown, in the web's order and copy. A
+ * give-up shows the web's way panel instead ("One shortest way from …").
+ * The app adds the route taken (or the way) under the squares, since there
+ * is no board behind the card to show the trail.
+ */
 function ResultCard({
   g,
   puzzle,
@@ -363,36 +389,51 @@ function ResultCard({
 }) {
   const c = useTheme();
   const gaveUp = g.game.gaveUp;
-  const back = () => (router.canGoBack() ? router.back() : router.replace('/'));
+  // A daily solved on another device has no route on this one.
+  const route = g.game.path.length > 1 && g.game.path[g.game.path.length - 1].code === puzzle.goal.code ? g.game.path : null;
   return (
     <View style={styles.fill} testID="link-result" accessibilityLabel="Link result">
       <ScrollView contentContainerStyle={styles.resultBody} contentInsetAdjustmentBehavior="never" refreshControl={pull}>
-        <Text variant="kicker">{puzzle.free ? 'Link · Free play' : `Daily Link #${puzzle.number} · ${puzzle.date}`}</Text>
-        <Text style={{ fontFamily: Fonts.heavy, fontSize: 30, lineHeight: 34, color: c.ink }} accessibilityRole="header">
+        <Text variant="kicker" style={styles.centre}>
+          {puzzle.free ? 'Link · Free play' : `Daily Link #${puzzle.number} · ${puzzle.date}`}
+        </Text>
+        <Text style={[styles.big, { color: c.ink }]} accessibilityRole="header">
           {gaveUp ? `One shortest way from ${cap(puzzle.start.name)} to ${puzzle.goal.name}` : verdict(g.moves, puzzle.par, g.hints)}
         </Text>
         {gaveUp ? null : (
-          <Text variant="muted">
+          <Text variant="muted" style={styles.centre}>
             {cap(puzzle.start.name)} to {puzzle.goal.name} in {g.moves} {g.moves === 1 ? 'move' : 'moves'}.
           </Text>
         )}
-        {!puzzle.free && !gaveUp ? <RankRow finish={g.finish} ranked={g.serverResult?.ranked ?? true} /> : null}
-        <View style={[styles.three, { borderColor: c.line }]}>
-          <Cell big={`${g.moves}`} small={` / ${puzzle.par}`} label="moves / par" />
-          <Cell big={`${g.hints}`} label={g.hints === 1 ? 'hint' : 'hints'} />
-          <Cell big={g.serverResult ? formatDuration(g.serverResult.durationMs) : '—'} label="time" />
-        </View>
-        <Squares deltas={g.game.deltas} size={20} />
-        <View style={{ gap: Spacing.two }}>
-          <Text variant="mono" style={styles.cap}>
-            {gaveUp ? 'One shortest way' : 'Your route'}
-          </Text>
-          {gaveUp ? (
-            g.way?.length ? <WayChain steps={g.way} /> : <Text variant="muted">Loading the way…</Text>
+        {!puzzle.free && !gaveUp ? (
+          <RankRow day={puzzle.date} finish={g.finish} ranked={g.serverResult?.ranked ?? true} saved={g.serverResult} onRetry={g.retryFinish} />
+        ) : null}
+        {gaveUp ? null : (
+          <View style={styles.three}>
+            <Cell big={`${g.moves}`} small={` / ${puzzle.par}`} label="moves / par" />
+            <Cell big={`${g.hints}`} label={g.hints === 1 ? 'hint' : 'hints'} />
+            <Cell big={g.serverResult ? formatDuration(g.serverResult.durationMs) : '—'} label="time" />
+          </View>
+        )}
+        {gaveUp ? null : (
+          <View style={{ alignItems: 'center' }}>
+            <Squares deltas={g.game.deltas} size={20} />
+          </View>
+        )}
+        {gaveUp ? (
+          g.way?.length ? (
+            <WayChain steps={g.way} />
           ) : (
-            <RouteText steps={g.game.path} />
-          )}
-        </View>
+            <Text variant="muted">Loading the way…</Text>
+          )
+        ) : route ? (
+          <View style={{ gap: Spacing.two }}>
+            <Text variant="mono" style={styles.cap}>
+              Your route
+            </Text>
+            <RouteText steps={route} />
+          </View>
+        ) : null}
         {!puzzle.free ? <Countdown /> : null}
       </ScrollView>
       <BottomArea>
@@ -401,7 +442,8 @@ function ResultCard({
           {puzzle.free ? (
             <Button label="New game" primary={gaveUp} size="lg" onPress={onNewGame} style={{ flex: 1 }} />
           ) : (
-            <Button label="Back to Play" primary={gaveUp} size="lg" onPress={back} style={{ flex: 1 }} />
+            // The longer label gets the wider half, so it fits a 375pt phone.
+            <Button label="Play Combine’s daily" primary={gaveUp} size="lg" onPress={playCombineDaily} style={{ flex: gaveUp ? 1 : 1.7 }} />
           )}
         </View>
         {puzzle.free && onDaily ? (
@@ -410,7 +452,7 @@ function ResultCard({
           </View>
         ) : null}
         {g.shareStatus ? (
-          <Text variant="muted" accessibilityLiveRegion="polite">
+          <Text variant="muted" accessibilityLiveRegion="polite" style={styles.centre}>
             {g.shareStatus}
           </Text>
         ) : null}
@@ -419,43 +461,104 @@ function ResultCard({
   );
 }
 
+/** The Link leaderboard, on today's board (the web's `/leaderboard?game=link`). */
+const openLinkBoard = () => router.navigate({ pathname: '/leaderboard', params: { game: 'link', t: String(Date.now()) } });
+
 /**
- * The web's rank row. Signing in doesn't exist in the app yet, so a guest
- * sees the web's copy without a button, and keeps the result on this device.
+ * The web's rank row (LinkResultSheet). Signed in, it opens today's Link
+ * leaderboard and reads "#N of M today" once the result is saved
+ * (`GET /api/link/daily/rank`, T-0578: among every ranked solve by a
+ * signed-in account, not just the board's top 100), "… ranking" while that
+ * loads, and "Saved · on today’s leaderboard" if the rank can't be had
+ * (C10). A result saved with moves the server didn't tally is "unranked:
+ * played signed out". A guest, silent anonymous account or not, gets the
+ * web's sign-in prompt, which opens the sign-in sheet (T-0577). App only:
+ * a result that couldn't be saved says so, and tapping sends it again.
  */
-function RankRow({ finish, ranked }: { finish: FinishState; ranked: boolean }) {
+function RankRow({
+  day,
+  finish,
+  ranked,
+  saved,
+  onRetry,
+}: {
+  day: string;
+  finish: FinishState;
+  ranked: boolean;
+  /** The server's saved result; a new one (pull to refresh) re-reads the rank. */
+  saved: unknown;
+  onRetry: () => void;
+}) {
   const c = useTheme();
-  const [pos, label] =
-    finish === 'guest'
-      ? ['Sign in', 'to save it and rank from tomorrow']
+  const session = useSession();
+  const guest = finish === 'guest' || (session.status === 'ready' && !session.user);
+  const [rank, setRank] = useState<{ position: number; total: number } | null | 'loading' | 'none'>(null);
+  const wantRank = !guest && finish === 'saved' && ranked && !!day;
+  useEffect(() => {
+    if (!wantRank) return;
+    let live = true;
+    setRank((r) => (r && typeof r === 'object' ? r : 'loading'));
+    api.linkRank(day).then(
+      (r) => live && setRank(r ?? 'none'),
+      () => live && setRank((r) => (r && typeof r === 'object' ? r : 'none')),
+    );
+    return () => {
+      live = false;
+    };
+  }, [wantRank, day, saved]);
+  const [pos, label] = guest
+    ? ['Sign in', 'to save it and rank from tomorrow']
+    : finish === 'saved'
+      ? !ranked
+        ? ['—', 'unranked: played signed out']
+        : rank && typeof rank === 'object'
+          ? [`#${rank.position}`, `of ${rank.total} today`]
+          : rank === 'none'
+            ? ['Saved', 'on today’s leaderboard']
+            : ['…', 'ranking']
+      : finish === 'failed'
+        ? ['—', 'couldn’t save the result · try again']
+        : ['…', 'saving result'];
+  const onPress = guest
+    ? () => openSignIn('Sign in to save today’s result and rank on the leaderboard from tomorrow.')
+    : finish === 'failed'
+      ? onRetry
       : finish === 'saved'
-        ? ranked
-          ? ['Saved', 'on today’s leaderboard']
-          : ['—', 'unranked: played signed out']
-        : finish === 'failed'
-          ? ['—', 'couldn’t save the result']
-          : ['…', 'saving result'];
+        ? openLinkBoard
+        : undefined;
+  const a11y = guest
+    ? 'Sign in to save it and rank from tomorrow'
+    : finish === 'saved'
+      ? `${pos === '…' ? 'Ranking' : `${pos} ${label}`}. Open today's Link leaderboard`
+      : finish === 'failed'
+        ? 'Couldn’t save the result. Try again'
+        : 'Saving result';
   return (
-    <View style={[styles.rank, { borderColor: c.line, backgroundColor: c.soft }]}>
-      <Text style={{ fontFamily: Fonts.bold, fontSize: 16, color: c.ink }}>{pos}</Text>
-      <Text variant="muted" style={{ flex: 1 }}>
+    <Pressable
+      onPress={onPress}
+      disabled={!onPress}
+      accessibilityRole={onPress ? 'button' : 'text'}
+      accessibilityLabel={a11y}
+      style={({ pressed }) => [styles.rank, { borderColor: c.ink, backgroundColor: pressed && onPress ? c.soft : c.surface }]}>
+      {/* A word ("Sign in", "Saved") sets smaller than a rank, so its line fits a phone. */}
+      <Text style={[styles.rankPos, /^[#…—]/.test(pos) ? null : styles.rankWord, { color: c.ink }]}>{pos}</Text>
+      <Text numberOfLines={1} style={[styles.rankLabel, { color: c.muted }]}>
         {label}
       </Text>
-    </View>
+      {onPress ? <Text style={[styles.rankChev, { color: c.muted }]}>›</Text> : null}
+    </Pressable>
   );
 }
 
 function Cell({ big, small, label }: { big: string; small?: string; label: string }) {
   const c = useTheme();
   return (
-    <View style={{ flex: 1, alignItems: 'center', gap: 2 }}>
-      <Text style={{ fontFamily: Fonts.heavy, fontSize: 26, color: c.ink, fontVariant: ['tabular-nums'] }}>
+    <View style={[styles.cell, { borderColor: c.ink, backgroundColor: c.surface }]}>
+      <Text numberOfLines={1} style={[styles.cellBig, { color: c.ink }]}>
         {big}
-        {small ? <Text style={{ fontFamily: Fonts.body, fontSize: 16, color: c.muted }}>{small}</Text> : null}
+        {small ? <Text style={[styles.cellSmall, { color: c.muted }]}>{small}</Text> : null}
       </Text>
-      <Text variant="mono" style={{ fontSize: 11 }}>
-        {label}
-      </Text>
+      <Text style={{ fontSize: 11.5, color: c.ink }}>{label}</Text>
     </View>
   );
 }
@@ -466,7 +569,7 @@ function Countdown() {
     const id = setInterval(() => setMs(msUntilLocalMidnight()), 1000);
     return () => clearInterval(id);
   }, []);
-  return <Text variant="mono">Next Link in {formatCountdown(ms)}</Text>;
+  return <Text style={[styles.centre, { fontSize: 15 }]}>Next Link in {formatCountdown(ms)}</Text>;
 }
 
 const styles = StyleSheet.create({
@@ -477,14 +580,25 @@ const styles = StyleSheet.create({
   // Native headers pad their trailing items; the web test harness's doesn't.
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, marginRight: Platform.OS === 'web' ? Spacing.three : 0 },
   startBody: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: Spacing.five, paddingVertical: Spacing.four, gap: Spacing.five },
-  resultBody: { padding: Spacing.five, gap: Spacing.four },
+  resultBody: { padding: Spacing.five, gap: Spacing.three },
+  centre: { textAlign: 'center' },
+  big: { fontFamily: Fonts.heavy, fontSize: 30, lineHeight: 34, textAlign: 'center' },
   dash: { flex: 1, borderLeftWidth: 2, borderStyle: 'dashed' },
   // A dashed rail from the start tile down to the goal's, par beside it.
   connector: { flexDirection: 'row', alignItems: 'center', gap: Spacing.four, minHeight: 48 },
   rail: { width: 64, alignSelf: 'stretch', alignItems: 'center' },
   endPoint: { flexDirection: 'row', alignItems: 'center', gap: Spacing.four },
   parPill: { borderWidth: Border.width, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 4 },
-  three: { flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1, paddingVertical: 12 },
+  // The web's .cb3: three boxed cells, as Combine's result card draws them.
+  three: { flexDirection: 'row', gap: 8, alignSelf: 'stretch' },
+  cell: { flex: 1, minWidth: 0, alignItems: 'center', paddingVertical: 8, paddingHorizontal: 4, borderWidth: 1.5, borderRadius: 3 },
+  cellBig: { fontFamily: Fonts.monoMedium, fontSize: 20, lineHeight: 26 },
+  cellSmall: { fontFamily: Fonts.mono, fontSize: 14 },
   cap: { fontSize: 11, letterSpacing: 1, textTransform: 'uppercase' },
-  rank: { flexDirection: 'row', alignItems: 'center', gap: Spacing.three, borderWidth: 1, borderRadius: Border.radius, padding: Spacing.three },
+  // The web's .cbrankrow.
+  rank: { flexDirection: 'row', alignItems: 'baseline', gap: 10, alignSelf: 'stretch', minHeight: 48, paddingVertical: 10, paddingHorizontal: 14, borderWidth: 1.5, borderRadius: 3 },
+  rankPos: { fontFamily: Fonts.monoMedium, fontSize: 28, lineHeight: 30 },
+  rankWord: { fontSize: 18, lineHeight: 22 },
+  rankLabel: { flex: 1, minWidth: 0, fontSize: 12 },
+  rankChev: { fontFamily: Fonts.mono, fontSize: 22, lineHeight: 24 },
 });

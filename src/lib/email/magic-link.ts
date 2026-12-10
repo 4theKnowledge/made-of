@@ -25,6 +25,31 @@ export function renderMagicLink(url: string): RenderedEmail {
   };
 }
 
+/** The pieces of a sign-in email the shared shell lays out. */
+export interface SignInEmailParts {
+  /** <title> and the hidden inbox preview line. */
+  title: string;
+  preheader: string;
+  /** Mono eyebrow, the heading and what goes under it (inline-styled HTML). */
+  eyebrow: string;
+  heading: string;
+  bodyHtml: string;
+  /** The muted line under the card. */
+  footnote: string;
+}
+
+/** The light-theme palette and fonts every sign-in email uses. */
+export const EMAIL_STYLE = {
+  bg: "#F2F3EF",
+  surface: "#FFFFFF",
+  ink: "#111417",
+  muted: "#4A4F55",
+  line: "#B9BCB4",
+  accent: "#2B3FB5",
+  display: "'Chivo', 'Helvetica Neue', Arial, system-ui, sans-serif",
+  mono: "'Chivo Mono', ui-monospace, 'SF Mono', Menlo, monospace",
+} as const;
+
 /**
  * Magic-link email. Styled to match the app's "phero" section: Chivo display
  * font (falling back to Helvetica), a mono eyebrow, a thick ink border on the
@@ -36,19 +61,37 @@ export function renderMagicLink(url: string): RenderedEmail {
  * Helvetica/Arial and the layout still works.
  */
 function magicLinkEmail(url: string): string {
-  const bg = "#F2F3EF";
-  const surface = "#FFFFFF";
-  const ink = "#111417";
-  const muted = "#4A4F55";
-  const line = "#B9BCB4";
-  const accent = "#2B3FB5";
+  const { bg, ink, accent, display, mono, muted } = EMAIL_STYLE;
+  return signInEmailShell({
+    title: "Sign in to Made Of",
+    preheader: "Your sign-in link for Made Of. Expires in 15 minutes.",
+    eyebrow: "Sign in",
+    heading: "Here&rsquo;s your sign-in link.",
+    bodyHtml: `<p style="margin:0 0 28px 0;font-family:${display};font-size:15px;line-height:1.5;color:${ink};">Click the button to sign in. The link expires in 15 minutes and can only be used once.</p>
+                <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 28px 0;">
+                  <tr>
+                    <td style="background:${ink};border:1.5px solid ${ink};border-radius:4px;">
+                      <a href="${url}" style="display:inline-block;padding:12px 22px;font-family:${display};font-weight:600;font-size:15px;color:${bg};text-decoration:none;letter-spacing:-0.005em;">Sign in to Made Of</a>
+                    </td>
+                  </tr>
+                </table>
+                <div style="font-family:${mono};font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:${muted};margin:0 0 8px 0;">Or paste this link</div>
+                <div style="font-family:${mono};font-size:12.5px;color:${accent};word-break:break-all;line-height:1.5;">${url}</div>`,
+    footnote:
+      "Didn&rsquo;t ask for this? You can safely ignore the email &mdash; the link won&rsquo;t do anything until it&rsquo;s clicked.",
+  });
+}
+
+/**
+ * The document around a sign-in email (the magic link here, the email code
+ * in ./sign-in-code.ts): masthead with the humans tile, one white card, a
+ * footnote and the footer.
+ */
+export function signInEmailShell(parts: SignInEmailParts): string {
+  const { bg, surface, ink, muted, line, display, mono } = EMAIL_STYLE;
   // Humans are tier N (natural), living kind. Pastel green tile + ink border
   // matches the app's chip for the "humans" item.
   const tileFill = "#B5DDA4";
-  const display =
-    "'Chivo', 'Helvetica Neue', Arial, system-ui, sans-serif";
-  const mono = "'Chivo Mono', ui-monospace, 'SF Mono', Menlo, monospace";
-
   // Gmail web blocks data: URIs in <img src>, so we host the pictogram as
   // a PNG under /public/email/. The URL must be a public origin reachable
   // by Gmail's image proxy. For local testing without a public URL, the
@@ -72,13 +115,13 @@ function magicLinkEmail(url: string): string {
     <meta name="viewport" content="width=device-width,initial-scale=1" />
     <meta name="color-scheme" content="light" />
     <meta name="supported-color-schemes" content="light" />
-    <title>Sign in to Made Of</title>
+    <title>${parts.title}</title>
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link href="https://fonts.googleapis.com/css2?family=Chivo:wght@400;500;700;800&family=Chivo+Mono:wght@400;500&display=swap" rel="stylesheet" />
   </head>
   <body style="margin:0;padding:0;background:${bg};color:${ink};font-family:${display};-webkit-font-smoothing:antialiased;">
-    <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">Your sign-in link for Made Of. Expires in 15 minutes.</div>
+    <div style="display:none;max-height:0;overflow:hidden;opacity:0;color:transparent;">${parts.preheader}</div>
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:${bg};">
       <tr>
         <td align="center" style="padding:40px 16px;">
@@ -98,23 +141,14 @@ function magicLinkEmail(url: string): string {
             </tr>
             <tr>
               <td style="background:${surface};border:1px solid ${line};padding:36px 32px;">
-                <div style="font-family:${mono};font-size:11px;letter-spacing:0.09em;text-transform:uppercase;color:${muted};margin-bottom:14px;">Sign in</div>
-                <h1 style="margin:0 0 14px 0;font-family:${display};font-weight:800;font-size:28px;letter-spacing:-0.025em;line-height:1.08;color:${ink};">Here&rsquo;s your sign-in link.</h1>
-                <p style="margin:0 0 28px 0;font-family:${display};font-size:15px;line-height:1.5;color:${ink};">Click the button to sign in. The link expires in 15 minutes and can only be used once.</p>
-                <table role="presentation" cellpadding="0" cellspacing="0" border="0" style="margin:0 0 28px 0;">
-                  <tr>
-                    <td style="background:${ink};border:1.5px solid ${ink};border-radius:4px;">
-                      <a href="${url}" style="display:inline-block;padding:12px 22px;font-family:${display};font-weight:600;font-size:15px;color:${bg};text-decoration:none;letter-spacing:-0.005em;">Sign in to Made Of</a>
-                    </td>
-                  </tr>
-                </table>
-                <div style="font-family:${mono};font-size:11px;letter-spacing:0.08em;text-transform:uppercase;color:${muted};margin:0 0 8px 0;">Or paste this link</div>
-                <div style="font-family:${mono};font-size:12.5px;color:${accent};word-break:break-all;line-height:1.5;">${url}</div>
+                <div style="font-family:${mono};font-size:11px;letter-spacing:0.09em;text-transform:uppercase;color:${muted};margin-bottom:14px;">${parts.eyebrow}</div>
+                <h1 style="margin:0 0 14px 0;font-family:${display};font-weight:800;font-size:28px;letter-spacing:-0.025em;line-height:1.08;color:${ink};">${parts.heading}</h1>
+                ${parts.bodyHtml}
               </td>
             </tr>
             <tr>
               <td style="padding:20px 4px 0 4px;font-family:${display};font-size:12.5px;line-height:1.5;color:${muted};">
-                Didn&rsquo;t ask for this? You can safely ignore the email &mdash; the link won&rsquo;t do anything until it&rsquo;s clicked.
+                ${parts.footnote}
               </td>
             </tr>
             <tr>

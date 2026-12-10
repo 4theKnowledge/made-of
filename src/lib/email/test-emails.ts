@@ -6,7 +6,7 @@ import { dayKeyInZone } from "@made-of/core/combine/daily-window";
 import { combineSection, renderDailyReminder, type RenderedEmail } from "@/lib/notifications/daily-email";
 import { hoursLeftToday } from "@/lib/notifications/timing";
 import { emailAssetBase, siteBase } from "@/lib/notifications/urls";
-import { renderMagicLink } from "./magic-link";
+import { renderSignInCode } from "./sign-in-code";
 
 /**
  * Test copies of the app's emails for the admin test page (T-0444).
@@ -17,16 +17,17 @@ import { renderMagicLink } from "./magic-link";
  *     their saved time zone), but its unsubscribe link goes to Account
  *     settings and there is no one-click header, so a test can never
  *     unsubscribe anyone.
- *   - The sign-in email carries a dummy link that signs nobody in.
+ *   - The sign-in code email carries 000000, a code that was never issued
+ *     (nothing is written to `verification`), so it signs nobody in.
  * Nothing is written to `notification_sends`.
  */
 
-export const TEST_EMAIL_KINDS = ["daily_reminder", "magic_link"] as const;
+export const TEST_EMAIL_KINDS = ["daily_reminder", "sign_in_code"] as const;
 export type TestEmailKind = (typeof TEST_EMAIL_KINDS)[number];
 
 export const TEST_EMAIL_LABELS: Record<TestEmailKind, string> = {
   daily_reminder: "Daily reminder",
-  magic_link: "Sign-in link",
+  sign_in_code: "Sign-in code",
 };
 
 export function isTestEmailKind(v: unknown): v is TestEmailKind {
@@ -41,7 +42,10 @@ export async function renderTestEmail(
 ): Promise<RenderedEmail> {
   const now = opts.now ?? new Date();
   const base = siteBase();
-  const mail = kind === "daily_reminder" ? await dailyReminder(now, opts.timeZone, base) : magicLink(base);
+  const mail =
+    kind === "daily_reminder"
+      ? await dailyReminder(now, opts.timeZone, base)
+      : renderSignInCode("000000");
   return { ...mail, subject: `[Test] ${mail.subject}` };
 }
 
@@ -66,10 +70,6 @@ async function dailyReminder(now: Date, timeZone: string | null, base: string): 
     settingsUrl: `${base}/account#notifications`,
     unsubscribeUrl: `${base}/account#notifications`,
     });
-}
-
-function magicLink(base: string): RenderedEmail {
-  return renderMagicLink(`${base}/?test-email=sign-in-link-does-nothing`);
 }
 
 function fromFor(kind: TestEmailKind): string | undefined {

@@ -15,7 +15,8 @@ import { getDb, schema } from "@/db/client";
  *   - reports: kept for triage, unattributed. No FK.
  *   - subscriptions: deleted. No FK. (Nothing writes it yet; once Stripe is
  *     wired, cancelling the Stripe subscription belongs here too.)
- *   - verification: pending magic links for the email, deleted.
+ *   - verification: pending magic links and sign-in codes for the email,
+ *     deleted.
  *   - user row: deleted, which cascades to session, account, link_runs,
  *     combine_discoveries, notification_prefs, notification_sends,
  *     code_redemptions and reactions, and sets feedback.user_id to NULL.
@@ -50,6 +51,16 @@ export async function deleteAccount(userId: string): Promise<void> {
       await tx.execute(sql`
         DELETE FROM verification
          WHERE position(lower(${`"email":${JSON.stringify(user.email)}`}) in lower(value)) > 0
+      `);
+      // Pending email codes (T-0577): the emailOTP plugin keys them
+      // `<type>-otp-<email>`.
+      const email = user.email.toLowerCase();
+      await tx.execute(sql`
+        DELETE FROM verification
+         WHERE identifier IN (
+           ${`sign-in-otp-${email}`}, ${`email-verification-otp-${email}`},
+           ${`forget-password-otp-${email}`}, ${`change-email-otp-${email}`}
+         )
       `);
     }
     await tx.delete(schema.authUser).where(eq(schema.authUser.id, userId));

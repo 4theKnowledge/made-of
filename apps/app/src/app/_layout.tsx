@@ -10,6 +10,8 @@ import { View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
+import { VersionGate } from '@/components/version-gate';
+import { SignInSheet } from '@/components/sign-in-sheet';
 import { Welcome } from '@/components/welcome';
 import { Colors, Fonts } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -57,6 +59,10 @@ export default function RootLayout() {
             </Stack>
           </View>
           {showWelcome && <Welcome />}
+          {/* One sign-in sheet for the whole app (lib/sign-in.ts opens it). */}
+          <SignInSheet />
+          {/* Over everything, the welcome included, when this build is too old (T-0578). */}
+          <VersionGate />
         </ThemeProvider>
       </SafeAreaProvider>
     </GestureHandlerRootView>

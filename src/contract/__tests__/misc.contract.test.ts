@@ -3,6 +3,8 @@ import { eq, inArray, like, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
 import { getDb, schema } from "@/db/client";
+import { ENGINE_VERSION } from "@/combine/engine";
+import { MIN_APP_VERSION } from "@/lib/app-version";
 import { miscRoutes } from "@made-of/contract/misc";
 import { cleanup, expectContract, expectError, expectRateLimit, guest, user, type Client, type Res } from "./harness";
 import { insertDraftItem, makeAdmin } from "./db";
@@ -22,7 +24,7 @@ const RUN = randomUUID().slice(0, 8);
 /** Feedback rows these tests create carry this URL prefix, for cleanup. */
 const FEEDBACK_MARK = `contract-misc://${RUN}`;
 const bannerIds: string[] = [];
-/** Emails a magic link was requested for, to clear their verification rows. */
+/** Emails a sign-in code was requested for, to clear their verification rows. */
 const signInEmails: string[] = [];
 
 afterAll(async () => {
@@ -30,7 +32,7 @@ afterAll(async () => {
   if (bannerIds.length) await db.delete(schema.siteBanners).where(inArray(schema.siteBanners.id, bannerIds));
   await db.delete(schema.feedback).where(like(schema.feedback.url, `${FEEDBACK_MARK}%`));
   for (const email of signInEmails) {
-    await db.delete(schema.authVerification).where(like(schema.authVerification.value, `%${email}%`));
+    await db.delete(schema.authVerification).where(eq(schema.authVerification.identifier, `sign-in-otp-${email.toLowerCase()}`));
   }
   await cleanup();
 });
@@ -40,8 +42,10 @@ describe("health and version", () => {
     expectContract("GET /api/health", await guest().get("/api/health"));
   });
 
-  it("version names the build", async () => {
-    expectContract("GET /api/version", await guest().get("/api/version"));
+  it("version names the build and the app's version gate (T-0578)", async () => {
+    const body = expectContract("GET /api/version", await guest().get("/api/version"));
+    expect(body.engineVersion).toBe(ENGINE_VERSION);
+    expect(body.minAppVersion).toBe(MIN_APP_VERSION);
   });
 });
 
@@ -260,8 +264,8 @@ describe("pictograms", () => {
 });
 
 describe("sign-in request", () => {
-  // Only @example.test addresses. Outside production the server captures
-  // the magic link instead of mailing it (src/lib/auth.ts sendMagicLink),
+  // Only @example.test addresses. Outside production the server logs the
+  // sign-in code instead of mailing it (src/lib/auth.ts sendVerificationOTP),
   // and the signed-in helpers below only work against a non-production
   // server (dev login 404s in production), so nothing is ever sent.
   const request = (c: Client, body: unknown) => c.post("/api/sign-in/request", body);
@@ -294,10 +298,10 @@ describe("sign-in request", () => {
     expectError(await request(guest(), { email, invite: "NOT-A-CODE" }), 400);
   });
 
-  it("a returning player gets a link (captured, never mailed outside production)", async () => {
+  it("a returning player gets a code (logged, never mailed outside production; an old link request too)", async () => {
     const c = await user("signin");
     signInEmails.push(c.email!);
-    const res = await request(guest(), { email: c.email!.toUpperCase(), callbackURL: "/link" });
+    const res = await request(guest(), { email: c.email!.toUpperCase(), callbackURL: "/link", method: "link" });
     const body = expectContract("POST /api/sign-in/request", res);
     expect(body).toEqual({ ok: true });
   });

@@ -309,6 +309,27 @@ export function useLinkGame(puzzle: BoardPuzzle) {
     }
   }, [ref]);
 
+  // A give-up restored from this device (or recorded on another) comes
+  // back without its way: ask again. The server has already recorded the
+  // give-up, so asking again changes nothing (T-0584).
+  const wayAsked = useRef(false);
+  useEffect(() => {
+    if (!game.gaveUp || way || wayAsked.current) return;
+    wayAsked.current = true;
+    linkApi.giveUp(ref).then(
+      ({ steps }) => setWay(steps),
+      () => {
+        wayAsked.current = false;
+      },
+    );
+  }, [game.gaveUp, way, ref]);
+
+  /** A solve the server couldn't save: send it again (the rank row's retry). */
+  const retryFinish = useCallback(() => {
+    if (!day || !game.done || game.gaveUp || finish === 'saving') return;
+    void sendFinish(game.path.map((p) => p.code));
+  }, [day, finish, game.done, game.gaveUp, game.path, sendFinish]);
+
   /** "Show me the way", behind the web's confirm. */
   const giveUp = useCallback(() => {
     if (busy || game.done) return;
@@ -389,6 +410,7 @@ export function useLinkGame(puzzle: BoardPuzzle) {
     hint,
     giveUp,
     share,
+    retryFinish,
   };
 }
 

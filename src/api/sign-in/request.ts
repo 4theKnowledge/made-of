@@ -1,5 +1,8 @@
 /**
- * POST /api/sign-in/request: the invite-gated magic-link request.
+ * POST /api/sign-in/request: the invite-gated sign-in request. Emails a
+ * 6-digit code (T-0577), verified at /api/auth/sign-in/email-otp. Magic
+ * links have retired: `method` and `callbackURL` are still accepted from old
+ * clients, and "link" now sends a code too.
  * Framework free (the guest cookie from the request's own headers), so
  * Next and apps/server serve the same handler (T-0567). Whichever process
  * serves this must also serve /api/auth/*: the invite and guest-merge
@@ -10,17 +13,19 @@
 import { isAPIError } from "better-auth/api";
 import { eq } from "drizzle-orm";
 import { z } from "zod";
+import { limiters, visitorKey } from "@/api/rate-limit";
 import { json } from "@/api/respond";
 import { getDb, schema } from "@/db/client";
 import { readAnonIdFrom } from "@/lib/anon-cookie";
 import {
+  devSignInCodes,
   getAuth,
   invitesRequired,
   stashPendingAnonMerge,
   stashPendingInvite,
 } from "@/lib/auth";
+import { devHooksAllowed } from "@/lib/dev-gate";
 import { checkInvite, normalizeCode } from "@/lib/invites";
-import { safeNext } from "@/lib/safe-next";
 
 // Same email rule Better Auth's magic-link endpoint applies (`z.email()`),
 // checked here first so a malformed or non-string email is a 400 whatever
@@ -29,6 +34,7 @@ const Body = z.object({
   email: z.unknown().optional(),
   invite: z.string().optional(),
   callbackURL: z.string().optional(),
+  method: z.enum(["link", "code"]).optional(),
 });
 const Email = z.string().trim().toLowerCase().pipe(z.email());
 
@@ -38,8 +44,8 @@ const Email = z.string().trim().toLowerCase().pipe(z.email());
  * bypass the check so a rotation of codes doesn't lock them out.
  *
  * On success we stash (email → code) in memory and ask Better Auth to
- * send the magic link. The code is actually redeemed in the user-create
- * hook after the user clicks the link, so a magic link that's never used
+ * send the code. The invite is actually redeemed in the user-create
+ * hook when the code is used, so a code that's never used
  * doesn't burn a seat.
  */
 export async function POST(req: Request): Promise<Response> {
@@ -56,7 +62,20 @@ export async function POST(req: Request): Promise<Response> {
     return json({ error: "Enter a valid email address." }, 400);
   }
   const email = emailResult.data;
-  const callbackURL = safeNext(body.callbackURL);
+
+  // Codes are rate-limited per address and per IP before anything else, so
+  // a refused request learns nothing about whether the address has an
+  // account.
+  {
+    const byEmail = limiters.signInCodeEmail.take(`email:${email}`);
+    const byIp = limiters.signInCodeIp.take(visitorKey(req));
+    if (!byEmail.ok || !byIp.ok) {
+      const wait = Math.max(byEmail.ok ? 0 : byEmail.retryAfterMs, byIp.ok ? 0 : byIp.retryAfterMs);
+      return json({ error: "Too many codes asked for. Try again in a few minutes." }, 429, {
+        "retry-after": String(Math.ceil(wait / 1000)),
+      });
+    }
+  }
 
   const db = getDb();
   const [existing] = await db
@@ -103,8 +122,8 @@ export async function POST(req: Request): Promise<Response> {
 
   const auth = getAuth();
   try {
-    await auth.api.signInMagicLink({
-      body: { email, callbackURL },
+    await auth.api.sendVerificationOTP({
+      body: { email, type: "sign-in" },
       headers: req.headers,
     });
   } catch (err) {
@@ -115,9 +134,16 @@ export async function POST(req: Request): Promise<Response> {
     if (isAPIError(err) && err.statusCode >= 400 && err.statusCode < 500) {
       return json({ error: err.message || "Could not send sign-in link." }, err.statusCode);
     }
-    console.error("[sign-in] magic link request failed:", err);
-    return json({ error: "Could not send sign-in link." }, 500);
+    console.error("[sign-in] code request failed:", err);
+    return json({ error: "Could not send a sign-in code." }, 500);
   }
 
+  // Dev hooks only (the four /api/dev/login gates, src/lib/dev-gate.ts):
+  // the code, so contract and e2e tests can sign in without a mailbox.
+  if (devHooksAllowed(req)) {
+    const devCode = devSignInCodes.get(email) ?? null;
+    devSignInCodes.delete(email);
+    return json({ ok: true, devCode });
+  }
   return json({ ok: true });
 }

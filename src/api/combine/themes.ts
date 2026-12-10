@@ -13,6 +13,12 @@ import { getDb, schema } from "@/db/client";
  * Response is small (one row per theme) and safe to cache at the edge.
  */
 export async function GET(): Promise<Response> {
+  return Response.json({ themes: await listPlayableThemes() });
+}
+
+/** Published themes with at least one member, in picker order. Shared with
+ *  `/api/home` (T-0578). */
+export async function listPlayableThemes() {
   const db = getDb();
   const rows = await db
     .select({
@@ -31,7 +37,7 @@ export async function GET(): Promise<Response> {
     .groupBy(schema.itemCombineThemes.themeCode);
   const countByTheme = new Map(counts.map((c) => [c.themeCode, c.n]));
 
-  const themes = rows
+  return rows
     .map((r) => ({
       code: r.code,
       label: r.label,
@@ -41,6 +47,4 @@ export async function GET(): Promise<Response> {
     }))
     // Skip empty themes — they'd produce a bundle with no tiles to deal.
     .filter((t) => t.memberCount > 0);
-
-  return Response.json({ themes });
 }
