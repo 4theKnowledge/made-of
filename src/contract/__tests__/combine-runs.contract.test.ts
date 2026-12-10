@@ -635,3 +635,40 @@ describe("stale dailies", () => {
     expectError(await c.post(at(fast.runId, "finalize-stale"), { action: "discard" }), 400);
   });
 });
+
+/* ---------- move (dev-only spike, T-0528) ---------- */
+
+describe("POST /api/combine/runs/[id]/move (dev only)", () => {
+  const dev = () => ({ "x-dev-key": process.env.DEV_LOGIN_KEY ?? "" });
+
+  it("404 without the dev key, even for the run's owner", async () => {
+    const c = guest();
+    const run = await start(c, { mode: "fast", theme: "everything" });
+    expectError(await c.post(at(run.runId, "move"), { seq: 1, action: place(run.state) }), 404);
+    expect((await runRow(run.runId)).eventCount).toBe(0);
+  });
+
+  it("applies one move, replays a retry, refuses a seq that isn't next", async () => {
+    const c = guest();
+    const run = await start(c, { mode: "fast", theme: "everything" });
+    const action = place(run.state);
+    const res = await c.post(at(run.runId, "move"), { seq: 1, action }, dev());
+    const body = expectContract("POST /api/combine/runs/[id]/move", res);
+    expect(body).toMatchObject({ seq: 1, noop: false });
+    expect(res.headers.get("server-timing")).toMatch(/step;dur=/);
+    // The dealer's future stays on the server.
+    expect(JSON.stringify(res.json)).not.toContain('"rng"');
+    expect((await runRow(run.runId)).eventCount).toBe(1);
+
+    const again = await c.post(at(run.runId, "move"), { seq: 1, action }, dev());
+    expect(again.status).toBe(200);
+    expect(again.json).toMatchObject({ seq: 1, replayed: true });
+    expect((await runRow(run.runId)).eventCount).toBe(1);
+
+    expectError(await c.post(at(run.runId, "move"), { seq: 5, action: { type: "swap" } }, dev()), 409);
+    // Someone else's run is a 404, like every run route.
+    const intruder = guest();
+    await start(intruder, { mode: "fast", theme: "everything" });
+    expectError(await intruder.post(at(run.runId, "move"), { seq: 2, action: { type: "swap" } }, dev()), 404);
+  });
+});

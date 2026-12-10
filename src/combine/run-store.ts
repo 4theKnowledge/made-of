@@ -192,6 +192,34 @@ export async function saveRunCheckpoint(
   return row ?? null;
 }
 
+/** Save one server-applied move (T-0528 spike, dev-only `/move` route).
+ *  Like `saveRunCheckpoint`, but only if the row is still at
+ *  `fromEventCount`, so two moves racing for the same seq can't both land.
+ *  Null when the row moved on (or isn't active). */
+export async function saveRunMove(
+  runId: string,
+  state: GameState,
+  fromEventCount: number,
+): Promise<{ eventCount: number; epoch: number } | null> {
+  const db = getDb();
+  const [row] = await db
+    .update(schema.combineRuns)
+    .set({
+      stateJson: state as unknown as object,
+      eventCount: fromEventCount + 1,
+      updatedAt: new Date(),
+    })
+    .where(
+      and(
+        eq(schema.combineRuns.id, runId),
+        eq(schema.combineRuns.status, "active"),
+        eq(schema.combineRuns.eventCount, fromEventCount),
+      ),
+    )
+    .returning({ eventCount: schema.combineRuns.eventCount, epoch: schema.combineRuns.epoch });
+  return row ?? null;
+}
+
 /** Stamp `startedAt = now()` on an active daily run if it isn't already
  *  set. Idempotent — a second call on the same run returns the existing
  *  row unchanged. Used by `POST /runs/[id]/start-daily` (T-0247) to

@@ -295,7 +295,35 @@ export const RunStartDaily = {
   response: z.strictObject({ runId: RunId, startedAt: IsoTime.nullable() }),
 };
 
+/**
+ * DEV ONLY spike (T-0528): one move applied on the server, for measuring a
+ * server-authoritative Combine. 404 unless the dev-hook gates pass
+ * (src/lib/dev-gate.ts), so it is never served in production and no client
+ * uses it. Loose on purpose: the payload is what the spike measures.
+ */
+export const RunMove = {
+  body: z.strictObject({
+    /** The run's event count after this action (stored count + 1). */
+    seq: z.number().int().positive(),
+    action: RunAction,
+    /** Whole client view instead of a diff. */
+    full: z.boolean().optional(),
+  }),
+  response: z.looseObject({
+    seq: NonNegInt,
+    noop: z.boolean(),
+    events: z.array(RunEvent),
+    timings: z.record(z.string(), z.number()),
+  }),
+};
+
 export const combineRunRoutes = {
+  "POST /api/combine/runs/[id]/move": {
+    auth: "player",
+    ...RunMove,
+    notes:
+      "DEV ONLY (T-0528 spike): 404 unless the dev-hook gates pass (x-dev-key). Applies one action server-side; Server-Timing header. 409 on a seq that isn't next (same seq + same action as the last move replays its answer).",
+  },
   "POST /api/combine/runs/start": {
     auth: "player",
     ...RunStart,
