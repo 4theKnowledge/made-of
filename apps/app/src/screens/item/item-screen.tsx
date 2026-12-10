@@ -19,6 +19,7 @@ import { useFetch } from '@/lib/use-fetch';
 import { Bowtie } from '@/screens/item/bowtie';
 import { ChipSheet, type ChipTarget } from '@/screens/item/chip-sheet';
 import { EvidenceSheet, type EvidenceTarget } from '@/screens/item/evidence-sheet';
+import { LinkList } from '@/screens/item/link-list';
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -27,7 +28,8 @@ const openItem = (code: string) => router.push({ pathname: '/item/[code]', param
 /**
  * One item's neighbourhood: the web's Explore page (/explore/[slug]) at its
  * phone size. The bowtie (what it takes, the focus card, what it leads to,
- * wires between), the fact, and the chain from the big bang (vertical). The web's
+ * wires between), the same links written out as rows (relation, confidence,
+ * sources; a row opens its evidence), and the chain from the big bang (vertical). The web's
  * "Something off about X? Report it." is the header's flag, beside Share.
  * Chips open their item in this tab's stack; a long press shows the web's
  * hover tip as a sheet; evidence dots open the link's sources.
@@ -129,6 +131,8 @@ function Body({
   return (
     <>
       <Bowtie v={v} onOpen={(e) => openItem(e.item.code)} onTip={onTip} onEvidence={onEvidence} />
+
+      <LinkList v={v} onOpen={(e) => openItem(e.item.code)} onEvidence={onEvidence} />
 
       {v.originChain.length > 1 && <Origin item={v.item} chain={v.originChain} />}
     </>
