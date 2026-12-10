@@ -7,6 +7,7 @@ import {
   distancesFrom,
   recipeNeighbourhood,
   shortestPath,
+  originPath,
 } from "./snapshot";
 
 const rows = toRows(loadKnowledgeBase());
@@ -88,6 +89,36 @@ describe("shortestPath (undirected)", () => {
   it("returns null when either endpoint is unknown", () => {
     expect(shortestPath(snap, id("water"), "nope")).toBeNull();
     expect(shortestPath(snap, "nope", id("water"))).toBeNull();
+  });
+});
+
+describe("originPath (directed, big bang onward)", () => {
+  it("only walks from inputs to what they make or evolve into", () => {
+    // brain is made from complex cells, so a chain to complex cell must not
+    // pass through brain (the undirected path did: … lipids > brain > complex cell).
+    const p = originPath(snap, id("big-bang"), id("complex-cell"))!;
+    expect(p).not.toBeNull();
+    const slugs = p.map((s) => snap.nodes.get(s.id)!.slug);
+    expect(slugs[0]).toBe("big-bang");
+    expect(slugs.at(-1)).toBe("complex-cell");
+    expect(slugs).not.toContain("brain");
+    for (let i = 1; i < p.length; i++) {
+      const parent = snap.nodes.get(p[i - 1].id)!;
+      expect(parent.down.some((e) => e.id === p[i].id)).toBe(true);
+    }
+  });
+
+  it("is never shorter than the undirected path and agrees on trivial cases", () => {
+    const u = shortestPath(snap, id("big-bang"), id("hydrogen"))!;
+    const d = originPath(snap, id("big-bang"), id("hydrogen"))!;
+    expect(d.length).toBe(u.length);
+    const waterId = id("water");
+    expect(originPath(snap, waterId, waterId)).toEqual([{ id: waterId, edge: null }]);
+  });
+
+  it("returns null when there is no forward route", () => {
+    expect(originPath(snap, id("complex-cell"), id("big-bang"))).toBeNull();
+    expect(originPath(snap, id("water"), "nope")).toBeNull();
   });
 });
 

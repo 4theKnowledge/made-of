@@ -5,7 +5,7 @@
  */
 
 import { getLiveSnapshot } from "./live";
-import { ancestors, shortestPath } from "./snapshot";
+import { ancestors, originPath } from "./snapshot";
 import type { GraphEdge } from "./types";
 import type {
   ExploreEdge,
@@ -72,7 +72,7 @@ export async function getExploreView(
   let stepsFromBigBang: number | null = null;
   const origin = live.snapshot.bySlug.get(ORIGIN_SLUG);
   if (origin) {
-    const path = shortestPath(live.snapshot, origin.id, node.id);
+    const path = originPath(live.snapshot, origin.id, node.id);
     if (path) {
       originChain = path
         .map((p) => toItem(p.id))

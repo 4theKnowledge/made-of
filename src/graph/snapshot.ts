@@ -293,6 +293,44 @@ export function shortestPath(
 }
 
 /**
+ * Shortest directed path from `from` to `to`, walking only `down` edges:
+ * from an input to what it makes, comes into or evolves into. Used for the
+ * "From the big bang to X" chain, which must read as a history (the
+ * undirected `shortestPath` could step backwards, e.g. lipids > brain >
+ * complex cell, because brain is made from complex cells). Null when no
+ * forward route exists.
+ */
+export function originPath(
+  snapshot: Snapshot,
+  from: string,
+  to: string,
+): PathStep[] | null {
+  if (from === to) return [{ id: from, edge: null }];
+  if (!snapshot.nodes.has(from) || !snapshot.nodes.has(to)) return null;
+  const prev = new Map<string, { id: string; type: LinkType } | null>([[from, null]]);
+  const q: string[] = [from];
+  while (q.length) {
+    const x = q.shift()!;
+    if (x === to) break;
+    for (const e of snapshot.nodes.get(x)!.down) {
+      if (prev.has(e.id)) continue;
+      prev.set(e.id, { id: x, type: e.type });
+      q.push(e.id);
+    }
+  }
+  if (!prev.has(to)) return null;
+  const steps: PathStep[] = [];
+  let cursor = to;
+  while (cursor !== from) {
+    const p = prev.get(cursor)!;
+    steps.unshift({ id: cursor, edge: { type: p.type, direction: "down" } });
+    cursor = p.id;
+  }
+  steps.unshift({ id: from, edge: null });
+  return steps;
+}
+
+/**
  * Shortest-path length (BFS), identical to `bfsU` in the artifact. Returns a
  * map of id -> hop distance from the source. Treats the graph as undirected.
  */
