@@ -1,7 +1,7 @@
 {
  "name": "endless-pull-heavy",
  "description": "Everything, returning player who leans on helpers and pulls from history.",
- "engineVersion": 14,
+ "engineVersion": 15,
  "bundle": "everything-endless",
  "start": {
   "theme": "everything",
@@ -491,45 +491,49 @@
    "type": "wipe-board"
   },
   {
-   "type": "place",
-   "slot": 0,
-   "cell": 17
-  },
-  {
    "type": "promote",
-   "cell": 17
+   "cell": 31
   },
   {
    "type": "choose",
-   "outputIndex": 5
+   "outputIndex": 7
+  },
+  {
+   "type": "promote",
+   "cell": 31
   },
   {
    "type": "place",
    "slot": 1,
-   "cell": 20
+   "cell": 18
   },
   {
-   "type": "wipe-board"
+   "type": "promote",
+   "cell": 18
+  },
+  {
+   "type": "choose",
+   "outputIndex": 1
   },
   {
    "type": "place",
    "slot": 2,
-   "cell": 9
+   "cell": 6
   },
   {
    "type": "place",
-   "slot": 2,
-   "cell": 3,
+   "slot": 1,
+   "cell": 0,
    "source": "tray"
   },
   {
    "type": "place",
    "slot": 0,
-   "cell": 12
+   "cell": 11
   },
   {
    "type": "promote",
-   "cell": 12
+   "cell": 11
   },
   {
    "type": "choose",
@@ -537,120 +541,116 @@
   },
   {
    "type": "place",
-   "slot": 1,
-   "cell": 10
+   "slot": 2,
+   "cell": 7
   },
   {
    "type": "place",
    "slot": 0,
-   "cell": 4,
+   "cell": 25,
    "source": "tray"
   },
   {
-   "type": "hold",
-   "slot": 2
-  },
-  {
    "type": "place",
    "slot": 1,
-   "cell": 26
+   "cell": 15
   },
   {
    "type": "promote",
-   "cell": 26
+   "cell": 15
   },
   {
    "type": "choose",
-   "outputIndex": 5
+   "outputIndex": 6
   },
   {
    "type": "place",
+   "slot": 2,
+   "cell": 3
+  },
+  {
+   "type": "drop-on",
    "slot": 1,
-   "cell": 6,
+   "cell": 27,
    "source": "tray"
   },
   {
    "type": "place",
    "slot": 2,
-   "cell": 14,
+   "cell": 1,
    "source": "tray"
-  },
-  {
-   "type": "promote",
-   "cell": 14
-  },
-  {
-   "type": "hold",
-   "slot": 0
   },
   {
    "type": "place",
    "slot": 0,
-   "cell": 30
-  },
-  {
-   "type": "promote",
-   "cell": 30
-  },
-  {
-   "type": "choose",
-   "outputIndex": 11
-  },
-  {
-   "type": "place",
-   "slot": 1,
-   "cell": 24
-  },
-  {
-   "type": "promote",
-   "cell": 24
-  },
-  {
-   "type": "place",
-   "slot": 2,
    "cell": 25
   },
   {
+   "type": "promote",
+   "cell": 25
+  },
+  {
+   "type": "choose",
+   "outputIndex": 4
+  },
+  {
+   "type": "drop-on",
+   "slot": 2,
+   "cell": 1,
+   "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 4
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 26
+  },
+  {
    "type": "place",
    "slot": 2,
-   "cell": 24,
+   "cell": 20,
    "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 24
+  },
+  {
+   "type": "promote",
+   "cell": 24
+  },
+  {
+   "type": "choose",
+   "outputIndex": 8
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 5
   },
   {
    "type": "place",
    "slot": 1,
    "cell": 19,
    "source": "tray"
-  },
-  {
-   "type": "choose",
-   "outputIndex": 0
-  },
-  {
-   "type": "place",
-   "slot": 0,
-   "cell": 28
-  },
-  {
-   "type": "promote",
-   "cell": 28
-  },
-  {
-   "type": "choose",
-   "outputIndex": 6
   }
  ],
  "expect": {
   "initialStateHash": "5d5a5e6450ed2a3c",
-  "finalStateHash": "90b84764e0e93c4c",
-  "eventsHash": "7859ca30dcd56bfc",
+  "finalStateHash": "189a959f20e93c4c",
+  "eventsHash": "77682910dcd56bfc",
   "summary": {
-   "score": 5701,
+   "score": 6493,
    "moves": 59,
-   "made": 30,
+   "made": 31,
    "over": true,
    "found": 26,
-   "chapter": 1,
+   "chapter": 2,
    "missionsDone": 6,
    "lives": 0,
    "manifestFound": 0,
@@ -668,15 +668,15 @@
    "undos": 0,
    "events": {
     "chapter-up": 2,
-    "combine": 31,
-    "dealt": 18,
+    "combine": 32,
+    "crumble": 1,
+    "dealt": 17,
     "discovery": 26,
     "mission-done": 6,
     "mission-failed": 3,
     "over": 1,
     "placed": 37,
-    "shipped": 4,
-    "wipe": 1
+    "shipped": 6
    }
   }
  }

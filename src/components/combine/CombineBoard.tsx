@@ -13,7 +13,7 @@ import {
   hasHistory,
   newGame,
   reduce,
-  WIPE_UNLOCK_CHAPTER,
+  canWipe,
 } from "@/combine/engine";
 import type { Action, Event, GameState } from "@/combine/engine";
 import { runStateDiverged } from "@/combine/state-compare";
@@ -2694,9 +2694,9 @@ export function CombineBoard({
         return;
       }
       if (which === "wipe") {
-        if (state.chapter < WIPE_UNLOCK_CHAPTER || state.over) return;
-        // Wipe is destructive — clears board, hold, and spends an age.
-        // Confirm first so a stray tap can't drop a player back a tier.
+        if (!canWipe(state) || state.over) return;
+        // Wipe is destructive: clears board and hold and spends every
+        // helper charge (T-0564). Confirm first so a stray tap can't.
         setClearMode(false);
         setMoveMode(null);
         setShoreMode(false);
@@ -3877,7 +3877,7 @@ export function CombineBoard({
         <ConfirmDialog
           open={wipeConfirm}
           title="Wipe the board?"
-          body="Clears every tile on the board and in hold, and drops you back one age. Your score, discoveries and shelf stay. This can't be undone."
+          body="Clears every tile on the board and in hold, and uses up all your helpers. Your score, level, discoveries and shelf stay. This can't be undone."
           confirmLabel="Wipe"
           cancelLabel="Keep playing"
           destructive

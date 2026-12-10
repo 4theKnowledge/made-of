@@ -1,7 +1,7 @@
 {
  "name": "endless-returning-small",
  "description": "Everything, returning player with 40 items collected (novelty dealer, missions).",
- "engineVersion": 14,
+ "engineVersion": 15,
  "bundle": "everything-endless",
  "start": {
   "theme": "everything",
@@ -794,18 +794,13 @@
    "source": "tray"
   },
   {
-   "type": "move",
-   "from": 24,
-   "to": 2
-  },
-  {
    "type": "place",
    "slot": 1,
-   "cell": 34
+   "cell": 26
   },
   {
    "type": "promote",
-   "cell": 34
+   "cell": 26
   },
   {
    "type": "choose",
@@ -814,477 +809,118 @@
   {
    "type": "place",
    "slot": 2,
-   "cell": 30
+   "cell": 2
   },
   {
    "type": "place",
    "slot": 1,
-   "cell": 28,
-   "source": "tray"
-  },
-  {
-   "type": "place",
-   "slot": 2,
-   "cell": 24,
-   "source": "tray"
-  },
-  {
-   "type": "place",
-   "slot": 0,
-   "cell": 7
-  },
-  {
-   "type": "promote",
-   "cell": 7
-  },
-  {
-   "type": "choose",
-   "outputIndex": 9
-  },
-  {
-   "type": "drop-on",
-   "slot": 2,
-   "cell": 24,
-   "source": "tray"
-  },
-  {
-   "type": "place",
-   "slot": 0,
-   "cell": 5
-  },
-  {
-   "type": "place",
-   "slot": 1,
-   "cell": 29
-  },
-  {
-   "type": "place",
-   "slot": 0,
-   "cell": 18,
-   "source": "tray"
-  },
-  {
-   "type": "place",
-   "slot": 1,
-   "cell": 32
-  },
-  {
-   "type": "promote",
-   "cell": 32
-  },
-  {
-   "type": "choose",
-   "outputIndex": 3
-  },
-  {
-   "type": "place",
-   "slot": 2,
-   "cell": 3
-  },
-  {
-   "type": "drop-on",
-   "slot": 2,
-   "cell": 3,
-   "source": "tray"
-  },
-  {
-   "type": "place",
-   "slot": 1,
-   "cell": 26,
-   "source": "tray"
-  },
-  {
-   "type": "place",
-   "slot": 0,
-   "cell": 4
-  },
-  {
-   "type": "promote",
-   "cell": 4
-  },
-  {
-   "type": "choose",
-   "outputIndex": 3
-  },
-  {
-   "type": "place",
-   "slot": 0,
    "cell": 20,
    "source": "tray"
-  },
-  {
-   "type": "place",
-   "slot": 1,
-   "cell": 22
-  },
-  {
-   "type": "place",
-   "slot": 2,
-   "cell": 1
-  },
-  {
-   "type": "place",
-   "slot": 1,
-   "cell": 21,
-   "source": "tray"
-  },
-  {
-   "type": "choose",
-   "outputIndex": 4
-  },
-  {
-   "type": "place",
-   "slot": 0,
-   "cell": 26
-  },
-  {
-   "type": "promote",
-   "cell": 26
-  },
-  {
-   "type": "choose",
-   "outputIndex": 0
-  },
-  {
-   "type": "place",
-   "slot": 2,
-   "cell": 0
-  },
-  {
-   "type": "place",
-   "slot": 0,
-   "cell": 10,
-   "source": "tray"
-  },
-  {
-   "type": "place",
-   "slot": 1,
-   "cell": 28
-  },
-  {
-   "type": "promote",
-   "cell": 28
-  },
-  {
-   "type": "choose",
-   "outputIndex": 2
-  },
-  {
-   "type": "clear",
-   "cell": 21
-  },
-  {
-   "type": "place",
-   "slot": 2,
-   "cell": 25
-  },
-  {
-   "type": "place",
-   "slot": 2,
-   "cell": 19,
-   "source": "tray"
-  },
-  {
-   "type": "promote",
-   "cell": 19
-  },
-  {
-   "type": "choose",
-   "outputIndex": 2
-  },
-  {
-   "type": "place",
-   "slot": 0,
-   "cell": 6
-  },
-  {
-   "type": "promote",
-   "cell": 6
-  },
-  {
-   "type": "choose",
-   "outputIndex": 2
-  },
-  {
-   "type": "place",
-   "slot": 1,
-   "cell": 3
-  },
-  {
-   "type": "drop-on",
-   "slot": 2,
-   "cell": 6,
-   "source": "tray"
-  },
-  {
-   "type": "promote",
-   "cell": 6
-  },
-  {
-   "type": "place",
-   "slot": 1,
-   "cell": 13,
-   "source": "tray"
-  },
-  {
-   "type": "promote",
-   "cell": 13
-  },
-  {
-   "type": "place",
-   "slot": 0,
-   "cell": 34
-  },
-  {
-   "type": "promote",
-   "cell": 34
-  },
-  {
-   "type": "choose",
-   "outputIndex": 3
-  },
-  {
-   "type": "place",
-   "slot": 2,
-   "cell": 13
-  },
-  {
-   "type": "place",
-   "slot": 2,
-   "cell": 12,
-   "source": "tray"
-  },
-  {
-   "type": "place",
-   "slot": 0,
-   "cell": 17
-  },
-  {
-   "type": "promote",
-   "cell": 17
-  },
-  {
-   "type": "choose",
-   "outputIndex": 3
-  },
-  {
-   "type": "place",
-   "slot": 1,
-   "cell": 24
-  },
-  {
-   "type": "drop-on",
-   "slot": 2,
-   "cell": 4,
-   "source": "tray"
-  },
-  {
-   "type": "place",
-   "slot": 0,
-   "cell": 22
-  },
-  {
-   "type": "promote",
-   "cell": 22
-  },
-  {
-   "type": "choose",
-   "outputIndex": 1
-  },
-  {
-   "type": "promote",
-   "cell": 22
-  },
-  {
-   "type": "place",
-   "slot": 1,
-   "cell": 15
-  },
-  {
-   "type": "drop-on",
-   "slot": 1,
-   "cell": 4,
-   "source": "tray"
-  },
-  {
-   "type": "place",
-   "slot": 0,
-   "cell": 33
-  },
-  {
-   "type": "promote",
-   "cell": 33
-  },
-  {
-   "type": "choose",
-   "outputIndex": 11
-  },
-  {
-   "type": "place",
-   "slot": 2,
-   "cell": 23
-  },
-  {
-   "type": "place",
-   "slot": 0,
-   "cell": 27,
-   "source": "tray"
-  },
-  {
-   "type": "promote",
-   "cell": 27
-  },
-  {
-   "type": "choose",
-   "outputIndex": 0
-  },
-  {
-   "type": "place",
-   "slot": 1,
-   "cell": 25
-  },
-  {
-   "type": "promote",
-   "cell": 25
-  },
-  {
-   "type": "choose",
-   "outputIndex": 8
-  },
-  {
-   "type": "place",
-   "slot": 2,
-   "cell": 5
-  },
-  {
-   "type": "drop-on",
-   "slot": 0,
-   "cell": 6,
-   "source": "tray"
-  },
-  {
-   "type": "place",
-   "slot": 1,
-   "cell": 9
-  },
-  {
-   "type": "shore",
-   "cell": 10
-  },
-  {
-   "type": "promote",
-   "cell": 9
-  },
-  {
-   "type": "choose",
-   "outputIndex": 3
-  },
-  {
-   "type": "place",
-   "slot": 2,
-   "cell": 7
-  },
-  {
-   "type": "place",
-   "slot": 1,
-   "cell": 16,
-   "source": "tray"
-  },
-  {
-   "type": "choose",
-   "outputIndex": 1
-  },
-  {
-   "type": "choose",
-   "outputIndex": 0
-  },
-  {
-   "type": "place",
-   "slot": 2,
-   "cell": 14,
-   "source": "tray"
-  },
-  {
-   "type": "promote",
-   "cell": 14
-  },
-  {
-   "type": "place",
-   "slot": 0,
-   "cell": 2
-  },
-  {
-   "type": "promote",
-   "cell": 2
-  },
-  {
-   "type": "choose",
-   "outputIndex": 1
-  },
-  {
-   "type": "place",
-   "slot": 2,
-   "cell": 21,
-   "source": "tray"
-  },
-  {
-   "type": "promote",
-   "cell": 2
-  },
-  {
-   "type": "place",
-   "slot": 0,
-   "cell": 35
-  },
-  {
-   "type": "place",
-   "slot": 1,
-   "cell": 13
   },
   {
    "type": "place",
    "slot": 2,
    "cell": 1,
    "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 10
+  },
+  {
+   "type": "promote",
+   "cell": 10
+  },
+  {
+   "type": "choose",
+   "outputIndex": 12
+  },
+  {
+   "type": "drop-on",
+   "slot": 2,
+   "cell": 1,
+   "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 29
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 9
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 0,
+   "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 18
+  },
+  {
+   "type": "promote",
+   "cell": 18
+  },
+  {
+   "type": "cancel-choice"
+  },
+  {
+   "type": "promote",
+   "cell": 18
+  },
+  {
+   "type": "choose",
+   "outputIndex": 7
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 4
   }
  ],
  "expect": {
   "initialStateHash": "fa05321640ed2a3c",
-  "finalStateHash": "d4879af8c8e93c4c",
-  "eventsHash": "fcee1852dcd56bfc",
+  "finalStateHash": "edc79b1ac8e93c4c",
+  "eventsHash": "3045820fdcd56bfc",
   "summary": {
-   "score": 17555,
-   "moves": 177,
-   "made": 102,
+   "score": 13946,
+   "moves": 118,
+   "made": 66,
    "over": true,
-   "found": 60,
+   "found": 51,
    "chapter": 5,
-   "missionsDone": 19,
+   "missionsDone": 16,
    "lives": 0,
    "manifestFound": 0,
    "bonusFound": 0,
    "coreTurns": null,
    "helpers": {
-    "swap": 3,
-    "clear": 3,
-    "hint": 3,
-    "mv": 2,
-    "shore": 1,
-    "pluck": 2,
-    "pull": 3
+    "swap": 0,
+    "clear": 1,
+    "hint": 0,
+    "mv": 0,
+    "shore": 0,
+    "pluck": 0,
+    "pull": 0
    },
    "undos": 0,
    "events": {
-    "chapter-up": 6,
-    "combine": 103,
-    "crumble": 20,
-    "dealt": 46,
-    "discovery": 60,
-    "mission-done": 19,
-    "mission-failed": 5,
+    "chapter-up": 5,
+    "combine": 67,
+    "crumble": 7,
+    "dealt": 31,
+    "discovery": 51,
+    "mission-done": 16,
+    "mission-failed": 4,
     "over": 1,
-    "placed": 113,
-    "shipped": 13,
+    "placed": 77,
+    "shipped": 11,
     "wipe": 1
    }
   }

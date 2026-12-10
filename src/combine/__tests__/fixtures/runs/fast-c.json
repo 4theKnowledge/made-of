@@ -1,7 +1,7 @@
 {
  "name": "fast-c",
  "description": "Fast mode, a short run that stops mid-way (a resumed run).",
- "engineVersion": 14,
+ "engineVersion": 15,
  "bundle": "everything-fast",
  "start": {
   "theme": "everything",

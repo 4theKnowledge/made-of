@@ -1,7 +1,7 @@
 {
  "name": "endless-to-game-over-a",
  "description": "Everything, plays until the run ends (lives or a full board).",
- "engineVersion": 14,
+ "engineVersion": 15,
  "bundle": "everything-endless",
  "start": {
   "theme": "everything",

@@ -1,5 +1,5 @@
 import React from "react";
-import { WIPE_UNLOCK_CHAPTER, hasHistory, type GameState } from "@/combine/engine";
+import { WIPE_UNLOCK_CHAPTER, canWipe, hasHistory, type GameState } from "@/combine/engine";
 import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
 
 export type HelperKey =
@@ -50,6 +50,7 @@ export function HelpersButton({
   }, [helpersOpen, guide]);
   const canUndo = state.undos > 0 && state.lastSnapshot != null;
   const wipeUnlocked = state.chapter >= WIPE_UNLOCK_CHAPTER;
+  const wipeReady = canWipe(state);
   const holdFull = !state.hold.some((v) => v == null);
   const boardEmpty = !state.board.some((v) => v != null);
   const historyOn = hasHistory(state.mode);
@@ -61,7 +62,7 @@ export function HelpersButton({
     state.shore +
     state.pluck +
     (historyOn ? state.pulls : 0) +
-    (wipeUnlocked ? 1 : 0) +
+    (wipeReady ? 1 : 0) +
     (canUndo ? 1 : 0);
   const modeActive = clearMode || moveMode || shoreMode || pluckMode;
   return (
@@ -239,11 +240,13 @@ export function HelpersButton({
             type="button"
             className={row("wipe")}
             onClick={() => onHelper("wipe")}
-            disabled={!wipeUnlocked}
+            disabled={!wipeReady}
             aria-label={
-              wipeUnlocked
-                ? "Wipe the board, costs one chapter"
-                : `Wipe unlocks at chapter ${WIPE_UNLOCK_CHAPTER + 1}`
+              !wipeUnlocked
+                ? `Wipe unlocks at level ${WIPE_UNLOCK_CHAPTER + 1}`
+                : wipeReady
+                  ? "Wipe the board, costs all your helpers"
+                  : "Wipe needs at least one helper"
             }
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
@@ -252,9 +255,11 @@ export function HelpersButton({
             <span className="nm">
               <b className="t">Wipe</b>
               <em>
-                {wipeUnlocked
-                  ? "Clear the board and hold. Costs one chapter."
-                  : `Unlocks at chapter ${WIPE_UNLOCK_CHAPTER + 1}.`}
+                {!wipeUnlocked
+                  ? `Unlocks at level ${WIPE_UNLOCK_CHAPTER + 1}.`
+                  : wipeReady
+                    ? "Wipe the board. Costs all your helpers."
+                    : "Needs at least one helper."}
               </em>
             </span>
           </button>

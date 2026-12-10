@@ -19,10 +19,10 @@ import { buildSnapshot } from "../../graph/snapshot";
 import { buildThemeBundle } from "../data";
 import type { DailyConfig } from "../daily-config";
 import {
+  canWipe,
   hasAnyLegalAction,
   newGame,
   reduce,
-  WIPE_UNLOCK_CHAPTER,
   type Action,
   type GameState,
 } from "../engine";
@@ -148,8 +148,9 @@ function pickHelper(state: GameState): Action | null {
     const occ = listOcc(state.board);
     if (occ.length) return { type: "clear", cell: occ[0] };
   }
-  // Wipe is a last resort (costs an age) and only unlocks from a certain age.
-  if (state.chapter >= WIPE_UNLOCK_CHAPTER) return { type: "wipe-board" };
+  // Wipe is a last resort: it costs every helper charge left (T-0564) and
+  // only unlocks from level 3.
+  if (canWipe(state)) return { type: "wipe-board" };
   return null;
 }
 

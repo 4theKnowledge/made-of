@@ -84,7 +84,7 @@ export function repeatScoreFactor(n: number): number {
  * It is fine (and expected) to skip bumping for pure refactors that
  * leave the reducer's output-for-input identical.
  */
-export const ENGINE_VERSION = 14;
+export const ENGINE_VERSION = 15;
 
 export { SCORE_SEASON } from "./score-season";
 
@@ -388,7 +388,9 @@ export type Event =
   | { type: "hold-crumble"; slots: number[]; tiles: string[] }
   | { type: "discovery"; out: string; recipe: string[]; recipeId: string }
   | { type: "dealt" }
-  | { type: "wipe"; age: number }
+  /** The board was wiped (T-0564). `spent` is the helper charges it cost
+   *  (every one the player held). */
+  | { type: "wipe"; spent: number }
   /** Daily core list complete but bonus items remain (T-0383). The run
    *  carries on; the player can keep going or bank with `finish`. */
   | { type: "core-complete"; turns: number }
@@ -551,11 +553,32 @@ function fullness(board: Board): number {
 export const HELPER_MIN = { mv: 2, swap: 1, clear: 1, hint: 1, shore: 1, pluck: 1, pull: 1 } as const;
 export const HELPER_MAX = { mv: 8, swap: 5, clear: 3, hint: 4, shore: 4, pluck: 3, pull: 5 } as const;
 
-/** 0-based chapter at which the wipe-board helper unlocks. The player must
- *  be at this chapter (or higher) to use it, and each wipe costs one
- *  chapter — so using it at exactly this chapter drops them below the
- *  threshold and re-locks it until they climb back up. */
+/** 0-based chapter at which the wipe-board helper unlocks (players see
+ *  "Level 3"). A wipe costs every helper charge in hand (T-0564) and needs
+ *  at least one to pay with, so it can't be a free repeated escape. The
+ *  level itself is kept. */
 export const WIPE_UNLOCK_CHAPTER = 2;
+
+/** Helper charges the player holds: everything a wipe spends (T-0564).
+ *  Undo isn't counted: it's session-only and a wipe already clears the
+ *  snapshot it would rewind to. */
+export function helperCharges(state: GameState): number {
+  return (
+    state.mv +
+    state.swaps +
+    state.clears +
+    state.hints +
+    state.shore +
+    state.pluck +
+    state.pulls
+  );
+}
+
+/** True when `wipe-board` would be accepted: Level 3 or later and at least
+ *  one helper charge to pay with (T-0564). */
+export function canWipe(state: GameState): boolean {
+  return state.chapter >= WIPE_UNLOCK_CHAPTER && helperCharges(state) > 0;
+}
 
 /** Endless missions (T-0466): a level up tops up this many helper
  *  charges, aimed at the types the player holds fewest of, and no type
@@ -1209,7 +1232,7 @@ export function hasOrganicNonFinishingMove(state: GameState): boolean {
 /** True if the player has at least one helper spend available that opens a
  *  path forward: `mv` (relocate or on-board combine), `swap` (new tray),
  *  `clear` (remove any tile), `pluck` (lift to hold), or `wipe-board` once
- *  `WIPE_UNLOCK_CHAPTER` is reached. Mirrors the helper branches in
+ *  `WIPE_UNLOCK_CHAPTER` is reached and a charge is left to pay for it. Mirrors the helper branches in
  *  `hasAnyLegalAction` — keep in sync if that predicate grows. */
 export function hasHelperMove(state: GameState, bundle: ThemeBundle): boolean {
   const size = state.n;
@@ -1229,7 +1252,7 @@ export function hasHelperMove(state: GameState, bundle: ThemeBundle): boolean {
   if (state.swaps > 0) return true;
   if (state.clears > 0 && anyOccupied) return true;
   if (state.pluck > 0 && anyOccupied && freeHoldSlot) return true;
-  if (state.chapter >= WIPE_UNLOCK_CHAPTER) return true;
+  if (canWipe(state)) return true;
   return false;
 }
 
@@ -1918,27 +1941,29 @@ function reduceInner(
     }
 
     case "wipe-board": {
-      // Clear everything on the play surface and spend one age for the
-      // privilege. Preserves score, discoveries, shelf, and run history —
-      // only the board + hold go. Requires the player to have reached
-      // `WIPE_UNLOCK_CHAPTER`; dropping below the threshold re-locks the
-      // helper (UI-side), so repeat use costs an age each time.
-      if (state.chapter < WIPE_UNLOCK_CHAPTER) return { state: prev, events: [] };
+      // Clear the play surface and pay with every helper charge in hand
+      // (T-0564). Score, level, hold capacity, discoveries, shelf and run
+      // history all stay; only the board, crumble, shores, hold and tray
+      // go. Needs Level 3 and at least one charge, so a player with no
+      // helpers left can't wipe over and over. Applies in debug too.
+      if (!canWipe(state)) return { state: prev, events: [] };
+      const spent = helperCharges(state);
       state.board.fill(null);
       state.crumb.fill(null);
       state.shored.fill(false);
       state.hold.fill(null);
       state.tray.fill(null);
       state.lastSnapshot = null;
-      state.chapter--;
-      // Resize hold to the new (lower) age's capacity. We just zeroed
-      // every slot, so a straight length reset is safe.
-      const cap = holdCapacity(state.chapter);
-      state.hold.length = 0;
-      for (let i = 0; i < cap; i++) state.hold.push(null);
-      events.push({ type: "wipe", age: state.chapter });
-      // Re-deal a fresh tray from the current age's pool so the player
-      // has something to act on after confirming the wipe.
+      state.mv = 0;
+      state.swaps = 0;
+      state.clears = 0;
+      state.hints = 0;
+      state.shore = 0;
+      state.pluck = 0;
+      state.pulls = 0;
+      events.push({ type: "wipe", spent });
+      // Re-deal a fresh tray so the player has something to act on after
+      // confirming the wipe.
       dealTray(dealerViewFromState(state, bundle));
       events.push({ type: "dealt" });
       return { state, events };

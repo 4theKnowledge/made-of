@@ -1,7 +1,7 @@
 {
  "name": "endless-random-ish",
  "description": "Everything, a careless player: helpers, undo and random picks.",
- "engineVersion": 14,
+ "engineVersion": 15,
  "bundle": "everything-endless",
  "start": {
   "theme": "everything",

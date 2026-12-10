@@ -590,7 +590,7 @@ export const LESSONS: readonly Lesson[] = [
         done: (s) => s.hold.includes(T("lemon")),
       },
       {
-        tip: "Last, Wipe: it clears the board and hold but costs a level. It unlocks at level 3.",
+        tip: "Last, Wipe: it clears the board and hold but costs all your helpers. It unlocks at level 3.",
         next: "Start playing",
       },
     ],

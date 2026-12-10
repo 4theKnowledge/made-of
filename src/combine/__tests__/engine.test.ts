@@ -1264,7 +1264,7 @@ describe("pluck-to-hold", () => {
 });
 
 describe("wipe-board", () => {
-  // A longer-reach bundle so we can get to age 2 for the unlock tests.
+  // A longer-reach bundle so we can get to level 3 for the unlock tests.
   const bundle = fakeBundle({
     recipes: [
       R("dough", ["flour", "water"]),
@@ -1273,13 +1273,34 @@ describe("wipe-board", () => {
     ],
   });
 
+  /** Level 3 (chapter index 2) with a hold sized for it and one of every
+   *  helper charge in hand, so the wipe is allowed. */
   function state0() {
     const s = newGame("everything", bundle, { seed: 1, size: 3 }).state;
     s.board = Array(9).fill(null);
+    s.chapter = 2;
+    s.hold = [null, null, null];
+    s.mv = 1;
+    s.swaps = 1;
+    s.clears = 1;
+    s.hints = 1;
+    s.shore = 1;
+    s.pluck = 1;
+    s.pulls = 1;
     return s;
   }
 
-  it("is a no-op below the unlock age", () => {
+  function zeroCharges(s: GameState) {
+    s.mv = 0;
+    s.swaps = 0;
+    s.clears = 0;
+    s.hints = 0;
+    s.shore = 0;
+    s.pluck = 0;
+    s.pulls = 0;
+  }
+
+  it("is a no-op below the unlock level", () => {
     const s0 = state0();
     s0.chapter = 1;
     s0.board[0] = "flour";
@@ -1288,9 +1309,37 @@ describe("wipe-board", () => {
     expect(events).toEqual([]);
   });
 
-  it("clears the board, hold, crumb, and shored flags when unlocked", () => {
+  it("unlocks at level 3 (chapter index 2)", () => {
     const s0 = state0();
-    s0.chapter = 2;
+    s0.board[0] = "flour";
+    const { state, events } = reduce(s0, bundle, { type: "wipe-board" });
+    expect(state).not.toBe(s0);
+    expect(state.board.every((c) => c == null)).toBe(true);
+    expect(events.some((e) => e.type === "wipe")).toBe(true);
+  });
+
+  it("is refused with no helper charges in hand", () => {
+    const s0 = state0();
+    zeroCharges(s0);
+    s0.board[0] = "flour";
+    const { state, events } = reduce(s0, bundle, { type: "wipe-board" });
+    expect(state).toBe(s0);
+    expect(events).toEqual([]);
+  });
+
+  it("is allowed with a single charge of any helper", () => {
+    for (const k of ["mv", "swaps", "clears", "hints", "shore", "pluck", "pulls"] as const) {
+      const s0 = state0();
+      zeroCharges(s0);
+      s0[k] = 1;
+      const { state, events } = reduce(s0, bundle, { type: "wipe-board" });
+      expect(state, k).not.toBe(s0);
+      expect(events, k).toContainEqual({ type: "wipe", spent: 1 });
+    }
+  });
+
+  it("clears the board, hold, crumb, and shored flags", () => {
+    const s0 = state0();
     s0.board[0] = "flour";
     s0.board[4] = "water";
     s0.hold = [null, null, "dough"];
@@ -1298,22 +1347,37 @@ describe("wipe-board", () => {
     s0.crumb[4] = { id: "water", n: 2 };
     const { state } = reduce(s0, bundle, { type: "wipe-board" });
     expect(state.board.every((c) => c == null)).toBe(true);
-    // Hold resizes to the new (lower) age's capacity and is empty.
     expect(state.hold.every((v) => v == null)).toBe(true);
     expect(state.shored.every((v) => !v)).toBe(true);
     expect(state.crumb.every((c) => c == null)).toBe(true);
   });
 
-  it("drops the player back one age and resets ageMade", () => {
+  it("costs every helper charge and reports what it spent", () => {
     const s0 = state0();
-    s0.chapter = 2;
+    s0.mv = 4;
+    s0.hints = 2;
+    const { state, events } = reduce(s0, bundle, { type: "wipe-board" });
+    expect(state.mv).toBe(0);
+    expect(state.swaps).toBe(0);
+    expect(state.clears).toBe(0);
+    expect(state.hints).toBe(0);
+    expect(state.shore).toBe(0);
+    expect(state.pluck).toBe(0);
+    expect(state.pulls).toBe(0);
+    expect(events).toContainEqual({ type: "wipe", spent: 4 + 1 + 1 + 2 + 1 + 1 + 1 });
+  });
+
+  it("keeps the level and hold capacity", () => {
+    const s0 = state0();
+    s0.chapter = 3;
+    s0.hold = [null, "dough", null, null];
     const { state } = reduce(s0, bundle, { type: "wipe-board" });
-    expect(state.chapter).toBe(1);
+    expect(state.chapter).toBe(3);
+    expect(state.hold).toEqual([null, null, null, null]);
   });
 
   it("preserves score, discoveries, shelf, and run history", () => {
     const s0 = state0();
-    s0.chapter = 2;
     s0.score = 1234;
     s0.made = 7;
     s0.longest = 3;
@@ -1321,6 +1385,7 @@ describe("wipe-board", () => {
     s0.shelf = ["bread"];
     s0.madeCounts = { dough: 4, bread: 2 };
     s0.howMade = { bread: ["dough", "fire"] };
+    s0.history = ["flour", "water", "dough"];
     const { state } = reduce(s0, bundle, { type: "wipe-board" });
     expect(state.score).toBe(1234);
     expect(state.made).toBe(7);
@@ -1329,11 +1394,11 @@ describe("wipe-board", () => {
     expect(state.shelf).toEqual(["bread"]);
     expect(state.madeCounts.dough).toBe(4);
     expect(state.howMade.bread).toEqual(["dough", "fire"]);
+    expect(state.history.slice(0, 3)).toEqual(["flour", "water", "dough"]);
   });
 
   it("deals a fresh tray after wiping", () => {
     const s0 = state0();
-    s0.chapter = 2;
     s0.tray = ["flour", "water", "spice"];
     const { state, events } = reduce(s0, bundle, { type: "wipe-board" });
     expect(state.tray.some((t) => t != null)).toBe(true);
@@ -1341,13 +1406,10 @@ describe("wipe-board", () => {
     expect(events.some((e) => e.type === "dealt")).toBe(true);
   });
 
-  it("re-locks itself when the age cost drops the player below the unlock threshold", () => {
-    // At the unlock age exactly, one wipe drops you below it. A second
-    // wipe should be a no-op without climbing back up.
+  it("can't be repeated straight away: the first wipe spends the charges the second needs", () => {
     const s0 = state0();
-    s0.chapter = 2;
     const { state: afterOne } = reduce(s0, bundle, { type: "wipe-board" });
-    expect(afterOne.chapter).toBe(1);
+    expect(afterOne.chapter).toBe(2);
     const { state: afterTwo, events } = reduce(afterOne, bundle, {
       type: "wipe-board",
     });
@@ -1357,10 +1419,42 @@ describe("wipe-board", () => {
 
   it("clears the lastSnapshot so a run can't be undone back across a wipe", () => {
     const s0 = state0();
-    s0.chapter = 2;
     s0.lastSnapshot = cloneForTest(s0);
     const { state } = reduce(s0, bundle, { type: "wipe-board" });
     expect(state.lastSnapshot).toBeNull();
+  });
+
+  describe("game over", () => {
+    /** Full board of a dead tile, nothing in tray or hold: only a helper
+     *  can open a way forward. */
+    function deadEnd() {
+      const s = state0();
+      zeroCharges(s);
+      s.board = Array(9).fill("z");
+      s.tray = [null, null, null];
+      s.hold = [null, null, null].map(() => "z");
+      return s;
+    }
+
+    it("a wipe keeps the run alive when it's the only way forward", () => {
+      // A hint (or shore) charge opens nothing by itself, but it pays
+      // for a wipe at level 3.
+      const s0 = deadEnd();
+      s0.hints = 1;
+      expect(hasAnyLegalAction(s0, bundle)).toBe(true);
+    });
+
+    it("a wipe doesn't count below the unlock level", () => {
+      const s0 = deadEnd();
+      s0.chapter = 1;
+      s0.hints = 1;
+      expect(hasAnyLegalAction(s0, bundle)).toBe(false);
+    });
+
+    it("with no charges the wipe can't be paid for, so the run is over", () => {
+      const s0 = deadEnd();
+      expect(hasAnyLegalAction(s0, bundle)).toBe(false);
+    });
   });
 });
 

@@ -169,12 +169,14 @@ describe("endless missions (T-0458)", () => {
     throw new Error("no seed with a 2-part make mission");
   });
 
-  it("wipe lowers the level without an instant re-level", () => {
+  it("wipe keeps the level and mission progress (T-0564)", () => {
     let s = fresh(3);
     s.chapter = 3;
     s.levelProgress = 1;
+    s.hints = 1;
     s = reduce(s, everything, { type: "wipe-board" }).state;
-    expect(s.chapter).toBe(2);
+    expect(s.chapter).toBe(3);
     expect(s.levelProgress).toBe(1);
+    expect(s.hints).toBe(0);
   });
 });
