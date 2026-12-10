@@ -1,7 +1,7 @@
 import { BottomSheet, RNHostView } from '@expo/ui';
 import { useIsFocused } from 'expo-router';
 import { useEffect, useState, type ComponentType, type ReactNode } from 'react';
-import { AppState, Pressable, StyleSheet, Switch, View } from 'react-native';
+import { AppState, Pressable, StyleSheet, Switch, useWindowDimensions, View } from 'react-native';
 import Animated, { cancelAnimation, useAnimatedStyle, useReducedMotion, useSharedValue, withDelay, withRepeat, withSequence, withTiming } from 'react-native-reanimated';
 import Svg, { Circle, Ellipse, G, Line, Path, Polygon, Polyline, Rect } from 'react-native-svg';
 
@@ -92,10 +92,22 @@ function SoundSheet({ open, onClose, colors }: { open: boolean; onClose: () => v
   };
   const trackName = TRACKS.find((t) => t.k === choices.music)?.name ?? '';
   const packName = PACKS.find((p) => p.k === choices.sfxPack)?.name ?? '';
+  // One tile width for all twelve, in whole points, from the sheet's measured content width. Until the
+  // first layout lands (and if the host never gives the sheet a definite width) it comes from the window,
+  // so the tiles never size themselves from their text.
+  const windowW = useWindowDimensions().width;
+  const [measuredW, setMeasuredW] = useState(0);
+  const tileW = tileWidth(measuredW || windowW - SHEET_PAD * 2);
   return (
     <BottomSheet isPresented={open} onDismiss={onClose} containerColor={colors.surface}>
       <RNHostView matchContents={{ vertical: true }}>
-        <View style={styles.sheet} accessibilityLabel="Music and sound" accessibilityViewIsModal onAccessibilityEscape={onClose}>
+        <View
+          style={styles.sheet}
+          onLayout={(e) => {
+            const w = Math.floor(e.nativeEvent.layout.width) - SHEET_PAD * 2;
+            if (w > 0 && w !== measuredW) setMeasuredW(w);
+          }}
+          accessibilityLabel="Music and sound" accessibilityViewIsModal onAccessibilityEscape={onClose}>
           {choices.on ? null : (
             <View style={[styles.toggle, { borderColor: colors.ink, backgroundColor: colors.soft }]}>
               <Text style={[styles.toggleLabel, { color: colors.ink }]}>Sound</Text>
@@ -106,6 +118,7 @@ function SoundSheet({ open, onClose, colors }: { open: boolean; onClose: () => v
           <TileGrid
             label="Music track"
             colors={colors}
+            tileW={tileW}
             value={choices.music}
             playing={choices.on && choices.music !== 'off' ? choices.music : null}
             options={TRACKS.map((t) => ({ ...t, picto: TRACK_PICTO[t.k] }))}
@@ -115,6 +128,7 @@ function SoundSheet({ open, onClose, colors }: { open: boolean; onClose: () => v
           <TileGrid
             label="Sound effects pack"
             colors={colors}
+            tileW={tileW}
             value={choices.sfxPack}
             playing={null}
             options={PACKS.map((p) => ({ ...p, picto: PACK_PICTO[p.k] }))}
@@ -153,6 +167,7 @@ function TileGrid<K extends string>({
   playing,
   onPick,
   colors,
+  tileW,
 }: {
   label: string;
   options: { k: K; name: string; tag: string; tier: Tier; picto: string }[];
@@ -161,22 +176,25 @@ function TileGrid<K extends string>({
   playing: K | null;
   onPick: (k: K) => void;
   colors: Palette;
+  /** The one tile width, whole points (tileWidth). */
+  tileW: number;
 }) {
+  const size = { width: tileW, height: TILE_H };
   const rows: (typeof options[number] | null)[][] = [];
-  for (let i = 0; i < options.length; i += 3) {
-    const row: (typeof options[number] | null)[] = options.slice(i, i + 3);
-    while (row.length < 3) row.push(null);
+  for (let i = 0; i < options.length; i += COLS) {
+    const row: (typeof options[number] | null)[] = options.slice(i, i + COLS);
+    while (row.length < COLS) row.push(null);
     rows.push(row);
   }
   return (
-    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={styles.grid}>
+    <View accessibilityRole="radiogroup" accessibilityLabel={label} style={[styles.grid, { width: tileW * COLS + GAP * (COLS - 1) }]}>
       {rows.map((row, r) => (
         <View key={r} style={styles.gridRow}>
           {row.map((o, i) =>
             o ? (
-              <SoundTile key={o.k} {...o} on={o.k === value} playing={o.k === playing} colors={colors} onPress={() => onPick(o.k)} />
+              <SoundTile key={o.k} {...o} size={size} on={o.k === value} playing={o.k === playing} colors={colors} onPress={() => onPick(o.k)} />
             ) : (
-              <View key={`gap${i}`} style={styles.cell} />
+              <View key={`gap${i}`} style={[styles.cell, size]} />
             ),
           )}
         </View>
@@ -192,6 +210,7 @@ function SoundTile({
   tag,
   tier,
   picto,
+  size,
   on,
   playing,
   colors,
@@ -202,6 +221,8 @@ function SoundTile({
   tag: string;
   tier: Tier;
   picto: string;
+  /** Every tile's one box: width from tileWidth, height TILE_H. */
+  size: { width: number; height: number };
   on: boolean;
   playing: boolean;
   colors: Palette;
@@ -219,6 +240,7 @@ function SoundTile({
         return [
           styles.cell,
           styles.tile,
+          size,
           {
             borderColor: colors.ink,
             backgroundColor: on ? colors.selected : pressed ? colors.soft : colors.surface,
@@ -232,10 +254,10 @@ function SoundTile({
           {renderNodes(parsePictogram(picto))}
         </Svg>
       </View>
-      <Text style={[styles.name, { color: on ? colors.onSelected : colors.ink }]} numberOfLines={1} ellipsizeMode="tail">
+      <Text style={[styles.name, { color: on ? colors.onSelected : colors.ink }]} numberOfLines={1} ellipsizeMode="tail" maxFontSizeMultiplier={LABEL_MAX_SCALE}>
         {name}
       </Text>
-      <Text style={[styles.tag, { color: on ? colors.onSelected : colors.muted, opacity: on ? 0.75 : 1 }]} numberOfLines={1} ellipsizeMode="tail">
+      <Text style={[styles.tag, { color: on ? colors.onSelected : colors.muted, opacity: on ? 0.75 : 1 }]} numberOfLines={1} ellipsizeMode="tail" maxFontSizeMultiplier={LABEL_MAX_SCALE}>
         {tag}
       </Text>
       {playing ? <Equaliser color={on ? colors.onSelected : colors.ink} /> : null}
@@ -285,21 +307,37 @@ function renderNodes(nodes: PictoNode[]): ReactNode[] {
   });
 }
 
-/** 8 + 32 pictogram + 3 + 15 name + 3 + 13 description + 8, inside the 2pt border. */
+/**
+ * The one tile height for all twelve: 2 border + 8 + 32 pictogram + 3 + 15 name + 3 + 13 description
+ * + 8 + 2 border (height includes the border). The labels may grow with Dynamic Type up to
+ * LABEL_MAX_SCALE (1.2 x 28 = 34 of the 36 left under the pictogram), so larger text sizes cap rather
+ * than clip; the tile itself never changes size.
+ */
 const TILE_H = 86;
+const LABEL_MAX_SCALE = 1.2;
+const COLS = 3;
+const GAP = 8;
+const SHEET_PAD = 16;
+
+/** Three equal columns from the content width, rounded down to whole points so no tile picks up a sub-point remainder. */
+function tileWidth(contentW: number): number {
+  return Math.max(0, Math.floor((contentW - GAP * (COLS - 1)) / COLS));
+}
 
 const styles = StyleSheet.create({
-  sheet: { paddingHorizontal: 16, paddingTop: 16, paddingBottom: 24, gap: 8 },
+  sheet: { paddingHorizontal: SHEET_PAD, paddingTop: 16, paddingBottom: 24, gap: 8 },
   toggle: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1.5, borderRadius: 6, paddingVertical: 6, paddingHorizontal: 12, marginBottom: 4 },
   toggleLabel: { flex: 1, fontFamily: Fonts.bold, fontSize: 15 },
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
   secondHead: { marginTop: 8 },
   k: { fontFamily: Fonts.monoMedium, fontSize: 11, lineHeight: 14, letterSpacing: 0.9, textTransform: 'uppercase' },
   kValue: { fontFamily: Fonts.mono, fontSize: 11, lineHeight: 14, flexShrink: 1 },
-  grid: { gap: 8 },
-  gridRow: { flexDirection: 'row', gap: 8 },
-  cell: { flex: 1, minWidth: 0 },
-  // One size for all twelve tiles: three equal columns, one fixed height, the pictogram pinned at the top.
+  grid: { gap: GAP, alignSelf: 'center' },
+  gridRow: { flexDirection: 'row', gap: GAP },
+  // Width and height come from `size` (one computed box), never from flex or the text: no grow, no shrink.
+  cell: { flexGrow: 0, flexShrink: 0 },
+  // One size for all twelve tiles; the selected tile keeps the same 2pt border, its shadow and press-in
+  // are paint only (boxShadow, transform), and the equaliser is absolutely placed, so none of them move the box.
   tile: { alignItems: 'center', justifyContent: 'flex-start', gap: 3, height: TILE_H, paddingTop: 8, paddingHorizontal: 4, borderWidth: 2, borderRadius: 4, overflow: 'hidden' },
   ic: { width: 32, height: 32, borderRadius: 3, borderWidth: 1.5, borderColor: TileInk, alignItems: 'center', justifyContent: 'center', overflow: 'hidden' },
   name: { fontFamily: Fonts.bold, fontSize: 13, lineHeight: 15, textAlign: 'center', alignSelf: 'stretch' },
