@@ -153,6 +153,8 @@ Exit: one server service, the Next app as a thin UI that calls it, and every tes
 
 ## 5. Phase 3: data endpoints, mobile auth, version gate
 
+**Started 11 Dec 2026 (your call):** sign-in core (T-0577: anonymous accounts behind `ANON_ACCOUNTS_ENABLED`, email codes, Expo sessions, the app's sign-in sheet) and data endpoints, version gate, one id scheme and the app's typed client (T-0578). Apple, Google and passkeys wait for your Apple Developer and Google OAuth setup.
+
 - Turn each Server Component load into an endpoint, shared by any remaining Next pages and the app's data loaders:
   - `GET /api/combine/bootstrap?theme=&mode=`
   - `GET /api/link/daily?days=` (never the path)
