@@ -14,6 +14,16 @@ import {
   ExploreVisual,
 } from "@/components/home/ModeVisual";
 import { getLiveSnapshot } from "@/graph/live";
+import { LINK_PAUSED } from "@/graph/link-live";
+import { dailyPuzzleFor } from "@/graph/link-puzzle";
+import { openDays } from "@/combine/daily-window";
+import { utcDayKey } from "@/combine/rng";
+import {
+  LinkTodayLine,
+  LinkTodayVisual,
+  type LinkTodayDays,
+} from "@/components/home/LinkToday";
+import { toMini } from "@/components/home/ModeVisual";
 
 export const dynamic = "force-dynamic";
 export const revalidate = 300;
@@ -118,6 +128,9 @@ export default async function HomePage() {
     }
   }
 
+  const linkDays = LINK_PAUSED ? null : await linkTodayDays(live);
+  const linkFallback = utcDayKey();
+
   return (
     <main className="wrap">
       <Header current="home" />
@@ -155,9 +168,39 @@ export default async function HomePage() {
             }}
           />
         }
+        link={
+          linkDays
+            ? {
+                visual: <LinkTodayVisual days={linkDays} fallback={linkFallback} />,
+                detail: <LinkTodayLine days={linkDays} fallback={linkFallback} />,
+              }
+            : undefined
+        }
       />
 
       <Footer />
     </main>
   );
+}
+
+/**
+ * Start, goal, number and par for every Link daily that is "today"
+ * somewhere (T-0470); the browser picks its own. Never the path. A failure
+ * here drops the puzzle line, not the card or the page.
+ */
+async function linkTodayDays(
+  live: Awaited<ReturnType<typeof getLiveSnapshot>>,
+): Promise<LinkTodayDays> {
+  const out: LinkTodayDays = {};
+  for (const day of openDays()) {
+    try {
+      const p = await dailyPuzzleFor(live, day);
+      const start = toMini(live.snapshot.nodes.get(p.startId));
+      const goal = toMini(live.snapshot.nodes.get(p.goalId));
+      if (start && goal) out[day] = { number: p.n, par: p.par, start, goal };
+    } catch (err) {
+      console.error("[home] link daily", day, err);
+    }
+  }
+  return out;
 }

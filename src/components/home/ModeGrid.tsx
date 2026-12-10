@@ -6,6 +6,8 @@ interface Mode {
   eyebrow: string;
   title: string;
   blurb: string;
+  /** Extra line under the blurb (the Link card's puzzle of the day). */
+  detail?: ReactNode;
   cta: string;
   primary?: boolean;
   visual?: ReactNode;
@@ -14,9 +16,12 @@ interface Mode {
 export function ModeGrid({
   combineVisual,
   exploreVisual,
+  link,
 }: {
   combineVisual?: ReactNode;
   exploreVisual?: ReactNode;
+  /** Present only while Link is live (LINK_PAUSED false). */
+  link?: { visual?: ReactNode; detail?: ReactNode };
 }) {
   const modes: Mode[] = [
     {
@@ -29,6 +34,20 @@ export function ModeGrid({
       primary: true,
       visual: combineVisual,
     },
+    ...(link
+      ? [
+          {
+            href: "/link",
+            eyebrow: "Daily puzzle",
+            title: "Link",
+            blurb:
+              "Get from one thing to another by following what each is made of. One new puzzle a day, with a par to beat.",
+            detail: link.detail,
+            cta: "Play today’s Link",
+            visual: link.visual,
+          },
+        ]
+      : []),
     {
       href: "/explore/water",
       eyebrow: "Browse",
@@ -41,14 +60,18 @@ export function ModeGrid({
   ];
 
   return (
-    <section className="homeModes">
+    <section className={`homeModes${modes.length === 3 ? " homeModes-3" : ""}`}>
       {modes.map((m) => (
-        <article key={m.href} className="feat modeCard">
+        <article
+          key={m.href}
+          className={`feat modeCard${m.primary ? " modeCard-primary" : ""}`}
+        >
           <div className="modeCard-head">
             <div className="modeCard-text">
               <span className="eyebrow">{m.eyebrow}</span>
               <h3>{m.title}</h3>
               <p>{m.blurb}</p>
+              {m.detail}
             </div>
             {m.visual && <div className="modeCard-viz">{m.visual}</div>}
           </div>

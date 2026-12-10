@@ -2,7 +2,7 @@ import { Pictogram } from "@/pictograms/Pictogram";
 import type { ItemKind, Tier } from "@/db/schema";
 import type { GraphNode } from "@/graph/types";
 
-interface Mini {
+export interface Mini {
   slug: string;
   name: string;
   tier: Tier;
@@ -11,7 +11,7 @@ interface Mini {
   pictogram: string | null;
 }
 
-function toMini(node: GraphNode | undefined): Mini | null {
+export function toMini(node: GraphNode | undefined): Mini | null {
   if (!node) return null;
   return {
     slug: node.slug,
@@ -26,7 +26,7 @@ function toMini(node: GraphNode | undefined): Mini | null {
 /** Small bordered pictogram tile used inside the card visuals. No label —
  *  the card's title and copy already explain what the visual is. Kept
  *  tight so the visual accents the card rather than dominates it. */
-function MiniTile({ item, size = 36 }: { item: Mini; size?: number }) {
+export function MiniTile({ item, size = 36 }: { item: Mini; size?: number }) {
   return (
     <span
       className="modeViz-ptile"

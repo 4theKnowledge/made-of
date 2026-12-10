@@ -3075,6 +3075,25 @@ a.btn.primary{color:var(--bg)}
   .homeModes { grid-template-columns: 1fr 1fr; }
 }
 .homeModes .feat { min-height: 160px; }
+/* Three cards (Link live): Combine takes the full row, Link and Explore
+   sit side by side beneath it. */
+@media (min-width: 720px) {
+  .homeModes-3 .modeCard-primary { grid-column: 1 / -1; }
+}
+
+/* Link card: today's puzzle line under the blurb. */
+.modeCard-today {
+  margin: 0;
+  font-size: 14px;
+  color: var(--ink);
+}
+.modeCard-todayLabel {
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--muted);
+  margin-right: 2px;
+}
+.modeCard-todayPar { color: var(--muted); }
 
 /* Mode card: text on the left, compact visual accent on the right. The
    visual complements the copy, doesn't dominate it. */
@@ -3150,6 +3169,20 @@ a.btn.primary{color:var(--bg)}
 }
 .modeViz-wires-out { width: 10px; }
 .modeViz-centre { display: flex; align-items: center; }
+
+/* Link: start ⋯ goal, the unknown path as three dots. */
+.modeViz-dots {
+  display: inline-flex;
+  gap: 4px;
+  padding: 0 2px;
+}
+.modeViz-dots i {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--muted);
+  opacity: 0.7;
+}
 
 @media (max-width: 420px) {
   /* On the narrowest phones, drop the visual to keep cards readable. */
