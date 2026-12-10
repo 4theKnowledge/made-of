@@ -7,6 +7,8 @@
 import { Hono } from "hono";
 import { forwardTo } from "./forward";
 import { gates, securityHeaders } from "./gates";
+import { adminRoutes } from "./routes/admin";
+import { internalRoutes } from "./routes/internal";
 import { itemRoutes } from "./routes/items";
 import { linkRoutes } from "./routes/link";
 import { pathEvidenceRoutes } from "./routes/path-evidence";
@@ -28,6 +30,8 @@ export function createApp({ nextOrigin }: AppOptions = {}) {
   app.route("/", itemRoutes);
   app.route("/", pathEvidenceRoutes);
   app.route("/", linkRoutes);
+  app.route("/", adminRoutes);
+  app.route("/", internalRoutes);
 
   if (nextOrigin) app.all("*", forwardTo(nextOrigin));
   app.notFound((c) => c.json({ error: "not_found" }, 404));

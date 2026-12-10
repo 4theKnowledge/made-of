@@ -24,6 +24,15 @@ await build({
   // module drags it in.
   plugins: [
     {
+      // The `server-only` marker is a no-op in a server bundle (T-0553).
+      name: "server-only",
+      setup(b) {
+        b.onResolve({ filter: /^server-only$/ }, () => ({
+          path: fileURLToPath(new URL("src/server-only.ts", import.meta.url)),
+        }));
+      },
+    },
+    {
       name: "no-next",
       setup(b) {
         b.onResolve({ filter: /^next(\/|$)/ }, (args) => ({

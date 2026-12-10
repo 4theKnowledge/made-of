@@ -48,10 +48,14 @@ const AUTH =
 /** Leaderboard stats (Combine/Craft/Link). Counted in the global floor only. */
 const STATS = "src/lib/stats/{combine,craft,link}.ts";
 /** The API server (apps/server) and the route handlers it shares with the
- *  Next route files (src/api, T-0548). Its entry (index.ts: listen, signals)
- *  and test fixture are left out. */
+ *  Next route files (src/api, T-0548), the cron handlers (src/api/internal)
+ *  and the admin gate (T-0553). Its entry (index.ts: listen, signals) and
+ *  test fixture are left out. The admin handler bodies (src/api/admin) are
+ *  DB-bound like the modules below: their role checks are unit-tested route
+ *  by route (apps/server/src/admin.test.ts), their queries run in the
+ *  contract and admin e2e suites. */
 const SERVER =
-  "{apps/server/src/{app,forward,gates,proxied,routes/*},src/api/{link,path-evidence,respond},src/lib/request-session}.ts";
+  "{apps/server/src/{app,forward,gates,proxied,routes/*},src/api/{link,path-evidence,respond,internal/**/*},src/lib/{request-session,admin-guard}}.ts";
 
 const floor = (lines: number, functions: number, branches: number) => ({
   lines,
@@ -80,6 +84,7 @@ export default defineConfig({
         "src/combine/*-db.ts",
         "src/combine/{run-store,run-merge,season,completion-impact}.ts",
         "src/graph/{load,live,live-sync,link-runs,link-schedule}.ts",
+        "src/api/admin/**",
         // Client-only.
         "src/combine/use*.ts",
         "src/combine/storage.ts",
@@ -88,7 +93,7 @@ export default defineConfig({
       //   all 92.4 / 85.6 / 89.8    core 93.9 / 86.0 / 90.7
       //   share 99.5 / 97.7 / 85.0  graph 84.1 / 78.2 / 81.2
       //   auth 85.4 / 84.6 / 91.1
-      //   server 99.2 / 100 / 90.6 (T-0548)
+      //   server 99.4 / 100 / 91.8 (T-0553)
       thresholds: {
         ...floor(92, 85, 89),
         // One point of slack where the margin was a hair (core functions
@@ -97,13 +102,16 @@ export default defineConfig({
         [SHARE]: floor(99, 97, 84),
         [GRAPH]: floor(84, 78, 81),
         [AUTH]: floor(85, 84, 90),
-        [SERVER]: floor(98, 99, 89),
+        [SERVER]: floor(99, 99, 91),
       },
     },
   },
   resolve: {
     alias: {
       "@": new URL("./src", import.meta.url).pathname,
+      // Next resolves the `server-only` marker itself; outside Next it's a
+      // no-op (apps/server/src/server-only.ts, T-0553).
+      "server-only": new URL("./apps/server/src/server-only.ts", import.meta.url).pathname,
     },
   },
 });

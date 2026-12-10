@@ -17,7 +17,9 @@
     "types": ["node"],
     "baseUrl": ".",
     "paths": {
-      "@/*": ["../../src/*"]
+      "@/*": ["../../src/*"],
+      // The `server-only` marker is a no-op here: see src/server-only.ts.
+      "server-only": ["./src/server-only.ts"]
     }
   },
   "include": ["src/**/*.ts"],

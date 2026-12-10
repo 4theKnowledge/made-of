@@ -1,18 +1,8 @@
-import { NextResponse } from "next/server";
-import { requireAdminApi } from "@/lib/admin";
-import { exportAll } from "@/lib/admin-export";
+import * as handlers from "@/api/admin/export";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** GET /api/admin/export — dump the DB as a `Data*`-shape JSON. */
-export async function GET() {
-  const guard = await requireAdminApi();
-  if (guard) return guard;
-  const payload = await exportAll();
-  return NextResponse.json(payload, {
-    headers: {
-      "content-disposition": `attachment; filename=\"made-of-export-${new Date().toISOString().slice(0, 10)}.json\"`,
-    },
-  });
-}
+/** Shared with apps/server, which serves this path when SERVER_ORIGIN is
+ *  set (T-0553); see @/api/admin/export. */
+export const { GET } = handlers;

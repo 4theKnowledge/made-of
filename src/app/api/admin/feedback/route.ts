@@ -1,19 +1,8 @@
-import { NextResponse } from "next/server";
-import { desc } from "drizzle-orm";
-import { getDb, schema } from "@/db/client";
-import { requireAdminApi } from "@/lib/admin";
+import * as handlers from "@/api/admin/feedback";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-/** GET /api/admin/feedback — list all feedback, newest first. */
-export async function GET() {
-  const guard = await requireAdminApi();
-  if (guard) return guard;
-  const db = getDb();
-  const rows = await db
-    .select()
-    .from(schema.feedback)
-    .orderBy(desc(schema.feedback.createdAt));
-  return NextResponse.json({ entries: rows });
-}
+/** Shared with apps/server, which serves this path when SERVER_ORIGIN is
+ *  set (T-0553); see @/api/admin/feedback. */
+export const { GET } = handlers;

@@ -1,0 +1,120 @@
+/**
+ * The admin API (T-0553, runbook Phase 2c, fourth group): every
+ * /api/admin/* route. The handlers live in src/api/admin, one module per
+ * route with the path mirrored, and the Next route files under
+ * src/app/api/admin re-export the same ones. Each starts with the role check
+ * from the request's own headers (requireAdminFor, src/lib/admin-guard.ts);
+ * admin.test.ts proves every route answers 401 signed out and 403 for a
+ * non-admin. Writes that change live content call reloadSnapshot(), which
+ * rebuilds this process's snapshot and announces it so Next follows
+ * (src/graph/live-sync.ts).
+ *
+ * Next proxies these paths here when SERVER_ORIGIN is set: keep
+ * PROXIED_SOURCES (../proxied.ts) in step with ADMIN_ROUTES.
+ */
+
+import { Hono } from "hono";
+import { mount, type RouteTable } from "./mount";
+import * as adminBanners from "@/api/admin/banners";
+import * as adminBannersById from "@/api/admin/banners/[id]";
+import * as adminBulkApply from "@/api/admin/bulk/apply";
+import * as adminBulkPictogramStyle from "@/api/admin/bulk/pictogram-style";
+import * as adminBulkPictogramsApply from "@/api/admin/bulk/pictograms/apply";
+import * as adminBulkPictogramsPlan from "@/api/admin/bulk/pictograms/plan";
+import * as adminBulkPictogramsTemplate from "@/api/admin/bulk/pictograms/template";
+import * as adminBulkPlan from "@/api/admin/bulk/plan";
+import * as adminBulkSnapshot from "@/api/admin/bulk/snapshot";
+import * as adminBulkTemplate from "@/api/admin/bulk/template";
+import * as adminChangelog from "@/api/admin/changelog";
+import * as adminChangelogById from "@/api/admin/changelog/[id]";
+import * as adminCodes from "@/api/admin/codes";
+import * as adminCodesByCode from "@/api/admin/codes/[code]";
+import * as adminCombineThemes from "@/api/admin/combine-themes";
+import * as adminCombineThemesById from "@/api/admin/combine-themes/[id]";
+import * as adminCombineThemesByIdMembers from "@/api/admin/combine-themes/[id]/members";
+import * as adminCombineThemesByIdPreviewClosure from "@/api/admin/combine-themes/[id]/preview-closure";
+import * as adminCombineThemesByIdPromote from "@/api/admin/combine-themes/[id]/promote";
+import * as adminCombineThemesByIdResolve from "@/api/admin/combine-themes/[id]/resolve";
+import * as adminCombineBands from "@/api/admin/combine/bands";
+import * as adminCombineDaily from "@/api/admin/combine/daily";
+import * as adminCombineDailyByDay from "@/api/admin/combine/daily/[day]";
+import * as adminCombineDailyDifficulty from "@/api/admin/combine/daily/difficulty";
+import * as adminCombineDailyPoolMembers from "@/api/admin/combine/daily/pool-members";
+import * as adminCombineDailyPreviewManifest from "@/api/admin/combine/daily/preview-manifest";
+import * as adminCombineDailyRegenerate from "@/api/admin/combine/daily/regenerate";
+import * as adminCombineDailyResetToday from "@/api/admin/combine/daily/reset-today";
+import * as adminCombineRunsRestartDailyForMe from "@/api/admin/combine/runs/restart-daily-for-me";
+import * as adminEmailTest from "@/api/admin/email-test";
+import * as adminExport from "@/api/admin/export";
+import * as adminFeedback from "@/api/admin/feedback";
+import * as adminFeedbackById from "@/api/admin/feedback/[id]";
+import * as adminItems from "@/api/admin/items";
+import * as adminItemsById from "@/api/admin/items/[id]";
+import * as adminItemsByIdPublish from "@/api/admin/items/[id]/publish";
+import * as adminItemsByIdThemes from "@/api/admin/items/[id]/themes";
+import * as adminItemsByIdUnpublish from "@/api/admin/items/[id]/unpublish";
+import * as adminItemsBulk from "@/api/admin/items/bulk";
+import * as adminItemsBulkDelete from "@/api/admin/items/bulk-delete";
+import * as adminKinds from "@/api/admin/kinds";
+import * as adminKindsById from "@/api/admin/kinds/[id]";
+import * as adminLinkDailyByDay from "@/api/admin/link/daily/[day]";
+import * as adminLinks from "@/api/admin/links";
+import * as adminLinksById from "@/api/admin/links/[id]";
+import * as adminPictogramsMissing from "@/api/admin/pictograms/missing";
+import * as adminRecipes from "@/api/admin/recipes";
+import * as adminRecipesById from "@/api/admin/recipes/[id]";
+import * as adminSnapshotReload from "@/api/admin/snapshot/reload";
+
+export const ADMIN_ROUTES: RouteTable = [
+  ["/api/admin/banners", adminBanners], // GET POST
+  ["/api/admin/banners/:id", adminBannersById], // PATCH DELETE
+  ["/api/admin/bulk/apply", adminBulkApply], // POST
+  ["/api/admin/bulk/pictogram-style", adminBulkPictogramStyle], // GET
+  ["/api/admin/bulk/pictograms/apply", adminBulkPictogramsApply], // POST
+  ["/api/admin/bulk/pictograms/plan", adminBulkPictogramsPlan], // POST
+  ["/api/admin/bulk/pictograms/template", adminBulkPictogramsTemplate], // GET
+  ["/api/admin/bulk/plan", adminBulkPlan], // POST
+  ["/api/admin/bulk/snapshot", adminBulkSnapshot], // GET
+  ["/api/admin/bulk/template", adminBulkTemplate], // GET
+  ["/api/admin/changelog", adminChangelog], // GET POST
+  ["/api/admin/changelog/:id", adminChangelogById], // PATCH DELETE
+  ["/api/admin/codes", adminCodes], // GET POST
+  ["/api/admin/codes/:code", adminCodesByCode], // DELETE
+  ["/api/admin/combine-themes", adminCombineThemes], // GET POST
+  ["/api/admin/combine-themes/:id", adminCombineThemesById], // PATCH DELETE
+  ["/api/admin/combine-themes/:id/members", adminCombineThemesByIdMembers], // POST
+  ["/api/admin/combine-themes/:id/preview-closure", adminCombineThemesByIdPreviewClosure], // POST
+  ["/api/admin/combine-themes/:id/promote", adminCombineThemesByIdPromote], // POST
+  ["/api/admin/combine-themes/:id/resolve", adminCombineThemesByIdResolve], // POST
+  ["/api/admin/combine/bands", adminCombineBands], // GET
+  ["/api/admin/combine/daily", adminCombineDaily], // GET PUT DELETE
+  ["/api/admin/combine/daily/:day", adminCombineDailyByDay], // PUT
+  ["/api/admin/combine/daily/difficulty", adminCombineDailyDifficulty], // GET
+  ["/api/admin/combine/daily/pool-members", adminCombineDailyPoolMembers], // GET
+  ["/api/admin/combine/daily/preview-manifest", adminCombineDailyPreviewManifest], // POST
+  ["/api/admin/combine/daily/regenerate", adminCombineDailyRegenerate], // POST
+  ["/api/admin/combine/daily/reset-today", adminCombineDailyResetToday], // POST
+  ["/api/admin/combine/runs/restart-daily-for-me", adminCombineRunsRestartDailyForMe], // POST
+  ["/api/admin/email-test", adminEmailTest], // GET POST
+  ["/api/admin/export", adminExport], // GET
+  ["/api/admin/feedback", adminFeedback], // GET
+  ["/api/admin/feedback/:id", adminFeedbackById], // PATCH DELETE
+  ["/api/admin/items", adminItems], // GET POST
+  ["/api/admin/items/:id", adminItemsById], // GET PATCH DELETE
+  ["/api/admin/items/:id/publish", adminItemsByIdPublish], // POST
+  ["/api/admin/items/:id/themes", adminItemsByIdThemes], // GET PUT
+  ["/api/admin/items/:id/unpublish", adminItemsByIdUnpublish], // POST
+  ["/api/admin/items/bulk", adminItemsBulk], // POST
+  ["/api/admin/items/bulk-delete", adminItemsBulkDelete], // POST
+  ["/api/admin/kinds", adminKinds], // GET POST
+  ["/api/admin/kinds/:id", adminKindsById], // PATCH DELETE
+  ["/api/admin/link/daily/:day", adminLinkDailyByDay], // PUT DELETE
+  ["/api/admin/links", adminLinks], // POST
+  ["/api/admin/links/:id", adminLinksById], // PATCH DELETE
+  ["/api/admin/pictograms/missing", adminPictogramsMissing], // GET
+  ["/api/admin/recipes", adminRecipes], // POST
+  ["/api/admin/recipes/:id", adminRecipesById], // PATCH DELETE
+  ["/api/admin/snapshot/reload", adminSnapshotReload], // POST
+];
+
+export const adminRoutes = mount(new Hono(), ADMIN_ROUTES);

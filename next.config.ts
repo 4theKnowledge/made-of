@@ -69,7 +69,7 @@ const nextConfig: NextConfig = {
       { source: "/ingest/static/:path*", destination: `${assetHost}/static/:path*` },
       { source: "/ingest/:path*", destination: `${host}/:path*` },
     ];
-    // Route groups that moved to apps/server (T-0540, T-0548) are proxied to it when
+    // Route groups that moved to apps/server (T-0540, T-0548, T-0553) are proxied to it when
     // SERVER_ORIGIN is set. `beforeFiles`, so the proxy wins over the Next
     // handlers still in src/app/api, which keep serving those paths when it
     // isn't set (production today). Middleware still runs first. Rewrites

@@ -8,7 +8,9 @@
  * gate vars the Next middleware reads (ORIGIN_LOCK_SECRET,
  * ORIGIN_LOCK_DISABLED, STEALTH_MODE, NEXT_PUBLIC_SITE_URL), and Better
  * Auth's (BETTER_AUTH_SECRET, BETTER_AUTH_URL; the same values as the Next
- * app's) for the routes that read the session, Link's since T-0548.
+ * app's) for the routes that read the session (Link since T-0548, admin
+ * since T-0553), and the admin and cron routes' own (CRON_SECRET, RESEND_*
+ * and the rest the Next app sets for them).
  */
 
 import { serve } from "@hono/node-server";
@@ -34,8 +36,10 @@ const server = serve({ fetch: app.fetch, port, hostname }, (info) => {
   );
 });
 
-// Load the snapshot now rather than on the first request, and rebuild it
-// whenever another process (the Next app, for admin edits) announces a reload.
+// Load the snapshot now rather than on the first request. Join the reload
+// group (src/graph/live-sync.ts): rebuild whenever another process announces
+// a reload, and announce our own (admin writes, since T-0553) so Next's pages
+// follow; Next joins from src/instrumentation-node.ts when SERVER_ORIGIN is set.
 getLiveSnapshot().catch((err: unknown) => console.error("[server] snapshot load failed", err));
 followSnapshotReloads(async () => {
   const snap = await reloadSnapshot({ announce: false });

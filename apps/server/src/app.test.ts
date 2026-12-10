@@ -54,7 +54,7 @@ async function withEnv(vars: Record<string, string | undefined>, fn: () => Promi
 describe("routes Next proxies here", () => {
   it("serves every proxied source", () => {
     const served = new Set(
-      app.routes.filter((r) => r.method === "GET" || r.method === "POST").map((r) => r.path),
+      app.routes.filter((r) => r.method !== "ALL").map((r) => r.path),
     );
     for (const source of PROXIED_SOURCES) expect(served, source).toContain(source);
   });
