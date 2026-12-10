@@ -1,6 +1,6 @@
 # Deploying apps/server as its own Railway service (Phase 2d)
 
-**Status (2026-12-11):** not started. Written for T-0568. You run every Railway step; no values appear here.
+**Status (2026-12-11):** steps 0–3 done (Claude via the Railway CLI, with your go-ahead); step 4 waits for your yes. Written for T-0568. You run every Railway step; no values appear here.
 **Goal:** apps/server runs as a second Railway service on the private network. The web service (`made-of`, Next) proxies the moved route groups to it, the crons and predeploy run where they should, and rollback is a single variable plus a rebuild.
 
 Background: React Native port runbook (`docs/runbooks/10_12_2026-REACT-NATIVE-PORT.md`) §4, Phase 2, step 4 and the D7 decision. Railway basics: `docs/runbooks/29_10_2026-SERVICES.md`. Crons: `docs/runbooks/09_12_2026-CRON_PRIVATE_NETWORK.md`.
@@ -66,7 +66,7 @@ Use Railway reference variables (`${{made-of.NAME}}`, `${{Postgres.DATABASE_URL}
 | `ORIGIN_LOCK_SECRET` | `${{made-of.ORIGIN_LOCK_SECRET}}` | Proxied requests carry Cloudflare's `x-origin-lock` through Next, and the server checks it the same way. Without it, production answers **503** to everything except `/api/health`. Never set `ORIGIN_LOCK_DISABLED`. |
 | `COMBINE_SIGNING_SECRET` | `${{made-of.COMBINE_SIGNING_SECRET}}` | The guest player cookie (`madeof_anon`) on the Combine routes. It must match, or guests lose their runs when a request moves between the two processes. |
 | `CRON_SECRET` | `${{made-of.CRON_SECRET}}` | `/api/internal/*`. |
-| `NEXT_ORIGIN` | `http://${{made-of.RAILWAY_PRIVATE_DOMAIN}}:3000` | The server forwards paths it doesn't serve yet to Next. Harmless when everything is served. |
+| `NEXT_ORIGIN` | `http://${{made-of.RAILWAY_PRIVATE_DOMAIN}}:8080` (the web listens on Railway's `PORT`, 8080, not the image's 3000; `PORT` isn't a referenceable variable) | The server forwards paths it doesn't serve yet to Next. Harmless when everything is served. |
 
 **Same as the web, when set there**
 
@@ -103,7 +103,7 @@ Deploy `made-of-server`. Nothing points at it yet, so this can't affect players.
    ```
 
    Expect `200 {"ok":true}`.
-4. The origin lock is on: the same command with `/api/search?q=rock` prints `404 Not found`, because the request has no `x-origin-lock`.
+4. The origin lock is on: the same command with `/api/search?q=rock` and `redirect: 'manual'` prints `307 /sign-in` under stealth mode (`404 Not found` without it), because the request has no `x-origin-lock`.
 
 ## Step 4: point the web at the server
 
