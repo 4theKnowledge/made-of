@@ -263,6 +263,11 @@ The rebuild is a chance to design for mobile properly rather than port the DOM b
 4. **HUD:** score, turns, lives, missions, helpers.
 5. **Overlays:** game over, detail card, journey sheet, collection book, mode and theme picker, onboarding and tutorial.
 6. **Audio:** the same synth design. Spike `react-native-audio-api` in the first week. If latency on mid-range Android isn't good enough, render the voices to samples played with `expo-audio`.
+7. **Battery** (T-0531), designed in rather than tuned later. The engine's compute is negligible either way; what drains is:
+   - **the screen and animation:** Reanimated on the UI thread, nothing drawing when nothing moves, no idle re-renders (React Compiler helps, and profile the board);
+   - **audio:** live synthesis runs all the time while music plays; pre-rendered samples through `expo-audio` are much cheaper, which weighs in the item 6 spike;
+   - **the radio,** if Combine moves to the server (T-0528): one keep-alive connection per run, tiny diff responses, nothing sent while idle; on mobile data the radio stays awake through active play, so keep requests to one per move;
+   - **background:** pause the run, timers and audio on `AppState` background (item 3 already saves the run then).
 7. **Saves:** the current storage format, over the platform adapter. Server runs use the existing endpoints.
 8. **Share:** the same `share.ts` text, a link to `/combine/s?…` (the page itself lands in Phase 4 if it fits, otherwise here), and the native share sheet or Web Share API.
 9. **Playtesting:** log each round in `09_12_2026-COMBINE-ENDLESS-FUN.md`, per the ways-of-working doc.
