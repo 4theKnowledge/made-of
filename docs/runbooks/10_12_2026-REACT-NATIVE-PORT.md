@@ -618,6 +618,7 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 | 11 Dec 2026 | Combine: negative tile size on first layout (SVG warnings); toast cards nested buttons on web. | Clamp the measured size; toast cards restructured. | T-0557 |
 | 11 Dec 2026 | Flaky Combine contract test: a random board sometimes made no discovery within 80 placements. | Pinned `x-dev-seed`. | T-0557 |
 | 11 Dec 2026 | Combine's first sound render flattened every noise source (attack noise, the crumble hush) because it pinned `Math.random` for the whole effect. | Seeded random throughout, fixing only the note pick; all 16 samples re-rendered. | T-0557 |
+| 11 Dec 2026 | Combine showed an empty two-line row under the top bar outside the tutorial (the tip line's reserved space, empty since C6). | The tip is a floating pill just above the board (covers the history shelf while it shows, taps pass through) and takes no space when empty; the board never moves while a tile is up. The tutorial's coach card keeps its slot. | T-0557 |
 
 ### Waiting for you
 

@@ -379,17 +379,7 @@ function Game({
                   tut?.signal('more-open');
                 }}
               />
-              {coach ?? (
-                <TipLine
-                  view={v}
-                  notice={g.notice}
-                  selected={active != null}
-                  preview={preview}
-                  helperMode={g.helperMode}
-                  moveFrom={g.moveFrom}
-                  colors={c}
-                />
-              )}
+              {coach}
               <Spot on={spot === 'chapter'} colors={c} radius={6}>
                 <Progress view={v} items={g.items} colors={c} onOpen={() => sheets.open('journey')} />
               </Spot>
@@ -407,6 +397,18 @@ function Game({
               </Spot>
               <View style={styles.boardArea} onLayout={(e) => setArea({ x: e.nativeEvent.layout.x, y: e.nativeEvent.layout.y, w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
                 {spot === 'board' ? <Spot on colors={c} radius={6} style={styles.cover}>{null}</Spot> : null}
+                {coach ? null : (
+                  <TipLine
+                    view={v}
+                    notice={g.notice}
+                    selected={active != null}
+                    preview={preview}
+                    helperMode={g.helperMode}
+                    moveFrom={g.moveFrom}
+                    colors={c}
+                    bottom={(area.h + Math.min(area.w, area.h)) / 2 + 4}
+                  />
+                )}
                 {Math.min(area.w, area.h) >= 160 ? (
                   <Board
                     view={v}

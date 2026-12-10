@@ -119,7 +119,10 @@ export function TipLine({
   helperMode,
   moveFrom,
   colors,
+  bottom,
 }: {
+  /** Distance from the board area's bottom to just above the board. */
+  bottom?: number;
   view: CombineView;
   notice: string | null;
   selected: boolean;
@@ -145,14 +148,30 @@ export function TipLine({
           ? 'No combo you know of. Try somewhere new, or place it where it can wait.'
           : 'Nothing glows until you’ve found it. Drop it on, or beside, things that might go with it.';
   } else tip = '';
+  // A pill floating just above the board: it takes no layout space, so the
+  // board never shifts under a held tile (drops hit-test its measured frame),
+  // and the idle board has no empty row.
   return (
-    <Text
-      accessibilityLiveRegion="polite"
-      aria-live="polite"
-      numberOfLines={2}
-      style={[styles.tip, { color: notice ? colors.ink : colors.muted, fontFamily: notice ? Fonts.medium : Fonts.body }]}>
-      {tip}
-    </Text>
+    <View pointerEvents="none" style={[styles.tipWrap, bottom != null && { bottom }]}>
+      {tip ? (
+        <Text
+          accessibilityLiveRegion="polite"
+          aria-live="polite"
+          numberOfLines={2}
+          style={[
+            styles.tip,
+            {
+              color: notice ? colors.ink : colors.muted,
+              fontFamily: notice ? Fonts.medium : Fonts.body,
+              backgroundColor: colors.surface,
+              borderColor: colors.ink,
+              boxShadow: `2px 2px 0 ${colors.ink}`,
+            },
+          ]}>
+          {tip}
+        </Text>
+      ) : null}
+    </View>
   );
 }
 
@@ -329,7 +348,8 @@ const styles = StyleSheet.create({
   day: { fontSize: 10, lineHeight: 12, letterSpacing: 0.4 },
   more: { minWidth: 44, minHeight: 40, borderWidth: 1.5, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   moreText: { fontFamily: Fonts.bold, fontSize: 11, letterSpacing: 1 },
-  tip: { fontSize: 13, lineHeight: 17, minHeight: 34 },
+  tipWrap: { position: 'absolute', left: 0, right: 0, bottom: '100%', alignItems: 'center', zIndex: 20 },
+  tip: { fontSize: 13, lineHeight: 17, maxWidth: '100%', paddingHorizontal: 10, paddingVertical: 4, borderWidth: 1.5, borderRadius: 4, overflow: 'hidden', textAlign: 'center' },
   missions: { flexDirection: 'row', gap: 4, height: 40 },
   level: { borderWidth: 1.5, borderRadius: 5, paddingHorizontal: 7, alignItems: 'center', justifyContent: 'center', gap: 3 },
   levelText: { fontFamily: Fonts.bold, fontSize: 12 },
