@@ -19,6 +19,7 @@ import { haptic } from '@/lib/haptics';
 import type { CatalogItem, CombineView, ReadyRecipe, TileSource } from './api';
 import { cellAt, cellCentre, type DragShared } from './drag';
 import { cap } from './format';
+import { Spot } from './spot';
 import { TileFace } from './tile';
 import type { Selected } from './use-combine-run';
 
@@ -267,8 +268,11 @@ export function HoldRow({
   ready,
   activeReady,
   onReady,
+  spot = null,
   ...p
 }: RackProps & {
+  /** The tutorial's spotlight: hold, recipes or helpers. */
+  spot?: string | null;
   holdRef: DragShared['holdRef'];
   helpersLeft: number;
   modeActive: boolean;
@@ -341,6 +345,7 @@ export function HoldRow({
           </View>
         </View>
       ) : (
+        <Spot on={spot === 'hold'} colors={colors} radius={8} style={styles.spotFill}>
         <Animated.View ref={holdRef} style={[styles.hold, zone]}>
           <Pressable
             onPress={onHoldTap}
@@ -374,7 +379,9 @@ export function HoldRow({
             </View>
           </Pressable>
         </Animated.View>
+        </Spot>
       )}
+      <Spot on={spot === 'recipes'} colors={colors} radius={8}>
       <Pressable
         onPress={() => (open ? close() : setOpen(true))}
         disabled={n === 0}
@@ -388,6 +395,8 @@ export function HoldRow({
         <Icon d={RECIPES_ICON} color={open ? colors.bg : colors.ink} />
         <Badge n={n} colors={colors} inverted={open} dim={n === 0} />
       </Pressable>
+      </Spot>
+      <Spot on={spot === 'helpers'} colors={colors} radius={8}>
       <Pressable
         onPress={onHelpers}
         disabled={helpersOff}
@@ -413,6 +422,7 @@ export function HoldRow({
           </>
         )}
       </Pressable>
+      </Spot>
     </View>
   );
 }
@@ -451,6 +461,7 @@ export function Tray({ width, ...p }: RackProps & { width: number }) {
 }
 
 const styles = StyleSheet.create({
+  spotFill: { flex: 1, minWidth: 0 },
   dragTile: {},
   plate: { position: 'absolute', top: 0, left: 0, borderRadius: 3, backgroundColor: TileInk },
   tool: { position: 'absolute', top: -8, right: -8, borderRadius: 2, paddingHorizontal: 5, paddingVertical: 1 },

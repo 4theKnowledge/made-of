@@ -6,6 +6,7 @@ import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
 
 import type { CatalogItem, CombineView, Preview } from './api';
 import { MISSIONS_PER_LEVEL, missionLabel, missionReward, shortDay, START_LIVES, turnsLeft, URGENT_TURNS } from './format';
+import { Spot } from './spot';
 import { TileFace } from './tile';
 import type { HelperMode } from './use-combine-run';
 
@@ -22,7 +23,10 @@ export function TopBar({
   colors,
   onMode,
   onMore,
+  spot = null,
 }: {
+  /** The tutorial's spotlight: score or more. */
+  spot?: string | null;
   view: CombineView;
   best: number;
   themeName: string;
@@ -47,12 +51,14 @@ export function TopBar({
           </Text>
         </View>
       ) : (
-        <View style={styles.score} accessible accessibilityLabel={`Score ${view.score}, best ${shownBest}`} testID="combine-score">
-          <Text style={[styles.big, { color: colors.ink }]}>{view.score.toLocaleString('en')}</Text>
-          <Text variant="muted" style={styles.small}>
-            best {shownBest.toLocaleString('en')}
-          </Text>
-        </View>
+        <Spot on={spot === 'score'} colors={colors} radius={6} style={styles.score}>
+          <View accessible accessibilityLabel={`Score ${view.score}, best ${shownBest}`} testID="combine-score">
+            <Text style={[styles.big, { color: colors.ink }]}>{view.score.toLocaleString('en')}</Text>
+            <Text variant="muted" style={styles.small}>
+              best {shownBest.toLocaleString('en')}
+            </Text>
+          </View>
+        </Spot>
       )}
       <Pressable
         onPress={onMode}
@@ -88,6 +94,7 @@ export function TopBar({
           <Path d="M6 9l6 6 6-6" fill="none" stroke={colors.ink} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
         </Svg>
       </Pressable>
+      <Spot on={spot === 'more'} colors={colors} radius={6}>
       <Pressable
         onPress={onMore}
         accessibilityRole="button"
@@ -99,6 +106,7 @@ export function TopBar({
           <Circle cx={12} cy={19} r={1.8} fill={colors.ink} />
         </Svg>
       </Pressable>
+      </Spot>
     </View>
   );
 }

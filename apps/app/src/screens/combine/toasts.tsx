@@ -9,6 +9,7 @@ import type { CatalogItem, HintResult } from './api';
 import { RecipeChip } from './chips';
 import { cap } from './format';
 import { ReactionButtons } from './reactions';
+import { Spot } from './spot';
 import { TileFace } from './tile';
 
 /**
@@ -244,8 +245,11 @@ export function ToastStack({
   onDismiss,
   onDismissHint,
   react,
+  spotDiscovery = false,
 }: {
   react?: ToastReact;
+  /** The tutorial's spotlight on the discovery card. */
+  spotDiscovery?: boolean;
   toasts: Toasts;
   hint: HintResult | null;
   items: ReadonlyMap<string, CatalogItem>;
@@ -255,7 +259,11 @@ export function ToastStack({
 }) {
   const list = [
     toasts.chapter ? <ChapterToast key="chapter" t={toasts.chapter} onDismiss={() => onDismiss('chapter')} /> : null,
-    toasts.discovery ? <DiscoveryToast key="discovery" d={toasts.discovery} items={items} colors={colors} react={react} onDismiss={() => onDismiss('discovery')} /> : null,
+    toasts.discovery ? (
+      <Spot key="discovery" on={spotDiscovery} colors={colors} radius={8}>
+        <DiscoveryToast d={toasts.discovery} items={items} colors={colors} react={react} onDismiss={() => onDismiss('discovery')} />
+      </Spot>
+    ) : null,
     hint ? <HintToast key="hint" hint={hint} items={items} colors={colors} onDismiss={onDismissHint} /> : null,
     toasts.notice ? <NoticeToast key="notice" n={toasts.notice} colors={colors} onDismiss={() => onDismiss('notice')} /> : null,
   ]

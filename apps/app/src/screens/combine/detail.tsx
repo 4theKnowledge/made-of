@@ -1,5 +1,5 @@
 import { BottomSheet, RNHostView } from '@expo/ui';
-import { useMemo, useState } from 'react';
+import { useContext, useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/text';
@@ -9,7 +9,8 @@ import { combineRunApi, type Book, type CatalogItem, type ItemDetail } from './a
 import { Chip, RecipeChip } from './chips';
 import { cap } from './format';
 import { ReactionButtons } from './reactions';
-import { CbButton, Sheet } from './sheets';
+import { CbButton, Sheet, SheetCoach } from './sheets';
+import { Spot } from './spot';
 import { TileFace } from './tile';
 
 /**
@@ -26,6 +27,7 @@ export function ItemDetailSheet({
   items,
   colors,
   canPull,
+  spotPull = false,
   onPull,
   onItem,
   onExplore,
@@ -41,6 +43,8 @@ export function ItemDetailSheet({
   colors: Palette;
   /** The run can take a move now (not over, nothing in flight). */
   canPull: boolean;
+  /** The tutorial's spotlight on Pull. */
+  spotPull?: boolean;
   onPull: (id: string) => void;
   /** Open another item's card (a recipe part or a "goes into" output). */
   onItem: (id: string) => void;
@@ -104,7 +108,7 @@ export function ItemDetailSheet({
             <Text style={[styles.name, { color: colors.ink }]}>{label}</Text>
           </>
         ) : null}
-        {d ? (
+        {d && !d.item.id.startsWith('tut-') ? (
           <ReactionButtons
             target="item"
             id={d.item.id}
@@ -208,12 +212,14 @@ export function ItemDetailSheet({
             ) : null}
             {d.pull ? (
               <View style={{ gap: 6, alignSelf: 'stretch', marginTop: 12 }}>
-                <CbButton
-                  label={`Pull into hold (${d.pull.left} left)`}
-                  onPress={() => onPull(d.item.id)}
-                  disabled={d.pull.blocked != null || !canPull}
-                  colors={colors}
-                />
+                <Spot on={spotPull} colors={colors} radius={6}>
+                  <CbButton
+                    label={`Pull into hold (${d.pull.left} left)`}
+                    onPress={() => onPull(d.item.id)}
+                    disabled={d.pull.blocked != null || !canPull}
+                    colors={colors}
+                  />
+                </Spot>
                 {d.pull.blocked ? <Text style={{ fontSize: 12, color: colors.muted }}>{d.pull.blocked}</Text> : null}
               </View>
             ) : null}
@@ -268,11 +274,13 @@ export function CollectionSheet({
   }, [b, sort]);
   const pct = b ? Math.round((100 * b.got) / Math.max(1, b.total)) : 0;
   const mastered = b ? Object.values(b.mastery).filter((m) => m.mastered).length : 0;
+  const coach = useContext(SheetCoach);
   return (
     <BottomSheet isPresented={open} onDismiss={onClose} containerColor={colors.surface} snapPoints={['full']}>
       <RNHostView matchContents={{ vertical: false }}>
         <View style={{ flex: 1 }}>
         <ScrollView contentInsetAdjustmentBehavior="never" contentContainerStyle={styles.sheet} accessibilityLabel="Collection" testID="combine-book">
+          {coach}
           <Text style={[styles.bookTitle, { color: colors.ink }]}>Collection{b ? ` · ${b.theme.name}` : ''}</Text>
           {book?.error ? (
             <View style={{ gap: 8 }}>

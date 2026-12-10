@@ -104,6 +104,11 @@ export const CombineTutorialSeen = {
   response: z.strictObject({ ok: z.literal(true) }),
 };
 
+/** T-0557: whether the signed-in player has seen (or waved off) the tutorial. */
+export const CombineTutorialSeenGet = {
+  response: z.strictObject({ seen: z.boolean() }),
+};
+
 export const ThemeCompletionGet = {
   response: z.strictObject({
     completions: z.array(
@@ -162,6 +167,7 @@ export const combineRoutes = {
     notes: "Published themes with at least one member only.",
   },
   "POST /api/combine/tutorial-seen": { auth: "user", ...CombineTutorialSeen },
+  "GET /api/combine/tutorial-seen": { auth: "user", ...CombineTutorialSeenGet },
   "GET /api/me/combine/theme-completion": { auth: "user", ...ThemeCompletionGet },
   "POST /api/me/combine/theme-completion": {
     auth: "user",

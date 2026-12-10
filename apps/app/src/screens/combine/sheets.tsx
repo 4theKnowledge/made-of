@@ -1,5 +1,5 @@
 import { BottomSheet, RNHostView } from '@expo/ui';
-import { useState, type ReactNode } from 'react';
+import { useContext, createContext, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, View, type StyleProp, type ViewStyle } from 'react-native';
 
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -13,6 +13,8 @@ import type { DailyShareSummary } from './core';
 import { cap, formatDuration, missionLabel, missionReward, shortDay, START_LIVES, turnsLeft, WIPE_UNLOCK_CHAPTER } from './format';
 import { Lives } from './hud';
 import { ManifestGrid, NextDailyCountdown } from './manifest';
+import { sfx } from './sound';
+import { Spot } from './spot';
 import { TileFace } from './tile';
 import type { HelperMode, Result } from './use-combine-run';
 
@@ -55,6 +57,11 @@ export function CbButton({
   );
 }
 
+/** The tutorial's coach card (T-0557). The web stacks it above every
+ *  sheet; a native sheet covers the screen, so each sheet shows it at its
+ *  own top while the tutorial runs. Null outside the tutorial. */
+export const SheetCoach = createContext<ReactNode>(null);
+
 export function Sheet({
   open,
   onClose,
@@ -68,10 +75,12 @@ export function Sheet({
   label: string;
   children: ReactNode;
 }) {
+  const coach = useContext(SheetCoach);
   return (
     <BottomSheet isPresented={open} onDismiss={onClose} containerColor={colors.surface}>
       <RNHostView matchContents={{ vertical: true }}>
         <View style={styles.sheet} accessibilityLabel={label}>
+          {coach}
           {children}
         </View>
       </RNHostView>
@@ -87,12 +96,15 @@ export function HelpersSheet({
   view,
   colors,
   onHelper,
+  only = null,
 }: {
   open: boolean;
   onClose: () => void;
   view: CombineView;
   colors: Palette;
   onHelper: (k: HelperKey) => void;
+  /** The tutorial's step: only this helper, marked; the rest locked. */
+  only?: string | null;
 }) {
   const holdFull = !view.hold.some((h) => h == null);
   const boardEmpty = !view.board.some((b) => b != null);
@@ -123,7 +135,7 @@ export function HelpersSheet({
   return (
     <Sheet open={open} onClose={onClose} colors={colors} label="Helpers">
       <Text variant="kicker">Helpers</Text>
-      {rows.map((r) => (
+      {rows.map((r) => ({ ...r, off: r.off || (only != null && r.k !== only) })).map((r) => (
         <Pressable
           key={r.k}
           disabled={r.off}
@@ -134,7 +146,11 @@ export function HelpersSheet({
           accessibilityRole="button"
           accessibilityLabel={`${r.name}. ${r.what}${r.count != null ? ` ${r.count} left.` : ''}`}
           accessibilityState={{ disabled: r.off }}
-          style={({ pressed }) => [styles.row, { borderColor: colors.line, opacity: r.off ? 0.4 : 1, backgroundColor: pressed ? colors.soft : 'transparent' }]}>
+          style={({ pressed }) => [
+            styles.row,
+            { borderColor: colors.line, opacity: r.off ? 0.4 : 1, backgroundColor: pressed ? colors.soft : 'transparent' },
+            only === r.k && { borderColor: colors.accent, borderWidth: 2 },
+          ]}>
           <View style={{ flex: 1, gap: 1 }}>
             <Text style={{ fontFamily: Fonts.bold, fontSize: 15, color: colors.ink }}>{r.name}</Text>
             <Text variant="muted" style={{ fontSize: 12.5, lineHeight: 17 }}>
@@ -215,9 +231,15 @@ export function MoreSheet({
   onHelp,
   onTutorial,
   onFeedback,
+  inTutorial = false,
+  spotBook = false,
 }: {
   open: boolean;
   onClose: () => void;
+  /** In the tutorial: no End run or Replay tutorial. */
+  inTutorial?: boolean;
+  /** The tutorial's spotlight on Collection. */
+  spotBook?: boolean;
   canEnd: boolean;
   colors: Palette;
   onEnd: () => void;
@@ -287,12 +309,18 @@ export function MoreSheet({
       ) : (
         <>
           <View style={styles.toggles}>
-            {toggle('Sound', sound, setSound)}
+            {toggle('Sound', sound, (on) => {
+              setSound(on);
+              // A sample of the sound you just turned on, as on the web.
+              if (on) sfx('place');
+            })}
             {toggle('Haptics', haptics, setHaptics)}
           </View>
           <View style={[styles.menuSep, { backgroundColor: colors.line }]} />
-          {row({ label: 'Collection', a11y: 'Open collection', testID: 'combine-more-book', onPress: onBook, icon: ic('M4 5c3-1 6-1 8 1v14c-2-2-5-2-8-1zM20 5c-3-1-6-1-8 1v14c2-2 5-2 8-1z') })}
-          {row({
+          <Spot on={spotBook} colors={colors} radius={6}>
+            {row({ label: 'Collection', a11y: 'Open collection', testID: 'combine-more-book', onPress: onBook, icon: ic('M4 5c3-1 6-1 8 1v14c-2-2-5-2-8-1zM20 5c-3-1-6-1-8 1v14c2-2 5-2 8-1z') })}
+          </Spot>
+          {inTutorial ? null : row({
             label: 'End run',
             a11y: 'End run and bank score',
             testID: 'combine-end',
@@ -313,7 +341,7 @@ export function MoreSheet({
               </Svg>
             ),
           })}
-          {onTutorial ? row({ label: 'Replay tutorial', onPress: onTutorial, icon: ic('M8 5v14l11-7z') }) : null}
+          {onTutorial && !inTutorial ? row({ label: 'Replay tutorial', onPress: onTutorial, icon: ic('M8 5v14l11-7z') }) : null}
           {row({ label: 'Send feedback', onPress: onFeedback, icon: ic('M4 5h16v11H8l-4 4z') })}
           <CbButton label="Close" onPress={close} colors={colors} style={{ marginTop: 6 }} />
         </>
@@ -402,6 +430,7 @@ export function HistorySheet({
   items,
   colors,
   onItem,
+  only = null,
 }: {
   open: boolean;
   onClose: () => void;
@@ -409,6 +438,8 @@ export function HistorySheet({
   items: ReadonlyMap<string, CatalogItem>;
   colors: Palette;
   onItem: (id: string) => void;
+  /** The tutorial's step: only these items can be tapped; the rest are locked. */
+  only?: string[] | null;
 }) {
   const [sort, setSort] = useState<'az' | 'newest'>('az');
   const made = new Set(view.found);
@@ -455,10 +486,11 @@ export function HistorySheet({
             <Pressable
               key={it.id}
               onPress={() => onItem(it.id)}
-              style={styles.gridItem}
+              disabled={only != null && !only.includes(it.id)}
+              style={[styles.gridItem, only != null && !only.includes(it.id) && { opacity: 0.35 }]}
               accessibilityRole="button"
               accessibilityLabel={`${cap(it.name)}${wasMade ? `, made this run${n > 1 ? ` ×${n}` : ''}` : ''}. Show details`}>
-              <View>
+              <View style={only?.includes(it.id) ? { borderRadius: 6, boxShadow: `0 0 0 3px ${colors.accent}` } : undefined}>
                 <TileFace item={it} size={52} label={false} />
                 {wasMade && n > 1 ? (
                   <View style={styles.histCount}>

@@ -9,6 +9,7 @@
     "@made-of/contract": "file:../../packages/contract",
     "eslint-config-expo": "~58.0.4",
     "expo": "~58.1.2",
+    "expo-audio": "~58.0.12",
     "expo-constants": "~58.0.16",
     "expo-device": "~58.0.5",
     "expo-font": "~58.0.12",

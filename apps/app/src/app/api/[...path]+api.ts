@@ -5,6 +5,8 @@
  * Replaced by the real API origin once apps/server exists (Phase 2).
  */
 const MOVE_ROUTE = /^\/api\/combine\/runs\/[0-9a-f-]{36}\/(move|item|book)$/i;
+/** The guided tutorial's replay (T-0557), dev-gated the same way. */
+const TUTORIAL_ROUTE = /^\/api\/combine\/tutorial$/;
 const ORIGIN = (process.env.API_ORIGIN ?? 'http://localhost:3000').replace(/\/$/, '');
 
 async function forward(req: Request): Promise<Response> {
@@ -28,7 +30,7 @@ async function forward(req: Request): Promise<Response> {
   // proxy holds the key (DEV_LOGIN_KEY in Metro's env), so it never reaches
   // the bundle, and adds it for those routes only (T-0547; item and book,
   // the detail card and collection, T-0557).
-  if (MOVE_ROUTE.test(src.pathname)) {
+  if (MOVE_ROUTE.test(src.pathname) || TUTORIAL_ROUTE.test(src.pathname)) {
     const key = process.env.DEV_LOGIN_KEY;
     if (key) headers.set('x-dev-key', key);
     headers.set('x-move-bundle-cache', '1');

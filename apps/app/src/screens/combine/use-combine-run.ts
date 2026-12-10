@@ -20,9 +20,13 @@ import {
   type RunEvent,
   type RunMode,
   type TileSource,
+  type TutorialEntry,
+  type TutorialSignal,
+  type TutorialStep,
 } from './api';
 import { applyDiff, dailyShare, dailySummary, endlessShareText, type DailyShareSummary } from './core';
 import { bestKey, cap, dailyKeyFor, missionLabel, missionReward } from './format';
+import { sfx } from './sound';
 import { NO_TOASTS, type Toasts } from './toasts';
 
 /**
@@ -92,7 +96,22 @@ interface Optimistic {
 const EMPTY_FX: Fx = { key: 0, cells: {}, ghosts: {}, floats: {} };
 const STEP_MS = 260;
 
-export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode: RunMode; theme: string; reduceMotion: boolean }) {
+export function useCombineRun({
+  mode,
+  theme: themeParam,
+  reduceMotion,
+  tutorial = false,
+  onTutorialEnd,
+}: {
+  mode: RunMode;
+  theme: string;
+  reduceMotion: boolean;
+  /** The guided tutorial (T-0557): the web's lessons, replayed on the
+   *  server (POST /api/combine/tutorial) instead of a stored run. */
+  tutorial?: boolean;
+  /** Left the tutorial: `finished` after the last lesson, else exited. */
+  onTutorialEnd?: (finished: boolean) => void;
+}) {
   const [day] = useState(dailyKeyFor);
   /** The run's theme: the param for endless, the server's host theme for the daily. */
   const [theme, setTheme] = useState(themeParam);
@@ -119,6 +138,22 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
   const [finishing, setFinishing] = useState(false);
   const [handle, setHandle] = useState<string | null>(null);
   const [themeName, setThemeName] = useState(cap(themeParam));
+
+  /* The tutorial: the lesson, what the player has done in it (every entry
+     the rails accepted), and where each step began, for Back. */
+  const [tut, setTutState] = useState<TutorialStep | null>(null);
+  const [tutNudge, setTutNudge] = useState(0);
+  const [tutDone, setTutDone] = useState<ReadonlySet<number>>(new Set());
+  const tutRef = useRef<TutorialStep | null>(null);
+  const tutLesson = useRef(0);
+  const tutLog = useRef<TutorialEntry[]>([]);
+  const tutStarts = useRef<Map<number, number>>(new Map());
+  const setTut = (t: TutorialStep) => {
+    if (t.lesson !== tutRef.current?.lesson) tutStarts.current = new Map();
+    if (!tutStarts.current.has(t.step)) tutStarts.current.set(t.step, tutLog.current.length);
+    tutRef.current = t;
+    setTutState(t);
+  };
 
   const runId = useRef<string | null>(null);
   const seq = useRef(0);
@@ -228,6 +263,10 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
     setFinishing(false);
     setPendingCell(null);
     try {
+      if (tutorial) {
+        await loadLesson(tutLesson.current, tutLog.current);
+        return;
+      }
       const session = combineRunApi.session();
       signedIn.current = session.then((x) => x.signedIn);
       void session.then((x) => alive.current && setHandle(x.handle));
@@ -271,6 +310,78 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
     }
   };
 
+  /** Lesson `i` replayed to `log`: the whole board, adopted. */
+  const loadLesson = async (i: number, log: TutorialEntry[]) => {
+    const r = await combineRunApi.tutorial(i, log);
+    if (!alive.current) return;
+    runId.current = 'tutorial';
+    tutLesson.current = i;
+    tutLog.current = log.slice(0, r.seq);
+    queued.current = null;
+    setSelected(null);
+    setHelperMode(null);
+    setMoveFrom(null);
+    setToasts(NO_TOASTS);
+    setHint(null);
+    adopt({ seq: r.seq, state: r.state, affordances: r.affordances, items: r.items, startedAt: null });
+    setTut(r.tutorial);
+    setPhase('ready');
+  };
+
+  /** One non-move tutorial entry (a UI signal or an info step's button). */
+  const tutorialEntry = async (entry: TutorialEntry) => {
+    const lesson = tutLesson.current;
+    try {
+      const r = await combineRunApi.tutorial(lesson, [...tutLog.current, entry]);
+      if (!alive.current || lesson !== tutLesson.current || r.rejected) return r;
+      tutLog.current = [...tutLog.current, entry];
+      if (!r.complete) setTut(r.tutorial);
+      return r;
+    } catch {
+      if (alive.current) say('Couldn’t reach the server. Try again.');
+      return null;
+    }
+  };
+
+  /** The board reports a UI event; only the one the step waits for counts. */
+  const tutSignal = (signal: TutorialSignal, item?: string | null) => {
+    const t = tutRef.current;
+    if (!tutorial || !t || t.signal !== signal || (t.item && t.item !== item)) return;
+    void tutorialEntry({ signal, item: item ?? null });
+  };
+
+  /** The info step's button: the next step, the next lesson, or the end. */
+  const tutNext = async () => {
+    const t = tutRef.current;
+    if (!t?.next) return;
+    setToasts(NO_TOASTS);
+    const r = await tutorialEntry({ next: true });
+    if (!r?.complete) return;
+    setTutDone((d) => new Set(d).add(t.lesson));
+    if (t.lesson + 1 < t.lessons.length) {
+      tutLog.current = [];
+      await loadLesson(t.lesson + 1, []).catch(() => say('Couldn’t reach the server. Try again.'));
+    } else onTutorialEnd?.(true);
+  };
+
+  /** Back to an earlier step of this lesson: the board as that step began
+   *  (or further back, where the web's backTarget says). */
+  const tutBack = (wanted: number) => {
+    const t = tutRef.current;
+    if (!t || wanted >= t.step || inFlight.current) return;
+    const target = t.back[Math.max(0, wanted)] ?? 0;
+    const at = tutStarts.current.get(target) ?? 0;
+    void loadLesson(t.lesson, tutLog.current.slice(0, at)).catch(() => say('Couldn’t reach the server. Try again.'));
+  };
+
+  /** Lesson `i` from the top (also the current one, to replay it). */
+  const tutJump = (i: number) => {
+    if (inFlight.current) return;
+    tutStarts.current = new Map();
+    tutRef.current = null;
+    void loadLesson(i, []).catch(() => say('Couldn’t reach the server. Try again.'));
+  };
+
   /** Re-read the run's view from the server. `quiet` skips the notice on a
    *  network failure (the foreground resync). Never starts a new run itself:
    *  only a 409 that says the run is gone does, through `onConflict`. */
@@ -278,6 +389,10 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
     const id = runId.current;
     if (!id || phaseRef.current !== 'ready' || finishingRef.current || banked.current) return;
     if (inFlight.current) return;
+    if (tutorial) {
+      await loadLesson(tutLesson.current, tutLog.current).catch(() => quiet || say('Couldn’t reach the server. Pull down to try again.'));
+      return;
+    }
     clog('resync', id, 'seq', seq.current);
     try {
       const r = await combineRunApi.view(id);
@@ -364,6 +479,7 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
   /* ---------- moves ---------- */
 
   const moveWithRetry = async (action: Action): Promise<MoveResponse> => {
+    if (tutorial) return tutorialMove(action);
     const next = seq.current + 1;
     for (let attempt = 0; ; attempt++) {
       try {
@@ -379,6 +495,22 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
         throw e;
       }
     }
+  };
+
+  /** A tutorial move: the step's rails decide on the server. Off the rails
+   *  it's a noop and the coach card shakes (the web's nudge). */
+  const tutorialMove = async (action: Action): Promise<MoveResponse> => {
+    const lesson = tutLesson.current;
+    const r = await combineRunApi.tutorial(lesson, [...tutLog.current, { action }]);
+    if (lesson !== tutLesson.current) return { ...r, noop: true, events: [] };
+    if (r.rejected) {
+      setTutNudge((n) => n + 1);
+      setSelected(null);
+      return { ...r, noop: true, events: [] };
+    }
+    tutLog.current = [...tutLog.current, { action }];
+    setTut(r.tutorial);
+    return r;
   };
 
   /** Send now, or queue one drop behind the move in flight. False when the
@@ -415,6 +547,7 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
         const nope = r.events.find((e) => e.type === 'nope');
         if (nope && nope.type === 'nope') {
           haptic('mistake');
+          sfx('nope');
           frame({ [nope.at]: 'nope' }, {}, {});
           say('Nothing comes of that.');
         }
@@ -491,6 +624,7 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
     let chain = 0;
     const lastAt = new Map<string, number>();
     const placed = events.find((e) => e.type === 'placed');
+    if (placed) sfx('place');
     if (placed && placed.type === 'placed' && !events.some((e) => e.type === 'combine')) {
       frame({ [placed.at]: 'placed' }, {}, {});
       if (!opt) haptic('drop');
@@ -511,7 +645,10 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
           later(t, () => {
             frame(cells, ghosts, floats);
             haptic(n === 0 && e.mult <= 1 ? 'made' : 'chain', n + 1);
+            sfx('fuse', e.mult);
           });
+          // A "close call" (one more and it would have crumbled) rings like a find.
+          if ((e as { close?: unknown }).close) later(t + step, () => sfx('discover'));
           lastAt.set(e.out, e.at);
           said.push(`Made ${name(e.out)}, +${e.pts}${e.mult > 1 ? `, chain ×${e.mult}` : ''}`);
           chain += 1;
@@ -526,10 +663,13 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
           });
           said.push(`New discovery: ${name(e.out)}`);
           const info = discoveries?.[e.out];
+          // The web's grammar: a first-ever find "unlocks", a run find "discovers".
+          later(Math.max(0, t - step / 2) + 250, () => sfx(info?.firstLifetime ? 'unlock' : 'discover'));
           if (info) nextToasts.discovery = { out: e.out, recipe: e.recipe ?? [], firstLifetime: info.firstLifetime, fact: info.fact, recipeId: e.recipeId };
           break;
         }
         case 'shipped':
+          later(t, () => sfx('ship'));
           said.push(`${name(e.out)} shipped, +${e.bonus}`);
           break;
         case 'crumble': {
@@ -543,16 +683,23 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
           later(t, () => {
             frame(cells, ghosts, {});
             haptic('crumble');
+            sfx('crumble');
           });
           said.push(e.cells.length === 1 ? 'A tile crumbled' : `${e.cells.length} tiles crumbled`);
           break;
         }
         case 'hold-crumble':
-          later(t, () => haptic('crumble'));
+          later(t, () => {
+            haptic('crumble');
+            sfx('crumble');
+          });
           said.push('A held tile crumbled');
           break;
         case 'mission-done':
-          later(t, () => haptic('mission'));
+          later(t, () => {
+            haptic('mission');
+            sfx('discover');
+          });
           said.push(`Mission done: ${missionLabel(e.mission, itemsRef.current)}`);
           nextToasts.notice = {
             kicker: 'Mission done',
@@ -561,7 +708,10 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
           };
           break;
         case 'mission-failed':
-          later(t, () => haptic('lifeLost'));
+          later(t, () => {
+            haptic('lifeLost');
+            sfx('crumble');
+          });
           said.push(`Mission missed: a life lost, ${e.lives} left`);
           nextToasts.notice = {
             kicker: 'Mission missed',
@@ -574,13 +724,17 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
           break;
         case 'chapter-up':
           later(t + step, () => haptic('levelUp'));
+          later(t, () => sfx('age'));
           said.push(next.missions ? `Level ${e.chapter + 1}` : `Chapter ${e.chapter + 1}`);
-          if (next.mode === 'endless' && !next.daily) {
+          if ((next.mode === 'endless' || next.mode === 'tutorial') && !next.daily) {
             nextToasts.chapter = { chapter: e.chapter, levels: next.missions != null, grants: e.grants ?? {} };
           }
           break;
         case 'core-complete':
-          later(t, () => haptic('mission'));
+          later(t, () => {
+            haptic('mission');
+            sfx('age');
+          });
           said.push(`Core list found in ${e.turns} turns. Keep going for the bonus, or finish.`);
           nextToasts.notice = {
             title: `Daily complete in ${e.turns} turns`,
@@ -592,6 +746,7 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
           nextToasts.notice ??= { title: `Bonus: ${name(e.out)} ★`, body: 'Found a bonus item.' };
           break;
         case 'over':
+          later(t, () => sfx('over'));
           said.push('Game over');
           break;
       }
@@ -603,7 +758,7 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
       setToasts(nextToasts);
       const d = nextToasts.discovery;
       const n = nextToasts.notice;
-      if (d) later(4600, () => setToasts((x) => (x.discovery === d ? { ...x, discovery: null } : x)));
+      if (d && !tutorial) later(4600, () => setToasts((x) => (x.discovery === d ? { ...x, discovery: null } : x)));
       if (n) later(5200, () => setToasts((x) => (x.notice === n ? { ...x, notice: null } : x)));
     }
     if (said.length) say(said.join('. ') + '.');
@@ -723,7 +878,14 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
     if (!rid) return;
     haptic('pickup');
     setDetail({ id, data: null, error: false });
-    combineRunApi.item(rid, id).then(
+    if (tutorial) tutSignal('card-open', id);
+    (tutorial
+      ? combineRunApi.tutorial(tutLesson.current, tutLog.current, { item: id }).then((r) => {
+          if (!r.detail) throw new Error('no detail');
+          return { ...r.detail, items: { ...r.items, ...r.detail.items } };
+        })
+      : combineRunApi.item(rid, id)
+    ).then(
       (d) => {
         if (!alive.current) return;
         mergeItems(d.items);
@@ -737,7 +899,14 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
     const rid = runId.current;
     if (!rid) return;
     setBook({ data: null, error: false });
-    combineRunApi.book(rid).then(
+    if (tutorial) tutSignal('book-open');
+    (tutorial
+      ? combineRunApi.tutorial(tutLesson.current, tutLog.current, { book: true }).then((r) => {
+          if (!r.book) throw new Error('no book');
+          return r.book;
+        })
+      : combineRunApi.book(rid)
+    ).then(
       (b) => {
         if (!alive.current) return;
         mergeItems(b.items);
@@ -857,7 +1026,7 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
   const nowScore = view && !view.over ? (view.mode === 'daily' ? view.coreTurns ?? view.moves : view.score) : null;
   useEffect(() => {
     const id = runId.current;
-    if (!id) return;
+    if (!id || tutorial) return;
     if (nowScore == null || phase !== 'ready') return;
     setNowPlaying({
       game: 'combine',
@@ -867,7 +1036,7 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
       href: { pathname: '/combine', params: mode === 'daily' ? { mode } : { mode, theme } },
       ...(mode === 'daily' ? { expiresAt: nextLocalMidnight() } : {}),
     });
-  }, [nowScore, phase, mode, theme, themeName]);
+  }, [nowScore, phase, mode, theme, themeName, tutorial]);
   useEffect(() => {
     if (result && runId.current) clearNowPlaying('combine', runId.current);
   }, [result]);
@@ -898,6 +1067,18 @@ export function useCombineRun({ mode, theme: themeParam, reduceMotion }: { mode:
   };
 
   return {
+    tutorial: tutorial
+      ? {
+          step: tut,
+          nudge: tutNudge,
+          done: tutDone,
+          signal: tutSignal,
+          next: () => void tutNext(),
+          back: tutBack,
+          jump: tutJump,
+          exit: () => onTutorialEnd?.(false),
+        }
+      : null,
     day,
     theme,
     best,

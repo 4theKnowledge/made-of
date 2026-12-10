@@ -716,7 +716,12 @@ describe("POST /api/combine/runs/[id]/move (dev only)", () => {
   });
   it("POST: each discovery says whether it's a first-ever find and carries the fact (T-0557)", async () => {
     const c = await user("runs-move-discoveries");
-    const run = await start(c, { mode: "endless", theme: "everything" });
+    // A pinned board, so the placement budget below always reaches a find.
+    const run = expectContract(
+      "POST /api/combine/runs/start",
+      await c.post(START, { mode: "endless", theme: "everything" }, { ...dev(), "x-dev-seed": "424242" }),
+    ) as FullStart;
+    runIds.add(run.runId);
     let view = expectContract("GET /api/combine/runs/[id]/move", await c.get(at(run.runId, "move"), undefined, dev()));
     let state = view.state as unknown as { board: (string | null)[]; tray: (string | null)[]; over: boolean };
     let seq = view.seq;
@@ -837,5 +842,77 @@ describe("thin view: ?view=thin on start and finish, item and book (T-0557)", ()
     expect(book.kinds.reduce((n, k) => n + k.found.length, 0)).toBe(book.got);
     expect(Object.keys(book.items).length).toBe(book.total);
     noSecrets(res);
+  });
+});
+
+describe("POST /api/combine/tutorial (T-0557)", () => {
+  const TUT = "/api/combine/tutorial";
+  const dev = () => ({ "x-dev-key": process.env.DEV_LOGIN_KEY ?? "" });
+  type Tut = z.infer<(typeof combineRunRoutes)["POST /api/combine/tutorial"]["response"]>;
+  const noSecrets = (res: Res) => {
+    for (const k of ['"rng"', '"initialSeed"', '"lastSnapshot"', '"seed"', '"lifetimeKnown"']) expect(res.text, k).not.toContain(k);
+  };
+  const step = async (c: Client, body: Record<string, unknown>) =>
+    expectContract("POST /api/combine/tutorial", await c.post(TUT, body, dev())) as Tut;
+
+  it("dev only", async () => {
+    expectError(await guest().post(TUT, { lesson: 0, log: [] }), 404);
+  });
+
+  it("replays a lesson on the rails: refuses what the step doesn't teach, finds are firsts", async () => {
+    const c = guest();
+    const first = await step(c, { lesson: 0, log: [] });
+    expect(first.state.mode).toBe("tutorial");
+    expect(first.tutorial).toMatchObject({ lesson: 0, step: 0, demo: true });
+    expect(first.tutorial.lessons.length).toBeGreaterThan(5);
+    const egg = first.tutorial.hl.tray[0];
+    const other = [0, 1, 2].find((s) => s !== egg)!;
+    // Off the rails: the other tray tile.
+    const off = await step(c, { lesson: 0, log: [{ action: { type: "place", slot: other, cell: 14 } }] });
+    expect(off).toMatchObject({ rejected: true, seq: 0, events: [] });
+    expect(off.tutorial.step).toBe(0);
+    const log: unknown[] = [{ action: { type: "place", slot: egg, cell: 14 } }];
+    const placed = await step(c, { lesson: 0, log });
+    expect(placed).toMatchObject({ rejected: false, seq: 1 });
+    expect(placed.tutorial.step).toBe(1);
+    log.push({ action: { type: "place", slot: placed.tutorial.hl.tray[0], cell: placed.tutorial.hl.board[0] } });
+    const made = await step(c, { lesson: 0, log });
+    expect(made.tutorial).toMatchObject({ step: 2, signal: "discovery-closed", spot: "discovery" });
+    const disc = Object.values(made.discoveries ?? {});
+    expect(disc.length).toBe(1);
+    expect(disc[0].firstLifetime).toBe(true);
+    // An earlier refused entry can't be in a log.
+    expectError(await c.post(TUT, { lesson: 0, log: [{ action: { type: "place", slot: other, cell: 14 } }, ...log] }, dev()), 400);
+    // Detail card and collection, on the tutorial's own bundle.
+    const out = Object.keys(made.discoveries ?? {})[0];
+    const extra = await step(c, { lesson: 0, log, item: out, book: true });
+    expect(extra.detail?.item.id).toBe(out);
+    expect(extra.detail?.known).toBe(true);
+    expect(extra.book?.got).toBeGreaterThan(0);
+    noSecrets(await c.post(TUT, { lesson: 0, log }, dev()));
+  });
+
+  it("info steps take next; the last one completes the lesson", async () => {
+    const c = guest();
+    const r = await step(c, { lesson: 2, log: [] });
+    const flour = r.tutorial.hl.tray[0];
+    // Spotting: drop the flour by either egg (cells 14 and 27 on a 6-wide board).
+    const log: unknown[] = [{ action: { type: "place", slot: flour, cell: 15 } }];
+    const a = await step(c, { lesson: 2, log });
+    expect(a.tutorial.next).toBe("Next lesson");
+    log.push({ next: true });
+    const b = await step(c, { lesson: 2, log });
+    expect(b.complete).toBe(true);
+    expectError(await c.post(TUT, { lesson: 99, log: [] }, dev()), 400);
+  });
+});
+
+describe("GET /api/combine/tutorial-seen (T-0557)", () => {
+  it("guests 401; the flag follows POST", async () => {
+    expectError(await guest().get("/api/combine/tutorial-seen"), 401);
+    const c = await user("tutorial-seen-get");
+    expect(expectContract("GET /api/combine/tutorial-seen", await c.get("/api/combine/tutorial-seen")).seen).toBe(false);
+    expectContract("POST /api/combine/tutorial-seen", await c.post("/api/combine/tutorial-seen", {}));
+    expect(expectContract("GET /api/combine/tutorial-seen", await c.get("/api/combine/tutorial-seen")).seen).toBe(true);
   });
 });

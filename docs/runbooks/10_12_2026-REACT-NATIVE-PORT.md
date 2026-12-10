@@ -591,6 +591,8 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 | C26 | Combine thin view gains additive fields: `discoveries` on each move (`firstLifetime`, read before the move's write, scoped endless or daily; guests always true; plus the fact), `ready` (reachable recipes, the web's `reachableNow`), `promoteN`, and on `/book` the collectable catalog (names and pictograms only, never recipes, as the web shows) plus `discovered`. | Lets the app show the web's first-find card, recipes button, promote count and collection without the engine on the device. No reducer change. | T-0557 |
 | C27 | Combine's daily gate stays an in-place cover over the board, not a swipeable sheet; Sound and Haptics are native switches in More; no search in History or Collection (D17); hold and recipe chips are 36pt (web 30px) for touch. | A commitment gate shouldn't swipe away; native controls; touch targets. | T-0557 |
 | C28 | Combine: Issue and Report open the web's "What's off?" picker (the item or one of its recipes; thin detail rows carry `recipeId`); How to play is the web's carousel with every animated glyph (Reanimated, frozen under reduced motion), shown in a native bottom sheet; the collection shows mastery (`/book` adds `mastery` from the web's `computeMastery`); not-found pictograms draw as ink outlines so they read in dark mode. | Near-identical bar; the sheet is the only liberty. | T-0557 |
+| C29 | Combine's guided tutorial replays on the server, not from a recording on the device: stateless `POST /api/combine/tutorial` takes `{lesson, log}` and replays it from the lesson's preset board with the web's own `tutorial.ts` (lessons, rails, steps) and the reducer on the closed tutorial bundle. No identity, storage or collection writes; dev-gated with the other thin routes. `GET /api/combine/tutorial-seen` lets the nudge follow the account. All 11 lessons, the coach card, spotlight, demo hand, nudge and Replay tutorial match the web. | The web's lessons accept many moves, so a fixed recording would narrow them or ship every branch; replaying the web's code can't drift. Overrides my earlier "scripted" call. | T-0557 |
+| C30 | Combine sound in the app: the web's synth (Classic pack, piano palette) rendered offline to 16 short WAV samples (`apps/app/assets/sounds`, 1.6 MB), played with `expo-audio` on the web's event table (five place notes, fuse rising ×1–×4, discover, unlock, age, ship, nope, crumble, over). Players load lazily, nothing loads with Sound off, no background audio, mixes with the player's music, silent with the ringer off on iOS. | Same sounds as the web without live synthesis (C16). | T-0557 |
 | C6 | Combine on the phone drops the "Drag a tile onto the board…" tip. | Your call. | T-0557 |
 
 ### Fixes and bugs
@@ -614,10 +616,11 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 | 11 Dec 2026 | Web: `/account/combine`'s daily leaderboard card said "undefined found". | Reads `manifestFound` (`src/app/account/combine/DailyLeaderboardCard.tsx`). | T-0560 |
 | 11 Dec 2026 | Collections listed items that weren't live. | `status = 'live'` filter (`src/lib/stats/collections.ts`). | T-0560 |
 | 11 Dec 2026 | Combine: negative tile size on first layout (SVG warnings); toast cards nested buttons on web. | Clamp the measured size; toast cards restructured. | T-0557 |
+| 11 Dec 2026 | Flaky Combine contract test: a random board sometimes made no discovery within 80 placements. | Pinned `x-dev-seed`. | T-0557 |
 
 ### Waiting for you
 
-- Nothing needs a decision yet.
+- Nothing needs a decision yet. When the app ships, the dev-gated thin Combine routes (move, item, book, tutorial) are ungated together, after Phase 3's mobile auth and a per-move rate limit.
 
 ### Left for Phase 3 (needs new endpoints or real sign-in)
 

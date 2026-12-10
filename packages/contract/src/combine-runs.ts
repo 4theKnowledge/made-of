@@ -464,7 +464,73 @@ export const RunBook = {
   }),
 };
 
+/** DEV ONLY (T-0557): one replay of the guided tutorial for the thin
+ *  client, on the tutorial's fixed bundle. Stateless. */
+const TutorialEntry = z.union([
+  z.strictObject({ action: RunAction }),
+  z.strictObject({ signal: z.string().min(1), item: z.string().nullable().optional() }),
+  z.strictObject({ next: z.literal(true) }),
+]);
+export const CombineTutorial = {
+  body: z.strictObject({
+    lesson: z.number().int().nonnegative(),
+    log: z.array(TutorialEntry).max(80),
+    /** Add this item's detail card. */
+    item: z.string().min(1).optional(),
+    /** Add the collection book. */
+    book: z.boolean().optional(),
+  }),
+  response: z.strictObject({
+    /** Entries accepted: the client's next log length. */
+    seq: NonNegInt,
+    noop: z.boolean(),
+    /** The last entry was off the rails: nothing changed. */
+    rejected: z.boolean(),
+    /** The last entry finished the lesson. */
+    complete: z.boolean(),
+    events: z.array(RunEvent),
+    diff: z.strictObject({ set: z.record(z.string(), z.unknown()), unset: z.array(z.string()) }),
+    /** The whole client view (a lesson's mode is "tutorial"). */
+    state: ThinState.extend({ mode: z.literal("tutorial") }),
+    affordances: ThinAffordances,
+    items: z.record(z.string(), MoveItem),
+    hint: z.looseObject({}).optional(),
+    discoveries: z
+      .record(z.string(), z.strictObject({ firstLifetime: z.boolean(), fact: z.string().nullable() }))
+      .optional(),
+    tutorial: z.strictObject({
+      lesson: NonNegInt,
+      title: z.string().min(1),
+      lessons: z.array(z.string().min(1)),
+      step: NonNegInt,
+      steps: z.number().int().positive(),
+      tip: z.string().min(1),
+      spot: z.string().nullable(),
+      hl: z.strictObject({
+        board: z.array(NonNegInt),
+        tray: z.array(NonNegInt),
+        hold: z.array(NonNegInt),
+        history: z.array(z.string()),
+      }),
+      menu: z.string().nullable(),
+      next: z.string().nullable(),
+      signal: z.string().nullable(),
+      item: z.string().nullable(),
+      demo: z.boolean(),
+      back: z.array(NonNegInt),
+    }),
+    detail: RunItemDetail.response.optional(),
+    book: RunBook.response.optional(),
+  }),
+};
+
 export const combineRunRoutes = {
+  "POST /api/combine/tutorial": {
+    auth: "none",
+    ...CombineTutorial,
+    notes:
+      "DEV ONLY (T-0557): 404 unless the dev-hook gates pass (x-dev-key). Replays the guided tutorial's log for one lesson on the web tutorial's reducer, rails and steps, on its fixed bundle; no identity, nothing stored. 400 for a bad log or one the rails couldn't have produced (only the last entry may be refused: rejected: true).",
+  },
   "GET /api/combine/runs/[id]/move": {
     auth: "player",
     ...RunMoveView,

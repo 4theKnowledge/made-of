@@ -66,7 +66,7 @@ export interface CrumbleCounter {
 /** The run's client view: the state minus rng, seed and dealer internals. */
 export interface CombineView {
   theme: string;
-  mode: RunMode | 'fast';
+  mode: RunMode | 'fast' | 'tutorial';
   daily: string | null;
   n: number;
   board: (string | null)[];
@@ -216,6 +216,62 @@ export interface MoveResponse {
   hint?: HintResult;
   /** Per discovered item: first-ever in the run's scope, and its fact. */
   discoveries?: Record<string, { firstLifetime: boolean; fact: string | null }>;
+}
+
+/* ---------- the guided tutorial (POST /api/combine/tutorial) ---------- */
+
+export type TutorialSignal =
+  | 'helpers-open'
+  | 'move-mode'
+  | 'shore-mode'
+  | 'history-open'
+  | 'recipe-chip'
+  | 'more-open'
+  | 'discovery-closed'
+  | 'book-open'
+  | 'card-open';
+
+export type TutorialZone =
+  | 'tray'
+  | 'board'
+  | 'hold'
+  | 'shelf'
+  | 'score'
+  | 'helpers'
+  | 'recipes'
+  | 'pull'
+  | 'discovery'
+  | 'more'
+  | 'book'
+  | 'chapter';
+
+export type TutorialEntry = { action: Action } | { signal: TutorialSignal; item?: string | null } | { next: true };
+
+/** The coach card for the current step (the web's tutorial.ts step). */
+export interface TutorialStep {
+  lesson: number;
+  title: string;
+  lessons: string[];
+  step: number;
+  steps: number;
+  tip: string;
+  spot: TutorialZone | null;
+  hl: { board: number[]; tray: number[]; hold: number[]; history: string[] };
+  menu: string | null;
+  next: string | null;
+  signal: TutorialSignal | null;
+  item: string | null;
+  demo: boolean;
+  back: number[];
+}
+
+export interface TutorialResponse extends MoveResponse {
+  rejected: boolean;
+  complete: boolean;
+  state: CombineView;
+  tutorial: TutorialStep;
+  detail?: ItemDetail;
+  book?: Book;
 }
 
 export interface FinishResponse {
@@ -384,6 +440,12 @@ export const combineRunApi = {
       'GET',
       `/api/combine/daily/leaderboard?day=${encodeURIComponent(day)}&theme=${encodeURIComponent(theme)}`,
     ).then((r) => r.rows),
+  /** One replay of a tutorial lesson: the board, the step, and whether the last entry was off the rails. */
+  tutorial: (lesson: number, log: TutorialEntry[], extra?: { item?: string; book?: boolean }) =>
+    call<TutorialResponse>('POST', '/api/combine/tutorial', { lesson, log, ...extra }),
+  /** Signed in: whether the account has seen (or waved off) the tutorial. Null signed out. */
+  tutorialSeen: () => call<{ seen: boolean }>('GET', '/api/combine/tutorial-seen').then((r) => r.seen, () => null),
+  markTutorialSeen: () => call<{ ok: true }>('POST', '/api/combine/tutorial-seen', {}).catch(() => null),
   /** Whether someone is signed in, and their public handle (null for none). */
   session: () =>
     call<{ user?: { id?: string; handle?: string | null } } | null>('GET', '/api/auth/get-session').then(

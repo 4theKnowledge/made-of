@@ -19,10 +19,13 @@ import { useFetch } from '@/lib/use-fetch';
 import { clog, combineRunApi, type RunMode, type TileSource } from './api';
 import { Board } from './board';
 import { CollectionSheet, ItemDetailSheet } from './detail';
-import type { DragShared } from './drag';
+import { cellCentre, cellSize, type DragShared } from './drag';
 import { ToastStack } from './toasts';
 import { HistoryRow, Progress, TipLine, TopBar } from './hud';
 import { HowToSheet } from './howto';
+import { Spot } from './spot';
+import { CoachCard, GestureHand, markTutorialSeen, TutorialNudge, useTutorialSeen } from './tutorial';
+import { TileFace } from './tile';
 import { HoldRow, Tray } from './rack';
 import {
   CbButton,
@@ -35,6 +38,7 @@ import {
   MoreSheet,
   PlayedPanel,
   ResultSheet,
+  SheetCoach,
 } from './sheets';
 import { useCombineRun, type CombineRun } from './use-combine-run';
 
@@ -53,6 +57,9 @@ export function CombineScreen() {
   const params = useLocalSearchParams<{ mode?: string; theme?: string }>();
   const mode: RunMode = params.mode === 'daily' ? 'daily' : 'endless';
   const theme = mode === 'daily' ? 'everything' : params.theme || 'everything';
+  const signedIn = !!useSession().user;
+  /** The guided tutorial replaces the board until it's finished or exited. */
+  const [tutorial, setTutorial] = useState(false);
   return (
     <>
       <Stack.Screen
@@ -63,7 +70,18 @@ export function CombineScreen() {
       />
       <GestureHandlerRootView style={{ flex: 1 }}>
         {/* A new mode or theme is a new game. */}
-        <Game key={`${mode}:${theme}`} mode={mode} theme={theme} />
+        <Game
+          key={`${mode}:${theme}:${tutorial ? 'tutorial' : 'run'}`}
+          mode={mode}
+          theme={theme}
+          tutorial={tutorial}
+          onTutorial={() => setTutorial(true)}
+          onTutorialEnd={() => {
+            // Finishing or exiting both count as seen, as on the web.
+            markTutorialSeen(signedIn);
+            setTutorial(false);
+          }}
+        />
       </GestureHandlerRootView>
     </>
   );
@@ -145,19 +163,51 @@ function PullFrame({ g, locked, children }: { g: CombineRun; locked: boolean; ch
   );
 }
 
-function Game({ mode, theme }: { mode: RunMode; theme: string }) {
+function Game({
+  mode,
+  theme,
+  tutorial,
+  onTutorial,
+  onTutorialEnd,
+}: {
+  mode: RunMode;
+  theme: string;
+  tutorial: boolean;
+  onTutorial: () => void;
+  onTutorialEnd: () => void;
+}) {
   const c = useTheme();
   const reduceMotion = useReducedMotion();
-  const g = useCombineRun({ mode, theme, reduceMotion });
+  const g = useCombineRun({ mode, theme, reduceMotion, tutorial, onTutorialEnd });
+  const tut = g.tutorial;
+  const step = tut?.step ?? null;
+  const spot = step?.spot ?? null;
   const themes = useFetch(() => combineRunApi.themes(), []);
   const hover = useSharedValue(-1);
   const boardRef = useAnimatedRef<Animated.View>();
   const holdRef = useAnimatedRef<Animated.View>();
   const [dragSource, setDragSource] = useState<{ source: TileSource; slot: number } | null>(null);
-  const [area, setArea] = useState({ w: 0, h: 0 });
+  const [area, setArea] = useState({ x: 0, y: 0, w: 0, h: 0 });
+  const [trayAt, setTrayAt] = useState({ x: 0, y: 0, w: 0 });
+  /** The step whose demo hand the player has waved off by touching a tile. */
+  const [handOff, setHandOff] = useState<string | null>(null);
   const sheets = useSheets();
   const [activeReady, setActiveReady] = useState<string | null>(null);
   const signedIn = !!useSession().user;
+  const [seen, dismissNudge] = useTutorialSeen(signedIn);
+  // A helper mode armed is a tutorial signal (Choose Move / Shore).
+  const armed = g.helperMode;
+  useEffect(() => {
+    if (armed === 'move') tut?.signal('move-mode');
+    if (armed === 'shore') tut?.signal('shore-mode');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [armed]);
+  // A new lesson starts with every sheet closed, as on the web.
+  const lessonKey = step ? step.lesson : null;
+  useEffect(() => {
+    if (lessonKey != null) sheets.closeAll();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [lessonKey]);
   /** The feedback sheet, seeded (a report) or blank (Send feedback). */
   const [feedback, setFeedback] = useState<FeedbackPrefill | 'blank' | null>(null);
   const openFeedback = (f: FeedbackPrefill | 'blank') => {
@@ -177,7 +227,10 @@ function Game({ mode, theme }: { mode: RunMode; theme: string }) {
   const drag: DragShared = { hover, boardRef, holdRef, n: v?.n ?? 6 };
   const active = dragSource ?? g.selected;
   const preview = active ? (g.aff.targets[`${active.source}:${active.slot}`] ?? null) : null;
-  const pickMode = (m: RunMode, t: string) => router.setParams({ mode: m, theme: t });
+  const pickMode = (m: RunMode, t: string) => {
+    if (tut) tut.exit();
+    router.setParams({ mode: m, theme: t });
+  };
   const openItem = (id: string) => {
     g.openItem(id);
     sheets.open('detail');
@@ -186,6 +239,9 @@ function Game({ mode, theme }: { mode: RunMode; theme: string }) {
     g.openBook();
     sheets.open('book');
   };
+  const coach = step && tut ? (
+    <CoachCard step={step} nudge={tut.nudge} done={tut.done} colors={c} onNext={tut.next} onBack={tut.back} onJump={tut.jump} onExit={tut.exit} />
+  ) : null;
 
   const banner = g.banner ? (
     <Pressable onPress={g.dismissBanner} accessibilityRole="button" accessibilityHint="Dismiss" style={[styles.banner, { borderColor: c.ink, backgroundColor: c.surface }]}>
@@ -228,11 +284,18 @@ function Game({ mode, theme }: { mode: RunMode; theme: string }) {
   const waitingStart = v.mode === 'daily' && !g.startedAt && !v.over;
   const ready = g.aff.ready ?? [];
   const lit = activeReady ? ready.find((r) => r.id === activeReady) ?? null : null;
-  const hintIds = lit
-    ? new Set([...lit.tray.map((i) => v.tray[i]), ...lit.hold.map((i) => v.hold[i])].filter((x): x is string => !!x))
-    : g.hint?.using
-      ? new Set([g.hint.using])
-      : null;
+  const hl = step?.hl ?? null;
+  const stepKey = step ? `${step.lesson}:${step.step}` : null;
+  const tutIds = hl && (hl.tray.length || hl.hold.length)
+    ? new Set([...hl.tray.map((i) => v.tray[i]), ...hl.hold.map((i) => v.hold[i])].filter((x): x is string => !!x))
+    : null;
+  const hintIds =
+    tutIds ??
+    (lit
+      ? new Set([...lit.tray.map((i) => v.tray[i]), ...lit.hold.map((i) => v.hold[i])].filter((x): x is string => !!x))
+      : g.hint?.using
+        ? new Set([g.hint.using])
+        : null);
   const rack = {
     view: v,
     items: g.items,
@@ -242,8 +305,12 @@ function Game({ mode, theme }: { mode: RunMode; theme: string }) {
     colors: c,
     reduceMotion,
     hintIds,
-    onSlotTap: g.tapSlot,
+    onSlotTap: (source: TileSource, slot: number) => {
+      if (stepKey) setHandOff(stepKey);
+      g.tapSlot(source, slot);
+    },
     onPickup: (source: TileSource, slot: number) => {
+      if (stepKey) setHandOff(stepKey);
       g.setSelected(null);
       g.setHelperMode(null);
       setDragSource({ source, slot });
@@ -260,7 +327,27 @@ function Game({ mode, theme }: { mode: RunMode; theme: string }) {
     onInfo: openItem,
   };
 
+  // The demo hand (the web's GestureHand): the outlined tray tile onto the
+  // first outlined cell, or the middle of the board when any cell will do.
+  const demoSlot = step?.demo && hl ? hl.tray[0] : undefined;
+  const demoItem = demoSlot != null ? g.items.get(v.tray[demoSlot] ?? '') : undefined;
+  const boardSize = Math.min(area.w, area.h);
+  const traySize = Math.max(0, Math.min(92, Math.floor((area.w + 2 * Spacing.three - 2 * 14) / 3)));
+  const hand =
+    demoSlot != null && demoItem && handOff !== stepKey && !active && boardSize >= 160 && trayAt.w > 0 ? (
+      <GestureHand
+        key={stepKey}
+        from={{ x: trayAt.x + trayAt.w / 2 + (demoSlot - 1) * (traySize + 14), y: trayAt.y + 4 + traySize / 2 }}
+        to={cellCentre(hl?.board[0] ?? 14, area.x + (area.w - boardSize) / 2, area.y + (area.h - boardSize) / 2, boardSize, v.n)}
+        tileSize={traySize}
+        targetSize={cellSize(boardSize, v.n)}
+        tile={<TileFace item={demoItem} size={traySize} label />}
+        colors={c}
+      />
+    ) : null;
+
   return (
+    <SheetCoach.Provider value={coach}>
     <View style={[styles.fill, { backgroundColor: c.bg }]}>
       {/* A tab scene: the tray sits above the tab bar and home indicator, and the
           board takes whatever height is left. Hit-testing measures the board and
@@ -270,19 +357,56 @@ function Game({ mode, theme }: { mode: RunMode; theme: string }) {
           {() => (
             <View style={[styles.column, styles.game]}>
               {banner}
-              <TopBar view={v} best={g.best} themeName={g.themeName} colors={c} onMode={() => sheets.open('mode')} onMore={() => sheets.open('more')} />
-              <TipLine
+              {!tut && seen === false && !waitingStart && (v.moves === 0 || v.over) ? (
+                <TutorialNudge
+                  colors={c}
+                  onTry={onTutorial}
+                  onDismiss={() => {
+                    markTutorialSeen(signedIn);
+                    dismissNudge();
+                  }}
+                />
+              ) : null}
+              <TopBar
                 view={v}
-                notice={g.notice}
-                selected={active != null}
-                preview={preview}
-                helperMode={g.helperMode}
-                moveFrom={g.moveFrom}
+                best={g.best}
+                themeName={g.themeName}
                 colors={c}
+                spot={spot}
+                onMode={() => (tut ? tut.exit() : sheets.open('mode'))}
+                onMore={() => {
+                  sheets.open('more');
+                  tut?.signal('more-open');
+                }}
               />
-              <Progress view={v} items={g.items} colors={c} onOpen={() => sheets.open('journey')} />
-              <HistoryRow view={v} items={g.items} pulling={g.helperMode === 'pull'} colors={c} onOpen={() => sheets.open('history')} />
-              <View style={styles.boardArea} onLayout={(e) => setArea({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+              {coach ?? (
+                <TipLine
+                  view={v}
+                  notice={g.notice}
+                  selected={active != null}
+                  preview={preview}
+                  helperMode={g.helperMode}
+                  moveFrom={g.moveFrom}
+                  colors={c}
+                />
+              )}
+              <Spot on={spot === 'chapter'} colors={c} radius={6}>
+                <Progress view={v} items={g.items} colors={c} onOpen={() => sheets.open('journey')} />
+              </Spot>
+              <Spot on={spot === 'shelf'} colors={c} radius={6}>
+                <HistoryRow
+                  view={v}
+                  items={g.items}
+                  pulling={g.helperMode === 'pull'}
+                  colors={c}
+                  onOpen={() => {
+                    sheets.open('history');
+                    tut?.signal('history-open');
+                  }}
+                />
+              </Spot>
+              <View style={styles.boardArea} onLayout={(e) => setArea({ x: e.nativeEvent.layout.x, y: e.nativeEvent.layout.y, w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+                {spot === 'board' ? <Spot on colors={c} radius={6} style={styles.cover}>{null}</Spot> : null}
                 {Math.min(area.w, area.h) >= 160 ? (
                   <Board
                     view={v}
@@ -293,7 +417,7 @@ function Game({ mode, theme }: { mode: RunMode; theme: string }) {
                     promote={g.aff.promote}
                     helperMode={g.helperMode}
                     moveFrom={g.moveFrom}
-                    hintCells={lit ? lit.board : (g.hint?.cells ?? null)}
+                    hintCells={hl?.board.length ? hl.board : lit ? lit.board : (g.hint?.cells ?? null)}
                     promoteN={g.aff.promoteN}
                     drag={drag}
                     boardRef={boardRef}
@@ -335,21 +459,33 @@ function Game({ mode, theme }: { mode: RunMode; theme: string }) {
                 <>
                   <HoldRow
                     {...rack}
+                    spot={spot}
                     holdRef={holdRef}
                     helpersLeft={helpersLeft}
                     modeActive={g.helperMode != null}
                     onHelpers={() => {
                       if (g.helperMode) g.setHelperMode(null);
-                      else sheets.open('helpers');
+                      else {
+                        sheets.open('helpers');
+                        tut?.signal('helpers-open');
+                      }
                     }}
                     onHoldTap={() => g.selected?.source === 'tray' && g.toHold(g.selected.slot)}
                     ready={ready}
                     activeReady={lit ? activeReady : null}
-                    onReady={setActiveReady}
+                    onReady={(id) => {
+                      setActiveReady(id);
+                      if (id) tut?.signal('recipe-chip');
+                    }}
                   />
-                  <Tray {...rack} width={area.w + 2 * Spacing.three} />
+                  <View onLayout={(e) => setTrayAt({ x: e.nativeEvent.layout.x, y: e.nativeEvent.layout.y, w: e.nativeEvent.layout.width })}>
+                    <Spot on={spot === 'tray'} colors={c} radius={8}>
+                      <Tray {...rack} width={area.w + 2 * Spacing.three} />
+                    </Spot>
+                  </View>
                 </>
               )}
+              {hand}
             </View>
           )}
         </PullFrame>
@@ -366,16 +502,27 @@ function Game({ mode, theme }: { mode: RunMode; theme: string }) {
         hint={g.hint}
         items={g.items}
         colors={c}
-        onDismiss={g.dismissToast}
+        onDismiss={(k) => {
+          g.dismissToast(k);
+          if (k === 'discovery') tut?.signal('discovery-closed');
+        }}
+        spotDiscovery={spot === 'discovery'}
         onDismissHint={g.dismissHint}
-        react={{
+        react={tut ? undefined : {
           signedIn,
           onReport: (payload) => openFeedback({ type: 'report', payload }),
           onSignIn: () => router.push('/account'),
         }}
       />
 
-      <HelpersSheet open={sheets.sheet === 'helpers'} onClose={() => sheets.close('helpers')} view={v} colors={c} onHelper={g.helper} />
+      <HelpersSheet
+        open={sheets.sheet === 'helpers'}
+        onClose={() => sheets.close('helpers')}
+        view={v}
+        colors={c}
+        onHelper={g.helper}
+        only={step?.menu ?? null}
+      />
       <ModeSheet
         open={sheets.sheet === 'mode'}
         onClose={() => sheets.close('mode')}
@@ -388,17 +535,22 @@ function Game({ mode, theme }: { mode: RunMode; theme: string }) {
         open={sheets.sheet === 'more'}
         onClose={() => sheets.close('more')}
         canEnd={!v.over && v.moves > 0}
+        inTutorial={tut != null}
+        spotBook={spot === 'book'}
         colors={c}
         onEnd={g.endRun}
         onBook={openBook}
         onHelp={() => sheets.open('howto')}
-        onTutorial={null}
+        onTutorial={() => {
+          sheets.closeAll();
+          onTutorial();
+        }}
         onFeedback={() => openFeedback('blank')}
       />
       <HowToSheet
         open={sheets.sheet === 'howto'}
         onClose={() => sheets.close('howto')}
-        mode={v.mode}
+        mode={v.mode === 'tutorial' ? 'endless' : v.mode}
         missions={v.missions != null}
         themeName={g.themeName}
         colors={c}
@@ -409,6 +561,7 @@ function Game({ mode, theme }: { mode: RunMode; theme: string }) {
         view={v}
         items={g.items}
         colors={c}
+        only={step && step.hl.history.length ? step.hl.history : null}
         onItem={(id) => {
           if (g.helperMode === 'pull') {
             sheets.close('history');
@@ -435,6 +588,7 @@ function Game({ mode, theme }: { mode: RunMode; theme: string }) {
         items={g.items}
         colors={c}
         canPull={!v.over}
+        spotPull={spot === 'pull'}
         signedIn={signedIn}
         onReport={(payload) => {
           g.closeItem();
@@ -480,6 +634,7 @@ function Game({ mode, theme }: { mode: RunMode; theme: string }) {
         }}
       />
     </View>
+    </SheetCoach.Provider>
   );
 }
 
