@@ -131,8 +131,17 @@ function playSample(set: FxSet, s: Sample, volume: number) {
   const p = v.players[i];
   safe(() => {
     p.volume = volume;
-    void p.seekTo(0).catch(() => {});
-    p.play();
+    // A player that has played to the end must be back at 0 before play(),
+    // or it plays from the end (silence): a repeat tap or a quick repeat in
+    // play would drop. Fresh players are already at 0.
+    if (p.currentTime > 0) {
+      void p
+        .seekTo(0)
+        .then(() => p.play())
+        .catch(() => p.play());
+    } else {
+      p.play();
+    }
   });
 }
 
