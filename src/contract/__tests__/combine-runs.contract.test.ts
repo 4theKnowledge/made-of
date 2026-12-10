@@ -13,7 +13,7 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
 import { getDb, schema } from "@/db/client";
 import { ENGINE_VERSION } from "@/combine/engine";
-import { CheckpointConflict, FinishConflict, combineRunRoutes, RunState } from "../combine-runs";
+import { CheckpointConflict, FinishConflict, combineRunRoutes, RunState } from "@made-of/contract/combine-runs";
 import { cleanup, expectContract, expectError, guest, user, type Client, type Res } from "./harness";
 
 type Routes = typeof combineRunRoutes;

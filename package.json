@@ -2,11 +2,14 @@
   "name": "made-of",
   "version": "0.1.0",
   "private": true,
+  "workspaces": [
+    "packages/*"
+  ],
   "scripts": {
     "dev": "next dev",
     "build": "next build",
     "start": "next start",
-    "lint": "next lint",
+    "lint": "next lint --dir src --dir packages",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "test:watch": "vitest",
@@ -22,6 +25,7 @@
     "predeploy": "node dist-scripts/migrate.js && node dist-scripts/seed-if-empty.js && node dist-scripts/backfill-handles.js && node dist-scripts/compute-daily-difficulty.js"
   },
   "dependencies": {
+    "@made-of/contract": "*",
     "@tanstack/react-virtual": "^3.14.25",
     "better-auth": "^1.7.14",
     "drizzle-orm": "^0.36.4",

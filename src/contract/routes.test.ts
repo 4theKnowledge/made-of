@@ -2,7 +2,7 @@ import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
 import { describe, expect, it } from "vitest";
 import { limiters } from "@/api/rate-limit";
-import { EXEMPT_PREFIXES, routes, type RouteMap } from "./routes";
+import { EXEMPT_PREFIXES, routes, type RouteMap } from "@made-of/contract/routes";
 
 /** Every `METHOD /api/...` the app serves, from the route files themselves. */
 function servedRoutes(): string[] {

@@ -12,3 +12,5 @@ docs
 .DS_Store
 README.md
 e2e
+# The Expo app has its own package and isn't part of the server image.
+apps/app

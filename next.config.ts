@@ -50,6 +50,8 @@ const securityHeaders = [
 ];
 
 const nextConfig: NextConfig = {
+  // Workspace packages ship TypeScript source (T-0538).
+  transpilePackages: ["@made-of/contract"],
   output: "standalone",
   reactStrictMode: true,
   poweredByHeader: false,

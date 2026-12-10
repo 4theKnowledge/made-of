@@ -2,7 +2,7 @@ import { and, eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
 import { getDb, schema } from "@/db/client";
-import { craftRoutes } from "../craft";
+import { craftRoutes } from "@made-of/contract/craft";
 import { cleanup, expectContract, expectError, expectRateLimit, guest, user, type Client, type ContractBody, type Res } from "./harness";
 
 /*

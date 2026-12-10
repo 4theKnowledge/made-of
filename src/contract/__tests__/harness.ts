@@ -17,7 +17,7 @@
 import { randomBytes } from "node:crypto";
 import { expect } from "vitest";
 import type { z } from "zod";
-import { routes } from "../routes";
+import { routes } from "@made-of/contract/routes";
 
 export const BASE_URL = (process.env.CONTRACT_BASE_URL ?? "http://localhost:3000").replace(/\/$/, "");
 const DEV_LOGIN_KEY = process.env.DEV_LOGIN_KEY ?? "";

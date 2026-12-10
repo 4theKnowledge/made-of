@@ -50,7 +50,7 @@ const floor = (lines: number, functions: number, branches: number) => ({
 
 export default defineConfig({
   test: {
-    include: ["src/**/*.test.ts"],
+    include: ["src/**/*.test.ts", "packages/*/src/**/*.test.ts"],
     // Contract tests need a running server: `npm run test:contract`.
     exclude: ["**/node_modules/**", "src/**/*.contract.test.ts"],
     environment: "node",

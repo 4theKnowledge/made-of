@@ -3,7 +3,7 @@ import { eq, inArray, like, sql } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
 import { getDb, schema } from "@/db/client";
-import { miscRoutes } from "../misc";
+import { miscRoutes } from "@made-of/contract/misc";
 import { cleanup, expectContract, expectError, expectRateLimit, guest, user, type Client, type Res } from "./harness";
 import { insertDraftItem, makeAdmin } from "./db";
 

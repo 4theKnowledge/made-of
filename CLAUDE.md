@@ -125,6 +125,7 @@ On Ubuntu 24.04+ or macOS, `sudo apt install just` / `brew install just` also wo
 - `just ci-full` — `ci` plus contract and e2e against the running compose stack (`just up`); the build runs in a throwaway container so it can't clobber the dev server's `.next`. GitHub runs the same suites in `.github/workflows/live.yml` (fresh Postgres, `next dev`, a random per-run `DEV_LOGIN_KEY`, no repo secrets; `scripts/ci/prepare-daily.ts` sets up today's Combine daily). The suites assume `INVITES_REQUIRED=1` until T-0536 is fixed
 - `just contract` — API contract tests (`src/contract/`) over HTTP against the running app, inside the app container
 - `just e2e` — Playwright end-to-end tests in `e2e/` against the running app (own package; see `e2e/README.md`)
+- `packages/*` — npm workspaces shared by the server and the apps (T-0538). `packages/contract` (`@made-of/contract`) holds the API's zod schemas; import from `@made-of/contract` or `@made-of/contract/<area>`. Packages ship TypeScript source (Next `transpilePackages`), never import `@/…` or server code, and are type-checked, linted and tested with the root
 - `apps/app` — the Expo app (iOS, Android, web; T-0523), its own npm package for now: `cd apps/app && npx expo start` with the Next app running. See `apps/app/README.md`
 - `just screens` — on-demand screen captures (9 views × 375/768/1280 × light/dark) into gitignored `e2e/screens/out/`, for composition checks against the native build; nothing committed or compared
 - `npm run db:generate` — regenerate Drizzle migrations from `src/db/schema.ts`

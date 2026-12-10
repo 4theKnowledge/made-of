@@ -5,7 +5,7 @@ import { and, eq, inArray, like, sql } from "drizzle-orm";
 import { afterAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
 import { getDb, schema } from "@/db/client";
-import { accountRoutes } from "../account";
+import { accountRoutes } from "@made-of/contract/account";
 import { cleanup, expectContract, expectError, expectRateLimit, guest, user, type Client, type Res } from "./harness";
 
 /** The Better Auth user id behind a signed-in client. */

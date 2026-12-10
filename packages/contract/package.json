@@ -1,0 +1,14 @@
+{
+  "name": "@made-of/contract",
+  "version": "0.0.0",
+  "private": true,
+  "description": "Zod schemas for the Made Of API, shared by the server and the clients.",
+  "type": "module",
+  "exports": {
+    ".": "./src/index.ts",
+    "./*": "./src/*.ts"
+  },
+  "dependencies": {
+    "zod": "^4.6.7"
+  }
+}

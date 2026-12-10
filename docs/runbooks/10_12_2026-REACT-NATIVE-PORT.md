@@ -1,6 +1,6 @@
 # Runbook: Made Of as one universal Expo app
 
-Status: in progress. Phase 1 build steps 1a–1e are [DONE]; the Phase 1 exit criteria (contract and e2e in CI, T-0522) are in progress, and the Expo app shell (T-0523) has started. Sections and steps are marked [DONE] as they're finished. Planning tasks T-0491 (first draft), T-0492 (universal app plus hardening), T-0493 (payments, push, pricing) and T-0494 (sign-in). Written 10 Dec 2026 from a read of the codebase at `fc745f3`, plus research on Expo and app hardening (sources at the end).
+Status: in progress. Phase 1 is [DONE]: steps 1a–1e, and its exit criteria (the `CI` and `Live app` workflows green on main, 10 Dec 2026, T-0522). Phase 2 has started (2a, T-0538). Ahead of the phase order, the Expo app already has a shell, Explore, item pages, a leaderboard and pictograms (T-0523 onward). Sections and steps are marked [DONE] as they're finished. Planning tasks T-0491 (first draft), T-0492 (universal app plus hardening), T-0493 (payments, push, pricing) and T-0494 (sign-in). Written 10 Dec 2026 from a read of the codebase at `fc745f3`, plus research on Expo and app hardening (sources at the end).
 
 This runbook moves the **whole** Made Of experience (games, Explore, item pages, share pages, account and eventually admin) onto one Expo (React Native) codebase. That one app runs on iOS, Android and the web, and works with touch, mouse, keyboard and screen readers. Next.js is retired at the end. Phase 1 makes the current app well enough tested that we can tell when the move breaks something; no app code is written until it's done.
 
@@ -59,7 +59,7 @@ So we can show that the rules are right, but not that the product works. Phase 1
 | D5 | Sign-in | **No sign-in to start playing** (your call, 10 Dec 2026). A silent anonymous account on first launch; upgrade with Sign in with Apple, Google or a passkey; email one-time code as the fallback and recovery path. Magic links retire. No other providers. Section 5a. |
 | D6 | Build and release service | Expo EAS: start on Free ($0), move to Starter ($19/mo plus usage) when we need more builds or update reach. Prices in section 12. **Confirm.** |
 | D7 | Backend shape | `apps/server`: Hono on Node, one long-running Railway service (it keeps the in-memory snapshot, scheduler and rate limits, as CLAUDE.md requires). The Expo web server is a second Railway service that calls it over the private network. |
-| D8 | Repository | npm workspaces: `apps/server`, `apps/app`, `apps/web` (the current Next app, during the move), `packages/core`, `packages/contract`, `packages/ui` (design tokens and primitives). |
+| D8 | Repository | npm workspaces: `apps/server`, `apps/app`, `packages/core`, `packages/contract`, `packages/ui` (design tokens and primitives). The current Next app stays at the repo root until it's retired (amended 10 Dec 2026, T-0538; no `apps/web`). |
 | D9 | Hardening spend | Free layers first: they cover what Made Of needs today (pricing in section 11). Talsec paid tiers (from €284/mo) or Jscrambler (quote only) only if abuse shows up. **Ask before adding.** |
 | D10 | Privacy | Attestation, runtime checks, push tokens, server-stored play data for anonymous players, and names and emails from Apple and Google are new data. Update the privacy page before shipping them (CLAUDE.md: ask before changing privacy behaviour). |
 | D11 | Daily reminders | **Push replaces email for the daily** (your call, 10 Dec 2026). Section 10a. |
@@ -71,7 +71,7 @@ So we can show that the rules are right, but not that the product works. Phase 1
 
 ---
 
-## 3. Phase 1: harden the tests first (before anything else)
+## 3. Phase 1: harden the tests first (before anything else) [DONE]
 
 Goal: a suite that pins down behaviour so every later phase is checked against it. **Write it so it runs against both the current Next app and the new Expo web app**: select on `data-testid`, which React Native's `testID` renders as on web. The same Playwright suite then proves web parity during the move. Each item is its own pm task.
 
@@ -128,12 +128,14 @@ Built (T-0501):
 
 ## 4. Phase 2: workspaces, shared core, server split
 
-1. Convert to npm workspaces. Move the current app to `apps/web` with no behaviour change; Phase 1 stays green. Update the Dockerfile, the Railway paths, `justfile`, drizzle config and docs.
+Sub-steps: **2a** workspaces and `packages/contract` (T-0538); **2b** `packages/core`; **2c** the `apps/server` skeleton, then route groups moving across with the contract suite as the gate; **2d** deploying the server as its own Railway service. The app's screens (Phase 4 and 5 UI) are built alongside, against today's API.
+
+1. Convert to npm workspaces. **The Next app stays at the repo root** (amends D8, T-0538): it's retired in Phase 7, and moving it to `apps/web` would rework the Dockerfile, Railway, compose, CI and docs and risk the live deploy for nothing lasting. The root `package.json` is the workspace root with `workspaces: ["packages/*"]`. `apps/app` stays its own npm package (its React and React Native versions never enter the server image or hoist against Next's) and uses the packages through `file:` dependencies and Metro `watchFolders`. Phase 1 stays green.
 2. `packages/core`: the pure modules both sides need (share-card, share, daily-window, filters, types, the client view and diff types for Combine moves, Link and Explore rules, taxonomy, the pictogram sanitiser, and the tutorial with its small local bundle). Combine's engine (engine, missions, deal, match, parts, levels, progression, rng, hint, serialise) stays server-side in `apps/server` (D14); the web keeps importing it until Phase 7. An ESLint `no-restricted-imports` rule bans `next/*`, `react-dom`, `@/db`, `node:*`, `window` and `document` there. Platform needs (storage, clock, fetch, audio, haptics) sit behind interfaces.
 3. `packages/contract`: zod schemas plus a typed `apiClient(baseUrl, auth)`.
 4. `apps/server` (Hono on Node):
    - Move the 101 route handlers, the snapshot, the scheduler and cron jobs, email, Better Auth, the middleware rules (origin lock, `CF-Connecting-IP`, stealth mode) and the OG image routes.
-   - `apps/web` proxies `/api/*` to it during the move.
+   - The Next app proxies `/api/*` to it during the move.
    - Move the predeploy scripts with it.
    - The Phase 1 contract and e2e suites must pass unchanged against the new server.
 
@@ -291,7 +293,7 @@ The rebuild is a chance to design for mobile properly rather than port the DOM b
 - **Move path by path, as each phase lands.** Run Expo web on a staging host and point the Phase 1 suite at it. Then use Cloudflare origin rules to send one path at a time to the Expo web service, with everything else still on Next: `/i/*` and `/explore/*` once Phase 4 is in, then `/link` and `/link/s` after Phase 5, then `/combine` and `/combine/s` after Phase 6. Roll back by flipping the rule. This phase finishes the move.
 - **The rest of admin** (the dense tables and forms: tree, bulk edit, themes, kinds and the like) moves last. Phone-friendly screens are already in from Phase 4b (D16); these work best on tablet and desktop but ship in the same app, admin-only. To get there sooner, wrap the existing admin React components as Expo DOM components (`"use dom"`) and rewrite them piece by piece later. Expo says DOM components are no silver bullet, but performance matters little for admin. Server Functions don't work inside DOM components, so admin calls the API.
 - **Remove Craft** (D13): `/craft`, `/api/craft/*`, `src/graph/craft.ts` and its contract entries go rather than move.
-- When no path routes to Next, delete `apps/web`.
+- When no path routes to Next, delete the Next app (the root `src/app`, `next.config.ts` and its dependencies).
 
 ## 10. Phases 8 to 10: push, payments, release
 
