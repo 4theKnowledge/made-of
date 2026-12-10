@@ -158,6 +158,22 @@ export function useNowPlayingInset(): number {
   return entry && !entry.minimised && !USES_TAB_ACCESSORY ? NOW_PLAYING_HEIGHT + GAP : 0;
 }
 
+/**
+ * iOS: tab pages scroll under the tab bar (and its now-playing accessory),
+ * so the page shows through around them instead of stopping at a solid
+ * strip. The page's SafeArea then skips its bottom edge
+ * (`SCROLL_UNDER_TAB_BAR`) and pads its scroll content by this instead: the
+ * measured tab bar height on a tab, else nothing (the SafeArea keeps its
+ * bottom edge off tabs). Android's bottom navigation is opaque, so content
+ * stops above it as before.
+ */
+export const SCROLL_UNDER_TAB_BAR = Platform.OS === 'ios';
+export function useUnderTabBarInset(): number {
+  const inTabs = use(InTabs);
+  const measured = useTabBarHeight();
+  return SCROLL_UNDER_TAB_BAR && inTabs ? (measured ?? 0) : 0;
+}
+
 /** Tab routes are the (tabs) group's; everything else is a stack screen. */
 function useOnTabs() {
   const segments = useSegments() as string[];

@@ -14,7 +14,7 @@ import {
 
 import { ItemTile } from '@/components/item-tile';
 import { LoadState } from '@/components/load-state';
-import { TabBarProbe, useNowPlayingInset } from '@/components/now-playing-bar';
+import { SCROLL_UNDER_TAB_BAR, TabBarProbe, useNowPlayingInset, useUnderTabBarInset } from '@/components/now-playing-bar';
 import { SafeArea } from '@/components/safe-area';
 import { SearchField } from '@/components/search-field';
 import { refreshBanner, SiteBanner } from '@/components/site-banner';
@@ -72,6 +72,8 @@ export function ExploreScreen() {
   const [railShown, setRailShown] = useState(false);
   const list = useRef<SectionList<DirectoryEntry, Section>>(null);
   const dock = useNowPlayingInset();
+  const under = useUnderTabBarInset();
+  const scrollUnder = SCROLL_UNDER_TAB_BAR && under > 0;
   // Play's search field links here with `focus` set (a fresh value per
   // tap), so landing in Explore puts the cursor in the same field.
   const { focus } = useLocalSearchParams<{ focus?: string }>();
@@ -145,7 +147,7 @@ export function ExploreScreen() {
 
   return (
     <View style={[styles.fill, { backgroundColor: c.bg }]}>
-      <SafeArea>
+      <SafeArea edges={scrollUnder ? ['top', 'left', 'right'] : undefined}>
         <View style={styles.fill}>
           <SectionList
             ref={list}
@@ -162,7 +164,8 @@ export function ExploreScreen() {
             keyboardShouldPersistTaps="handled"
             keyboardDismissMode="on-drag"
             contentInsetAdjustmentBehavior="never"
-            contentContainerStyle={{ paddingBottom: Spacing.six + dock }}
+            contentContainerStyle={{ paddingBottom: Spacing.six + dock + (scrollUnder ? under : 0) }}
+            scrollIndicatorInsets={scrollUnder ? { bottom: under } : undefined}
             onScroll={(e) => {
               const past = headH > 0 && e.nativeEvent.contentOffset.y > headH - 24;
               if (past !== railShown) setRailShown(past);
@@ -182,7 +185,7 @@ export function ExploreScreen() {
             }
           />
           {railShown && sections.length > 0 && (
-            <LetterRail available={new Set(sections.map((s) => s.key))} onPick={jumpTo} />
+            <LetterRail available={new Set(sections.map((s) => s.key))} onPick={jumpTo} bottom={scrollUnder ? under + dock : 0} />
           )}
         </View>
       </SafeArea>
@@ -235,7 +238,7 @@ function Row({ item, railed }: { item: DirectoryEntry; railed: boolean }) {
  * items are dimmed and skipped. Screen readers get one adjustable control
  * (swipe up or down for the next or previous letter).
  */
-function LetterRail({ available, onPick }: { available: Set<string>; onPick: (l: string) => void }) {
+function LetterRail({ available, onPick, bottom }: { available: Set<string>; onPick: (l: string) => void; bottom: number }) {
   const c = useTheme();
   const [height, setHeight] = useState(0);
   const [current, setCurrent] = useState<string | null>(null);
@@ -263,7 +266,7 @@ function LetterRail({ available, onPick }: { available: Set<string>; onPick: (l:
   };
 
   return (
-    <View pointerEvents="box-none" style={styles.railWrap}>
+    <View pointerEvents="box-none" style={[styles.railWrap, { bottom }]}>
       <View
         style={styles.rail}
         onLayout={(e) => setHeight(e.nativeEvent.layout.height)}

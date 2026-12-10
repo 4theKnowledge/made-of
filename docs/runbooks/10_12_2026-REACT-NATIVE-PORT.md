@@ -652,6 +652,7 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 | 11 Dec 2026 | Combine: hold and recipe chips overflowed onto the Recipes and Helpers buttons; Helpers sheet text overflowed with no icons; Wipe wasn't disabled without helpers. | Hold box clips and scrolls its chips, buttons keep their width at full row height; Helpers rows follow the web's menu rows with its icons and copy; Wipe disabled without a helper. | T-0557 |
 | 11 Dec 2026 | Combine's header mode menu lacked Fast, the tutorial, theme choice and restart. | Mode section (Endless, Fast, Daily), Theme submenu (fixed on the daily, as on the web), tutorial item; Restart and Share in ⋮ More with the web's confirm as a native alert. Fast mode is new in the app. | T-0557 |
 | 11 Dec 2026 | Combine's guided tutorial in the app has many issues (reported from the phone). | In progress: lesson-by-lesson side by side with the web, every issue listed and fixed. | T-0557 |
+| 11 Dec 2026 | App (iOS): tab pages stopped scrolling above the tab bar and now-playing bar, leaving a solid strip around them. | Tab pages scroll under both; content and scroll indicators are inset by the measured tab bar height; the tab bar uses the system's translucent background on iOS (Android unchanged). | T-0570 |
 
 ### Waiting for you
 

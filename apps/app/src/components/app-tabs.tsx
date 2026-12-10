@@ -1,6 +1,6 @@
 import { NativeTabs } from 'expo-router/native-tabs';
 
-import { NowPlayingAccessory, USES_TAB_ACCESSORY, useBottomEntry } from '@/components/now-playing-bar';
+import { NowPlayingAccessory, SCROLL_UNDER_TAB_BAR, USES_TAB_ACCESSORY, useBottomEntry } from '@/components/now-playing-bar';
 import type { NowPlaying } from '@/lib/now-playing';
 
 import { useTheme } from '@/hooks/use-theme';
@@ -16,7 +16,11 @@ export default function AppTabs() {
   const playing = useBottomEntry();
   const accessory = USES_TAB_ACCESSORY && playing && !playing.minimised ? playing : null;
   return (
-    <NativeTabs backgroundColor={c.surface} indicatorColor={c.soft} labelStyle={{ selected: { color: c.ink } }}>
+    <NativeTabs
+      // iOS: the system's translucent bar (glass on iOS 26), so pages show
+      // through around it; Android keeps the solid surface.
+      backgroundColor={SCROLL_UNDER_TAB_BAR ? undefined : c.surface}
+      indicatorColor={c.soft} labelStyle={{ selected: { color: c.ink } }}>
       {accessory ? (
         <NativeTabs.BottomAccessory>
           <Accessory entry={accessory} />

@@ -2,7 +2,7 @@ import type { ReactNode } from 'react';
 import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
 import { SafeArea } from '@/components/safe-area';
-import { TabBarProbe, useNowPlayingInset } from '@/components/now-playing-bar';
+import { SCROLL_UNDER_TAB_BAR, TabBarProbe, useNowPlayingInset, useUnderTabBarInset } from '@/components/now-playing-bar';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -26,13 +26,17 @@ export function Screen({
   const c = useTheme();
   const body = <View style={styles.column}>{children}</View>;
   const dock = useNowPlayingInset();
-  const content = dock ? [styles.content, { paddingBottom: CONTENT_BOTTOM + dock }] : styles.content;
+  const under = useUnderTabBarInset();
+  const scrollUnder = scroll && SCROLL_UNDER_TAB_BAR && under > 0;
+  const bottom = dock + (scrollUnder ? under : 0);
+  const content = bottom ? [styles.content, { paddingBottom: CONTENT_BOTTOM + bottom }] : styles.content;
   return (
     <View style={[styles.fill, { backgroundColor: c.bg }]}>
-      <SafeArea>
+      <SafeArea edges={scrollUnder ? ['top', 'left', 'right'] : undefined}>
         {scroll ? (
           <ScrollView
             contentContainerStyle={content}
+            scrollIndicatorInsets={scrollUnder ? { bottom: under } : undefined}
             // The insets are SafeArea's; don't let iOS add them again.
             contentInsetAdjustmentBehavior="never"
             keyboardShouldPersistTaps="handled"
