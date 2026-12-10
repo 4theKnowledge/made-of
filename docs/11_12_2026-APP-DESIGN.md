@@ -38,6 +38,8 @@ How this relates to other docs:
 - A sheet whose content ends with a single "Done" that only closes it doesn't need the button either; keep "Done" only where the web's flow has it and it confirms something.
 - Open at medium height when the content is short; allow large when there's a list or search. On small phones (under 760pt tall), a sheet whose content won't fit opens full height and scrolls (C47).
 - Never squash the board: only the tutorial gets in-layout space; other prompts, such as "New to Combine?", are sheets.
+- **Sheets keep their grabber visible.** A picker that needs an answer comes back if it's swiped away.
+- **Choice tiles in a sheet are all the same size**: equal columns, one fixed height, and text clamped so nothing changes a tile's size.
 
 ## 3. Navigation
 
@@ -65,7 +67,8 @@ How this relates to other docs:
 - **Mission row** (D24): full-width mission text with the progress bar to the next level; no level number or lives in it.
 - No tip line outside the tutorial (C32, C6).
 - **Pickers** (C40): bottom sheets; option order comes from the engine (not alphabetical).
-- **Drags never move the page.** While a tile is being dragged or Move is armed, the screen doesn't scroll or pull to refresh.
+- **Menu info rows are enabled and open something** (score → Your scores, level → Journey, lives → How to play, things made → History). iOS greys disabled rows, so use one only when no action fits. On Android the section title is a muted row.
+- **Drags never move the page.** Scrolling and pull-to-refresh pause while a finger is on a tile, a helper is armed or a tile is selected. Move by drag starts at once and lands on the cell under the finger.
 
 ## 5. Tiles
 
@@ -84,6 +87,7 @@ How this relates to other docs:
 - Sort items by tier, then name, unless the web orders them differently.
 - Long groups fold after 5 with "+ N more" (only when that hides more than two), except where a scrolling column is the design (the bowtie, C39).
 - Long lists are virtualised (`SectionList`/`FlatList`).
+- **Item grids use the manifest tile** (`ManifestTile` in `screens/combine/manifest.tsx`, the web's `.cbmanifest`): the name sits inside the tile under the pictogram, in four equal columns sized from the measured width, with a ×N badge at the top right. History adds the web's search (shown above 16 items) beside A–Z / Newest.
 
 ## 7. Feedback: motion, haptics, sound
 
@@ -100,6 +104,7 @@ How this relates to other docs:
 - Colours, spacing (`Spacing`), borders (`Border`) and fonts (Chivo, Chivo Mono) come from `src/constants/theme.ts`. Don't introduce new colours; if one's missing, add it to the tokens in step with the web.
 - Dark mode is first-class: segmented controls use a grey thumb (C20).
 - Dates show in the device's time zone (C25).
+- **A heading never repeats its eyebrow.** Account's eyebrow stays "ACCOUNT" and its heading is a greeting: "Hi there!" for guests, "Hi, <first name>" when signed in.
 
 ## 9. Accessibility
 
@@ -114,10 +119,3 @@ How this relates to other docs:
 - Look at **390 and 375 wide, light and dark**, in the web harness (agents) — and say what can only be checked on a phone: gestures, haptics, sound, native menus and sheets, the tab bar and its accessory.
 - Compare with the website at the same width for anything with a web counterpart.
 - Note new decisions in the runbook's section 16 and fold the rule in here in the same change.
-
-- **Item grids use the manifest tile** (`ManifestTile` in `screens/combine/manifest.tsx`, the web's `.cbmanifest`): the name sits inside the tile under the pictogram, in four equal columns sized from the measured width, with a ×N badge at the top right. History adds the web's search (shown above 16 items) beside A–Z / Newest.
-- **Menu info rows are enabled and open something** (score → Your scores, level → Journey, lives → How to play, things made → History). iOS greys disabled rows, so use one only when no action fits. On Android the section title is a muted row.
-- **Drags never move the page.** Scrolling and pull-to-refresh pause while a finger is on a tile, a helper is armed or a tile is selected. Move by drag starts at once and lands on the cell under the finger.
-- **Sheets keep their grabber visible.** A picker that needs an answer comes back if it's swiped away.
-- **Choice tiles in a sheet are all the same size**: equal columns, one fixed height, and text clamped so nothing changes a tile's size.
-- **A heading never repeats its eyebrow.** Account's eyebrow stays "ACCOUNT" and its heading is a greeting: "Hi there!" for guests, "Hi, <first name>" when signed in.
