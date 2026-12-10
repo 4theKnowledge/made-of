@@ -69,6 +69,9 @@ How this relates to other docs:
 - **Pickers** (C40): bottom sheets; option order comes from the engine (not alphabetical).
 - **Menu info rows are enabled and open something** (score → Your scores, level → Journey, lives → How to play, things made → History). iOS greys disabled rows, so use one only when no action fits. On Android the section title is a muted row.
 - **Drags never move the page.** Scrolling and pull-to-refresh pause while a finger is on a tile, a helper is armed or a tile is selected. Move by drag starts at once and lands on the cell under the finger.
+- **Rank rows** (Link and Combine) follow the web's `.cbrankrow`: 1.5 ink border, 28pt mono rank, 12pt muted label up to two lines, chevron when tappable. Word states ("Sign in", "Saved") are 18pt.
+- **Game result buttons sit side by side.** A long label takes the wider share of the row at the medium size rather than being cut off.
+- **Link's title menu** holds "Today's puzzle", "Free play" and, in free play, "Pick a new pair".
 
 ## 5. Tiles
 

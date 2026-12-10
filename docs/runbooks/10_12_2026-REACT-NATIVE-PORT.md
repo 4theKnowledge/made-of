@@ -270,7 +270,7 @@ Starts once mobile sign-in (Phase 3) is in, alongside the rest of Phase 4.
 
 ## 7. Phase 5: Link
 
-**Progress (11 Dec 2026):** the native Link screen is built (T-0542, redesigned as layout C in T-0555): daily and free play, start and result cards, hints, give up, large-set rows, pull to refresh, the web's copy. Free-play server fixes landed (T-0556). Header controls built and settled (D20, C35). Left: the rank on a saved daily (needs sign-in) and the Maestro flow.
+**Progress (11 Dec 2026):** the native Link screen is built (T-0542, redesigned as layout C in T-0555): daily and free play, start and result cards, hints, give up, large-set rows, pull to refresh, the web's copy. Free-play server fixes landed (T-0556). Header controls built and settled (D20, C35). Parity pass done (T-0584, C50–C54): the result card, rank row, give-up panel, mode menu and sharing match the web; the Link leaderboard matches. Left for Phase 5: the Maestro native flow, and moving the app's share code onto `@made-of/core`. Left: the rank on a saved daily (needs sign-in) and the Maestro flow.
 
 The first game screen: smaller than Combine, and daily.
 
@@ -628,6 +628,11 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 | C47 | Combine sound in the app matches the web's menu: six music tiles and four effect packs with the web's copy and pictograms, a volume slider, music ducking under effects (the web's values). The palette follows the track, as on the web. The web's generative tracks are rendered offline (`scripts/render-combine-music.mjs`) as seamless loops of about 80 s; effects and music ship as AAC (4.2 MB in all, ffmpeg required to regenerate). Sound follows the silent switch and mixes with the player's music; music fades out when Combine loses focus or the app backgrounds. Chimes plays at its chapter-0 density (the web's gets busier). Replaces C30's effects-only set. | Your call (sound menu with music and all effects options); D21 (no Done button). | T-0575 |
 | C48 | Combine's "Your scores" (⋮ More, D24): signed in, the Run history page's personal bests and recent runs (`/api/account/combine`); signed out, this device's bests for the current theme with "Sign in to keep your scores". The mission row's level progress is a 3pt bar under the missions. | D24 trial. | T-0557 |
 | C49 | Account has no Sound or Haptics switches and no haptics tester, development builds included. Sound and haptics are game settings: Combine's ⋮ More keeps the web's Haptics switch and the Sound sheet; the phone's silent switch and system haptics setting cover everything else. | Your call (11 Dec 2026). | T-0577 |
+| C50 | Link's result card follows the web's LinkResultSheet: centred, an ink-bordered rank row with a chevron, boxed stat cells, and "Play Combine's daily" beside Share. The app adds the route taken under the squares, since there's no board behind the card. | Parity (C7); fits 375pt. | T-0584 |
+| C51 | Link's rank row: "… ranking", then "#N of M today", falling back to "Saved"; tapping opens the Link board. Guests on a silent anonymous account are ranked privately against the public board ("#N of M today · sign in to appear on the board"), never on it. A failed save offers a retry. | Web parity; runbook 5a. | T-0584, T-0577 |
+| C52 | A Link give-up shows the web's panel (the way, the countdown, Combine's daily) with no stats. A restored give-up asks the server for the way again. | Web parity; fixes an endless "Loading the way…". | T-0584 |
+| C53 | Link's mode menu uses the web's titles ("Today's puzzle", "Free play") plus "Pick a new pair" in free play, without the web's descriptions. | Native menus have no subtitles. | T-0584 |
+| C54 | The app doesn't open How to play by itself on the first visit; the start card does that job. | It would only cover the start card. | T-0584 |
 | C6 | Combine on the phone drops the "Drag a tile onto the board…" tip. | Your call. | T-0557 |
 
 ### Fixes and bugs
@@ -675,7 +680,7 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 
 ### Waiting for you
 
-- Nothing else needs a decision yet. (ffmpeg installed 11 Dec 2026 for encoding Combine's music; the render script requires it.) When the app ships, the dev-gated thin Combine routes (move, item, book, tutorial) are ungated together, after Phase 3's mobile auth and a per-move rate limit.
+- Nothing else needs a decision yet. (ffmpeg installed 11 Dec 2026 for encoding Combine's music; the render script requires it.) The thin Combine routes (move, item, book, tutorial, start ?view=thin) were ungated on 11 Dec 2026 (T-0586): owner-checked as the web's runs are, with a per-move rate limit (20 a second, 300 a minute per owner + IP); test hooks such as x-dev-seed stay dev-only.
 
 ### Left for Phase 3 (needs new endpoints or real sign-in)
 
