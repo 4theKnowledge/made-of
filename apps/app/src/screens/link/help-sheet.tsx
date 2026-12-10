@@ -5,7 +5,7 @@ import { Text } from '@/components/text';
 import { Fonts, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-import type { LinkPuzzle } from './api';
+import type { BoardPuzzle } from './api';
 import { cap } from './game';
 import { LinkButton } from './parts';
 
@@ -18,13 +18,13 @@ const STEPS = [
   ['Stuck? Take a free hint', 'Hints point at a neighbour that gets you closer. You can also undo your last move, or ask to see one shortest way.'],
 ] as const;
 
-export function HelpSheet({ open, onClose, puzzle }: { open: boolean; onClose: () => void; puzzle: LinkPuzzle }) {
+export function HelpSheet({ open, onClose, puzzle }: { open: boolean; onClose: () => void; puzzle: BoardPuzzle }) {
   const c = useTheme();
   return (
     <BottomSheet isPresented={open} onDismiss={onClose} containerColor={c.surface}>
       <RNHostView matchContents={{ vertical: true }}>
         <View style={styles.body}>
-          <Text variant="kicker">Daily link #{puzzle.number}</Text>
+          <Text variant="kicker">{puzzle.free ? 'Free play' : `Daily link #${puzzle.number}`}</Text>
           <Text variant="heading">
             Get from {cap(puzzle.start.name)} to {puzzle.goal.name} in {puzzle.par} moves.
           </Text>

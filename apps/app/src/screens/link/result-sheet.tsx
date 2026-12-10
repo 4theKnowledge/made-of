@@ -7,7 +7,7 @@ import { Text } from '@/components/text';
 import { Border, Fonts, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-import type { LinkPuzzle, LinkResult, MoveDelta, WayStep } from './api';
+import type { BoardPuzzle, LinkResult, MoveDelta, WayStep } from './api';
 import { cap, formatCountdown, formatDuration, msUntilLocalMidnight, verdict } from './game';
 import { LinkButton, Squares } from './parts';
 import type { FinishState } from './use-link-game';
@@ -18,6 +18,9 @@ import { WayChain } from './way';
  * sheet. Solved: verdict, the save/rank row, moves / par, hints, time, the
  * squares, the next-daily countdown, Share. Gave up: the same frame with
  * one shortest way, which the web shows in a panel under the board.
+ *
+ * Free play, as on the web: "Link · Free play", no rank row and no
+ * countdown (nothing is recorded), then New game and Play today's Link.
  */
 export function ResultSheet({
   open,
@@ -32,10 +35,12 @@ export function ResultSheet({
   finish,
   onShare,
   shareStatus,
+  onNewGame,
+  onDaily,
 }: {
   open: boolean;
   onClose: () => void;
-  puzzle: LinkPuzzle;
+  puzzle: BoardPuzzle;
   moves: number;
   hints: number;
   deltas: MoveDelta[];
@@ -45,15 +50,20 @@ export function ResultSheet({
   finish: FinishState;
   onShare: () => void;
   shareStatus: string;
+  /** Free play: pick a new pair. */
+  onNewGame?: () => void;
+  /** Free play: switch to today's daily. */
+  onDaily?: () => void;
 }) {
   const c = useTheme();
+  const free = puzzle.free;
   return (
     <BottomSheet isPresented={open} onDismiss={onClose} containerColor={c.surface} testID="link-result">
       <RNHostView matchContents={{ vertical: true }}>
         <View style={styles.body} accessibilityLabel="Link result">
           <View style={styles.headRow}>
             <Text variant="kicker" style={{ flex: 1 }}>
-              Daily Link #{puzzle.number} · {puzzle.date}
+              {free ? 'Link · Free play' : `Daily Link #${puzzle.number} · ${puzzle.date}`}
             </Text>
             <Pressable
               onPress={onClose}
@@ -75,7 +85,7 @@ export function ResultSheet({
               <Text variant="muted">
                 {cap(puzzle.start.name)} to {puzzle.goal.name} in {moves} {moves === 1 ? 'move' : 'moves'}.
               </Text>
-              <RankRow finish={finish} ranked={serverResult?.ranked ?? true} />
+              {free ? null : <RankRow finish={finish} ranked={serverResult?.ranked ?? true} />}
             </>
           )}
 
@@ -86,19 +96,42 @@ export function ResultSheet({
           </View>
 
           <Squares deltas={deltas} size={18} />
-          <Countdown />
+          {free ? null : <Countdown />}
 
-          <View style={styles.actions}>
-            {!gaveUp ? <LinkButton label="Share" onPress={onShare} primary style={{ flexGrow: 1 }} /> : null}
-            <LinkButton
-              label="Back to Play"
-              onPress={() => {
-                onClose();
-                router.back();
-              }}
-              style={{ flexGrow: 1 }}
-            />
-          </View>
+          {free ? (
+            <View style={styles.actions}>
+              {!gaveUp ? <LinkButton label="Share" onPress={onShare} style={styles.action} /> : null}
+              <LinkButton
+                label="New game"
+                primary
+                onPress={() => {
+                  onClose();
+                  onNewGame?.();
+                }}
+                style={styles.action}
+              />
+              <LinkButton
+                label="Play today’s Link"
+                onPress={() => {
+                  onClose();
+                  onDaily?.();
+                }}
+                style={styles.action}
+              />
+            </View>
+          ) : (
+            <View style={styles.actions}>
+              {!gaveUp ? <LinkButton label="Share" onPress={onShare} primary style={{ flexGrow: 1 }} /> : null}
+              <LinkButton
+                label="Back to Play"
+                onPress={() => {
+                  onClose();
+                  router.back();
+                }}
+                style={{ flexGrow: 1 }}
+              />
+            </View>
+          )}
           {shareStatus ? (
             <Text variant="muted" accessibilityLiveRegion="polite">
               {shareStatus}
@@ -184,5 +217,6 @@ const styles = StyleSheet.create({
   },
   three: { flexDirection: 'row', borderTopWidth: 1, borderBottomWidth: 1, paddingVertical: 10 },
   cell: { flex: 1, alignItems: 'center', gap: 2 },
-  actions: { flexDirection: 'row', gap: 8 },
+  actions: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  action: { flexGrow: 1, flexBasis: '40%' },
 });

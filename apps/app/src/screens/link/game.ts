@@ -38,6 +38,15 @@ export const newGame = (start: PathStep): GameState => ({
 /** Same key as the web's linkDailyStorageKey, on this device's storage. */
 export const gameKey = (day: string) => `madeof:daily:${day}`;
 
+/** A free play pair's game: the web's key. */
+export const freeGameKey = (start: string, goal: string) => `madeof:link:free:${start}:${goal}`;
+
+/** The free play pair in progress (start, goal, par), so leaving Link and
+ *  coming back lands on the same board. Empty when picking a new pair. */
+export const FREE_PUZZLE_KEY = 'madeof:link:free:current';
+
+export type LinkMode = 'daily' | 'free';
+
 export const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 export const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 
@@ -95,10 +104,12 @@ export function squaresLabel(deltas: MoveDelta[]): string {
   return `${n('closer')} closer, ${n('same')} level, ${n('further')} further away`;
 }
 
-/* ---------- Share (src/components/link/share-card.ts) ---------- */
+/* ---------- Share (packages/core/src/link/share-card.ts) ---------- */
 
 export interface ShareCard {
+  /** Daily day key; empty for free play. */
   day: string;
+  /** Daily number; 0 for free play. */
   number: number;
   start: string;
   goal: string;
@@ -111,11 +122,11 @@ export interface ShareCard {
 const SHARE_ORIGIN = 'https://madeof.app';
 const SQ_CODE: Record<MoveDelta, string> = { closer: 'g', same: 'y', further: 'r' };
 
-export const shareTitle = (c: ShareCard) => `Daily Link #${c.number || '?'}`;
+export const shareTitle = (c: ShareCard) => (c.day ? `Daily Link #${c.number || '?'}` : 'Link · Free play');
 
 export function shareUrl(c: ShareCard): string {
   const q = new URLSearchParams();
-  q.set('d', c.day);
+  if (c.day) q.set('d', c.day);
   if (c.number) q.set('n', String(c.number));
   q.set('a', c.start);
   q.set('b', c.goal);

@@ -333,3 +333,4 @@
 {"id": "C-0333", "ts": "2026-12-10T14:16:05Z", "kind": "decision", "summary": "The app won't have keyboard shortcuts or keyboard play; screen-reader support stays.", "refs": {"task": "T-0546"}}
 {"id": "C-0334", "ts": "2026-12-10T14:22:21Z", "kind": "decision", "summary": "The new app targets iOS and Android only. The website keeps its games until the app is in the stores, then points players to the app; Explore, item and share pages stay on the web.", "refs": {"task": "T-0550"}}
 {"id": "C-0335", "ts": "2026-12-10T14:26:20Z", "kind": "feature", "summary": "The home page chain now starts at the big bang, which makes hydrogen, helium and lithium, before the first stars.", "refs": {"task": "T-0545"}}
+{"id": "C-0336", "ts": "2026-12-10T14:27:10Z", "kind": "feature", "summary": "Link in the app now has free play (pick any two things) alongside the daily, and gives haptic feedback on moves, hints and solves.", "refs": {"task": "T-0549"}}

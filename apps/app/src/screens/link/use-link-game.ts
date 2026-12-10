@@ -1,20 +1,35 @@
 /**
- * The Link daily's controller: the web's LinkBoard logic without the DOM.
+ * Link's controller, daily and free play: the web's LinkBoard logic
+ * without the DOM.
  *
  * - The server owns the answer path. Every move goes through
- *   /api/link/move; the app only learns closer/same/further, the arrived
- *   item and which neighbours are closed.
+ *   /api/link/move with the puzzle's ref (a day, or a free play pair); the
+ *   app only learns closer/same/further, the arrived item and which
+ *   neighbours are closed.
  * - The board is the current item's bowtie (/api/view), with closed hubs
  *   and the goal marked from /api/link/neighbours (or the move response).
  * - Guests keep their result on this device. A signed-in daily is sent to
- *   /api/link/daily/finish, which scores from the server's own tally.
+ *   /api/link/daily/finish, which scores from the server's own tally. Free
+ *   play is never recorded: no status, no finish.
+ * - Each puzzle saves to this device under its own key (the day, or the
+ *   pair), so switching modes never loses the other one.
  */
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Alert, Platform, Share } from 'react-native';
 
-import { LinkApiError, linkApi, type ExploreView, type Hint, type LinkPuzzle, type LinkResult, type WayStep } from './api';
-import { cap, failMsg, gameKey, newGame, type GameState, type ShareCard, shareText, shareTitle, shareUrl } from './game';
+import {
+  LinkApiError,
+  linkApi,
+  puzzleRef,
+  type BoardPuzzle,
+  type ExploreView,
+  type Hint,
+  type LinkResult,
+  type WayStep,
+} from './api';
+import { cap, failMsg, freeGameKey, gameKey, newGame, type GameState, type ShareCard, shareText, shareTitle, shareUrl } from './game';
 import { deviceStore } from '@/lib/device-store';
+import { haptic } from '@/lib/haptics';
 
 export interface Board {
   view: ExploreView;
@@ -25,9 +40,12 @@ export interface Board {
 /** Where finishing stands: a guest can't save (401), a player can. */
 export type FinishState = 'idle' | 'saving' | 'saved' | 'guest' | 'failed';
 
-function restore(puzzle: LinkPuzzle): GameState {
+/** Where a puzzle's game lives on this device. */
+export const storageKey = (p: BoardPuzzle) => (p.free ? freeGameKey(p.start.code, p.goal.code) : gameKey(p.date));
+
+function restore(puzzle: BoardPuzzle): GameState {
   const fresh = newGame({ code: puzzle.start.code, name: puzzle.start.name });
-  const raw = deviceStore.get(gameKey(puzzle.date));
+  const raw = deviceStore.get(storageKey(puzzle));
   if (!raw) return fresh;
   try {
     const saved = JSON.parse(raw) as Partial<GameState> | null;
@@ -45,8 +63,12 @@ function restore(puzzle: LinkPuzzle): GameState {
 
 const errStatus = (e: unknown) => (e instanceof LinkApiError ? e.status : 0);
 
-export function useLinkGame(puzzle: LinkPuzzle) {
-  const day = puzzle.date;
+export function useLinkGame(puzzle: BoardPuzzle) {
+  const free = puzzle.free;
+  /** The daily's day key; '' in free play, which records nothing. */
+  const day = free ? '' : puzzle.date;
+  const key = storageKey(puzzle);
+  const ref = useMemo(() => puzzleRef(puzzle), [puzzle]);
   const [game, setGame] = useState<GameState>(() => restore(puzzle));
   // A finished game restored from storage isn't a new finish: no sheet
   // popping open on the way back in (T-0478).
@@ -66,15 +88,15 @@ export function useLinkGame(puzzle: LinkPuzzle) {
 
   // Persist every change.
   useEffect(() => {
-    deviceStore.set(gameKey(day), JSON.stringify(game));
-  }, [day, game]);
+    deviceStore.set(key, JSON.stringify(game));
+  }, [key, game]);
 
   const loadBoard = useCallback(
     async (code: string): Promise<Board> => {
-      const [view, nb] = await Promise.all([linkApi.view(code), linkApi.neighbours(day, code)]);
+      const [view, nb] = await Promise.all([linkApi.view(code), linkApi.neighbours(ref, code)]);
       return { view, closed: new Set(nb.neighbours.filter((n) => n.closed).map((n) => n.code)) };
     },
-    [day],
+    [ref],
   );
 
   // First board: wherever the saved route ends.
@@ -97,6 +119,7 @@ export function useLinkGame(puzzle: LinkPuzzle) {
 
   // Already played today on another device (signed in)? Show it as played.
   useEffect(() => {
+    if (!day) return;
     let live = true;
     linkApi.status(day).then(
       ({ result }) => {
@@ -118,6 +141,7 @@ export function useLinkGame(puzzle: LinkPuzzle) {
   // get a 401 and keep the result on this device.
   const sendFinish = useCallback(
     async (path: string[]) => {
+      if (!day) return;
       setFinish('saving');
       try {
         const { result } = await linkApi.finish(day, path);
@@ -133,10 +157,10 @@ export function useLinkGame(puzzle: LinkPuzzle) {
   useEffect(() => {
     // A restored solve that never reached the server (offline, or a guest
     // who has since signed in) gets one more try on the way back in.
-    if (finishTried.current || !restoredDone || game.gaveUp || serverResult) return;
+    if (!day || finishTried.current || !restoredDone || game.gaveUp || serverResult) return;
     finishTried.current = true;
     void sendFinish(game.path.map((p) => p.code));
-  }, [restoredDone, game.gaveUp, game.path, serverResult, sendFinish]);
+  }, [day, restoredDone, game.gaveUp, game.path, serverResult, sendFinish]);
 
   const move = useCallback(
     async (to: string) => {
@@ -145,9 +169,9 @@ export function useLinkGame(puzzle: LinkPuzzle) {
       setHintMsg('');
       setErrMsg('');
       try {
-        const res = await linkApi.move(day, board.view.item.code, to);
+        const res = await linkApi.move(ref, board.view.item.code, to);
         if (!res.ok) {
-          // haptic: wrong move
+          haptic('wrong');
           setHintMsg(
             res.reason === 'closed'
               ? `${cap(res.name || 'That item')} is a busy hub, so it's closed in puzzles. Find another way.`
@@ -168,12 +192,14 @@ export function useLinkGame(puzzle: LinkPuzzle) {
         };
         setGame(next);
         if (res.done) {
-          // haptic: solved
+          haptic('solved');
           setResultOpen(true);
           finishTried.current = true;
           void sendFinish(next.path.map((p) => p.code));
         } else {
-          // haptic: move (res.delta: closer / same / further)
+          // Closer, level or further all buzz as a move: the square's
+          // colour says which way it went.
+          haptic('move');
         }
       } catch (e) {
         setErrMsg(failMsg(errStatus(e)));
@@ -181,7 +207,7 @@ export function useLinkGame(puzzle: LinkPuzzle) {
         setBusy(false);
       }
     },
-    [board, busy, day, game, sendFinish],
+    [board, busy, ref, game, sendFinish],
   );
 
   const undo = useCallback(async () => {
@@ -195,7 +221,8 @@ export function useLinkGame(puzzle: LinkPuzzle) {
       const b = await loadBoard(path[path.length - 1].code);
       setBoard(b);
       setGame((g) => ({ ...g, path, lastHintCode: null }));
-      // haptic: undo
+      // A step along the board, backwards.
+      haptic('move');
     } catch (e) {
       setErrMsg(failMsg(errStatus(e)));
     } finally {
@@ -207,7 +234,7 @@ export function useLinkGame(puzzle: LinkPuzzle) {
     if (busy || game.done || !board) return;
     setErrMsg('');
     try {
-      const { hint: h } = await linkApi.hint(day, board.view.item.code);
+      const { hint: h } = await linkApi.hint(ref, board.view.item.code);
       if (!h) return;
       setGame((g) => ({
         ...g,
@@ -215,34 +242,38 @@ export function useLinkGame(puzzle: LinkPuzzle) {
         lastHintCode: h.code,
       }));
       setHintMsg(hintText(h));
-      // haptic: hint
+      haptic('hint');
     } catch (e) {
       setErrMsg(failMsg(errStatus(e)));
     }
-  }, [board, busy, day, game.done]);
+  }, [board, busy, ref, game.done]);
 
   const doGiveUp = useCallback(async () => {
     setBusy(true);
     setErrMsg('');
     setHintMsg('');
     try {
-      const { steps } = await linkApi.giveUp(day);
+      const { steps } = await linkApi.giveUp(ref);
       setWay(steps);
       setGame((g) => ({ ...g, gaveUp: true, done: true }));
       setResultOpen(true);
-      // haptic: gave up
+      // The way revealed: the hint's light tick, not the wrong move's error.
+      haptic('hint');
     } catch (e) {
       setErrMsg(failMsg(errStatus(e)));
     } finally {
       setBusy(false);
     }
-  }, [day]);
+  }, [ref]);
 
   /** "Show me the way", behind the web's confirm. */
   const giveUp = useCallback(() => {
     if (busy || game.done) return;
-    const title = 'Give up today’s Link?';
-    const body = 'We’ll show one shortest way from start to goal. This ends today’s Link and it’s recorded as given up.';
+    // The web's ConfirmDialog copy, per mode.
+    const title = free ? 'Show the way?' : 'Give up today’s Link?';
+    const body = free
+      ? 'We’ll show one shortest way from start to goal. This ends the puzzle.'
+      : 'We’ll show one shortest way from start to goal. This ends today’s Link and it’s recorded as given up.';
     if (Platform.OS === 'web') {
       if (globalThis.confirm?.(`${title}\n\n${body}`)) void doGiveUp();
       return;
@@ -251,7 +282,7 @@ export function useLinkGame(puzzle: LinkPuzzle) {
       { text: 'Keep playing', style: 'cancel' },
       { text: 'Show me the way', style: 'destructive', onPress: () => void doGiveUp() },
     ]);
-  }, [busy, doGiveUp, game.done]);
+  }, [busy, doGiveUp, free, game.done]);
 
   // The server's counts win for a ranked result (they include other
   // devices); an unranked one only knows the tallied part (T-0508).
@@ -263,7 +294,7 @@ export function useLinkGame(puzzle: LinkPuzzle) {
   const share = useCallback(async () => {
     const card: ShareCard = {
       day,
-      number: puzzle.number,
+      number: day ? puzzle.number : 0,
       start: puzzle.start.name,
       goal: puzzle.goal.name,
       moves,

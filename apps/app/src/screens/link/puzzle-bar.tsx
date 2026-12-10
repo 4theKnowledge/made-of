@@ -5,7 +5,7 @@ import { Text } from '@/components/text';
 import { Border, Fonts, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
-import type { ItemCard, LinkPuzzle, MoveDelta } from './api';
+import type { BoardPuzzle, ItemCard, MoveDelta } from './api';
 import { cap } from './game';
 import { LinkButton, Squares } from './parts';
 
@@ -29,7 +29,7 @@ export function PuzzleBar({
   onDismissErr,
   onHelp,
 }: {
-  puzzle: LinkPuzzle;
+  puzzle: BoardPuzzle;
   moves: number;
   hints: number;
   deltas: MoveDelta[];
@@ -49,7 +49,7 @@ export function PuzzleBar({
     <View style={[styles.bar, { backgroundColor: c.surface, borderColor: c.ink, boxShadow: `0 3px 0 ${c.ink}` }]}>
       <View style={styles.top}>
         <Text style={[styles.meta, { color: c.ink }]} numberOfLines={1}>
-          Daily link #{puzzle.number}
+          {puzzle.free ? 'Free play' : `Daily link #${puzzle.number}`}
         </Text>
         <View style={styles.stats} accessibilityLiveRegion="polite">
           <Stat n={moves} label={moves === 1 ? 'move' : 'moves'} />
