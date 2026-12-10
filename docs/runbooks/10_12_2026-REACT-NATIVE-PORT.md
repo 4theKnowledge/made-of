@@ -20,7 +20,7 @@ Build **one Expo Router app** (`apps/app`) for iOS, Android and web. Web uses Ex
 | `src/graph/` (snapshot, link, explore, craft) | ~2.5k lines | Snapshot and queries go to the server. Pure Link and Explore rules go to core. |
 | `src/components/combine/` | **12.4k lines**; `CombineBoard.tsx` alone is 4k | **Rebuilt** native-first, keeping today's composition. The game logic is pulled into a pure controller in core (section 8). |
 | Other components (link, bowtie, craft, home, common) | ~7k lines | Rebuilt as React Native components with the same composition. Craft isn't rebuilt (D13). |
-| `src/app/` pages | 23 public pages, 21 admin pages | Public pages become Expo Router routes. Admin moves in last (section 9). |
+| `src/app/` pages | 23 public pages, 21 admin pages | Public pages become Expo Router routes. Phone-friendly admin screens follow mobile sign-in (Phase 4b, D16); the dense editors move in Phase 7 (section 9). |
 | `src/app/api/` | 101 route handlers | Move to `apps/server` with little change. |
 | `src/app/globals.css` | 4k lines, light and dark tokens | Tokens become a TS theme. The rules are rewritten as component styles. |
 | `src/pictograms/` | 32×32 SVG paths | `react-native-svg` (`SvgXml`) everywhere. The sanitiser is shared. |
@@ -54,7 +54,7 @@ So we can show that the rules are right, but not that the product works. Phase 1
 | --- | --- | --- |
 | D1 | One universal app, or native beside the web? | **One universal Expo app** (your call, 10 Dec 2026). Next.js is retired once the web has moved over. |
 | D2 | Platforms | iOS 16+, Android 10+, and evergreen desktop and mobile browsers. Phone, tablet and desktop layouts. |
-| D3 | Order | **A working app without the games first** (your call, 10 Dec 2026). The shell with Explore, item pages (SEO), account, sign-in, leaderboards and share pages (Phase 4), then Link (Phase 5), then Combine (Phase 6), then admin. Internal builds from Phase 4; the public store release waits for Combine. |
+| D3 | Order | **A working app without the games first** (your call, 10 Dec 2026). The shell with Explore, item pages (SEO), account, sign-in, leaderboards and share pages (Phase 4), then Link (Phase 5), then Combine (Phase 6). Phone-friendly admin lands after mobile sign-in (D16); the dense admin editors come last. Internal builds from Phase 4; the public store release waits for Combine. |
 | D4 | Patron payments | **Yes, with the fewest taps on each platform** (your call, 10 Dec 2026). App Store and Play in-app purchase on native (one tap plus Face ID or fingerprint), Stripe wallet buttons on web (one tap plus Apple Pay or Google Pay), and RevenueCat as the one record of who is a Patron. Costs and flows in section 10b. **Still open: the Patron price.** |
 | D5 | Sign-in | **No sign-in to start playing** (your call, 10 Dec 2026). A silent anonymous account on first launch; upgrade with Sign in with Apple, Google or a passkey; email one-time code as the fallback and recovery path. Magic links retire. No other providers. Section 5a. |
 | D6 | Build and release service | Expo EAS: start on Free ($0), move to Starter ($19/mo plus usage) when we need more builds or update reach. Prices in section 12. **Confirm.** |
@@ -66,6 +66,7 @@ So we can show that the rules are right, but not that the product works. Phase 1
 | D12 | Matching today's design | **Composition, not pixels** (your call, 10 Dec 2026). Each screen keeps today's content, grouping and order. Better native affordances are welcome; pixel alignment is not a goal. |
 | D13 | Craft (From scratch) | **Dropped** (your call, 10 Dec 2026; T-0514). It's already off the nav and home page. It isn't ported to the native app; `/craft` stays on the web untouched until Phase 7, then is removed with its routes (`/api/craft/*`) and `src/graph/craft.ts`. |
 | D15 | The app's home | **Today's games first** (your call, 10 Dec 2026; T-0532). The native Play tab keeps the tagline "Everything is made of something." as its title (no date or "Today" heading: tried and dropped), then today's games (Link daily, Combine daily, continue a run, streaks) and a search entry to Explore. The web hero's pitch moves to first-launch onboarding: two or three swipeable cards (the hero line, then Link and Combine), skippable, shown once. The launch splash stays a static tile, no text. The web keeps its hero. A deliberate exception to D12 for the home screen only. |
+| D16 | Admin in the app | **Yes, for management on the go** (your call, 10 Dec 2026; T-0535). Admin screens ship in the one universal app, shown only to admin accounts; the server stays the gate (every `/api/admin/*` route checks the role, proven by a per-route test before the first admin screen ships). Admin actions need a fresh Face ID or passkey check and short admin sessions; no admin data is cached on the device; admin changes are audit-logged. App Store: say so in the review notes (staff tools for staff accounts); if review objects, move admin to an internal build variant. Phone-friendly screens (review queue, feedback, banners, Combine daily schedule, quick item edits, share and email previews) come right after mobile sign-in (Phase 4b); the dense editors (tree, bulk edit, themes) stay for Phase 7. Replaces "admin is web-only, last". |
 
 ---
 
@@ -239,6 +240,16 @@ The app has to be good on all of these, not merely work on them:
 - **Size:** phone portrait, phone landscape, tablet (two panes: board plus collection or journey) and desktop.
 - **Settings:** honour reduced motion (Reanimated), larger text and dark mode.
 
+### Phase 4b: admin on the phone (D16)
+
+Starts once mobile sign-in (Phase 3) is in, alongside the rest of Phase 4.
+
+1. **Audit first.** A contract test per `/api/admin/*` route (49 today) asserting a signed-out caller gets 401 and a signed-in non-admin gets 403. A route-registry check fails CI when an admin route has no such test. This proves the server is the gate before any admin screen ships.
+2. **Step-up and sessions.** Admin writes require a fresh local check (Face ID, fingerprint or a passkey) within the last few minutes, and admin sessions are short. Server-side: admin write routes reject a stale step-up. No admin responses are cached in MMKV or on disk.
+3. **Audit log.** Every admin write records who, what and when; a simple list in admin.
+4. **Screens**, shown only to admins (an Admin entry on the Account tab, not a tab of its own): review queue (draft and review items to live), feedback inbox, banners, Combine daily schedule, quick item edits, share and email previews. Same API as the web admin.
+5. **App Store:** note in the review notes that staff tools appear only for staff accounts. Fallback if review objects: an internal build variant (separate bundle id via `app.config.ts`) that carries admin, installed alongside the store app.
+
 ## 7. Phase 5: Link
 
 The first game screen: smaller than Combine, and daily.
@@ -277,7 +288,7 @@ The rebuild is a chance to design for mobile properly rather than port the DOM b
 ## 9. Phase 7: move the web over, then admin
 
 - **Move path by path, as each phase lands.** Run Expo web on a staging host and point the Phase 1 suite at it. Then use Cloudflare origin rules to send one path at a time to the Expo web service, with everything else still on Next: `/i/*` and `/explore/*` once Phase 4 is in, then `/link` and `/link/s` after Phase 5, then `/combine` and `/combine/s` after Phase 6. Roll back by flipping the rule. This phase finishes the move.
-- **Admin** (21 pages of dense tables and forms) moves last, as web-only routes (`app/admin/*.web.tsx`), so it never ships in the native binary. To get there sooner, wrap the existing admin React components as Expo DOM components (`"use dom"`) and rewrite them piece by piece later. Expo says DOM components are no silver bullet, but performance matters little for admin. Server Functions don't work inside DOM components, so admin calls the API.
+- **The rest of admin** (the dense tables and forms: tree, bulk edit, themes, kinds and the like) moves last. Phone-friendly screens are already in from Phase 4b (D16); these work best on tablet and desktop but ship in the same app, admin-only. To get there sooner, wrap the existing admin React components as Expo DOM components (`"use dom"`) and rewrite them piece by piece later. Expo says DOM components are no silver bullet, but performance matters little for admin. Server Functions don't work inside DOM components, so admin calls the API.
 - **Remove Craft** (D13): `/craft`, `/api/craft/*`, `src/graph/craft.ts` and its contract entries go rather than move.
 - When no path routes to Next, delete `apps/web`.
 
@@ -435,7 +446,7 @@ The Combine theme bundle sent to the browser (`serialiseBundle`) holds **every r
    - Android: R8/ProGuard with minification and resource shrinking. iOS: strip symbols.
    - **No public source maps.** Upload them privately to the error tracker only.
    - No secrets in the bundle: `EXPO_PUBLIC_*` values are public by definition.
-   - Admin code is web-only, so it's never in the native binary. Consider serving it from a separate admin host so its JS never reaches players.
+   - Admin screens ship in the app but only render for admin accounts (D16); the server rejects everyone else, so finding them in the binary gains nothing. Keep admin strings and endpoint names out of player-facing bundles where cheap (lazy-loaded admin routes).
    - Commercial obfuscation (Jscrambler and similar, with anti-debugging and polymorphic code aimed at LLM-assisted analysis) only if D9 says so.
 6. **Network.**
    - TLS everywhere through Cloudflare.
