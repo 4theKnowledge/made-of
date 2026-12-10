@@ -179,10 +179,22 @@ export function LinkBoard({
   }, [view.item.code, refBody, refKey]);
 
   // The server's result for a signed-in daily (T-0471). Its counts win:
-  // they include moves and hints from other devices.
+  // they include moves and hints from other devices. An unranked result
+  // (played partly signed out, T-0508) only knows the tallied part, so the
+  // local counts win there when they're higher.
   const [serverResult, setServerResult] = useState<LinkResult | null>(null);
-  const moves = serverResult?.moves ?? movesMade(game);
-  const hintCount = serverResult?.hints ?? game.hintCodes.length;
+  const localMoves = movesMade(game);
+  const localHints = game.hintCodes.length;
+  const moves = !serverResult
+    ? localMoves
+    : serverResult.ranked
+      ? serverResult.moves
+      : Math.max(serverResult.moves, localMoves);
+  const hintCount = !serverResult
+    ? localHints
+    : serverResult.ranked
+      ? serverResult.hints
+      : Math.max(serverResult.hints, localHints);
   const routeLength = game.path.length - 1;
   const dailyDay = puzzle.ref.kind === "daily" ? puzzle.ref.date : null;
 
@@ -615,6 +627,7 @@ export function LinkBoard({
           durationMs={serverResult?.durationMs ?? null}
           squares={game.deltas}
           saved={Boolean(serverResult)}
+          ranked={serverResult?.ranked ?? true}
           onShare={() => void doShare()}
           shareStatus={shareStatus}
         />

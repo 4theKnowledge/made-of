@@ -1,6 +1,9 @@
 // Pure aggregator over Link daily `progress` rows (kind='link', ref=day).
 // Rows are written by src/graph/link-runs.ts: one per player per day, the
 // first result wins, and giving up writes a row with gaveUp=true (T-0476).
+// A solve with ranked=false (moves the server didn't tally, T-0508) counts
+// as played and solved, and for the streak, but not toward the score stats
+// (par, hints, average over par): its counts aren't the server's own.
 
 export type LinkRow = {
   ref: string; // day key, YYYY-MM-DD
@@ -9,6 +12,8 @@ export type LinkRow = {
     par?: number;
     hints?: number;
     gaveUp?: boolean;
+    /** Absent on rows from before T-0508, which were all ranked. */
+    ranked?: boolean;
   };
 };
 
@@ -16,14 +21,14 @@ export type LinkStats = {
   played: number;
   solved: number;
   gaveUp: number;
-  /** Solved in par moves or fewer. */
+  /** Ranked solves in par moves or fewer. */
   atPar: number;
-  /** Solved without a hint. */
+  /** Ranked solves without a hint. */
   noHints: number;
   /** Consecutive solved days ending today or yesterday (UTC day keys). */
   currentStreak: number;
   bestStreak: number;
-  /** Mean moves over par across solves; null with no solves. */
+  /** Mean moves over par across ranked solves; null with none. */
   avgOverPar: number | null;
 };
 
@@ -54,13 +59,14 @@ export function computeLinkStats(rows: readonly LinkRow[], today: string): LinkS
   const last = solvedDays.at(-1);
   const current = last != null && last >= dayNum(today) - 1 ? run : 0;
 
-  const over = solvedRows.map((r) => (r.result.moves ?? 0) - (r.result.par ?? 0));
+  const scored = solvedRows.filter((r) => r.result.ranked !== false);
+  const over = scored.map((r) => (r.result.moves ?? 0) - (r.result.par ?? 0));
   return {
     played: all.length,
     solved: solvedRows.length,
     gaveUp: all.length - solvedRows.length,
     atPar: over.filter((o) => o <= 0).length,
-    noHints: solvedRows.filter((r) => !r.result.hints).length,
+    noHints: scored.filter((r) => !r.result.hints).length,
     currentStreak: current,
     bestStreak: best,
     avgOverPar: over.length ? over.reduce((a, b) => a + b, 0) / over.length : null,

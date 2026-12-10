@@ -45,6 +45,12 @@ describe("computeLinkStats (T-0476)", () => {
     expect(computeLinkStats(rows, "2026-12-11")).toMatchObject({ currentStreak: 0, bestStreak: 3 });
   });
 
+  it("counts an unranked solve as solved and for the streak, not for par or hints (T-0508)", () => {
+    const unranked: LinkRow = { ref: "2026-12-10", result: { moves: 7, par: 7, hints: 0, ranked: false } };
+    const s = computeLinkStats([solve("2026-12-09", 9, 7, 1), unranked], "2026-12-10");
+    expect(s).toMatchObject({ played: 2, solved: 2, currentStreak: 2, atPar: 0, noHints: 0, avgOverPar: 2 });
+  });
+
   it("keeps a streak alive for a player on tomorrow's day", () => {
     expect(
       computeLinkStats([solve("2026-12-10"), solve("2026-12-11")], "2026-12-10").currentStreak,

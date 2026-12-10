@@ -29,6 +29,7 @@ export function LinkResultSheet({
   durationMs,
   squares,
   saved,
+  ranked,
   onShare,
   shareStatus,
 }: {
@@ -46,6 +47,9 @@ export function LinkResultSheet({
   squares: MoveDelta[];
   /** The server has recorded this result (signed-in daily). */
   saved: boolean;
+  /** False when the saved result is off the leaderboard: some moves were
+   *  made signed out, so the server couldn't count them (T-0508). */
+  ranked: boolean;
   onShare: () => void;
   shareStatus: string;
 }) {
@@ -55,7 +59,7 @@ export function LinkResultSheet({
 
   // Rank among today's finishers, once the result is saved.
   useEffect(() => {
-    if (!open || !day || !saved || !handle) return;
+    if (!open || !day || !saved || !ranked || !handle) return;
     let cancelled = false;
     void (async () => {
       try {
@@ -71,7 +75,7 @@ export function LinkResultSheet({
     return () => {
       cancelled = true;
     };
-  }, [open, day, saved, handle]);
+  }, [open, day, saved, ranked, handle]);
 
   const over = moves - par;
   const verdict =
@@ -96,7 +100,15 @@ export function LinkResultSheet({
         {cap(start)} to {goal} in {moves} {moves === 1 ? "move" : "moves"}.
       </span>
       {day ? (
-        session ? (
+        session && saved && !ranked ? (
+          <Link className="cbrankrow" href="/leaderboard?game=link" aria-label="Open today's Link leaderboard">
+            <b className="cbrankrow-pos">—</b>
+            <span className="cbrankrow-label">unranked: played signed out</span>
+            <span className="cbrankrow-chev" aria-hidden="true">
+              ›
+            </span>
+          </Link>
+        ) : session ? (
           <Link className="cbrankrow" href="/leaderboard?game=link" aria-label="Open today's Link leaderboard">
             <b className="cbrankrow-pos">{rank ? `#${rank.position}` : saved ? "…" : "—"}</b>
             <span className="cbrankrow-label">
@@ -109,7 +121,7 @@ export function LinkResultSheet({
         ) : (
           <Link className="cbrankrow" href="/sign-in?next=%2Flink">
             <b className="cbrankrow-pos">Sign in</b>
-            <span className="cbrankrow-label">to rank on the leaderboard</span>
+            <span className="cbrankrow-label">to save it and rank from tomorrow</span>
             <span className="cbrankrow-chev" aria-hidden="true">
               ›
             </span>

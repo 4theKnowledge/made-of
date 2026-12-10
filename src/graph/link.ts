@@ -214,6 +214,35 @@ export function checkLinkPath(
 }
 
 /**
+ * Score a finished daily from the server's own tally (T-0508).
+ *
+ * `tally` is what POST /api/link/move and /api/link/hint counted for this
+ * player and day while they were signed in; `routeMoves` is the length of
+ * the checked final route. The route is only proof the player got there:
+ * it never sets the score.
+ *
+ * - Ranked: the server counted at least as many moves as the route takes,
+ *   so every step of it was played through /api/link/move. Moves and hints
+ *   are the tally's (undone moves included).
+ * - Unranked: fewer counted moves than the route, so part of it was walked
+ *   where the server couldn't count it (signed out, before signing in) or
+ *   was never played at all (a path learned from "Show me the way" while
+ *   signed out). It's banked as solved for history and the streak, but it
+ *   never reaches the leaderboard. Moves are at least the route, so the
+ *   stored figure is never better than what the player could have done.
+ */
+export function scoreLinkFinish(
+  tally: { moves: number; hints: number },
+  routeMoves: number,
+): { moves: number; hints: number; ranked: boolean } {
+  return {
+    moves: Math.max(tally.moves, routeMoves),
+    hints: tally.hints,
+    ranked: tally.moves >= routeMoves,
+  };
+}
+
+/**
  * Pick the next hint toward the goal: the adjacent open neighbour of `fromId`
  * whose distance to the goal is one less than fromId's. Alphabetical to make
  * the choice deterministic.

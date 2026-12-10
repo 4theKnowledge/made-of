@@ -94,7 +94,14 @@ describe("Link daily", () => {
       "POST /api/link/daily/finish",
       await c.post("/api/link/daily/finish", { day: today.date, path }),
     ).result;
-    expect(done).toMatchObject({ day: today.date, gaveUp: false, par: today.par, moves: path.length - 1, hints: path.length - 1 });
+    expect(done).toMatchObject({
+      day: today.date,
+      gaveUp: false,
+      ranked: true,
+      par: today.par,
+      moves: path.length - 1,
+      hints: path.length - 1,
+    });
 
     const status = expectContract("GET /api/link/daily/status", await c.get("/api/link/daily/status", { day: today.date }));
     expect(status.result).toEqual(done);
@@ -108,6 +115,46 @@ describe("Link daily", () => {
       await guest().get("/api/link/daily/leaderboard", { day: today.date }),
     );
     expect(board.rows.some((r) => r.moves === done.moves && r.hints === done.hints)).toBe(true);
+  });
+
+  it("signed in: the score is the server's tally, undone moves included (T-0508)", async () => {
+    const c = await user("link-tally");
+    // Step out to a neighbour and back first: the final route doesn't show
+    // those two moves, but the server counted them.
+    const nb = expectContract("POST /api/link/neighbours", await c.post("/api/link/neighbours", { at: today.start }));
+    const side = nb.neighbours.find((n) => !n.closed && !n.isGoal)!;
+    for (const [from, to] of [[today.start, side.code], [side.code, today.start]]) {
+      const m = expectContract("POST /api/link/move", await c.post("/api/link/move", { from, to, date: today.date }));
+      expect(m.ok).toBe(true);
+    }
+    const path = await solveWithHints(c);
+    const done = expectContract(
+      "POST /api/link/daily/finish",
+      await c.post("/api/link/daily/finish", { day: today.date, path }),
+    ).result;
+    expect(done).toMatchObject({ gaveUp: false, ranked: true, moves: path.length - 1 + 2, hints: path.length - 1 });
+  });
+
+  it("signed in partway: moves made signed out bank an unranked solve (T-0508)", async () => {
+    const path = await solveWithHints(guest());
+    const c = await user("link-late");
+    // The first move is made signed out, so the server never counts it.
+    const first = await c.req("POST", "/api/link/move", {
+      body: { from: path[0], to: path[1], date: today.date },
+      cookies: false,
+    });
+    expect(expectContract("POST /api/link/move", first).ok).toBe(true);
+    for (let i = 1; i + 1 < path.length; i++) {
+      const m = expectContract("POST /api/link/move", await c.post("/api/link/move", { from: path[i], to: path[i + 1], date: today.date }));
+      expect(m.ok).toBe(true);
+    }
+    const done = expectContract(
+      "POST /api/link/daily/finish",
+      await c.post("/api/link/daily/finish", { day: today.date, path }),
+    ).result;
+    expect(done).toMatchObject({ gaveUp: false, ranked: false, moves: path.length - 1, hints: 0 });
+    const status = expectContract("GET /api/link/daily/status", await c.get("/api/link/daily/status", { day: today.date }));
+    expect(status.result).toEqual(done);
   });
 
   it("finish rejects a path that isn't a legal route", async () => {
@@ -131,21 +178,24 @@ describe("Link daily", () => {
       "POST /api/link/daily/finish",
       await c.post("/api/link/daily/finish", { day: today.date, path: steps.map((s) => s.code) }),
     );
-    expect(fin.result.gaveUp).toBe(true);
+    expect(fin.result).toMatchObject({ gaveUp: true, ranked: false });
   });
 
   it("give up refuses closed days", async () => {
     expectError(await guest().post("/api/link/giveup", { date: dayOffset(5) }), 400);
   });
 
-  // T-0508: the daily answer leaks through a give-up made without the
-  // session. Expected to fail until that is fixed; then drop `.fails`.
-  it.fails("T-0508: a path learned from an anonymous give-up can't score a clean solve", async () => {
+  // T-0508: guests still see the way after giving up, so the answer can
+  // leak through a give-up made without the session. Finishing with it
+  // banks an unranked solve, never a clean one on the leaderboard.
+  it("T-0508: a path learned from an anonymous give-up can't score a clean solve", async () => {
     const c = await user("link-leak");
     const steps = expectContract("POST /api/link/giveup", await c.req("POST", "/api/link/giveup", { body: {}, cookies: false })).steps;
     const res = await c.post("/api/link/daily/finish", { day: today.date, path: steps.map((s) => s.code) });
-    const ok = res.status === 200 && (res.json as { result: { gaveUp: boolean } }).result.gaveUp === false;
+    const ok = res.status === 200 && (res.json as { result: { gaveUp: boolean; ranked: boolean } }).result.ranked === true;
     expect(ok, "finish accepted the leaked path as a clean solve").toBe(false);
+    const fin = expectContract("POST /api/link/daily/finish", res).result;
+    expect(fin).toMatchObject({ gaveUp: false, ranked: false, moves: steps.length - 1, hints: 0 });
   });
 
   it("leaderboard: bad day 400", async () => {

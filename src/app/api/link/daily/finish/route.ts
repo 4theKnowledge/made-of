@@ -14,8 +14,11 @@ export const dynamic = "force-dynamic";
  * body: { day, path: [code, ...] }  (the final route, start to goal)
  * returns: { result } | { error }
  *
- * Signed-in only. The server re-checks every step and ranks on its own
- * move and hint tally, so the result can't be talked down by the client.
+ * Signed-in only. The server re-checks every step, but the path only
+ * proves the goal was reached: moves and hints come from the server's own
+ * tally, and the solve is ranked only if that tally covers the route
+ * (T-0508). Otherwise it's stored unranked (`ranked: false`), so a path
+ * seen through a signed-out give-up can't score a clean solve.
  */
 export async function POST(req: NextRequest) {
   return withRateLimit(req, limiters.dailyMove, visitorKey(req), async () => {

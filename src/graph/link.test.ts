@@ -7,6 +7,7 @@ import {
   checkLinkPath,
   freeplayPar,
   generatePuzzle,
+  scoreLinkFinish,
   shortestPathClosed,
 } from "./link";
 
@@ -93,5 +94,22 @@ describe("checkLinkPath (T-0471)", () => {
       expect(checkLinkPath(snap, closed, start, goal, [start, hub, goal])).toBeNull();
       expect(checkLinkPath(snap, closed, start, hub, [start, hub])).toBe(1);
     }
+  });
+});
+
+describe("scoreLinkFinish (T-0508)", () => {
+  it("ranks a finish whose every move was tallied, scored from the tally", () => {
+    expect(scoreLinkFinish({ moves: 5, hints: 2 }, 5)).toEqual({ moves: 5, hints: 2, ranked: true });
+  });
+
+  it("counts undone moves: a tally above the route length is the score", () => {
+    expect(scoreLinkFinish({ moves: 9, hints: 0 }, 5)).toEqual({ moves: 9, hints: 0, ranked: true });
+  });
+
+  it("never ranks a route the server didn't see played", () => {
+    // A path learned from a signed-out give-up, finished with no moves.
+    expect(scoreLinkFinish({ moves: 0, hints: 0 }, 5)).toEqual({ moves: 5, hints: 0, ranked: false });
+    // Solved partly signed out, then signed in: banked at the route length.
+    expect(scoreLinkFinish({ moves: 2, hints: 1 }, 5)).toEqual({ moves: 5, hints: 1, ranked: false });
   });
 });

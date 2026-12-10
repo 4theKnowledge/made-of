@@ -10,7 +10,9 @@ export const runtime = "nodejs";
 /**
  * Daily leaderboard for Link (T-0473). Top 100 solved runs for a day,
  * ranked by moves (undone ones count), then hints, then time, then who
- * finished first. Given-up runs aren't listed. One row per player: the
+ * finished first. Given-up runs aren't listed, nor unranked solves (moves
+ * the server didn't tally, T-0508; rows from before then have no flag and
+ * count as ranked). One row per player: the
  * finish route stores only the first result, so there's nothing to pick.
  * Only public handles leave the server. Same shape and caching rules as
  * the Combine route.
@@ -40,6 +42,7 @@ export async function GET(req: NextRequest) {
       WHERE p.kind = 'link'
         AND p.ref = ${day}
         AND COALESCE((p.result->>'gaveUp')::boolean, false) = false
+        AND COALESCE((p.result->>'ranked')::boolean, true) = true
       ORDER BY moves ASC, hints ASC, duration_ms ASC NULLS LAST, p.created_at ASC
       LIMIT 100
     `);

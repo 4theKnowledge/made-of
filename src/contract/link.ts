@@ -25,6 +25,8 @@ export const LinkResult = z.strictObject({
   par: NonNegInt,
   hints: NonNegInt,
   gaveUp: z.boolean(),
+  /** On the leaderboard: solved with every move tallied by the server (T-0508). */
+  ranked: z.boolean(),
   durationMs: NonNegInt,
 });
 
@@ -71,7 +73,11 @@ export const LinkHint = {
 
 export const LinkGiveUp = {
   body: PuzzleRef,
-  /** The way, shown after giving up. See T-0508 for the guest loophole. */
+  /**
+   * The way, shown after giving up. Guests get it too, unrecorded; finish
+   * never ranks a route the server didn't tally, so it can't be cashed in
+   * (T-0508).
+   */
   response: z.strictObject({ steps: z.array(ItemCard.extend({ edge: PathEdge })) }),
 };
 
@@ -133,10 +139,17 @@ export const linkRoutes = {
     auth: "optional",
     ...LinkGiveUp,
     limiter: "dailyMove",
-    notes: "Signed in, records the give-up before revealing. Guests get the way unrecorded (T-0508).",
+    notes:
+      "Signed in, records the give-up before revealing. Guests get the way unrecorded; finish won't rank it (T-0508).",
   },
   "GET /api/link/daily/status": { auth: "optional", ...LinkDailyStatus, notes: "Signed out: { result: null }." },
-  "POST /api/link/daily/finish": { auth: "user", ...LinkDailyFinish, limiter: "dailyMove" },
+  "POST /api/link/daily/finish": {
+    auth: "user",
+    ...LinkDailyFinish,
+    limiter: "dailyMove",
+    notes:
+      "Scores from the server's move/hint tally; ranked only when the tally covers the route, else stored unranked (T-0508).",
+  },
   "GET /api/link/daily/leaderboard": { auth: "none", ...LinkDailyLeaderboard, limiter: "search" },
   "POST /api/link/freeplay/start": { auth: "none", ...LinkFreeplayStart, limiter: "daily" },
 } satisfies RouteMap;
