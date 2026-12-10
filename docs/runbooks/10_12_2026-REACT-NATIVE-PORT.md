@@ -570,6 +570,10 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 | C4 | Free play refuses a closed hub at either end (400 `closed_hub`), and one closed-hub rule (`linkClosed`: only the puzzle's ends opened) covers par, moves, hints, neighbours and give up. | Hints were null from hub starts; normal play can never stand on a hub. | T-0556 |
 | C5 | Native requests keep their cookies in device storage and send them explicitly (`apiFetch`, `apps/app/src/lib/cookies.ts`), also as `x-cookie`, which the dev proxy turns back into `Cookie`. | Expo Go kept no guest cookie and dropped a hand-set `Cookie` header. The API server reads `x-cookie` itself once the app talks to it directly (Phase 3). | T-0547 |
 | C7 | Link keeps layout C (your pick); the near-identical bar applies to Combine. Link still matches the web's copy, tiles, colours, feedback, result card and share text. | You scoped "as close to identical" to Combine. | T-0555 |
+| C8 | Link copy matches the web word for word (tips, closed and not-a-link messages, "Head for X." hints, give-up confirm, result lines, kicker, guest rank row, button order Hint, Undo, ending); the feedback line reads "Closer." / "Level." / "Further away.". | Parity. | T-0555 |
+| C9 | Link keeps two deliberate differences from the web: the daily ending button says "Give up · show the way" (your wording), and an empty hint says "No hint from here." (the web stays silent). | Your label; silent failure reads as a broken button on a phone. | T-0555 |
+| C10 | Until the app can sign in (Phase 3), a saved daily Link result shows "Saved · on today's leaderboard" instead of "#N of M today". | The app can't look up the player's rank yet. | T-0555 |
+| C11 | Link's start card lays start and goal out as compact rows; the board uses 80pt cards and 48pt buttons, and scrolls slightly rather than clipping if a case doesn't fit. | Worst cases fit above the tab bar on a 390x844 phone. | T-0555 |
 | C6 | Combine on the phone drops the "Drag a tile onto the board…" tip. | Your call. | T-0557 |
 
 ### Fixes and bugs
@@ -580,6 +584,8 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 | 10 Dec 2026 | Free-play Link hints came back null for every pair starting on a closed hub; par could differ from the hinted route. | C3 and C4 above; tests in `src/graph/link.test.ts`, `apps/server/src/link.test.ts`, the Link contract. | T-0556 |
 | 10 Dec 2026 | Now-playing overlay crashed with "Rendered fewer hooks than expected": the React Compiler treated a store helper's `.use()` as React's `use` and cached it. | Replaced with a plain `useTabBarHeight()` hook; root wrapped in `SafeAreaProvider` and `GestureHandlerRootView`. | T-0552 |
 | 10 Dec 2026 | Stack headers covered the top of pushed pages; the now-playing bar overlapped the tab bar after back navigation. | `SafeArea` component; tab bar height measured by a focus-gated probe and recomputed per route; iOS 26 uses the tab bar's bottom accessory. | T-0552 |
+| 10 Dec 2026 | A free-play Link pair saved before the closed-hub fix (water, steel…) got 400 with only "Try again", a dead end. | The error state offers "Pick another pair" (`apps/app/src/screens/link/link-screen.tsx`). | T-0555 |
+| 10 Dec 2026 | After a hint came back empty, the previous hint's highlight stayed on screen. | `hint()` clears the highlight and says "No hint from here." (`use-link-game.ts`). | T-0555 |
 
 ### Waiting for you
 

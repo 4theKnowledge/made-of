@@ -9,6 +9,7 @@
  * checked for adjacency only, and nothing is tallied without a session.
  */
 import { apiBase, type ExploreView, type ItemCard } from '@/lib/api';
+import { apiFetch } from '@/lib/cookies';
 
 export type { ExploreView, ItemCard };
 
@@ -86,13 +87,10 @@ export class LinkApiError extends Error {
 async function call<T>(path: string, body?: unknown): Promise<T> {
   let res: Response;
   try {
-    res = await fetch(`${apiBase()}${path}`, {
+    res = await apiFetch(`${apiBase()}${path}`, {
       method: body === undefined ? 'GET' : 'POST',
       headers: body === undefined ? { accept: 'application/json' } : { accept: 'application/json', 'content-type': 'application/json' },
       body: body === undefined ? undefined : JSON.stringify(body),
-      // Web: the session cookie, once the app can sign in. Native fetch
-      // sends the platform cookie jar regardless.
-      credentials: 'include',
     });
   } catch {
     throw new LinkApiError(0);

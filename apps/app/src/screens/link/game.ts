@@ -47,6 +47,9 @@ export const FREE_PUZZLE_KEY = 'madeof:link:free:current';
 
 export type LinkMode = 'daily' | 'free';
 
+/** What the feedback line says when the server has no hint from where you are (T-0555). */
+export const NO_HINT = 'No hint from here.';
+
 export const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 export const plural = (n: number, one: string) => `${n} ${one}${n === 1 ? '' : 's'}`;
 

@@ -1,5 +1,5 @@
-import { useEffect, useState } from 'react';
-import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useEffect, useState, type ReactElement } from 'react';
+import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, type RefreshControlProps } from 'react-native';
 
 import { ItemTile } from '@/components/item-tile';
 import { SearchField } from '@/components/search-field';
@@ -17,6 +17,8 @@ const ERRORS: Record<string, string> = {
   bad_request: 'Pick a start and a goal.',
   not_found: 'That item isn’t in the live set yet.',
   same_item: 'Pick two different things.',
+  closed_hub:
+    'Busy hubs like water and steel, and the elements, are closed in puzzles, so you can’t start or finish on one. Pick something else.',
   no_path: 'No path between those on well-established links. Try another pair.',
 };
 
@@ -25,7 +27,13 @@ const ERRORS: Record<string, string> = {
  * goal from search, the server checks they link on well-established
  * recipes and returns par (never the path), then the board starts.
  */
-export function FreePlayPicker({ onStart }: { onStart: (puzzle: BoardPuzzle) => void }) {
+export function FreePlayPicker({
+  onStart,
+  refreshControl,
+}: {
+  onStart: (puzzle: BoardPuzzle) => void;
+  refreshControl?: ReactElement<RefreshControlProps>;
+}) {
   const c = useTheme();
   const [start, setStart] = useState<SearchResult | null>(null);
   const [goal, setGoal] = useState<SearchResult | null>(null);
@@ -48,7 +56,11 @@ export function FreePlayPicker({ onStart }: { onStart: (puzzle: BoardPuzzle) => 
   };
 
   return (
-    <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
+    <ScrollView
+      contentContainerStyle={styles.content}
+      keyboardShouldPersistTaps="handled"
+      contentInsetAdjustmentBehavior="never"
+      refreshControl={refreshControl}>
       <View style={[styles.panel, { backgroundColor: c.surface, borderColor: c.ink, boxShadow: `0 3px 0 ${c.ink}` }]}>
         <Text variant="heading">Free play</Text>
         <Text variant="muted">

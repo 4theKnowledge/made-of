@@ -27,7 +27,7 @@ import {
   type LinkResult,
   type WayStep,
 } from './api';
-import { cap, failMsg, freeGameKey, gameKey, newGame, plural, type GameState, type ShareCard, shareText, shareTitle, shareUrl } from './game';
+import { cap, failMsg, freeGameKey, gameKey, newGame, NO_HINT, plural, type GameState, type ShareCard, shareText, shareTitle, shareUrl } from './game';
 import { deviceStore } from '@/lib/device-store';
 import { haptic } from '@/lib/haptics';
 import { clearNowPlaying, setNowPlaying } from '@/lib/now-playing';
@@ -145,6 +145,36 @@ export function useLinkGame(puzzle: BoardPuzzle) {
     };
   }, [day]);
 
+  // Pull to refresh (T-0558): the current item's board and, for the daily,
+  // the server's saved result. Never resets the game.
+  const refresh = useCallback(async () => {
+    const at = game.path[game.path.length - 1].code;
+    const jobs: Promise<unknown>[] = [
+      loadBoard(at).then(
+        (b) => {
+          setBoard(b);
+          setBoardError('');
+        },
+        (e) => setBoardError(failMsg(errStatus(e))),
+      ),
+    ];
+    if (day)
+      jobs.push(
+        linkApi.status(day).then(
+          ({ result }) => {
+            if (!result) return;
+            setServerResult(result);
+            setFinish('saved');
+            setGame((g) => (g.done ? g : { ...g, done: true, gaveUp: result.gaveUp }));
+          },
+          () => {
+            /* offline: the local copy stands */
+          },
+        ),
+      );
+    await Promise.all(jobs);
+  }, [day, game.path, loadBoard]);
+
   // Solved: send the route so the server can check and record it. Guests
   // get a 401 and keep the result on this device.
   const sendFinish = useCallback(
@@ -243,7 +273,12 @@ export function useLinkGame(puzzle: BoardPuzzle) {
     setErrMsg('');
     try {
       const { hint: h } = await linkApi.hint(ref, board.view.item.code);
-      if (!h) return;
+      if (!h) {
+        // Nothing the server can point to from here (T-0555): say so.
+        setGame((g) => (g.lastHintCode ? { ...g, lastHintCode: null } : g));
+        setHintMsg(NO_HINT);
+        return;
+      }
       setGame((g) => ({
         ...g,
         hintCodes: g.hintCodes.includes(h.code) ? g.hintCodes : [...g.hintCodes, h.code],
@@ -335,6 +370,7 @@ export function useLinkGame(puzzle: BoardPuzzle) {
     board,
     boardError,
     retryBoard,
+    refresh,
     busy,
     hintMsg,
     errMsg,

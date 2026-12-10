@@ -9,10 +9,14 @@ import type { BoardPuzzle } from './api';
 import { cap } from './game';
 import { LinkButton } from './parts';
 
-/** The web's How to play for Link: the same five steps, text only. */
+/**
+ * The web's How to play for Link: the same five steps, text only. Step 2
+ * says above / below for the app's vertical board, where the web's bowtie
+ * says left / right (T-0555).
+ */
 const STEPS = [
   ['You’re on the coloured card', 'The pictogram in the middle is where you are. Everything around it is one link away.'],
-  ['Tap a chip to move', 'The left side is what the current thing comes from. The right side is what it goes into.'],
+  ['Tap a chip to move', 'The row above is what the current thing comes from. The row below is what it goes into.'],
   ['Watch the squares', 'A green square means that move got you closer, yellow is level, red is further away.'],
   ['Some things are closed', 'Busy hubs like water and steel, and the elements, are closed in puzzles so you have to find a real route.'],
   ['Stuck? Take a free hint', 'Hints point at a neighbour that gets you closer. You can also undo your last move, or ask to see one shortest way.'],
