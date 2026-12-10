@@ -637,6 +637,7 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 | 11 Dec 2026 | Combine's recipe chooser ("pick which recipe" / "pick one") and promote picker don't match the web (reported from the phone): thin borders, undiscovered options shown by name (a spoiler; the web shows "?" in random order, known ones alphabetically), and the dialog sat at the wrong layer. | In progress: the thin view currently sends `choosing.options` with full recipes (confirmed); the server will send names only for discovered options (contract-tested), and the pickers become the app's bottom sheets with the web's look and order (your call). | T-0557 |
 | 11 Dec 2026 | Combine's History sheet had no search (an earlier call misread D17, which bans keyboard shortcuts, not text input) and its tile grid sat off-centre (more padding on the right). | In progress: the web's search in History and Collection; grids centred from the measured sheet width. | T-0557 |
 | 11 Dec 2026 | Combine's sound options were missing: no music and no effects options, only one on/off switch (my earlier call). | In progress: the web's sound menu as a sheet, with the web's music rendered to loops and every effects option (your call, reversing C30's "effects only"). | T-0557 |
+| 11 Dec 2026 | Combine's journey sheet (level and mission details) is thinner and plainer than the web's. | In progress: side by side and match. | T-0557 |
 
 ### Waiting for you
 
