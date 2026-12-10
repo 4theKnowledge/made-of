@@ -1,6 +1,7 @@
 import Constants from 'expo-constants';
 
 import { Card } from '@/components/card';
+import { LatencyCheck } from '@/components/latency-check';
 import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
 import { apiBase } from '@/lib/api';
@@ -21,6 +22,7 @@ export default function AccountScreen() {
         <Text variant="mono">App {Constants.expoConfig?.version ?? '?'}</Text>
         <Text variant="mono">API {apiBase() || 'same origin (web proxy)'}</Text>
       </Card>
+      <LatencyCheck />
     </Screen>
   );
 }
