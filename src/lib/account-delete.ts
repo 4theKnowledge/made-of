@@ -2,9 +2,9 @@ import { and, eq, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 
 /**
- * Delete a player's account (T-0509). The only deletion path today is the
- * player's own DELETE /api/account; any future admin delete must call this
- * too, never `db.delete(authUser)` on its own.
+ * Delete a player's account (T-0509). Called by the player's own DELETE
+ * /api/account and by the anonymous-account clean-up (T-0589); any future
+ * delete must call this too, never `db.delete(authUser)` on its own.
  *
  * One transaction, per table:
  *   - progress (scores): kept, anonymised. `user_id` goes to NULL and the
@@ -24,9 +24,20 @@ import { getDb, schema } from "@/db/client";
  * The orphan cleanup for accounts deleted before this existed is
  * drizzle/0036_anonymise_deleted_players.sql, which does the same to rows
  * whose user no longer exists.
+ *
+ * `onlyIf` runs first, inside the transaction; when it resolves false
+ * nothing is deleted and this returns false. The anonymous-account
+ * clean-up (src/lib/anon-cleanup.ts, T-0589) uses it to re-check, under a
+ * row lock, that the account is still idle.
  */
-export async function deleteAccount(userId: string): Promise<void> {
-  await getDb().transaction(async (tx) => {
+export type DeleteTx = Parameters<Parameters<ReturnType<typeof getDb>["transaction"]>[0]>[0];
+
+export async function deleteAccount(
+  userId: string,
+  opts: { onlyIf?: (tx: DeleteTx) => Promise<boolean> } = {},
+): Promise<boolean> {
+  return getDb().transaction(async (tx) => {
+    if (opts.onlyIf && !(await opts.onlyIf(tx))) return false;
     const [user] = await tx
       .select({ email: schema.authUser.email })
       .from(schema.authUser)
@@ -64,6 +75,7 @@ export async function deleteAccount(userId: string): Promise<void> {
       `);
     }
     await tx.delete(schema.authUser).where(eq(schema.authUser.id, userId));
+    return true;
   });
 }
 

@@ -76,6 +76,7 @@ export const PROXIED_SOURCES = [
   "/api/notifications/unsubscribe",
   "/api/version",
   // Admin (routes/admin.ts, T-0553): every /api/admin/* route, one by one.
+  "/api/admin/accounts/anon-cleanup",
   "/api/admin/banners",
   "/api/admin/banners/:id",
   "/api/admin/bulk/apply",
@@ -126,6 +127,7 @@ export const PROXIED_SOURCES = [
   "/api/admin/recipes/:id",
   "/api/admin/snapshot/reload",
   // Cron endpoints (routes/internal.ts, T-0553).
+  "/api/internal/accounts/anon-cleanup",
   "/api/internal/combine-dailies/extend",
   "/api/internal/notifications/daily-reminder",
 ] as const;

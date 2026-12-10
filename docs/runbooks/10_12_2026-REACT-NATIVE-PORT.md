@@ -173,13 +173,13 @@ Exit: one server service, the Next app as a thin UI that calls it, and every tes
 
 Players shouldn't have to sign in to play. Email shouldn't be needed for sign-in either, but it stays as a fallback.
 
-**1. A silent account on first launch.** [DONE in code, off in production] (T-0577: behind `ANON_ACCOUNTS_ENABLED`, on in dev and CI. Still to do: the 12-month clean-up job, attestation, and the web's switch from `madeof_anon`. Turning it on in production waits on the stealth-mode fix below.)
+**1. A silent account on first launch.** [DONE in code, off in production] (T-0577: behind `ANON_ACCOUNTS_ENABLED`, on in dev and CI. The 12-month clean-up job is built (T-0589, dry run until `ANON_CLEANUP_ENABLED=1`). Still to do: attestation, and the web's switch from `madeof_anon`. Turning it on in production waits on the stealth-mode fix below.)
 
 - Use Better Auth's `anonymous` plugin to create a real user row (flagged anonymous) the first time the app or site opens, with no screen at all.
 - From the first tile, everything saves on the server: runs, discoveries (today guests keep them only on the device, T-0462), daily results, notification prefs and the push token.
 - It replaces the hand-rolled `madeof_anon` cookie id (T-0175). The existing merge hook becomes Better Auth's `onLinkAccount`, which moves runs, discoveries and progress onto the full account when the player upgrades.
 - Native keeps the session in secure storage (`@better-auth/expo`); web keeps the cookie.
-- Clean up: anonymous accounts with no activity for 12 months (and no purchase) are deleted by a scheduled job (advisory lock, dry-run mode, admin trigger, per the ways-of-working doc).
+- Clean up: anonymous accounts with no activity for 12 months (and no purchase) are deleted by a scheduled job (advisory lock, dry-run mode, admin trigger, per the ways-of-working doc). [DONE in code, dry run until switched on] (T-0589: `src/lib/anon-cleanup.ts`, rule in `src/lib/anon-cleanup-rules.ts`, deletes through `deleteAccount()`. Cron route `POST /api/internal/accounts/anon-cleanup` (`x-cron-secret`), admin trigger `POST /api/admin/accounts/anon-cleanup` and buttons on `/admin/debug`. Deletes only with `ANON_CLEANUP_ENABLED=1`. Production still needs a daily Railway cron service calling the internal route, set up like the two in `docs/runbooks/09_12_2026-CRON_PRIVATE_NETWORK.md`.)
 - Abuse: creating anonymous accounts is rate-limited per IP, and on native tied to attestation (section 11).
 
 **2. Ask to sign in only when it's worth it to the player:**

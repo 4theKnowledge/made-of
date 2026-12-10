@@ -15,6 +15,7 @@
 
 import { Hono } from "hono";
 import { mount, type RouteTable } from "./mount";
+import * as adminAccountsAnonCleanup from "@/api/admin/accounts/anon-cleanup";
 import * as adminBanners from "@/api/admin/banners";
 import * as adminBannersById from "@/api/admin/banners/[id]";
 import * as adminBulkApply from "@/api/admin/bulk/apply";
@@ -66,6 +67,7 @@ import * as adminRecipesById from "@/api/admin/recipes/[id]";
 import * as adminSnapshotReload from "@/api/admin/snapshot/reload";
 
 export const ADMIN_ROUTES: RouteTable = [
+  ["/api/admin/accounts/anon-cleanup", adminAccountsAnonCleanup], // POST
   ["/api/admin/banners", adminBanners], // GET POST
   ["/api/admin/banners/:id", adminBannersById], // PATCH DELETE
   ["/api/admin/bulk/apply", adminBulkApply], // POST

@@ -12,10 +12,12 @@
 
 import { Hono } from "hono";
 import { mount, type RouteTable } from "./mount";
+import * as internalAccountsAnonCleanup from "@/api/internal/accounts/anon-cleanup";
 import * as internalCombineDailiesExtend from "@/api/internal/combine-dailies/extend";
 import * as internalNotificationsDailyReminder from "@/api/internal/notifications/daily-reminder";
 
 export const INTERNAL_ROUTES: RouteTable = [
+  ["/api/internal/accounts/anon-cleanup", internalAccountsAnonCleanup], // POST
   ["/api/internal/combine-dailies/extend", internalCombineDailiesExtend], // POST
   ["/api/internal/notifications/daily-reminder", internalNotificationsDailyReminder], // POST
 ];

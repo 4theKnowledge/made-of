@@ -9,6 +9,7 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest
 import { setLiveSnapshotForTesting } from "@/graph/live";
 import { topUpActiveDaily } from "@/combine/daily-schedule-db";
 import { runDailyReminders } from "@/lib/notifications/daily-reminder";
+import { runAnonCleanup } from "@/lib/anon-cleanup";
 import { createApp } from "./app";
 import { buildFixture } from "./fixture";
 import { PROXIED_SOURCES } from "./proxied";
@@ -19,11 +20,13 @@ vi.mock("@/combine/daily-schedule-db", async (importOriginal) => ({
   topUpActiveDaily: vi.fn(),
 }));
 vi.mock("@/lib/notifications/daily-reminder", () => ({ runDailyReminders: vi.fn() }));
+vi.mock("@/lib/anon-cleanup", () => ({ runAnonCleanup: vi.fn() }));
 
 const app = createApp();
 const SECRET = "cron-test-secret";
 const EXTEND = "/api/internal/combine-dailies/extend";
 const REMIND = "/api/internal/notifications/daily-reminder";
+const CLEANUP = "/api/internal/accounts/anon-cleanup";
 
 function post(path: string, secret?: string) {
   const headers: Record<string, string> = { "cf-connecting-ip": "10.8.0.1" };
@@ -46,12 +49,12 @@ afterEach(() => {
   process.env.CRON_SECRET = SECRET;
 });
 
-it("both cron paths are served and proxied", () => {
-  expect(INTERNAL_ROUTES.map(([p]) => p)).toEqual([EXTEND, REMIND]);
-  for (const p of [EXTEND, REMIND]) expect(PROXIED_SOURCES).toContain(p);
+it("every cron path is served and proxied", () => {
+  expect(INTERNAL_ROUTES.map(([p]) => p)).toEqual([CLEANUP, EXTEND, REMIND]);
+  for (const p of [CLEANUP, EXTEND, REMIND]) expect(PROXIED_SOURCES).toContain(p);
 });
 
-describe.each([EXTEND, REMIND])("%s secret gate", (path) => {
+describe.each([CLEANUP, EXTEND, REMIND])("%s secret gate", (path) => {
   it("500 when CRON_SECRET is unset, rather than opening up", async () => {
     delete process.env.CRON_SECRET;
     const res = await post(path, "");
@@ -67,6 +70,7 @@ describe.each([EXTEND, REMIND])("%s secret gate", (path) => {
     }
     expect(topUpActiveDaily).not.toHaveBeenCalled();
     expect(runDailyReminders).not.toHaveBeenCalled();
+    expect(runAnonCleanup).not.toHaveBeenCalled();
   });
 
   it("GET is not served", async () => {
@@ -132,5 +136,26 @@ describe(REMIND, () => {
     expect(await res.json()).toEqual({ error: "reminder_failed", message: "resend down" });
     vi.mocked(runDailyReminders).mockRejectedValue("bare");
     expect(await (await post(REMIND, SECRET)).json()).toEqual({ error: "reminder_failed", message: "bare" });
+  });
+});
+
+describe(CLEANUP, () => {
+  it("runs the clean-up; ?dryRun=1 forces a dry run", async () => {
+    vi.mocked(runAnonCleanup).mockResolvedValue({ mode: "dry_run", candidates: 2, sample: ["a", "b"] } as never);
+    const res = await post(CLEANUP, SECRET);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true, mode: "dry_run", candidates: 2, sample: ["a", "b"] });
+    expect(runAnonCleanup).toHaveBeenLastCalledWith({ dryRun: false });
+    await post(`${CLEANUP}?dryRun=1`, SECRET);
+    expect(runAnonCleanup).toHaveBeenLastCalledWith({ dryRun: true });
+  });
+
+  it("a failed run is a 500 with the reason", async () => {
+    vi.mocked(runAnonCleanup).mockRejectedValue(new Error("db down"));
+    const res = await post(CLEANUP, SECRET);
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "cleanup_failed", message: "db down" });
+    vi.mocked(runAnonCleanup).mockRejectedValue("bare");
+    expect(await (await post(CLEANUP, SECRET)).json()).toEqual({ error: "cleanup_failed", message: "bare" });
   });
 });
