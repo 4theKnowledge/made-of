@@ -19,7 +19,7 @@ import type { CombineRun } from "@/db/schema";
 import { writeDiscoveriesFromState } from "./discoveries-writer";
 import { endRun } from "./run-store";
 import { loadSeason } from "./season";
-import { ENGINE_VERSION, type GameState } from "./engine";
+import { ENGINE_REVISION, ENGINE_VERSION, type GameState } from "./engine";
 
 export interface FinalizeFromStoredOpts {
   /** Mark the row's engine_version in the progress result — pass
@@ -72,6 +72,8 @@ export async function finalizeFromStoredState(
     season,
     mode: run.mode,
     engineVersion: opts.engineVersion,
+    // Additive engine revision (T-0580): informational only, never gated on.
+    engineRevision: ENGINE_REVISION,
   };
   // T-0459: endless bests restart with each score season.
   if (run.mode === "endless") base.scoreSeason = SCORE_SEASON;

@@ -1,8 +1,8 @@
 /**
  * apps/server: the Combine group (T-0566). Every /api/combine/* route file
  * is in the server's table and proxied; the thin-client routes (move, item,
- * book, tutorial) answer 404 unless the dev gates pass (src/lib/dev-gate.ts);
- * signed-out and identity-less calls are refused before any query; and a
+ * book, tutorial) are open to real callers and owner-checked (T-0586), with
+ * moves rate-limited per owner + IP; signed-out and identity-less calls are refused before any query; and a
  * guest's first /runs/start mints the signed `madeof_anon` cookie, which
  * then identifies them on later calls. Sessions are stubbed at
  * src/lib/request-session (x-test-user / x-test-role stand in for a session
@@ -135,7 +135,7 @@ describe("combine route table", () => {
   });
 });
 
-describe("dev-gated thin-client routes", () => {
+describe("thin-client routes (open since T-0586)", () => {
   const gated: Array<[string, string]> = [
     ["GET", `/api/combine/runs/${RUN}/move`],
     ["POST", `/api/combine/runs/${RUN}/move`],
@@ -144,19 +144,17 @@ describe("dev-gated thin-client routes", () => {
     ["POST", "/api/combine/tutorial"],
   ];
 
-  it.each(gated)("%s %s: 404 with no body unless every gate passes", async (method, path) => {
-    const expect404 = async (headers: Record<string, string>, user?: string) => {
-      const res = await call(method, path, { headers, user });
-      expect(res.status).toBe(404);
-      expect(await res.text()).toBe("");
-    };
-    // No DEV_LOGIN_KEY on the server: the key doesn't help.
-    await expect404({ "x-dev-key": DEV_KEY }, "u1");
-    process.env.DEV_LOGIN_KEY = DEV_KEY;
-    await expect404({}, "u1");
-    await expect404({ "x-dev-key": "wrong-key-of-other-len" }, "u1");
-    await expect404({ "x-dev-key": DEV_KEY, "x-origin-lock": "anything" }, "u1");
-    expect(getRunForOwner).not.toHaveBeenCalled();
+  it("a production-shaped call (origin lock, no dev key) checks identity and the run", async () => {
+    const prod = { "x-origin-lock": "anything" };
+    for (const [method, path] of gated.slice(0, 4)) {
+      const anon = await call(method, path, { headers: prod, body: { seq: 1, action: { type: "hint" } } });
+      expect(anon.status, `${method} ${path}`).toBe(401);
+      expect(await anon.json()).toEqual({ error: "no identity" });
+      const mine = await call(method, path, { headers: prod, user: "u1", body: { seq: 1, action: { type: "hint" } } });
+      expect(mine.status, `${method} ${path}`).toBe(404);
+      expect(await mine.json()).toEqual({ error: "run not found" });
+    }
+    expect(getRunForOwner).toHaveBeenCalledWith(RUN, { kind: "user", id: "u1" });
   });
 
   it("with the dev key the run routes check identity and the run", async () => {
@@ -171,6 +169,24 @@ describe("dev-gated thin-client routes", () => {
       expect(await mine.json()).toEqual({ error: "run not found" });
     }
     expect(getRunForOwner).toHaveBeenCalledWith(RUN, { kind: "user", id: "u1" });
+  });
+
+  it("the tutorial answers with no dev key", async () => {
+    const res = await call("POST", "/api/combine/tutorial", { headers: { "x-origin-lock": "anything" }, body: { lesson: 0, log: "x" } });
+    expect(res.status).toBe(400);
+  });
+
+  it("moves are rate-limited per owner: 429 with Retry-After past the burst", async () => {
+    const statuses: number[] = [];
+    let retry: string | null = null;
+    for (let i = 0; i < 25; i++) {
+      const res = await call("POST", `/api/combine/runs/${RUN}/move`, { user: "burst-owner", headers: { "cf-connecting-ip": "10.12.0.1" }, body: { seq: 1, action: { type: "hint" } } });
+      statuses.push(res.status);
+      if (res.status === 429) retry = res.headers.get("retry-after");
+    }
+    expect(statuses.filter((s) => s === 404).length).toBe(20);
+    expect(statuses.filter((s) => s === 429).length).toBe(5);
+    expect(Number(retry)).toBeGreaterThanOrEqual(1);
   });
 
   it("with the dev key the tutorial replays (no identity needed)", async () => {

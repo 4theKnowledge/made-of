@@ -14,3 +14,4 @@ export {
   type ShareCatalog,
   type SharePayload,
 } from '../../../../../packages/core/src/combine/share';
+export { groupHistoryByLevel, type HistoryGroup } from '../../../../../packages/core/src/combine/history-groups';

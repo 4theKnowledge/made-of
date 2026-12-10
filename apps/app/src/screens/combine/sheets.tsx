@@ -9,7 +9,7 @@ import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
 import { useSetting, useSettings } from '@/lib/settings';
 
 import type { CatalogItem, CombineTheme, CombineView } from './api';
-import type { DailyShareSummary } from './core';
+import { groupHistoryByLevel, type DailyShareSummary } from './core';
 import { cap, formatDuration, missionLabel, missionReward, shortDay, START_LIVES, turnsLeft, WIPE_UNLOCK_CHAPTER } from './format';
 import { Lives } from './hud';
 import { ManifestGrid, ManifestTile, ManifestTiles, NextDailyCountdown } from './manifest';
@@ -469,9 +469,10 @@ export function JourneySheet({
   );
 }
 
-/** The web's HistorySheet (T-0394): everything the run has had, A–Z or
- *  newest first, with the web's search over 16 items. An item opens its
- *  detail card, which offers the pull. */
+/** The web's HistorySheet (T-0394): everything the run has had, A–Z,
+ *  newest first or (endless, T-0580) by the level each was first had at,
+ *  with the web's search over 16 items. An item opens its detail card,
+ *  which offers the pull. */
 export function HistorySheet({
   open,
   onClose,
@@ -490,17 +491,27 @@ export function HistorySheet({
   /** The tutorial's step: only these items can be tapped; the rest are locked. */
   only?: string[] | null;
 }) {
-  const [sort, setSort] = useState<'az' | 'newest'>('az');
+  const [sort, setSort] = useState<'az' | 'newest' | 'level'>('az');
   const [query, setQuery] = useState('');
+  // T-0580: the Level sort is endless only (fast has no history; the daily has no levels).
+  const levels = view.mode === 'endless';
+  const by = sort === 'level' && !levels ? 'az' : sort;
   const made = new Set(view.found);
   const q = query.trim().toLowerCase();
   const list = view.history.flatMap((id) => {
     const it = items.get(id);
     return it && (!q || it.name.toLowerCase().includes(q)) ? [{ ...it, id }] : [];
   });
-  if (sort === 'az') list.sort((a, b) => a.name.localeCompare(b.name));
-  else list.reverse();
+  if (by === 'newest') list.reverse();
+  else list.sort((a, b) => a.name.localeCompare(b.name));
+  const groups: { label: string | null; items: typeof list }[] =
+    by === 'level' ? groupHistoryByLevel(list, view.historyLevel) : [{ label: null, items: list }];
   const searchable = view.history.length > 16;
+  const segs: readonly (readonly ['az' | 'newest' | 'level', string])[] = [
+    ['az', 'A–Z'],
+    ['newest', 'Newest'],
+    ...(levels ? ([['level', 'Level']] as const) : []),
+  ];
   return (
     <Sheet open={open} onClose={onClose} colors={colors} label="History" snapPoints={searchable ? [{ fraction: 0.72 }, 'full'] : undefined}>
       <Text variant="mono" style={{ fontSize: 10.5, letterSpacing: 1, textTransform: 'uppercase', color: colors.accent }}>
@@ -527,19 +538,14 @@ export function HistorySheet({
           />
         ) : null}
         <View style={[styles.seg, { borderColor: colors.ink }]} accessibilityRole="radiogroup" accessibilityLabel="Sort your history">
-          {(
-            [
-              ['az', 'A–Z'],
-              ['newest', 'Newest'],
-            ] as const
-          ).map(([k, label], i) => (
+          {segs.map(([k, label], i) => (
             <Pressable
               key={k}
               onPress={() => setSort(k)}
               accessibilityRole="radio"
-              accessibilityState={{ checked: sort === k }}
-              style={[styles.segBtn, i > 0 && { borderLeftWidth: 1.5, borderLeftColor: colors.ink }, { backgroundColor: sort === k ? colors.ink : colors.surface }]}>
-              <Text variant="mono" style={{ fontSize: 11, letterSpacing: 0.4, textTransform: 'uppercase', color: sort === k ? colors.bg : colors.ink }}>
+              accessibilityState={{ checked: by === k }}
+              style={[styles.segBtn, i > 0 && { borderLeftWidth: 1.5, borderLeftColor: colors.ink }, { backgroundColor: by === k ? colors.ink : colors.surface }]}>
+              <Text variant="mono" style={{ fontSize: 11, letterSpacing: 0.4, textTransform: 'uppercase', color: by === k ? colors.bg : colors.ink }}>
                 {label}
               </Text>
             </Pressable>
@@ -547,27 +553,36 @@ export function HistorySheet({
         </View>
       </View>
       <ScrollView style={searchable ? styles.fill : { maxHeight: 420 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-        <ManifestTiles label="History items">
-          {(w) =>
-            list.map((it) => {
-              const n = view.madeCounts[it.id] ?? 1;
-              const wasMade = made.has(it.id);
-              return (
-                <ManifestTile
-                  key={it.id}
-                  item={it}
-                  width={w}
-                  colors={colors}
-                  onPress={() => onItem(it.id)}
-                  label={`${cap(it.name)}${wasMade ? `, made this run${n > 1 ? ` ×${n}` : ''}` : ''}. Show details`}
-                  count={wasMade ? n : 0}
-                  ring={only?.includes(it.id) ?? false}
-                  locked={only != null && !only.includes(it.id)}
-                />
-              );
-            })
-          }
-        </ManifestTiles>
+        {groups.map((g) => (
+          <View key={g.label ?? 'all'}>
+            {g.label ? (
+              <Text variant="mono" accessibilityRole="header" style={[styles.histLabel, { color: colors.muted }]}>
+                {g.label}
+              </Text>
+            ) : null}
+            <ManifestTiles label={g.label ? `History items, ${g.label}` : 'History items'}>
+              {(w) =>
+                g.items.map((it) => {
+                  const n = view.madeCounts[it.id] ?? 1;
+                  const wasMade = made.has(it.id);
+                  return (
+                    <ManifestTile
+                      key={it.id}
+                      item={it}
+                      width={w}
+                      colors={colors}
+                      onPress={() => onItem(it.id)}
+                      label={`${cap(it.name)}${wasMade ? `, made this run${n > 1 ? ` ×${n}` : ''}` : ''}. Show details`}
+                      count={wasMade ? n : 0}
+                      ring={only?.includes(it.id) ?? false}
+                      locked={only != null && !only.includes(it.id)}
+                    />
+                  );
+                })
+              }
+            </ManifestTiles>
+          </View>
+        ))}
         {list.length === 0 ? <Text variant="muted">Nothing matches.</Text> : null}
       </ScrollView>
     </Sheet>
@@ -994,6 +1009,7 @@ const styles = StyleSheet.create({
   flex1: { flex: 1 },
   seg: { flexDirection: 'row', borderWidth: 1.5, borderRadius: 4, overflow: 'hidden' },
   segBtn: { paddingVertical: 5, paddingHorizontal: 10 },
+  histLabel: { marginTop: 8, fontSize: 11, letterSpacing: 0.44, textTransform: 'uppercase' },
   histTools: { flexDirection: 'row', alignItems: 'stretch', justifyContent: 'flex-end', gap: 8 },
   histSearch: { flex: 1, minWidth: 0, paddingVertical: 8, paddingHorizontal: 10, fontSize: 14, borderWidth: 1.5, borderRadius: 4 },
   helperRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, paddingVertical: 8, paddingLeft: 6, paddingRight: 10, borderWidth: 1.5, borderRadius: 8, alignSelf: 'stretch' },

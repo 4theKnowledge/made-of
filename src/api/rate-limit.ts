@@ -122,6 +122,11 @@ export const limiters = {
   // up DB cost. Keyed on runId so one run can't starve another on the
   // same IP.
   combineRun: new RateLimiter({ limit: 60, windowMs: MINUTE }),
+  // The thin client's moves (T-0586): one request per tile placed, so
+  // generous for fast play. Both buckets apply, keyed on owner + IP: a
+  // burst of 20 a second, and 300 a minute.
+  combineMoveBurst: new RateLimiter({ limit: 20, windowMs: 1000 }),
+  combineMove: new RateLimiter({ limit: 300, windowMs: MINUTE }),
   // Notification settings, timezone sync and unsubscribe links (T-0429,
   // T-0431). Human-paced; 20/min absorbs double taps and mail-client
   // prefetches.

@@ -82,6 +82,8 @@ export interface CombineView {
   found: string[];
   madeCounts: Record<string, number>;
   history: string[];
+  /** History id → level first had at (T-0580); absent on older runs. */
+  historyLevel?: Record<string, number>;
   shelf: string[];
   chapter: number;
   crumb: (CrumbleCounter | null)[];

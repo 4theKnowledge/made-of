@@ -86,6 +86,23 @@ export function repeatScoreFactor(n: number): number {
  */
 export const ENGINE_VERSION = 15;
 
+/**
+ * Combine engine changes come in two kinds (CLAUDE.md):
+ *
+ * - **Breaking** changes bump `ENGINE_VERSION` above: anything that changes
+ *   scoring, RNG draws, dealer bias, recipe resolution, legal moves or any
+ *   state the reducer reads to play. Runs on the old version are ended.
+ * - **Additive** changes raise `ENGINE_REVISION`: a field the reducer records
+ *   but never reads for play. It's optional, older states load without it,
+ *   and a run replays identically with it stripped, so in-flight runs carry
+ *   on. Informational only: stamped on finished-run results as
+ *   `engineRevision`; nothing is gated on it.
+ *
+ * Revisions: 1 = T-0580, `historyLevel` (the level each history item was
+ * first had at).
+ */
+export const ENGINE_REVISION = 1;
+
 export { SCORE_SEASON } from "./score-season";
 
 /** Starting-board tiles for a daily run (T-0391). Other modes seed 5
@@ -231,6 +248,12 @@ export interface GameState {
    *  have no history. Was `pantry` before the rename; states saved
    *  under the old key are read through `upgradeState`. */
   history: string[];
+  /** History id → the level (chapter + 1) the run was on when the id first
+   *  joined `history` (T-0580). Set once; a repeat never changes it. Feeds
+   *  History's Level sort. Optional and never read by the reducer, so it
+   *  needed no ENGINE_VERSION bump; states saved before it have none, and
+   *  items they had before the deploy simply carry no level. */
+  historyLevel?: Record<string, number>;
   over: boolean;
   newBest: boolean;
   moves: number;
@@ -487,6 +510,7 @@ function cloneState(prev: GameState): GameState {
     discoveredAtChapter: { ...s.discoveredAtChapter },
     shelf: [...s.shelf],
     history: s.history ? [...s.history] : [],
+    ...(s.historyLevel ? { historyLevel: { ...s.historyLevel } } : {}),
     pulls: s.pulls ?? 0,
     hold: s.hold.slice(),
     crumb: cloneCrumb(s.crumb),
@@ -672,6 +696,7 @@ function noteHistory(state: GameState, bundle: ThemeBundle): void {
     if (!x || have.has(x) || !bundle.items.has(x)) return;
     have.add(x);
     state.history.push(x);
+    (state.historyLevel ??= {})[x] ??= state.chapter + 1;
   };
   for (const x of state.starters) add(x);
   for (const x of state.tray) add(x);
@@ -1366,6 +1391,7 @@ export function newGame(
     pluck: 0,
     pulls: 0,
     history: [],
+    historyLevel: {},
     over: false,
     newBest: false,
     moves: 0,

@@ -111,3 +111,69 @@ describe("upgradeState (pantry → history rename)", () => {
     expect(out.history).toEqual(expect.arrayContaining(history));
   });
 });
+
+describe("historyLevel (T-0580)", () => {
+  /** Place tray tiles on the first empty cells: a deterministic run. */
+  const play = (start: GameState, steps: number) => {
+    let s = start;
+    for (let k = 0; k < steps && !s.over; k++) {
+      const slot = s.tray.findIndex((x) => x != null);
+      const cell = s.board.findIndex((x) => x == null);
+      if (slot < 0 || cell < 0) break;
+      s = reduce(s, endlessBundle, { type: "place", slot, cell }).state;
+      if (s.choosing) s = reduce(s, endlessBundle, { type: "choose", outputIndex: 0 }).state;
+    }
+    return s;
+  };
+  /** The state without the field, including the undo snapshot's copy. */
+  const strip = (s: GameState): GameState => {
+    const { historyLevel: _hl, ...rest } = s;
+    void _hl;
+    const snap = (rest as { lastSnapshot?: GameState | null }).lastSnapshot;
+    return (snap ? { ...rest, lastSnapshot: strip(snap) } : rest) as GameState;
+  };
+
+  it("records the level each item first joined the history at", () => {
+    const s = endless();
+    expect(Object.keys(s.historyLevel ?? {}).sort()).toEqual([...s.history].sort());
+    for (const id of s.history) expect(s.historyLevel![id]).toBe(s.chapter + 1);
+  });
+
+  it("never changes an item's level on a repeat", () => {
+    const s = endless();
+    const id = s.history[0];
+    const before = { ...s, historyLevel: { ...s.historyLevel, [id]: 99 } };
+    const after = play(before, 12);
+    expect(after.historyLevel![id]).toBe(99);
+  });
+
+  it("records the new level for items first had after a level-up", () => {
+    const s = { ...endless(), debug: true };
+    const up = reduce(s, endlessBundle, { type: "debug-set-chapter", chapter: 2 }).state;
+    expect(up.chapter).toBe(2);
+    for (const id of s.history) expect(up.historyLevel![id]).toBe(1);
+    const fresh = up.history.filter((id) => !s.history.includes(id));
+    expect(fresh.length).toBeGreaterThan(0);
+    for (const id of fresh) expect(up.historyLevel![id]).toBe(3);
+  });
+
+  it("loads states saved without the field, as they are", () => {
+    const old = strip(endless()) as GameState;
+    expect(upgradeState(old)).toBe(old);
+    expect("historyLevel" in upgradeState(old)).toBe(false);
+    const next = play(old, 4);
+    // Items had before the field existed carry no level; new ones do.
+    for (const id of old.history) expect(next.historyLevel?.[id]).toBeUndefined();
+    for (const id of next.history.filter((x) => !old.history.includes(x))) expect(next.historyLevel![id]).toBe(next.chapter + 1);
+  });
+
+  it("is score-neutral: the same run with and without the field plays identically", () => {
+    const withField = endless();
+    const without = strip(withField) as GameState;
+    const a = play(withField, 30);
+    const b = play(without, 30);
+    expect(a.moves).toBeGreaterThan(5);
+    expect(strip(a)).toEqual(strip(b));
+    for (const k of ["score", "rng", "board", "tray", "moves", "over"] as const) expect(a[k]).toEqual(b[k]);
+  });
+});

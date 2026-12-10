@@ -1,6 +1,7 @@
 import { performance } from "node:perf_hooks";
 import { requestIsAdmin, requestRunOwner, requestUserId, type RunOwner } from "@/api/combine/request";
 import { devHooksAllowed } from "@/lib/dev-gate";
+import { limiters, visitorKey, withRateLimit } from "@/api/rate-limit";
 import {
   bundleForRun,
   isEngineVersionCurrent,
@@ -18,9 +19,14 @@ import { findHint, type HintResult } from "@/combine/hint";
 import type { ThemeBundle } from "@/combine/types";
 
 /**
- * SPIKE (T-0528): one Combine move, applied on the server. Dev only: it
- * answers 404 unless `devHooksAllowed` passes (src/lib/dev-gate.ts), so
- * production never serves it and the web client doesn't use it.
+ * One Combine move, applied on the server (T-0528; the app's board since
+ * T-0547, open to real callers since T-0586). The owner is the signed-in
+ * user or the guest cookie, exactly as for the web's runs; another owner's
+ * run is a 404. POST is rate-limited per owner + IP (`combineMoveBurst`,
+ * `combineMove`). The answer is the thin client view (D14): no seed, RNG,
+ * recipes or names of things the player hasn't found. Test hooks stay
+ * dev-only (`devHooksAllowed`): `x-move-bundle-cache: 0` to time an
+ * uncached bundle build. The web client doesn't use this route.
  *
  * Body: { seq, action, full? }
  *   seq    the run's event count after this action (stored count + 1).
@@ -56,6 +62,22 @@ const g = globalThis as unknown as { __combineLastMove?: LastMove };
 const lastMove: LastMove = (g.__combineLastMove ??= new Map());
 const LAST_MOVE_MAX = 5000;
 
+/** The run's bundle, from the per-snapshot cache. Dev only:
+ *  `x-move-bundle-cache: 0` builds it afresh, to time the build. */
+function bundleFor(req: Request, run: { mode: string; theme: string; dailyKey: string | null }): Promise<ThemeBundle> {
+  const fresh = req.headers.get("x-move-bundle-cache") === "0" && devHooksAllowed(req);
+  return (fresh ? bundleForRun : cachedBundle)(run.mode as ServerMode, run.theme, run.dailyKey || null);
+}
+
+/** Both move buckets, keyed on the owner and the caller's IP. */
+async function moveLimited(req: Request, owner: RunOwner): Promise<Response | null> {
+  const key = `${owner.kind}:${owner.id}:${visitorKey(req)}`;
+  const burst = await withRateLimit(req, limiters.combineMoveBurst, key, () => null);
+  if (burst instanceof Response) return burst;
+  const minute = await withRateLimit(req, limiters.combineMove, key, () => null);
+  return minute instanceof Response ? minute : null;
+}
+
 async function ownerFor(req: Request): Promise<{ owner: RunOwner | null; admin: boolean; userId: string | null }> {
   const [owner, admin, userId] = await Promise.all([requestRunOwner(req), requestIsAdmin(req), requestUserId(req)]);
   return { owner, admin, userId };
@@ -63,7 +85,6 @@ async function ownerFor(req: Request): Promise<{ owner: RunOwner | null; admin: 
 
 /** The run's current client view, for a thin client to draw from. */
 export async function GET(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  if (!devHooksAllowed(req)) return new Response(null, { status: 404 });
   const { owner } = await ownerFor(req);
   if (!owner) return Response.json({ error: "no identity" }, { status: 401 });
   const { id } = await params;
@@ -77,10 +98,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   }
   let bundle: ThemeBundle;
   try {
-    bundle =
-      req.headers.get("x-move-bundle-cache") === "1"
-        ? await cachedBundle(run.mode as ServerMode, run.theme, run.dailyKey || null)
-        : await bundleForRun(run.mode as ServerMode, run.theme, run.dailyKey || null);
+    bundle = await bundleFor(req, run);
   } catch (err) {
     console.error("[runs/move] bundle build failed:", err);
     return Response.json({ error: "bundle unavailable" }, { status: 500 });
@@ -95,7 +113,6 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 }
 
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
-  if (!devHooksAllowed(req)) return new Response(null, { status: 404 });
   const t0 = performance.now();
   const timings: Record<string, number> = {};
   let mark = t0;
@@ -107,6 +124,8 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   const { owner, admin, userId } = await ownerFor(req);
   if (!owner) return Response.json({ error: "no identity" }, { status: 401 });
+  const limited = await moveLimited(req, owner);
+  if (limited) return limited;
   lap("auth");
 
   const { id } = await params;
@@ -151,10 +170,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   let bundle: ThemeBundle;
   try {
-    bundle =
-      req.headers.get("x-move-bundle-cache") === "1"
-        ? await cachedBundle(run.mode as ServerMode, run.theme, run.dailyKey || null)
-        : await bundleForRun(run.mode as ServerMode, run.theme, run.dailyKey || null);
+    bundle = await bundleFor(req, run);
   } catch (err) {
     console.error("[runs/move] bundle build failed:", err);
     return Response.json({ error: "bundle unavailable" }, { status: 500 });

@@ -407,10 +407,9 @@ export const RunStartDaily = {
 };
 
 /**
- * DEV ONLY spike (T-0528): one move applied on the server, for measuring a
- * server-authoritative Combine. 404 unless the dev-hook gates pass
- * (src/lib/dev-gate.ts), so it is never served in production and no client
- * uses it. Loose on purpose: the payload is what the spike measures.
+ * One move applied on the server (T-0528): the app's thin-client board
+ * (T-0547), open to players since T-0586 (owner-checked, rate-limited).
+ * The web client doesn't use it.
  */
 export const RunMove = {
   body: z.strictObject({
@@ -434,7 +433,7 @@ export const RunMove = {
   }),
 };
 
-/** DEV ONLY (T-0547): the run's current client view, for a thin client to
+/** Open since T-0586 (was dev only, T-0547): the run's current client view, for a thin client to
  *  draw after /runs/start. Never the rng, seed or recipes. */
 export const RunMoveView = {
   response: z.strictObject({
@@ -451,7 +450,7 @@ export const RunMoveView = {
   }),
 };
 
-/** DEV ONLY (T-0557): the detail card for one item in a run, revealing
+/** Open since T-0586 (was dev only, T-0557): the detail card for one item in a run, revealing
  *  only what the player has earned (the web card's rules). */
 export const RunItemDetail = {
   query: z.object({ item: z.string().min(1) }),
@@ -485,7 +484,7 @@ export const RunItemDetail = {
   }),
 };
 
-/** DEV ONLY (T-0557): the collection book for a run's theme. Finds are
+/** Open since T-0586 (was dev only, T-0557): the collection book for a run's theme. Finds are
  *  named; the rest are only counted. */
 export const RunBook = {
   response: z.strictObject({
@@ -507,7 +506,7 @@ export const RunBook = {
   }),
 };
 
-/** DEV ONLY (T-0557): one replay of the guided tutorial for the thin
+/** Open since T-0586 (was dev only, T-0557): one replay of the guided tutorial for the thin
  *  client, on the tutorial's fixed bundle. Stateless. */
 const TutorialEntry = z.union([
   z.strictObject({ action: RunAction }),
@@ -571,32 +570,34 @@ export const combineRunRoutes = {
   "POST /api/combine/tutorial": {
     auth: "none",
     ...CombineTutorial,
+    limiter: "combineMove",
     notes:
-      "DEV ONLY (T-0557): 404 unless the dev-hook gates pass (x-dev-key). Replays the guided tutorial's log for one lesson on the web tutorial's reducer, rails and steps, on its fixed bundle; no identity, nothing stored. 400 for a bad log or one the rails couldn't have produced (only the last entry may be refused: rejected: true).",
+      "Open since T-0586 (was dev only); rate-limited per IP (combineMoveBurst 20/s, combineMove 300/min). Replays the guided tutorial's log for one lesson on the web tutorial's reducer, rails and steps, on its fixed bundle; no identity, nothing stored. 400 for a bad log or one the rails couldn't have produced (only the last entry may be refused: rejected: true).",
   },
   "GET /api/combine/runs/[id]/move": {
     auth: "player",
     ...RunMoveView,
     notes:
-      "DEV ONLY (T-0547): 404 unless the dev-hook gates pass (x-dev-key). The run's client view (no rng, seed or recipes), seq, affordances and items. 409 on an ended run or stale engine.",
+      "The app's board (T-0547; open since T-0586). 404 for someone else's run. The run's client view (no rng, seed or recipes), seq, affordances and items. 409 on an ended run or stale engine.",
   },
   "POST /api/combine/runs/[id]/move": {
     auth: "player",
     ...RunMove,
+    limiter: "combineMove",
     notes:
-      "DEV ONLY (T-0528 spike): 404 unless the dev-hook gates pass (x-dev-key). Applies one action server-side; Server-Timing header. 409 on a seq that isn't next (same seq + same action as the last move replays its answer).",
+      "The app's board (T-0528; open since T-0586). 404 for someone else's run; 429 with Retry-After past 20 moves a second or 300 a minute per owner + IP. Applies one action server-side; Server-Timing header. 409 on a seq that isn't next (same seq + same action as the last move replays its answer).",
   },
   "GET /api/combine/runs/[id]/item": {
     auth: "player",
     ...RunItemDetail,
     notes:
-      "DEV ONLY (T-0557): 404 unless the dev-hook gates pass (x-dev-key). The detail card for one item in the caller's run: recipes and neighbours only as far as the player has found them. 400 without ?item, 404 for an item outside the theme, 409 on an invalidated run or stale engine.",
+      "Open since T-0586. The detail card for one item in the caller's run: recipes and neighbours only as far as the player has found them. 400 without ?item, 404 for an item outside the theme, 409 on an invalidated run or stale engine.",
   },
   "GET /api/combine/runs/[id]/book": {
     auth: "player",
     ...RunBook,
     notes:
-      "DEV ONLY (T-0557): 404 unless the dev-hook gates pass (x-dev-key). The collection book for the run's theme and scope: finds named, the rest counted per kind.",
+      "Open since T-0586; owner only. The collection book for the run's theme and scope: finds named, the rest counted per kind.",
   },
   "POST /api/combine/runs/start": {
     auth: "player",

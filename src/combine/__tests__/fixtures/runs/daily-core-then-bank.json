@@ -134,8 +134,8 @@
   }
  ],
  "expect": {
-  "initialStateHash": "8893513500ed2a3c",
-  "finalStateHash": "bf11a09e00ed2a3c",
+  "initialStateHash": "d8aea03b00ed2a3c",
+  "finalStateHash": "37f1f53200ed2a3c",
   "eventsHash": "b2bd0b89dcd56bfc",
   "summary": {
    "score": 1378,

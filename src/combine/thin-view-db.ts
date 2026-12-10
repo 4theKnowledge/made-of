@@ -13,7 +13,6 @@ import { getRunForOwner } from "@/combine/run-store";
 import type { CombineRun } from "@/db/schema";
 import { scopeForRun } from "@/combine/discoveries-writer";
 import { requestRunOwner } from "@/api/combine/request";
-import { devHooksAllowed } from "@/lib/dev-gate";
 import { getDb, schema } from "@/db/client";
 import { getLiveSnapshot } from "@/graph/live";
 
@@ -40,14 +39,12 @@ export async function cachedBundle(mode: ServerMode, theme: string, dailyKey: st
 
 /** An owner's run, loaded for a read-only thin-client route (the detail
  *  card, the collection book): the stored state, its bundle and the
- *  signed-in user id. Dev-gated like `/move` (D14 is dev-only until the
- *  move API ships). Ended runs still answer, so the game-over screen can
+ *  signed-in user id. Owner-checked like `/move` (T-0586). Ended runs still answer, so the game-over screen can
  *  open them; invalidated and stale-engine runs don't. */
 export async function openThinRun(
   req: Request,
   id: string,
 ): Promise<Response | { run: CombineRun; state: GameState; bundle: ThemeBundle; userId: string | null }> {
-  if (!devHooksAllowed(req)) return new Response(null, { status: 404 });
   const owner = await requestRunOwner(req);
   const userId = owner?.kind === "user" ? owner.id : null;
   if (!owner) return Response.json({ error: "no identity" }, { status: 401 });

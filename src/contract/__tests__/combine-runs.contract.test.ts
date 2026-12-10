@@ -653,14 +653,31 @@ describe("stale dailies", () => {
 
 /* ---------- move (dev-only spike, T-0528) ---------- */
 
-describe("POST /api/combine/runs/[id]/move (dev only)", () => {
-  const dev = () => ({ "x-dev-key": process.env.DEV_LOGIN_KEY ?? "" });
+describe("POST /api/combine/runs/[id]/move (open to players, T-0586)", () => {
+  /** A production-shaped call (T-0586): no dev key, and the origin-lock
+   *  header Cloudflare adds, which switches every dev hook off. */
+  const dev = () => ({ "x-origin-lock": "contract" });
 
-  it("404 without the dev key, even for the run's owner", async () => {
+  it("works for the run's owner with no dev key and no extra headers", async () => {
     const c = guest();
     const run = await start(c, { mode: "fast", theme: "everything" });
-    expectError(await c.post(at(run.runId, "move"), { seq: 1, action: place(run.state) }), 404);
-    expect((await runRow(run.runId)).eventCount).toBe(0);
+    expectContract("POST /api/combine/runs/[id]/move", await c.post(at(run.runId, "move"), { seq: 1, action: place(run.state) }));
+    expect((await runRow(run.runId)).eventCount).toBe(1);
+  });
+
+  it("rate limit: a burst past 20 a second gets 429 with Retry-After", async () => {
+    const c = guest();
+    const run = await start(c, { mode: "endless", theme: "everything" });
+    // Bad seqs cost nothing to answer, but each one still takes a token.
+    const all = await Promise.all(Array.from({ length: 30 }, () => c.post(at(run.runId, "move"), { seq: 99, action: { type: "swap" } }, dev())));
+    const limited = all.filter((r) => r.status === 429);
+    expect(limited.length).toBeGreaterThan(0);
+    expect(Number(limited[0].headers.get("retry-after"))).toBeGreaterThanOrEqual(1);
+    expect(all.filter((r) => r.status === 409).length).toBeGreaterThan(0);
+    // Another owner on the same IP has their own bucket.
+    const other = guest();
+    const theirs = await start(other, { mode: "endless", theme: "everything" });
+    expect((await other.post(at(theirs.runId, "move"), { seq: 99, action: { type: "swap" } }, dev())).status).toBe(409);
   });
 
   it("applies one move, replays a retry, refuses a seq that isn't next", async () => {
@@ -690,7 +707,6 @@ describe("POST /api/combine/runs/[id]/move (dev only)", () => {
   it("GET: the current view with items for every tile, never rng or seed (T-0547)", async () => {
     const c = guest();
     const run = await start(c, { mode: "endless", theme: "everything" });
-    expectError(await c.get(at(run.runId, "move")), 404);
     const res = await c.get(at(run.runId, "move"), undefined, dev());
     const body = expectContract("GET /api/combine/runs/[id]/move", res);
     expect(body.seq).toBe(0);
@@ -731,7 +747,7 @@ describe("POST /api/combine/runs/[id]/move (dev only)", () => {
     // A pinned board, so the placement budget below always reaches a find.
     const run = expectContract(
       "POST /api/combine/runs/start",
-      await c.post(START, { mode: "endless", theme: "everything" }, { ...dev(), "x-dev-seed": "424242" }),
+      await c.post(START, { mode: "endless", theme: "everything" }, { "x-dev-key": process.env.DEV_LOGIN_KEY ?? "", "x-dev-seed": "424242" }),
     ) as FullStart;
     runIds.add(run.runId);
     let view = expectContract("GET /api/combine/runs/[id]/move", await c.get(at(run.runId, "move"), undefined, dev()));
@@ -772,7 +788,9 @@ describe("POST /api/combine/runs/[id]/move (dev only)", () => {
 /* ---------- thin clients (the native app, T-0557) ---------- */
 
 describe("thin view: ?view=thin on start and finish, item and book (T-0557)", () => {
-  const dev = () => ({ "x-dev-key": process.env.DEV_LOGIN_KEY ?? "" });
+  /** A production-shaped call (T-0586): no dev key, and the origin-lock
+   *  header Cloudflare adds, which switches every dev hook off. */
+  const dev = () => ({ "x-origin-lock": "contract" });
   const noSecrets = (res: Res, keys = ['"rng"', '"initialSeed"', '"lastSnapshot"', '"seed"', '"recipes"', '"lifetimeKnown"']) => {
     for (const k of keys) {
       expect(res.text, k).not.toContain(k);
@@ -807,6 +825,52 @@ describe("thin view: ?view=thin on start and finish, item and book (T-0557)", ()
     expect(full.state).toHaveProperty("rng");
   });
 
+  it("D14: a production-shaped client never gets the seed, the RNG, recipes or an unfound name (T-0586)", async () => {
+    const c = guest();
+    // Prod-shaped: the origin lock switches dev hooks off, so x-dev-seed is ignored.
+    const res = await c.post(`${START}?view=thin`, { mode: "endless", theme: "everything" }, { ...dev(), "x-dev-seed": "424242" });
+    const thin = expectContract("POST /api/combine/runs/start", res);
+    runIds.add(thin.runId);
+    const secrets = ['"rng"', '"initialSeed"', '"seed"', '"lastSnapshot"', '"lifetimeKnown"', '"recipes"', '"byIngredient"', '"madeCountsEma"', '"recentTrays"'];
+    noSecrets(res, secrets);
+    type View = State & {
+      history: string[];
+      found: string[];
+      shelf: string[];
+      choosing: { outputs?: unknown[] } | null;
+      missions: { target?: string | null }[] | null;
+      manifest: string[] | null;
+      bonus: string[] | null;
+    };
+    let view = (res.json as { state: View }).state;
+    /** Every id the client is given a name for is on the table, in the
+     *  history, already found, or a goal the board shows (a mission's
+     *  target, the daily's list): never an output it hasn't made. */
+    const named = (items: Record<string, unknown>, v: View) => {
+      const goals = [...(v.missions ?? []).map((m) => m.target ?? null), ...(v.manifest ?? []), ...(v.bonus ?? [])];
+      const seen = new Set([...v.board, ...v.tray, ...v.hold, ...v.history, ...v.found, ...v.shelf, ...goals].filter(Boolean) as string[]);
+      for (const id of Object.keys(items)) expect(seen.has(id), `named ${id}`).toBe(true);
+    };
+    named((res.json as { items: Record<string, unknown> }).items, view);
+    let seq = 0;
+    for (let k = 0; k < 8; k++) {
+      const slot = view.tray.findIndex((t) => t != null);
+      const cell = view.board.findIndex((t) => t == null);
+      if (slot < 0 || cell < 0) break;
+      const r = await c.post(at(thin.runId, "move"), { seq: seq + 1, action: { type: "place", slot, cell }, full: true }, dev());
+      expect(r.status, r.text).toBe(200);
+      noSecrets(r, secrets);
+      const body = r.json as { seq: number; state: View; items: Record<string, unknown> };
+      seq = body.seq;
+      view = body.state;
+      named(body.items, view);
+      if (view.choosing) break;
+    }
+    const got = await c.get(at(thin.runId, "move"), undefined, dev());
+    noSecrets(got, secrets);
+    named((got.json as { items: Record<string, unknown> }).items, (got.json as { state: View }).state);
+  });
+
   it("finish: every state shape is the client view", async () => {
     const c = guest();
     const run = await startScored(c, { mode: "fast", theme: "everything" });
@@ -825,11 +889,10 @@ describe("thin view: ?view=thin on start and finish, item and book (T-0557)", ()
     noSecrets(conflict);
   });
 
-  it("item: dev only, owner only; reveals only what the player has found", async () => {
+  it("item: owner only; reveals only what the player has found", async () => {
     const c = guest();
     const run = await start(c, { mode: "endless", theme: "everything" });
     const tile = run.state.tray.find((t) => t != null)!;
-    expectError(await c.get(at(run.runId, "item"), { item: tile }), 404);
     const res = await c.get(at(run.runId, "item"), { item: tile }, dev());
     const card = expectContract("GET /api/combine/runs/[id]/item", res);
     expect(card.item.id).toBe(tile);
@@ -851,7 +914,6 @@ describe("thin view: ?view=thin on start and finish, item and book (T-0557)", ()
   it("book: every collectable by kind, finds counted, no recipes", async () => {
     const c = guest();
     const run = await start(c, { mode: "endless", theme: "everything" });
-    expectError(await c.get(at(run.runId, "book")), 404);
     const res = await c.get(at(run.runId, "book"), undefined, dev());
     const book = expectContract("GET /api/combine/runs/[id]/book", res);
     expect(book.signedIn).toBe(false);
@@ -865,7 +927,9 @@ describe("thin view: ?view=thin on start and finish, item and book (T-0557)", ()
 
 describe("POST /api/combine/tutorial (T-0557)", () => {
   const TUT = "/api/combine/tutorial";
-  const dev = () => ({ "x-dev-key": process.env.DEV_LOGIN_KEY ?? "" });
+  /** A production-shaped call (T-0586): no dev key, and the origin-lock
+   *  header Cloudflare adds, which switches every dev hook off. */
+  const dev = () => ({ "x-origin-lock": "contract" });
   type Tut = z.infer<(typeof combineRunRoutes)["POST /api/combine/tutorial"]["response"]>;
   const noSecrets = (res: Res) => {
     for (const k of ['"rng"', '"initialSeed"', '"lastSnapshot"', '"seed"', '"lifetimeKnown"']) expect(res.text, k).not.toContain(k);
@@ -873,8 +937,8 @@ describe("POST /api/combine/tutorial (T-0557)", () => {
   const step = async (c: Client, body: Record<string, unknown>) =>
     expectContract("POST /api/combine/tutorial", await c.post(TUT, body, dev())) as Tut;
 
-  it("dev only", async () => {
-    expectError(await guest().post(TUT, { lesson: 0, log: [] }), 404);
+  it("open: answers with no dev key and no identity (T-0586)", async () => {
+    expectContract("POST /api/combine/tutorial", await guest().post(TUT, { lesson: 0, log: [] }));
   });
 
   it("replays a lesson on the rails: refuses what the step doesn't teach, finds are firsts", async () => {

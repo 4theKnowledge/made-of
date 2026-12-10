@@ -1,4 +1,4 @@
-import { devHooksAllowed } from "@/lib/dev-gate";
+import { limiters, visitorKey, withRateLimit } from "@/api/rate-limit";
 import { validateActionShape } from "@/combine/server-engine";
 import { affordances, catalog, collectionBook, itemDetail, itemIds, thinClientView } from "@/combine/thin-view";
 import { diffViews } from "@made-of/core/combine/move-view";
@@ -15,8 +15,9 @@ import { tutorialBundle } from "@/combine/tutorial-bundle";
 const NO_COLLECTION = { found: new Map<string, number>(), signatures: new Map<string, ReadonlySet<string>>() };
 
 /**
- * The guided tutorial for the thin client (T-0557). Dev only, like the
- * other thin-client routes: 404 unless `devHooksAllowed` passes.
+ * The guided tutorial for the thin client (T-0557; open since T-0586).
+ * No identity and nothing stored; rate-limited per IP with the move
+ * buckets, since every step replays the lesson's log.
  *
  * Body: { lesson, log, item?, book? }. Replays `log` on the lesson's
  * preset board with the web tutorial's reducer, rails and steps (see
@@ -30,7 +31,11 @@ const NO_COLLECTION = { found: new Map<string, number>(), signatures: new Map<st
  * the fixed tutorial bundle the web already ships to every browser.
  */
 export async function POST(req: Request) {
-  if (!devHooksAllowed(req)) return new Response(null, { status: 404 });
+  const key = `tutorial:${visitorKey(req)}`;
+  const burst = await withRateLimit(req, limiters.combineMoveBurst, key, () => null);
+  if (burst instanceof Response) return burst;
+  const minute = await withRateLimit(req, limiters.combineMove, key, () => null);
+  if (minute instanceof Response) return minute;
   let body: { lesson?: unknown; log?: unknown; item?: unknown; book?: unknown };
   try {
     body = await req.json();

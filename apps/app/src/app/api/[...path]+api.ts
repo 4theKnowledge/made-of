@@ -4,9 +4,6 @@
  * has to reach Metro (LAN or tunnel), not the API's port. See src/lib/api.ts.
  * Replaced by the real API origin once apps/server exists (Phase 2).
  */
-const MOVE_ROUTE = /^\/api\/combine\/runs\/[0-9a-f-]{36}\/(move|item|book)$/i;
-/** The guided tutorial's replay (T-0557), dev-gated the same way. */
-const TUTORIAL_ROUTE = /^\/api\/combine\/tutorial$/;
 const ORIGIN = (process.env.API_ORIGIN ?? 'http://localhost:3000').replace(/\/$/, '');
 
 async function forward(req: Request): Promise<Response> {
@@ -26,20 +23,13 @@ async function forward(req: Request): Promise<Response> {
   // the app as the API's own origin, on auth routes only (T-0559). Phase 3's
   // @better-auth/expo replaces this with its expo-origin handshake.
   if (src.pathname.startsWith('/api/auth/') && req.method !== 'GET') headers.set('origin', ORIGIN);
-  // Combine's per-move endpoint is dev-gated on the server (T-0528). The
-  // proxy holds the key (DEV_LOGIN_KEY in Metro's env), so it never reaches
-  // the bundle, and adds it for those routes only (T-0547; item and book,
-  // the detail card and collection, T-0557).
+  // Combine's thin routes (move, item, book, tutorial) need no key since
+  // T-0586: they're owner-checked and rate-limited on the server.
   // The app's one-tap Dev sign in (T-0577) lists the dev accounts from a
   // route behind the dev-login key; the key stays here, never in the bundle.
   if (src.pathname === '/api/dev/users') {
     const key = process.env.DEV_LOGIN_KEY;
     if (key) headers.set('authorization', `Bearer ${key}`);
-  }
-  if (MOVE_ROUTE.test(src.pathname) || TUTORIAL_ROUTE.test(src.pathname)) {
-    const key = process.env.DEV_LOGIN_KEY;
-    if (key) headers.set('x-dev-key', key);
-    headers.set('x-move-bundle-cache', '1');
   }
   const res = await fetch(target, {
     method: req.method,
