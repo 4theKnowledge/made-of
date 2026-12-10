@@ -1,8 +1,10 @@
 import type { Metadata } from "next";
 import { Header } from "@/components/common/Header";
 import { Footer } from "@/components/common/Footer";
-// Horizontal auto-scrolling variant. To revert to the vertical per-stage
-// animation, swap this import to "@/components/home/HeroChain.vertical".
+// Horizontal auto-scrolling variant. The vertical per-stage animation
+// (HeroChain.vertical) predates the big bang's fan-out stage: it takes
+// converging stages only (`final` rather than `outputs`), so swapping back
+// means dropping the first stage and mapping `outputs[0]` to `final`.
 import {
   HeroChain,
   type ChainStage,
@@ -36,55 +38,65 @@ export const metadata: Metadata = {
 };
 
 /**
- * The epic chain: big bang → smartphone, as a six-stage sequence. Each stage
- * converges a handful of real inputs into one final item; stages 3–6 carry
- * the previous stage's final as their first input so the whole thing reads
- * as one pipeline from the first atoms to a modern phone.
+ * The epic chain: big bang → smartphone, matching the app's welcome card
+ * (apps/app/src/components/welcome-demos/hero-chain.tsx). The big bang fans
+ * out into the first atoms; hydrogen and helium make a star (lithium drops
+ * away); from there each stage converges a handful of real inputs into one
+ * output, and later stages carry the previous output as their first input
+ * so the whole thing reads as one pipeline from the first atoms to a
+ * modern phone.
  *
- * Every edge below is a verified `f` (made-from) relation in the seed data —
- * if any slug drifts the stage is dropped and we fall back gracefully.
+ * Every edge below is a verified `f` (made-from) relation in the seed data:
+ * each output is made from each of its stage's inputs. If any slug drifts
+ * the stage is dropped and we fall back gracefully.
  */
 const CHAIN_DEFS: ReadonlyArray<{
   id: string;
   era?: string;
-  finalSlug: string;
   inputSlugs: string[];
+  outputSlugs: string[];
 }> = [
   {
     id: "first-atoms",
     era: "13.8 bya · the first atoms",
-    finalSlug: "star",
+    inputSlugs: ["big-bang"],
+    outputSlugs: ["hydrogen", "helium", "lithium"],
+  },
+  {
+    id: "first-stars",
+    era: "~13.6 bya · the first stars",
     inputSlugs: ["hydrogen", "helium"],
+    outputSlugs: ["star"],
   },
   {
     id: "stardust",
     era: "stars forge the elements",
-    finalSlug: "rock",
     inputSlugs: ["silicon", "oxygen", "iron"],
+    outputSlugs: ["rock"],
   },
   {
     id: "earth",
     era: "a cooling planet",
-    finalSlug: "sand",
     inputSlugs: ["rock", "quartz", "water"],
+    outputSlugs: ["sand"],
   },
   {
     id: "glassmaking",
     era: "~3500 bce · the first glass",
-    finalSlug: "glass",
     inputSlugs: ["sand", "soda-ash", "limestone"],
+    outputSlugs: ["glass"],
   },
   {
     id: "screen",
     era: "the modern display",
-    finalSlug: "screen",
     inputSlugs: ["glass", "plastic", "copper-wire"],
+    outputSlugs: ["screen"],
   },
   {
     id: "phone",
     era: "and finally…",
-    finalSlug: "smartphone",
     inputSlugs: ["screen", "microchip", "battery"],
+    outputSlugs: ["smartphone"],
   },
 ];
 
@@ -104,27 +116,23 @@ export default async function HomePage() {
     };
   };
 
+  // A stage is shown only if every one of its items resolves.
+  const resolveAll = (slugs: string[]): TreeItem[] | null => {
+    const out: TreeItem[] = [];
+    for (const slug of slugs) {
+      const t = toTreeItem(slug);
+      if (!t) return null;
+      out.push(t);
+    }
+    return out;
+  };
+
   const stages: ChainStage[] = [];
   for (const def of CHAIN_DEFS) {
-    const final = toTreeItem(def.finalSlug);
-    if (!final) continue;
-    const inputs: TreeItem[] = [];
-    let complete = true;
-    for (const slug of def.inputSlugs) {
-      const t = toTreeItem(slug);
-      if (!t) {
-        complete = false;
-        break;
-      }
-      inputs.push(t);
-    }
-    if (complete) {
-      stages.push({
-        id: def.id,
-        era: def.era,
-        inputs,
-        final,
-      });
+    const inputs = resolveAll(def.inputSlugs);
+    const outputs = resolveAll(def.outputSlugs);
+    if (inputs && outputs) {
+      stages.push({ id: def.id, era: def.era, inputs, outputs });
     }
   }
 

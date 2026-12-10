@@ -3,23 +3,15 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { CombineTile } from "@/components/combine/board-parts/CombineTile";
 import type { CombineItem } from "@made-of/core/combine/types";
-import type { ItemKind, Tier } from "@/db/schema";
+import {
+  flatten,
+  type ChainStage,
+  type Column,
+  type Edge,
+  type TreeItem,
+} from "./hero-chain-layout";
 
-export interface TreeItem {
-  slug: string;
-  name: string;
-  tier: Tier;
-  kind: ItemKind;
-  symbol: string | null;
-  pictogram: string | null;
-}
-
-export interface ChainStage {
-  id: string;
-  era?: string;
-  inputs: TreeItem[];
-  final: TreeItem;
-}
+export type { ChainStage, TreeItem } from "./hero-chain-layout";
 
 // Fixed vertical geometry so arrow endpoints are computed without DOM reads.
 const SLOT_H = 88;
@@ -34,118 +26,6 @@ const PAN_MS = 900; // how long the camera glides to the next column
 const PAN_START_OFFSET_MS = 250; // start panning this long after a beam begins
 const KICKOFF_MS = 450; // hold on col 0 before drawing the first link
 const RESET_PAN_MS = 650; // on replay, glide back to col 0 instead of snapping
-
-type Column = {
-  id: string;
-  items: Array<{
-    key: string;
-    item: TreeItem;
-    isFinal: boolean;
-    isFinale: boolean;
-  }>;
-  isFinal: boolean;
-  isFinale: boolean;
-};
-
-type Edge = {
-  fromCol: number;
-  fromSlot: number;
-  toCol: number;
-  toSlot: number;
-};
-
-type Flat = {
-  columns: Column[];
-  edges: Edge[];
-  eras: Record<number, string | undefined>;
-};
-
-function flatten(stages: ChainStage[]): Flat {
-  const columns: Column[] = [];
-  const edges: Edge[] = [];
-  const eras: Record<number, string | undefined> = {};
-
-  stages.forEach((stage, si) => {
-    const isFinaleStage = si === stages.length - 1;
-    const prevFinalCol = columns.length - 1;
-    const prevFinalColumn = prevFinalCol >= 0 ? columns[prevFinalCol] : null;
-    const prevFinalSlug =
-      prevFinalColumn && prevFinalColumn.isFinal
-        ? prevFinalColumn.items[0]?.item.slug
-        : undefined;
-    const reuses =
-      prevFinalSlug !== undefined && stage.inputs[0]?.slug === prevFinalSlug;
-
-    let inputsCol: number;
-
-    if (reuses && prevFinalColumn) {
-      const siblings = stage.inputs.slice(1);
-      siblings.forEach((it, i) => {
-        prevFinalColumn.items.push({
-          key: `${stage.id}-sib-${i}`,
-          item: it,
-          isFinal: false,
-          isFinale: false,
-        });
-      });
-      inputsCol = prevFinalCol;
-    } else {
-      columns.push({
-        id: `${stage.id}-in`,
-        items: stage.inputs.map((it, i) => ({
-          key: `${stage.id}-in-${i}`,
-          item: it,
-          isFinal: false,
-          isFinale: false,
-        })),
-        isFinal: false,
-        isFinale: false,
-      });
-      inputsCol = columns.length - 1;
-
-      // Editorial fan-out: previous final → every input of this stage.
-      if (si > 0 && prevFinalColumn && prevFinalColumn.isFinal) {
-        stage.inputs.forEach((_, slot) => {
-          edges.push({
-            fromCol: prevFinalCol,
-            fromSlot: 0,
-            toCol: inputsCol,
-            toSlot: slot,
-          });
-        });
-      }
-    }
-
-    columns.push({
-      id: `${stage.id}-final`,
-      items: [
-        {
-          key: `${stage.id}-final`,
-          item: stage.final,
-          isFinal: true,
-          isFinale: isFinaleStage,
-        },
-      ],
-      isFinal: true,
-      isFinale: isFinaleStage,
-    });
-    const finalCol = columns.length - 1;
-
-    const effectiveInputs = columns[inputsCol];
-    effectiveInputs.items.forEach((_, slot) => {
-      edges.push({
-        fromCol: inputsCol,
-        fromSlot: slot,
-        toCol: finalCol,
-        toSlot: 0,
-      });
-    });
-
-    eras[finalCol] = stage.era;
-  });
-
-  return { columns, edges, eras };
-}
 
 function slotY(slotIndex: number, columnSize: number, pitch: number): number {
   const colH = columnSize * pitch;
@@ -166,6 +46,9 @@ export function HeroChain({ stages }: { stages: ChainStage[] }) {
   // revealedUpTo = index of the last column whose incoming arrow has started
   // drawing. Column 0 is revealed immediately.
   const [revealedUpTo, setRevealedUpTo] = useState(0);
+  // Reduced motion: lands on the finished chain with no transitions, the
+  // faded lithium included (the stylesheet only covers the CSS-driven ones).
+  const [reduced, setReduced] = useState(false);
 
   const flat = useMemo(() => flatten(stages), [stages]);
   columnRefs.current = columnRefs.current.slice(0, flat.columns.length);
@@ -227,6 +110,7 @@ export function HeroChain({ stages }: { stages: ChainStage[] }) {
       window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
     if (prefersReduced) {
+      setReduced(true);
       setRevealedUpTo(flat.columns.length - 1);
       scroll.scrollLeft = 0;
       setPlaying(false);
@@ -317,7 +201,7 @@ export function HeroChain({ stages }: { stages: ChainStage[] }) {
         ref={scrollRef}
         className="heroChainH-scroll"
         tabIndex={0}
-        aria-label="Chain from the first atoms to a smartphone. Scroll horizontally to explore."
+        aria-label="Chain from the big bang to a smartphone. Scroll horizontally to explore."
       >
         <div
           className="heroChainH-track"
@@ -339,6 +223,8 @@ export function HeroChain({ stages }: { stages: ChainStage[] }) {
                   column={col}
                   era={era}
                   seen={colSeen}
+                  revealedUpTo={revealedUpTo}
+                  reduced={reduced}
                   colRef={(node) => {
                     columnRefs.current[ci] = node;
                   }}
@@ -388,9 +274,13 @@ export function HeroChain({ stages }: { stages: ChainStage[] }) {
         {stages
           .map(
             (s) =>
-              s.inputs.map((i) => i.name).join(" and ") +
-              " become " +
-              s.final.name,
+              listNames(s.inputs) +
+              (s.outputs.length === 1
+                ? " become "
+                : s.inputs.length === 1
+                  ? " makes "
+                  : " make ") +
+              listNames(s.outputs),
           )
           .join("; ") + "."}
       </span>
@@ -398,17 +288,30 @@ export function HeroChain({ stages }: { stages: ChainStage[] }) {
   );
 }
 
+/** "a", "a and b", "a, b and c". */
+function listNames(items: TreeItem[]): string {
+  const names = items.map((i) => i.name);
+  if (names.length < 2) return names.join("");
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
 function Column({
   column,
   era,
   seen,
+  revealedUpTo,
+  reduced,
   colRef,
 }: {
   column: Column;
   era?: string;
   seen: boolean;
+  revealedUpTo: number;
+  reduced: boolean;
   colRef: (node: HTMLDivElement | null) => void;
 }) {
+  // Several outputs (the big bang's atoms) pop in one after another.
+  const outputs = column.items.filter((it) => it.isFinal).length;
   return (
     <div
       ref={colRef}
@@ -421,17 +324,42 @@ function Column({
       } as React.CSSProperties}
     >
       {era && <span className="heroChainH-era">{era}</span>}
-      {column.items.map((it, idx) => (
-        <span
-          key={it.key}
-          className={`heroChainH-slot${it.isFinal ? " is-final" : ""}${
-            it.isFinale ? " is-finale" : ""
-          }`}
-          style={{ ["--i" as string]: idx } as React.CSSProperties}
-        >
-          <TreeTile item={it.item} />
-        </span>
-      ))}
+      {column.items.map((it, idx) => {
+        const faded = it.fadeAt !== undefined && revealedUpTo >= it.fadeAt;
+        return (
+          <span
+            key={it.key}
+            className={`heroChainH-slot${it.isFinal ? " is-final" : ""}${
+              it.isFinale ? " is-finale" : ""
+            }`}
+            style={
+              {
+                ["--i" as string]: idx,
+                ...(it.isFinal && outputs > 1
+                  ? {
+                      transitionDelay: `${0.3 + idx * 0.08}s`,
+                      animationDelay: `${0.3 + idx * 0.08}s`,
+                    }
+                  : {}),
+              } as React.CSSProperties
+            }
+          >
+            {it.fadeAt !== undefined ? (
+              <span
+                style={{
+                  display: "inline-flex",
+                  opacity: faded ? 0.3 : 1,
+                  transition: reduced ? "none" : "opacity 0.6s ease-out 0.3s",
+                }}
+              >
+                <TreeTile item={it.item} />
+              </span>
+            ) : (
+              <TreeTile item={it.item} />
+            )}
+          </span>
+        );
+      })}
     </div>
   );
 }
