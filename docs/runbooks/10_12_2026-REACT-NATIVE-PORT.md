@@ -671,6 +671,7 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 | 11 Dec 2026 | Phase 2d: the live site had no `CODE_SEED` (a random one each boot) and no `COMBINE_SIGNING_SECRET` (guest Combine cookies couldn't be issued); the server's forward to Next pointed at port 3000, but the web listens on Railway's 8080. | Both secrets generated into Railway unseen and shared with the server by reference; `NEXT_ORIGIN` uses 8080. `made-of-server` deployed: predeploy clean (difficulty measured 633/633), private health 200, origin lock holds. | T-0496 |
 | 11 Dec 2026 | Phase 2d live: `SERVER_ORIGIN` set on the web (fresh build); the server's own predeploy and health check pass, and the hourly reminder cron's result appears in the server's log, not the web's, so proxied API traffic reaches it. | Rollback stays one variable plus a rebuild (`docs/runbooks/11_12_2026-SERVER-DEPLOY.md`). | T-0496 |
 | 11 Dec 2026 | Combine batch 13 confirmed on your phone: drag-to-move, no page scroll or refresh during drags, the title menu's run-detail rows, picker swipe-to-cancel, History search. | — | T-0557 |
+| 11 Dec 2026 | Sign-in on the app confirmed on your phone: guest play, email-code sign-in with guest runs carried over, sign out, one-tap dev sign-in. Privacy page and terms updated with your approval (anonymous accounts; codes, not links). | — | T-0577, T-0588 |
 
 ### Waiting for you
 
