@@ -50,13 +50,17 @@ export async function createRun(args: CreateRunArgs): Promise<CombineRun> {
   return row;
 }
 
-/** Fetch the active run for (owner, mode, dailyKey) if one exists.
+/** Fetch the active run for (owner, mode, theme, dailyKey) if one exists.
+ *  Theme is part of the slot (T-0515): before, a run in one theme was
+ *  resumed when the player started another, so the server replayed the
+ *  wrong game.
  *  Stale-engine rows are auto-invalidated and treated as absent so the
  *  caller mints a fresh row on the current ENGINE_VERSION instead of
  *  returning a run whose every checkpoint/finish would 409. */
 export async function getActiveRun(
   owner: RunOwnerKey,
   mode: ServerMode,
+  theme: string,
   dailyKey: string | null,
 ): Promise<CombineRun | null> {
   const db = getDb();
@@ -68,6 +72,7 @@ export async function getActiveRun(
         eq(schema.combineRuns.ownerKind, owner.kind),
         eq(schema.combineRuns.ownerId, owner.id),
         eq(schema.combineRuns.mode, mode),
+        eq(schema.combineRuns.theme, theme),
         eq(schema.combineRuns.dailyKey, dailyKey ?? ""),
         eq(schema.combineRuns.status, "active"),
       ),

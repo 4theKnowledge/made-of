@@ -63,7 +63,7 @@ export async function POST(req: Request) {
   const restart = body.restart === true;
 
   // Resume path: an active run already exists for this slot.
-  const existing = await getActiveRun(owner, mode, dailyKey);
+  const existing = await getActiveRun(owner, mode, theme, dailyKey);
   if (existing && !restart) {
     return NextResponse.json({
       runId: existing.id,

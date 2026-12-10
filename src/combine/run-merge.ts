@@ -17,8 +17,8 @@ import { getDb, schema } from "@/db/client";
 /** Reassign all active `combine_runs` rows from `(owner_kind='anon',
  *  owner_id=anonId)` to `(owner_kind='user', owner_id=userId)`.
  *
- *  If the user already has an active run in the same (mode, dailyKey)
- *  slot, the anon row would violate the partial unique index. In that
+ *  If the user already has an active run in the same (mode, theme,
+ *  dailyKey) slot, the anon row would violate the partial unique index. In that
  *  case the user's existing run wins and the anon row is marked
  *  `invalidated` so the uniqueness constraint holds.
  *
@@ -43,6 +43,7 @@ export async function mergeAnonRuns(
           AND u.owner_id = ${userId}
           AND u.status = 'active'
           AND u.mode = anon.mode
+          AND u.theme = anon.theme
           AND u.daily_key = anon.daily_key
       )
     RETURNING anon.id

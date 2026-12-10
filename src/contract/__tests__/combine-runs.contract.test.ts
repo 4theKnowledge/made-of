@@ -193,11 +193,17 @@ describe("POST /api/combine/runs/start", () => {
   // (resumed: true). CombineBoard's theme switch adopts that run id but
   // keeps its local Everyday board, so later checkpoints replay Everyday
   // moves onto the stored Everything game without a 409.
-  it.fails("T-0515: start resumes a run of a different theme", async () => {
+  it("each theme keeps its own run (T-0515)", async () => {
     const c = guest();
-    await start(c, { mode: "endless", theme: "everything" });
+    const first = await startScored(c, { mode: "endless", theme: "everything" });
     const other = await start(c, { mode: "endless", theme: "everyday" });
+    expect(other.resumed).toBe(false);
+    expect(other.runId).not.toBe(first.runId);
     expect(other.state.theme).toBe("everyday");
+    // Going back resumes the first theme's run where it was.
+    const back = await start(c, { mode: "endless", theme: "everything" });
+    expect(back).toMatchObject({ runId: first.runId, resumed: true, eventCount: first.eventCount });
+    expect(back.state.theme).toBe("everything");
   });
 
   // Bug: any theme string makes a run (empty board, nothing to deal) and
@@ -511,33 +517,38 @@ describe("POST /api/combine/runs/[id]/start-daily", () => {
 /* ---------- finalize-legacy ---------- */
 
 describe("POST /api/combine/runs/[id]/finalize-legacy", () => {
-  it("banks a stale-engine run from the client's state, bounded by the checkpoint", async () => {
+  it("banks a stale-engine run from the last checkpoint, never the client's claim (T-0517)", async () => {
     const c = await user("runs-legacy");
     const run = await startScored(c, { mode: "endless", theme: "everything" });
     const send = (body: unknown) => c.post(at(run.runId, "finalize-legacy"), body);
-    const good = {
-      state: { score: run.state.score, made: run.state.made, moves: run.state.moves, chapter: run.state.chapter, found: run.state.found },
+    const claim = {
+      state: { score: 999_999, made: 999, moves: run.state.moves + 50, chapter: 9, found: [...run.state.found, "made-up"] },
       durationMs: 1000,
     };
 
     // Current engine: this isn't the route.
-    expectError(await send(good), 400);
+    expectError(await send(claim), 400);
 
     await makeStale(run.runId);
     expectError(await send("{not json"), 400);
-    expectError(await send({}), 400);
-    expectError(await send({ state: { score: "1" } }), 400);
-    expectError(await send({ state: { ...good.state, score: 0 } }), 422);
-    expectError(await send({ state: { ...good.state, moves: 0 } }), 422);
-    expectError(await send({ state: { ...good.state, score: 2_000_000 } }), 422);
 
     const before = await combineStats(c);
-    const res = expectContract("POST /api/combine/runs/[id]/finalize-legacy", await send(good));
+    const res = expectContract("POST /api/combine/runs/[id]/finalize-legacy", await send(claim));
     expect(res).toEqual({ finalized: true, progressWritten: true, engineVersion: ENGINE_VERSION - 1 });
-    expect((await runRow(run.runId)).status).not.toBe("active");
-    expect((await combineStats(c)).totalRuns).toBe(before.totalRuns + 1);
+    expect((await runRow(run.runId)).status).toBe("invalidated");
+    const after = await combineStats(c);
+    expect(after.totalRuns).toBe(before.totalRuns + 1);
+    expect(after.totalScoreEver - before.totalScoreEver).toBe(run.state.score);
 
-    expect(expectContract("POST /api/combine/runs/[id]/finalize-legacy", await send(good))).toEqual({ alreadyEnded: true });
+    expect(expectContract("POST /api/combine/runs/[id]/finalize-legacy", await send(claim))).toEqual({ alreadyEnded: true });
+  });
+
+  it("an older client's body with no state still banks", async () => {
+    const c = await user("runs-legacy-empty");
+    const run = await startScored(c, { mode: "fast", theme: "everything" });
+    await makeStale(run.runId);
+    const res = expectContract("POST /api/combine/runs/[id]/finalize-legacy", await c.post(at(run.runId, "finalize-legacy"), {}));
+    expect(res).toMatchObject({ finalized: true, progressWritten: true });
   });
 });
 

@@ -261,14 +261,9 @@ export const FinishConflict = z.union([
 
 export const RunFinalizeLegacy = {
   body: z.strictObject({
-    /** The client's local state; bounded by the last checkpoint, not replayed. */
-    state: z.looseObject({
-      score: z.number(),
-      made: z.number(),
-      moves: z.number(),
-      chapter: z.number(),
-      found: z.array(z.string()),
-    }),
+    /** The client's local state. Accepted for older clients and ignored:
+     *  the server banks its own last checkpoint (T-0517). */
+    state: z.unknown().optional(),
     durationMs: NonNegInt.optional(),
   }),
   response: z.union([
@@ -335,7 +330,7 @@ export const combineRunRoutes = {
     auth: "player",
     ...RunFinalizeLegacy,
     limiter: "combineRun",
-    notes: "Stale-engine runs only (400 for a current one). 422 when the state falls below the last checkpoint.",
+    notes: "Stale-engine runs only (400 for a current one). Banks the last server checkpoint, never the client's claimed state.",
   },
   "POST /api/combine/runs/[id]/finalize-stale": {
     auth: "player",

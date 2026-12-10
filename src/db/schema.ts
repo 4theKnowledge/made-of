@@ -869,10 +869,11 @@ export const combineRuns = pgTable(
   },
   (t) => [
     index("combine_runs_owner_idx").on(t.ownerKind, t.ownerId),
-    // At most one active run per (owner, mode, dailyKey). Finishing /
-    // invalidating moves status off `active` and frees the slot.
+    // At most one active run per (owner, mode, theme, dailyKey): each
+    // theme keeps its own run (T-0515). Finishing / invalidating moves
+    // status off `active` and frees the slot.
     uniqueIndex("combine_runs_active_unique_idx")
-      .on(t.ownerKind, t.ownerId, t.mode, t.dailyKey)
+      .on(t.ownerKind, t.ownerId, t.mode, t.theme, t.dailyKey)
       .where(sql`status = 'active'`),
   ],
 );

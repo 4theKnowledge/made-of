@@ -1729,9 +1729,9 @@ export function CombineBoard({
   useEffect(() => {
     const onReconcile = (event: ReconcileEvent) => {
       // Engine-version is special: the run stopped under a reducer we
-      // don't ship anymore. We can't replay it, but we can bank the
-      // player's current local score via /finalize-legacy before we
-      // drop the run. See T-0313 for the UX decision.
+      // don't ship anymore. We can't replay it, but /finalize-legacy
+      // banks the server's last checkpoint of it before we drop the run
+      // (T-0313; the server ignores our local state, T-0517).
       if (event.reason === "engine-version" && event.runId) {
         const runId = event.runId;
         const snapshot = stateRef.current;

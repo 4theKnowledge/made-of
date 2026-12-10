@@ -1,0 +1,2 @@
+DROP INDEX "combine_runs_active_unique_idx";--> statement-breakpoint
+CREATE UNIQUE INDEX "combine_runs_active_unique_idx" ON "combine_runs" USING btree ("owner_kind","owner_id","mode","theme","daily_key") WHERE status = 'active';
