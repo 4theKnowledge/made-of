@@ -1,0 +1,322 @@
+/**
+ * The Link daily's controller: the web's LinkBoard logic without the DOM.
+ *
+ * - The server owns the answer path. Every move goes through
+ *   /api/link/move; the app only learns closer/same/further, the arrived
+ *   item and which neighbours are closed.
+ * - The board is the current item's bowtie (/api/view), with closed hubs
+ *   and the goal marked from /api/link/neighbours (or the move response).
+ * - Guests keep their result on this device. A signed-in daily is sent to
+ *   /api/link/daily/finish, which scores from the server's own tally.
+ */
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { Alert, Platform, Share } from 'react-native';
+
+import { LinkApiError, linkApi, type ExploreView, type Hint, type LinkPuzzle, type LinkResult, type WayStep } from './api';
+import { cap, failMsg, gameKey, newGame, type GameState, type ShareCard, shareText, shareTitle, shareUrl } from './game';
+import { deviceStore } from '@/lib/device-store';
+
+export interface Board {
+  view: ExploreView;
+  /** Neighbours that are closed hubs in puzzles. */
+  closed: Set<string>;
+}
+
+/** Where finishing stands: a guest can't save (401), a player can. */
+export type FinishState = 'idle' | 'saving' | 'saved' | 'guest' | 'failed';
+
+function restore(puzzle: LinkPuzzle): GameState {
+  const fresh = newGame({ code: puzzle.start.code, name: puzzle.start.name });
+  const raw = deviceStore.get(gameKey(puzzle.date));
+  if (!raw) return fresh;
+  try {
+    const saved = JSON.parse(raw) as Partial<GameState> | null;
+    const first = saved?.path?.[0];
+    if (!saved?.path?.length || typeof first !== 'object' || first.code !== puzzle.start.code) return fresh;
+    return {
+      ...fresh,
+      ...saved,
+      moveCount: saved.moveCount ?? Math.max(0, saved.path.length - 1),
+    } as GameState;
+  } catch {
+    return fresh;
+  }
+}
+
+const errStatus = (e: unknown) => (e instanceof LinkApiError ? e.status : 0);
+
+export function useLinkGame(puzzle: LinkPuzzle) {
+  const day = puzzle.date;
+  const [game, setGame] = useState<GameState>(() => restore(puzzle));
+  // A finished game restored from storage isn't a new finish: no sheet
+  // popping open on the way back in (T-0478).
+  const [restoredDone] = useState(() => game.done);
+  const [board, setBoard] = useState<Board | null>(null);
+  const [boardError, setBoardError] = useState<string>('');
+  const [busy, setBusy] = useState(false);
+  const [hintMsg, setHintMsg] = useState('');
+  const [errMsg, setErrMsg] = useState('');
+  const [way, setWay] = useState<WayStep[] | null>(null);
+  const [serverResult, setServerResult] = useState<LinkResult | null>(null);
+  const [finish, setFinish] = useState<FinishState>('idle');
+  const [resultOpen, setResultOpen] = useState(false);
+  const [shareStatus, setShareStatus] = useState('');
+
+  const here = game.path[game.path.length - 1];
+
+  // Persist every change.
+  useEffect(() => {
+    deviceStore.set(gameKey(day), JSON.stringify(game));
+  }, [day, game]);
+
+  const loadBoard = useCallback(
+    async (code: string): Promise<Board> => {
+      const [view, nb] = await Promise.all([linkApi.view(code), linkApi.neighbours(day, code)]);
+      return { view, closed: new Set(nb.neighbours.filter((n) => n.closed).map((n) => n.code)) };
+    },
+    [day],
+  );
+
+  // First board: wherever the saved route ends.
+  const firstCode = useRef(here.code);
+  const [boardTry, setBoardTry] = useState(0);
+  useEffect(() => {
+    let live = true;
+    loadBoard(firstCode.current).then(
+      (b) => live && setBoard(b),
+      (e) => live && setBoardError(failMsg(errStatus(e))),
+    );
+    return () => {
+      live = false;
+    };
+  }, [loadBoard, boardTry]);
+  const retryBoard = useCallback(() => {
+    setBoardError('');
+    setBoardTry((t) => t + 1);
+  }, []);
+
+  // Already played today on another device (signed in)? Show it as played.
+  useEffect(() => {
+    let live = true;
+    linkApi.status(day).then(
+      ({ result }) => {
+        if (!live || !result) return;
+        setServerResult(result);
+        setFinish('saved');
+        setGame((g) => (g.done ? g : { ...g, done: true, gaveUp: result.gaveUp }));
+      },
+      () => {
+        /* offline: the local copy stands */
+      },
+    );
+    return () => {
+      live = false;
+    };
+  }, [day]);
+
+  // Solved: send the route so the server can check and record it. Guests
+  // get a 401 and keep the result on this device.
+  const sendFinish = useCallback(
+    async (path: string[]) => {
+      setFinish('saving');
+      try {
+        const { result } = await linkApi.finish(day, path);
+        setServerResult(result);
+        setFinish('saved');
+      } catch (e) {
+        setFinish(errStatus(e) === 401 ? 'guest' : 'failed');
+      }
+    },
+    [day],
+  );
+  const finishTried = useRef(false);
+  useEffect(() => {
+    // A restored solve that never reached the server (offline, or a guest
+    // who has since signed in) gets one more try on the way back in.
+    if (finishTried.current || !restoredDone || game.gaveUp || serverResult) return;
+    finishTried.current = true;
+    void sendFinish(game.path.map((p) => p.code));
+  }, [restoredDone, game.gaveUp, game.path, serverResult, sendFinish]);
+
+  const move = useCallback(
+    async (to: string) => {
+      if (busy || game.done || !board) return;
+      setBusy(true);
+      setHintMsg('');
+      setErrMsg('');
+      try {
+        const res = await linkApi.move(day, board.view.item.code, to);
+        if (!res.ok) {
+          // haptic: wrong move
+          setHintMsg(
+            res.reason === 'closed'
+              ? `${cap(res.name || 'That item')} is a busy hub, so it's closed in puzzles. Find another way.`
+              : 'That isn’t a direct link.',
+          );
+          return;
+        }
+        const view = await linkApi.view(res.arrived.code);
+        const closed = new Set(res.neighbours.filter((n) => n.closed).map((n) => n.code));
+        setBoard({ view, closed });
+        const next: GameState = {
+          ...game,
+          moveCount: game.moveCount + 1,
+          path: [...game.path, { code: res.arrived.code, name: res.arrived.name }],
+          deltas: [...game.deltas, res.delta],
+          lastHintCode: null,
+          done: res.done,
+        };
+        setGame(next);
+        if (res.done) {
+          // haptic: solved
+          setResultOpen(true);
+          finishTried.current = true;
+          void sendFinish(next.path.map((p) => p.code));
+        } else {
+          // haptic: move (res.delta: closer / same / further)
+        }
+      } catch (e) {
+        setErrMsg(failMsg(errStatus(e)));
+      } finally {
+        setBusy(false);
+      }
+    },
+    [board, busy, day, game, sendFinish],
+  );
+
+  const undo = useCallback(async () => {
+    if (busy || game.done || game.path.length < 2) return;
+    // Undo steps back along the route, but the move still counts (T-0471).
+    const path = game.path.slice(0, -1);
+    setBusy(true);
+    setHintMsg('');
+    setErrMsg('');
+    try {
+      const b = await loadBoard(path[path.length - 1].code);
+      setBoard(b);
+      setGame((g) => ({ ...g, path, lastHintCode: null }));
+      // haptic: undo
+    } catch (e) {
+      setErrMsg(failMsg(errStatus(e)));
+    } finally {
+      setBusy(false);
+    }
+  }, [busy, game, loadBoard]);
+
+  const hint = useCallback(async () => {
+    if (busy || game.done || !board) return;
+    setErrMsg('');
+    try {
+      const { hint: h } = await linkApi.hint(day, board.view.item.code);
+      if (!h) return;
+      setGame((g) => ({
+        ...g,
+        hintCodes: g.hintCodes.includes(h.code) ? g.hintCodes : [...g.hintCodes, h.code],
+        lastHintCode: h.code,
+      }));
+      setHintMsg(hintText(h));
+      // haptic: hint
+    } catch (e) {
+      setErrMsg(failMsg(errStatus(e)));
+    }
+  }, [board, busy, day, game.done]);
+
+  const doGiveUp = useCallback(async () => {
+    setBusy(true);
+    setErrMsg('');
+    setHintMsg('');
+    try {
+      const { steps } = await linkApi.giveUp(day);
+      setWay(steps);
+      setGame((g) => ({ ...g, gaveUp: true, done: true }));
+      setResultOpen(true);
+      // haptic: gave up
+    } catch (e) {
+      setErrMsg(failMsg(errStatus(e)));
+    } finally {
+      setBusy(false);
+    }
+  }, [day]);
+
+  /** "Show me the way", behind the web's confirm. */
+  const giveUp = useCallback(() => {
+    if (busy || game.done) return;
+    const title = 'Give up today’s Link?';
+    const body = 'We’ll show one shortest way from start to goal. This ends today’s Link and it’s recorded as given up.';
+    if (Platform.OS === 'web') {
+      if (globalThis.confirm?.(`${title}\n\n${body}`)) void doGiveUp();
+      return;
+    }
+    Alert.alert(title, body, [
+      { text: 'Keep playing', style: 'cancel' },
+      { text: 'Show me the way', style: 'destructive', onPress: () => void doGiveUp() },
+    ]);
+  }, [busy, doGiveUp, game.done]);
+
+  // The server's counts win for a ranked result (they include other
+  // devices); an unranked one only knows the tallied part (T-0508).
+  const localMoves = game.moveCount;
+  const localHints = game.hintCodes.length;
+  const moves = !serverResult ? localMoves : serverResult.ranked ? serverResult.moves : Math.max(serverResult.moves, localMoves);
+  const hints = !serverResult ? localHints : serverResult.ranked ? serverResult.hints : Math.max(serverResult.hints, localHints);
+
+  const share = useCallback(async () => {
+    const card: ShareCard = {
+      day,
+      number: puzzle.number,
+      start: puzzle.start.name,
+      goal: puzzle.goal.name,
+      moves,
+      par: puzzle.par,
+      hints,
+      squares: game.deltas,
+    };
+    const url = shareUrl(card);
+    const text = shareText(card);
+    const title = `Made Of · ${shareTitle(card)}`;
+    setShareStatus('');
+    try {
+      // Web without the Web Share API (most desktops): copy instead, as the
+      // web app does.
+      const nav = globalThis.navigator as Navigator | undefined;
+      if (Platform.OS === 'web' && !nav?.share) {
+        await nav?.clipboard?.writeText(`${text}\n${url}`);
+        setShareStatus('Copied. Paste it anywhere.');
+        return;
+      }
+      // iOS shows `url` as its own item; Android reads only `message`.
+      await Share.share(Platform.OS === 'ios' ? { message: text, url, title } : { message: `${text}\n${url}`, title });
+    } catch {
+      setShareStatus('Couldn’t share from here.');
+    }
+  }, [day, game.deltas, hints, moves, puzzle]);
+
+  return {
+    game,
+    board,
+    boardError,
+    retryBoard,
+    busy,
+    hintMsg,
+    errMsg,
+    dismissErr: () => setErrMsg(''),
+    way,
+    moves,
+    hints,
+    serverResult,
+    finish,
+    resultOpen,
+    openResult: () => setResultOpen(true),
+    closeResult: () => setResultOpen(false),
+    shareStatus,
+    move,
+    undo,
+    hint,
+    giveUp,
+    share,
+  };
+}
+
+export function hintText(h: Hint): string {
+  return h.recipeLabel ? `Head for ${h.name}. It's in the "${h.recipeLabel}" recipe.` : `Head for ${h.name}.`;
+}

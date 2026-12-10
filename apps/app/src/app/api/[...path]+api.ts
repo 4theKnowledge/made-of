@@ -25,6 +25,9 @@ async function forward(req: Request): Promise<Response> {
     const v = res.headers.get(name);
     if (v) out.set(name, v);
   }
+  // Session cookies (Better Auth) come back on sign-in; without these the
+  // web build and the native cookie jar never see them. Guests get none.
+  for (const cookie of res.headers.getSetCookie()) out.append('set-cookie', cookie);
   return new Response(await res.arrayBuffer(), { status: res.status, headers: out });
 }
 

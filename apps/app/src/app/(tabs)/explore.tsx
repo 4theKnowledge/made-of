@@ -1,12 +1,13 @@
-import { router } from 'expo-router';
-import { useEffect, useState } from 'react';
-import { Pressable, StyleSheet, TextInput, View } from 'react-native';
+import { router, useLocalSearchParams } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, StyleSheet, View, type TextInputInstance } from 'react-native';
 
 import { ItemChip } from '@/components/item-tile';
 import { LoadState } from '@/components/load-state';
+import { SearchField } from '@/components/search-field';
 import { Screen } from '@/components/screen';
 import { Text } from '@/components/text';
-import { Border, Fonts } from '@/constants/theme';
+import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, type SearchResult } from '@/lib/api';
 import { useFetch } from '@/lib/use-fetch';
@@ -17,6 +18,15 @@ export default function ExploreScreen() {
   const c = useTheme();
   const [q, setQ] = useState('');
   const [term, setTerm] = useState('');
+  // Play's search field links here with `focus` set (a fresh value per
+  // tap), so landing in Explore puts the cursor in the same field.
+  const { focus } = useLocalSearchParams<{ focus?: string }>();
+  const input = useRef<TextInputInstance>(null);
+  useEffect(() => {
+    if (!focus) return;
+    const t = setTimeout(() => input.current?.focus(), 50);
+    return () => clearTimeout(t);
+  }, [focus]);
   // Debounce typing; state is set from the timer, not the effect body.
   useEffect(() => {
     const t = setTimeout(() => setTerm(q.trim()), 200);
@@ -31,18 +41,7 @@ export default function ExploreScreen() {
         <Text variant="title">Explore</Text>
         <Text variant="muted">Find anything and see what it takes and what it leads to.</Text>
       </View>
-      <TextInput
-        value={q}
-        onChangeText={setQ}
-        placeholder="Find something…"
-        placeholderTextColor={c.muted}
-        autoCapitalize="none"
-        autoCorrect={false}
-        clearButtonMode="while-editing"
-        returnKeyType="search"
-        accessibilityLabel="Search items"
-        style={[styles.input, { borderColor: c.ink, color: c.ink, backgroundColor: c.surface }]}
-      />
+      <SearchField ref={input} value={q} onChangeText={setQ} />
       {q.trim().length < 2 ? (
         <View style={styles.starters}>
           {STARTERS.map((s) => (
@@ -78,7 +77,6 @@ export default function ExploreScreen() {
 }
 
 const styles = StyleSheet.create({
-  input: { borderWidth: Border.width, borderRadius: Border.radius, paddingHorizontal: 14, minHeight: 48, fontSize: 16, fontFamily: Fonts.body },
   starters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   starter: { borderWidth: 1, borderRadius: 999, paddingHorizontal: 14, paddingVertical: 8, minHeight: 40, justifyContent: 'center' },
 });
