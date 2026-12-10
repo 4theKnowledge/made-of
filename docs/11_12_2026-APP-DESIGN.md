@@ -114,3 +114,9 @@ How this relates to other docs:
 - Look at **390 and 375 wide, light and dark**, in the web harness (agents) — and say what can only be checked on a phone: gestures, haptics, sound, native menus and sheets, the tab bar and its accessory.
 - Compare with the website at the same width for anything with a web counterpart.
 - Note new decisions in the runbook's section 16 and fold the rule in here in the same change.
+
+- **Item grids use the manifest tile** (`ManifestTile` in `screens/combine/manifest.tsx`, the web's `.cbmanifest`): the name sits inside the tile under the pictogram, in four equal columns sized from the measured width, with a ×N badge at the top right. History adds the web's search (shown above 16 items) beside A–Z / Newest.
+- **Menu info rows are enabled and open something** (score → Your scores, level → Journey, lives → How to play, things made → History). iOS greys disabled rows, so use one only when no action fits. On Android the section title is a muted row.
+- **Drags never move the page.** Scrolling and pull-to-refresh pause while a finger is on a tile, a helper is armed or a tile is selected. Move by drag starts at once and lands on the cell under the finger.
+- **Sheets keep their grabber visible.** A picker that needs an answer comes back if it's swiped away.
+- **Choice tiles in a sheet are all the same size**: equal columns, one fixed height, and text clamped so nothing changes a tile's size.
