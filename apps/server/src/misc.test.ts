@@ -8,7 +8,7 @@
 
 import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { resetAllLimiters } from "@/api/rate-limit";
-import { ENGINE_VERSION } from "@/combine/engine";
+import { ENGINE_REVISION, ENGINE_VERSION } from "@/combine/engine";
 import { MIN_APP_VERSION } from "@/lib/app-version";
 import { setPref } from "@/lib/notifications/prefs";
 import { signUnsubscribe } from "@/lib/notifications/token";
@@ -103,6 +103,7 @@ it("GET /api/version names the build and the version gate (T-0578)", async () =>
   expect(await res.json()).toEqual({
     version: expect.any(String),
     engineVersion: ENGINE_VERSION,
+    engineRevision: ENGINE_REVISION,
     minAppVersion: MIN_APP_VERSION,
   });
 });
