@@ -1,15 +1,141 @@
-import { Card } from '@/components/card';
-import { Screen } from '@/components/screen';
-import { Text } from '@/components/text';
+import { useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
+import { Card } from '@/components/card';
+import { LoadState } from '@/components/load-state';
+import { Screen } from '@/components/screen';
+import { Segmented } from '@/components/segmented';
+import { Text } from '@/components/text';
+import { Fonts } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { api, type CombineLeaderboard, type LinkLeaderboard } from '@/lib/api';
+import { useFetch } from '@/lib/use-fetch';
+import { chipLabel, lastDays, localDayKey } from '@/screens/leaderboard/days';
+import { CombineRows, LinkRows } from '@/screens/leaderboard/rows';
+
+type Game = 'combine' | 'link';
+type Board = { game: 'combine'; data: CombineLeaderboard } | { game: 'link'; data: LinkLeaderboard };
+
+const GAMES = [
+  { value: 'combine', label: 'Combine Daily' },
+  { value: 'link', label: 'Link Daily' },
+] as const;
+
+/**
+ * The web's /leaderboard (D12): the page head, then one panel with the game
+ * switch, the day and its target, seven day chips ending today (the
+ * player's local date) and the ranked rows. Read-only and public; the
+ * "You" highlight waits for sign-in (Phase 3).
+ */
 export default function LeaderboardScreen() {
+  const c = useTheme();
+  const [game, setGame] = useState<Game>('combine');
+  const today = localDayKey();
+  const days = lastDays(today);
+  // null follows "today", so the board rolls over at local midnight.
+  const [picked, setPicked] = useState<string | null>(null);
+  const day = picked != null && days.includes(picked) ? picked : today;
+
+  // Visited boards are kept, so flipping games and days is instant, as on
+  // the web; pull-to-refresh drops the shown one and refetches it.
+  const cache = useRef(new Map<string, Board>());
+  const key = `${game}:${day}`;
+  const board = useFetch<Board>(() => {
+    const hit = cache.current.get(key);
+    if (hit) return Promise.resolve(hit);
+    const load: Promise<Board> =
+      game === 'link'
+        ? api.linkLeaderboard(day).then((data) => ({ game: 'link', data }))
+        : api.combineLeaderboard(day).then((data) => ({ game: 'combine', data }));
+    return load.then((b) => {
+      cache.current.set(key, b);
+      return b;
+    });
+  }, [key]);
+  const refresh = () => {
+    cache.current.delete(key);
+    board.retry();
+  };
+
+  const shown = board.data?.game === game ? board.data : null;
+  // The web reads the day's list size from the schedule; the API has no
+  // public route for it, so use the size the day's runs recorded.
+  const target =
+    shown?.game === 'combine'
+      ? (shown.data.rows.find((r) => r.manifestSize > 0)?.manifestSize ?? null)
+      : shown?.game === 'link'
+        ? (shown.data.rows[0]?.par ?? null)
+        : null;
+
   return (
-    <Screen>
-      <Text variant="title">Leaderboard</Text>
-      <Card>
-        <Text variant="heading">Coming with the games</Text>
-        <Text variant="muted">Daily Link and Combine standings land here, by handle only.</Text>
+    <Screen onRefresh={refresh} refreshing={board.refreshing}>
+      <View style={styles.head}>
+        <Text variant="kicker">Leaderboard</Text>
+        <Text variant="title">Who’s on top.</Text>
+        <Text variant="muted" style={styles.lede}>
+          Today’s best players in the daily puzzles. Combine: fewest turns to find the list. Link: fewest moves from
+          start to goal.
+        </Text>
+      </View>
+
+      <Card style={styles.panel}>
+        <View style={[styles.games, { borderBottomColor: c.line }]}>
+          <Segmented options={GAMES} value={game} onChange={setGame} label="Pick a game" />
+        </View>
+
+        <Text variant="mono" style={styles.sub}>
+          {day}
+          {target != null && (game === 'combine' ? ` · find ${target}` : ` · par ${target}`)}
+        </Text>
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          accessibilityRole="tablist"
+          accessibilityLabel="Pick a day"
+          contentContainerStyle={styles.days}>
+          {days.map((d) => {
+            const on = d === day;
+            const isToday = d === today;
+            return (
+              <Pressable
+                key={d}
+                onPress={() => setPicked(isToday ? null : d)}
+                accessibilityRole="tab"
+                accessibilityState={{ selected: on }}
+                accessibilityLabel={isToday ? `Today, ${d}` : d}
+                style={({ pressed }) => [
+                  styles.day,
+                  {
+                    borderColor: isToday ? c.accent : c.ink,
+                    backgroundColor: on ? c.ink : pressed ? c.soft : c.surface,
+                  },
+                ]}>
+                <Text style={[styles.dayLabel, { color: on ? c.surface : c.ink }]}>{chipLabel(d, isToday)}</Text>
+              </Pressable>
+            );
+          })}
+        </ScrollView>
+
+        {shown?.game === 'combine' ? (
+          <CombineRows rows={shown.data.rows} manifestSize={target} />
+        ) : shown?.game === 'link' ? (
+          <LinkRows rows={shown.data.rows} />
+        ) : (
+          <LoadState {...board} />
+        )}
       </Card>
     </Screen>
   );
 }
+
+const styles = StyleSheet.create({
+  head: { gap: 10 },
+  lede: { fontSize: 16, lineHeight: 24 },
+  panel: { padding: 16, gap: 12 },
+  games: { paddingBottom: 12, borderBottomWidth: 1 },
+  sub: { fontSize: 12, lineHeight: 16 },
+  days: { gap: 6, paddingVertical: 2 },
+  day: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 14, minHeight: 36, justifyContent: 'center' },
+  dayLabel: { fontFamily: Fonts.monoMedium, fontSize: 12, lineHeight: 16 },
+});

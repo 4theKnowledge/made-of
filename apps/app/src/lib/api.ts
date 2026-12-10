@@ -2,7 +2,7 @@
  * Read-only client for the Made Of API (the Next app's /api routes).
  *
  * Types mirror the zod contracts in the repo's src/contract (items.ts,
- * link.ts). They're copied by hand for now; Phase 2 moves the contracts
+ * link.ts, combine.ts). They're copied by hand for now; Phase 2 moves the contracts
  * into a shared package and this file imports them instead.
  *
  * Where requests go:
@@ -65,6 +65,45 @@ export interface LinkDaily {
   par: number;
 }
 
+/** One row of `GET /api/link/daily/leaderboard` (LinkDailyLeaderboard). */
+export interface LinkLeaderboardRow {
+  /** Public handle only; never a user id or email. */
+  handle: string | null;
+  moves: number;
+  par: number;
+  hints: number;
+  durationMs: number | null;
+}
+
+export interface LinkLeaderboard {
+  day: string;
+  /** Top 100, ranked by moves, then hints, then time. */
+  rows: LinkLeaderboardRow[];
+}
+
+/** One row of `GET /api/combine/daily/leaderboard` (CombineDailyLeaderboard). */
+export interface CombineLeaderboardRow {
+  /** Public handle only; never a user id or email. */
+  handle: string | null;
+  manifestFound: number;
+  manifestSize: number;
+  bonusFound: number;
+  bonusSize: number;
+  turns: number;
+  durationMs: number | null;
+  score: number;
+}
+
+export interface CombineLeaderboard {
+  day: string;
+  theme: string;
+  /** Top 100, one row per player; ranks on core found, then turns. */
+  rows: CombineLeaderboardRow[];
+}
+
+/** The only theme with a daily leaderboard (the route's THEMES). */
+export type CombineDailyTheme = 'everything';
+
 /** Up / down labels per link type, as on the web item page. */
 export const LinkLabel: Record<LinkType, { up: string; down: string }> = {
   f: { up: 'Made from', down: 'Goes into' },
@@ -107,4 +146,12 @@ export const api = {
   search: (q: string) =>
     get<{ results: SearchResult[] }>(`/api/search?q=${encodeURIComponent(q)}`).then((r) => r.results),
   view: (code: string) => get<ExploreView>(`/api/view/${encodeURIComponent(code)}`),
+  /** Public; `day` is a YYYY-MM-DD key. */
+  linkLeaderboard: (day: string) =>
+    get<LinkLeaderboard>(`/api/link/daily/leaderboard?day=${encodeURIComponent(day)}`),
+  /** Public; `day` is a YYYY-MM-DD key. */
+  combineLeaderboard: (day: string, theme: CombineDailyTheme = 'everything') =>
+    get<CombineLeaderboard>(
+      `/api/combine/daily/leaderboard?day=${encodeURIComponent(day)}&theme=${encodeURIComponent(theme)}`,
+    ),
 };
