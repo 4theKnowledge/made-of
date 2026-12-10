@@ -1,0 +1,174 @@
+{
+ "name": "daily-core-then-bank",
+ "description": "Daily: completes the core list early and finds a bonus item, then plays until the run ends.",
+ "engineVersion": 14,
+ "bundle": "everything-daily",
+ "start": {
+  "theme": "everything",
+  "mode": "daily",
+  "daily": "2026-12-01",
+  "size": 6,
+  "seed": 20261201,
+  "manifest": [
+   "6dc74c66-15d5-59df-b269-459d6383ba37",
+   "873457f8-1e0f-5741-b5a0-9e465ff920e9",
+   "c8b231c5-6dbb-5d34-9424-9a4815c1f311",
+   "f79f32f4-336d-59b4-b932-9ac4fd9dc731"
+  ],
+  "manifestPartnerBias": 0.5,
+  "bonus": [
+   "8152c001-aeda-5a87-885d-1cb8ca605588"
+  ]
+ },
+ "actions": [
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 21,
+   "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 9,
+   "source": "tray"
+  },
+  {
+   "type": "promote",
+   "cell": 20
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 18
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 12,
+   "source": "tray"
+  },
+  {
+   "type": "clear",
+   "cell": 16
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 8,
+   "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 30
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 11
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 16
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 10,
+   "source": "tray"
+  },
+  {
+   "type": "choose",
+   "outputIndex": 0
+  },
+  {
+   "type": "pull",
+   "item": "4c65498c-ee0b-5480-a675-d97faf321e78"
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 23
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 18
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 13
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 12,
+   "source": "tray"
+  },
+  {
+   "type": "promote",
+   "cell": 12
+  },
+  {
+   "type": "choose",
+   "outputIndex": 1
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 2
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 13
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 1,
+   "source": "tray"
+  }
+ ],
+ "expect": {
+  "initialStateHash": "8893513500ed2a3c",
+  "finalStateHash": "bf11a09e00ed2a3c",
+  "eventsHash": "b2bd0b89dcd56bfc",
+  "summary": {
+   "score": 1378,
+   "moves": 19,
+   "made": 9,
+   "over": true,
+   "found": 9,
+   "chapter": 0,
+   "missionsDone": 0,
+   "lives": null,
+   "manifestFound": 4,
+   "bonusFound": 1,
+   "coreTurns": 5,
+   "helpers": {
+    "swap": 1,
+    "clear": 0,
+    "hint": 1,
+    "mv": 2,
+    "shore": 1,
+    "pluck": 1,
+    "pull": 0
+   },
+   "undos": 1,
+   "events": {
+    "bonus-found": 1,
+    "combine": 9,
+    "core-complete": 1,
+    "dealt": 6,
+    "discovery": 9,
+    "over": 1,
+    "placed": 16,
+    "shipped": 4
+   }
+  }
+ }
+}

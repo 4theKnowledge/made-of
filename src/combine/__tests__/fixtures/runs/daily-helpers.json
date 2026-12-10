@@ -1,0 +1,149 @@
+{
+ "name": "daily-helpers",
+ "description": "Daily: heavy helper and undo use; completes the core, then the board fills.",
+ "engineVersion": 14,
+ "bundle": "everything-daily",
+ "start": {
+  "theme": "everything",
+  "mode": "daily",
+  "daily": "2026-12-03",
+  "size": 6,
+  "seed": 20261203,
+  "manifest": [
+   "0eb02834-2078-5911-8121-ab55207a131e",
+   "c6dfa81b-dbdc-581e-bd9e-ea4ab27dfc17",
+   "a23e6b65-ec92-5dfd-a10d-5c6944cd224a",
+   "39a58569-65ea-5545-beee-cfda47ab8b1c"
+  ],
+  "manifestPartnerBias": 0.5,
+  "bonus": []
+ },
+ "actions": [
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 27,
+   "source": "tray"
+  },
+  {
+   "type": "choose",
+   "outputIndex": 1
+  },
+  {
+   "type": "pull",
+   "item": "1cf32d02-3506-57ce-b0b8-84f6eff65cfc"
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 6
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 12
+  },
+  {
+   "type": "shore",
+   "cell": 22
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 24,
+   "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 16
+  },
+  {
+   "type": "promote",
+   "cell": 16
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 5
+  },
+  {
+   "type": "clear",
+   "cell": 24
+  },
+  {
+   "type": "move",
+   "from": 27,
+   "to": 8
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 10,
+   "source": "tray"
+  },
+  {
+   "type": "promote",
+   "cell": 10
+  },
+  {
+   "type": "promote",
+   "cell": 10
+  },
+  {
+   "type": "unshore",
+   "cell": 22
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 14
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 2
+  },
+  {
+   "type": "drop-on",
+   "slot": 1,
+   "cell": 14,
+   "source": "tray"
+  }
+ ],
+ "expect": {
+  "initialStateHash": "fd2f3c95b0ed2a3c",
+  "finalStateHash": "d883afe350ed2a3c",
+  "eventsHash": "e82c3057dcd56bfc",
+  "summary": {
+   "score": 223,
+   "moves": 14,
+   "made": 7,
+   "over": true,
+   "found": 7,
+   "chapter": 0,
+   "missionsDone": 0,
+   "lives": null,
+   "manifestFound": 4,
+   "bonusFound": 0,
+   "coreTurns": 14,
+   "helpers": {
+    "swap": 1,
+    "clear": 0,
+    "hint": 1,
+    "mv": 1,
+    "shore": 0,
+    "pluck": 1,
+    "pull": 0
+   },
+   "undos": 1,
+   "events": {
+    "combine": 7,
+    "dealt": 4,
+    "discovery": 7,
+    "over": 1,
+    "placed": 9
+   }
+  }
+ }
+}

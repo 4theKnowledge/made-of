@@ -1,0 +1,137 @@
+{
+ "name": "daily-short",
+ "description": "Daily: a few moves then stops (a resumed run).",
+ "engineVersion": 14,
+ "bundle": "everything-daily",
+ "start": {
+  "theme": "everything",
+  "mode": "daily",
+  "daily": "2026-12-04",
+  "size": 6,
+  "seed": 20261204,
+  "manifest": [
+   "0c01f764-5ac6-5a3c-81af-924e8862843d",
+   "8637149c-6b5f-5951-81dc-e9e6240cf7fa",
+   "61c0ddd2-e3b9-5ac2-a91e-cf04e6ccb365",
+   "cbee91ab-d766-5c04-8f39-6bf99aee892f"
+  ],
+  "manifestPartnerBias": 0.5,
+  "bonus": [
+   "e7dfea7a-a8ba-5af3-a715-b9f3c1969c70",
+   "312e40a9-f74f-59de-90eb-07afc29191e8",
+   "5b6a49f0-7046-553a-8088-9557c72a2eb9"
+  ]
+ },
+ "actions": [
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 13,
+   "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 27
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 23
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 26,
+   "source": "tray"
+  },
+  {
+   "type": "choose",
+   "outputIndex": 0
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 17,
+   "source": "tray"
+  },
+  {
+   "type": "choose",
+   "outputIndex": 1
+  },
+  {
+   "type": "promote",
+   "cell": 26
+  },
+  {
+   "type": "choose",
+   "outputIndex": 9
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 4,
+   "source": "tray"
+  },
+  {
+   "type": "choose",
+   "outputIndex": 0
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 16,
+   "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 3,
+   "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 32
+  },
+  {
+   "type": "promote",
+   "cell": 32
+  }
+ ],
+ "expect": {
+  "initialStateHash": "a8b8751490ed2a3c",
+  "finalStateHash": "aa4dacdaa0ed2a3c",
+  "eventsHash": "4f463fa9cbc635fc",
+  "summary": {
+   "score": 521,
+   "moves": 11,
+   "made": 7,
+   "over": false,
+   "found": 7,
+   "chapter": 0,
+   "missionsDone": 0,
+   "lives": null,
+   "manifestFound": 3,
+   "bonusFound": 0,
+   "coreTurns": null,
+   "helpers": {
+    "swap": 1,
+    "clear": 1,
+    "hint": 1,
+    "mv": 2,
+    "shore": 1,
+    "pluck": 1,
+    "pull": 1
+   },
+   "undos": 1,
+   "events": {
+    "combine": 7,
+    "dealt": 4,
+    "discovery": 7,
+    "placed": 9,
+    "shipped": 1
+   }
+  }
+ }
+}

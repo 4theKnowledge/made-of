@@ -1,0 +1,683 @@
+{
+ "name": "endless-pull-heavy",
+ "description": "Everything, returning player who leans on helpers and pulls from history.",
+ "engineVersion": 14,
+ "bundle": "everything-endless",
+ "start": {
+  "theme": "everything",
+  "mode": "endless",
+  "daily": null,
+  "size": 6,
+  "seed": 1111,
+  "lifetimeKnown": [
+   "007a31db-1537-52f8-8a28-4354a2c341d4",
+   "00aa6450-3977-5fd8-9089-a9e6b944d4ea",
+   "0384c81b-1842-55ae-9966-4a5f8dc6161d",
+   "03c28874-d2c6-52e6-b0b1-8af507047799",
+   "03d30933-b339-55d3-9f1d-ba8b8c6f67dd",
+   "041f973f-503e-51c8-b82b-11d259fdab19",
+   "052502b8-b81b-5d14-8476-85c57b80641f",
+   "05f8e28b-1540-5065-8bc5-6c8dba5a740d",
+   "0974fb9c-202c-5a3d-b28c-cd84f6b33008",
+   "0a61b79a-e559-55bb-a59e-0e2ed06e2e34",
+   "0a7a9408-cade-554f-a33e-26ae9d48cccc",
+   "0b1dbf69-791c-58cd-b0cd-89dffcd1f172",
+   "0b7b33a5-50f6-525a-824c-e168b93448de",
+   "0c01f764-5ac6-5a3c-81af-924e8862843d",
+   "0c78fb07-9cf7-53aa-bf53-80e76cdfc6d7",
+   "0c8b97e8-5c79-5599-9d58-945f0cdc8e16",
+   "0cfbf3dd-5365-5a7b-9cef-f5dfa6e965e9",
+   "0d597755-0ce6-5bb3-8491-5078b429ec77",
+   "0eb02834-2078-5911-8121-ab55207a131e",
+   "0ed50686-30d5-5a38-aad2-89ee23e6c0c2",
+   "0fdf7eaa-bcad-5dc9-a674-8fae459db6ef",
+   "0ff67275-1e09-5e50-8c5e-347c75d75be2",
+   "10b911dd-5144-5439-98db-32d75cef2bc2",
+   "10d0bebc-42e6-55cf-a997-1786b67f3fbe",
+   "110fe353-1f20-5107-9818-bc10025371ff",
+   "124cb615-0477-588f-a0a5-f29b8f3950c5",
+   "132078a7-ce17-5519-887c-535f6ca89980",
+   "135b7e66-27d1-5fae-9ca1-9c9dab6743d3",
+   "14024ace-14c8-5874-a7fc-82db983d6d02",
+   "14b35c0a-a4d3-5489-8972-29d903834b31",
+   "152183fd-c4a7-561c-a76a-5cb9dcc5b552",
+   "16353bd6-cd49-57ed-865a-47a07faf33ba",
+   "163cdbc8-2255-5530-9881-2685d48697ef",
+   "16e406a6-6269-58cc-9db8-c659461cda66",
+   "170d26b6-430e-5aaa-bc91-8adcab74a671",
+   "170d71c1-4824-529e-b9ee-abf9670eb159",
+   "18322e87-8e24-5f7b-bf9f-1917c50ca32b",
+   "184bd854-616a-51a6-bef6-758c6b36a414",
+   "1887837a-cff6-5f46-ad57-f770f827b69e",
+   "19787431-4476-57c0-80ec-e40dbdef7f91",
+   "1aaee076-e439-58e0-bd7b-a9e630b2a3a0",
+   "1ae05826-948c-5bff-b37f-7508b9678df6",
+   "1b688ed0-2f67-54b8-bcad-d4303e5d7bcd",
+   "1b7eab7b-a9a0-53a8-b0d8-c5274aae2ac3",
+   "1c2f5dcd-668e-5cd6-87d2-4abb63c5675b",
+   "1ca5d3dd-adef-5788-973d-83c2d4b0f606",
+   "1cf32d02-3506-57ce-b0b8-84f6eff65cfc",
+   "1d24088e-fdc9-5040-83e0-04867e969b3f",
+   "1db1e9a5-3001-500f-b829-157cb66258ee",
+   "1e19b2eb-d01f-53a1-a72b-544e29bd773c",
+   "1e746848-8d92-5692-8e99-aef029a76197",
+   "20657bc5-0dcf-51f8-8d7d-3751bd3b849e",
+   "206e8e53-e79c-50d8-a6bd-9be1ce70a66b",
+   "2100f2a5-96f8-554a-82e0-0cf5055df448",
+   "21142f04-1547-5b12-872d-4a768199ad27",
+   "21d6e3c7-f2f3-5fc4-8bc4-3f7fee240baf",
+   "220b75f9-e396-59c9-9fc7-8f32ec6187cd",
+   "22b47d44-a97a-5242-ae17-117a3ecc7aa6",
+   "23cd8de1-5d45-5742-9531-7eed2a6b336d",
+   "24b55d6f-c5ee-5f46-a68e-36fce41c0101",
+   "24c40ec3-b9a7-5528-9800-736bd6f0c026",
+   "253f2eb4-983f-5123-a0d5-0dac68da1d9b",
+   "262d35db-543b-51f3-8d99-7e7407ad53a8",
+   "2665ffdc-ba3d-531b-a481-c5d86f3df811",
+   "26aa17ce-8fd4-5e60-96e4-a57f5407a3d5",
+   "26b00926-d31e-50ed-ac8b-78b729020fb3",
+   "27eed419-7130-52ca-a004-f4ad9b017e6d",
+   "28384ac3-6c3a-5753-8c72-620a1ea13e93",
+   "287b47b3-5720-58c1-afa4-9be3f8d286c3",
+   "29841621-e858-56cf-ad19-70dd62afdcf9",
+   "2a095837-8f1e-5eea-91f2-2ff96ed003b8",
+   "2a196268-89c4-5cab-b53f-b521ec5a4223",
+   "2a6336ac-515a-5bdd-b4b5-6639e90581b9",
+   "2b52c11e-8dbc-5d2a-9b52-1ba69bbf1bbb",
+   "2b5d2fee-fce1-529c-a5bf-5163a1c17c0c",
+   "2ea9a582-d7dc-5267-bf76-51f256862faf",
+   "2ec725cd-44ff-5eb1-ad1d-f3ca81bc0063",
+   "2fe63a37-9c4a-57b6-a1fe-e1ea00526459",
+   "303478b3-f684-5c2b-a232-c371bdc3ec81",
+   "312e40a9-f74f-59de-90eb-07afc29191e8",
+   "31a00bfe-4fdd-5921-8263-8851024b4f35",
+   "32c8e402-7bd4-5da2-a4a4-9f07c641bb0a",
+   "3317d76b-3ce6-5839-a76b-ac180de4a8b3",
+   "33d9e03b-23ea-5b0d-b675-bbcf9e1c8792",
+   "34254679-8598-5e88-a8f9-5101bc89eec2",
+   "348d2fcb-0c17-562d-85ec-483505eaf582",
+   "34f659e5-708f-5209-8ff6-2c983ea0d030",
+   "35ae2cfb-7d12-5a34-8b53-da5327bfe9f8",
+   "36e69524-55b3-5970-9f15-3a3b4c3044e0",
+   "3727caaa-5a2f-5c71-8551-74bea7be4b3e",
+   "38253a80-cb9f-58f7-9e12-b9e7726fe73a",
+   "3898b062-b96c-5466-b7b1-925c68298b09",
+   "39778ed2-9a3a-5b5d-9b40-539bd0529469",
+   "3982e2b9-2013-531a-a492-c312ed2b537d",
+   "39a09070-5f45-551d-8a6d-2777e3aca084",
+   "39a41a41-8088-5b2a-9af6-6e64cac093b9",
+   "39a4eb32-4681-5c17-b00e-9761bb252655",
+   "39a58569-65ea-5545-beee-cfda47ab8b1c",
+   "3a57217b-de87-51dc-b66f-587178175060",
+   "3aafcb6b-d14d-592d-84d1-6d976b9b3a30",
+   "3b2fa387-868a-5f48-81c2-ecd4f0e37b3b",
+   "3c46f6c8-83f2-5efb-95f0-edea07ed8761",
+   "3ca75cbe-da57-5278-be2e-44762e784831",
+   "3d70658d-8d73-5625-8545-8ad6ae1e79a9",
+   "3e0c43da-a635-5316-945d-0181431d2045",
+   "3f3f1159-f810-59cd-b566-4b6cc6b9e346",
+   "40d72028-7e4b-55b2-b7d9-2b34d5bfac50",
+   "44bdf85f-dd9f-5484-b956-0b8fb196fa9f",
+   "45371541-65dd-544d-9c57-e0f67faa5ca8",
+   "481e8242-c03f-586d-9470-2bc5845aeb7a",
+   "4925b264-09d4-551d-943b-f09d362a40fd",
+   "4b173cc2-1e6a-56dd-84ec-d4585a8c7b57",
+   "4b2223ad-ddf3-588b-b0b3-beaa50b56a59",
+   "4c65498c-ee0b-5480-a675-d97faf321e78",
+   "4c8b13ba-0503-54da-bc04-2742c69a9564",
+   "4cfcd62d-2d20-50d2-9346-72179b943c06",
+   "4e6a42c4-aa36-5177-922f-7a25a731b598",
+   "4f19bfcc-7c43-5385-bb37-d60fc4311dc7",
+   "504733a9-72ae-5b13-b06a-ab607d74870b",
+   "512c75c8-ad47-5184-aa07-86f6e1ce94a0"
+  ],
+  "starterPool": [
+   "007a31db-1537-52f8-8a28-4354a2c341d4",
+   "00aa6450-3977-5fd8-9089-a9e6b944d4ea",
+   "0384c81b-1842-55ae-9966-4a5f8dc6161d",
+   "03c28874-d2c6-52e6-b0b1-8af507047799",
+   "03d30933-b339-55d3-9f1d-ba8b8c6f67dd",
+   "041f973f-503e-51c8-b82b-11d259fdab19",
+   "052502b8-b81b-5d14-8476-85c57b80641f",
+   "05f8e28b-1540-5065-8bc5-6c8dba5a740d",
+   "0974fb9c-202c-5a3d-b28c-cd84f6b33008",
+   "0a61b79a-e559-55bb-a59e-0e2ed06e2e34",
+   "0a7a9408-cade-554f-a33e-26ae9d48cccc",
+   "0c78fb07-9cf7-53aa-bf53-80e76cdfc6d7",
+   "0c8b97e8-5c79-5599-9d58-945f0cdc8e16",
+   "0cfbf3dd-5365-5a7b-9cef-f5dfa6e965e9",
+   "0d597755-0ce6-5bb3-8491-5078b429ec77",
+   "0eb02834-2078-5911-8121-ab55207a131e",
+   "0ed50686-30d5-5a38-aad2-89ee23e6c0c2",
+   "10b911dd-5144-5439-98db-32d75cef2bc2",
+   "10d0bebc-42e6-55cf-a997-1786b67f3fbe",
+   "110fe353-1f20-5107-9818-bc10025371ff",
+   "124cb615-0477-588f-a0a5-f29b8f3950c5",
+   "132078a7-ce17-5519-887c-535f6ca89980",
+   "135b7e66-27d1-5fae-9ca1-9c9dab6743d3",
+   "14024ace-14c8-5874-a7fc-82db983d6d02",
+   "152183fd-c4a7-561c-a76a-5cb9dcc5b552",
+   "163cdbc8-2255-5530-9881-2685d48697ef",
+   "170d71c1-4824-529e-b9ee-abf9670eb159",
+   "18322e87-8e24-5f7b-bf9f-1917c50ca32b",
+   "184bd854-616a-51a6-bef6-758c6b36a414",
+   "1887837a-cff6-5f46-ad57-f770f827b69e",
+   "19787431-4476-57c0-80ec-e40dbdef7f91",
+   "1aaee076-e439-58e0-bd7b-a9e630b2a3a0",
+   "1b688ed0-2f67-54b8-bcad-d4303e5d7bcd",
+   "1b7eab7b-a9a0-53a8-b0d8-c5274aae2ac3",
+   "1c2f5dcd-668e-5cd6-87d2-4abb63c5675b",
+   "1ca5d3dd-adef-5788-973d-83c2d4b0f606",
+   "1cf32d02-3506-57ce-b0b8-84f6eff65cfc",
+   "1d24088e-fdc9-5040-83e0-04867e969b3f",
+   "1db1e9a5-3001-500f-b829-157cb66258ee",
+   "1e19b2eb-d01f-53a1-a72b-544e29bd773c",
+   "1e746848-8d92-5692-8e99-aef029a76197",
+   "206e8e53-e79c-50d8-a6bd-9be1ce70a66b",
+   "2100f2a5-96f8-554a-82e0-0cf5055df448",
+   "21142f04-1547-5b12-872d-4a768199ad27",
+   "21d6e3c7-f2f3-5fc4-8bc4-3f7fee240baf",
+   "220b75f9-e396-59c9-9fc7-8f32ec6187cd",
+   "24b55d6f-c5ee-5f46-a68e-36fce41c0101",
+   "24c40ec3-b9a7-5528-9800-736bd6f0c026",
+   "253f2eb4-983f-5123-a0d5-0dac68da1d9b",
+   "262d35db-543b-51f3-8d99-7e7407ad53a8",
+   "2665ffdc-ba3d-531b-a481-c5d86f3df811",
+   "26b00926-d31e-50ed-ac8b-78b729020fb3",
+   "27eed419-7130-52ca-a004-f4ad9b017e6d",
+   "287b47b3-5720-58c1-afa4-9be3f8d286c3",
+   "29841621-e858-56cf-ad19-70dd62afdcf9",
+   "2a095837-8f1e-5eea-91f2-2ff96ed003b8",
+   "2a196268-89c4-5cab-b53f-b521ec5a4223",
+   "2b52c11e-8dbc-5d2a-9b52-1ba69bbf1bbb",
+   "2b5d2fee-fce1-529c-a5bf-5163a1c17c0c",
+   "2ea9a582-d7dc-5267-bf76-51f256862faf",
+   "2ec725cd-44ff-5eb1-ad1d-f3ca81bc0063",
+   "2fe63a37-9c4a-57b6-a1fe-e1ea00526459",
+   "303478b3-f684-5c2b-a232-c371bdc3ec81",
+   "31a00bfe-4fdd-5921-8263-8851024b4f35",
+   "33d9e03b-23ea-5b0d-b675-bbcf9e1c8792",
+   "348d2fcb-0c17-562d-85ec-483505eaf582",
+   "35ae2cfb-7d12-5a34-8b53-da5327bfe9f8",
+   "36e69524-55b3-5970-9f15-3a3b4c3044e0",
+   "38253a80-cb9f-58f7-9e12-b9e7726fe73a",
+   "3898b062-b96c-5466-b7b1-925c68298b09",
+   "39778ed2-9a3a-5b5d-9b40-539bd0529469",
+   "3982e2b9-2013-531a-a492-c312ed2b537d",
+   "39a41a41-8088-5b2a-9af6-6e64cac093b9",
+   "39a4eb32-4681-5c17-b00e-9761bb252655",
+   "39a58569-65ea-5545-beee-cfda47ab8b1c",
+   "3aafcb6b-d14d-592d-84d1-6d976b9b3a30",
+   "3b2fa387-868a-5f48-81c2-ecd4f0e37b3b",
+   "3c46f6c8-83f2-5efb-95f0-edea07ed8761",
+   "3d70658d-8d73-5625-8545-8ad6ae1e79a9",
+   "3e0c43da-a635-5316-945d-0181431d2045",
+   "3f3f1159-f810-59cd-b566-4b6cc6b9e346",
+   "44bdf85f-dd9f-5484-b956-0b8fb196fa9f",
+   "45371541-65dd-544d-9c57-e0f67faa5ca8",
+   "4b173cc2-1e6a-56dd-84ec-d4585a8c7b57",
+   "4c65498c-ee0b-5480-a675-d97faf321e78",
+   "4c8b13ba-0503-54da-bc04-2742c69a9564",
+   "4cfcd62d-2d20-50d2-9346-72179b943c06",
+   "4e6a42c4-aa36-5177-922f-7a25a731b598",
+   "4f19bfcc-7c43-5385-bb37-d60fc4311dc7",
+   "504733a9-72ae-5b13-b06a-ab607d74870b"
+  ]
+ },
+ "actions": [
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 27,
+   "source": "tray"
+  },
+  {
+   "type": "choose",
+   "outputIndex": 1
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 31
+  },
+  {
+   "type": "hold",
+   "slot": 2
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 1,
+   "source": "tray"
+  },
+  {
+   "type": "promote",
+   "cell": 31
+  },
+  {
+   "type": "hint"
+  },
+  {
+   "type": "move",
+   "from": 8,
+   "to": 21
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 19
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 29
+  },
+  {
+   "type": "hold",
+   "slot": 0
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 25,
+   "source": "hold"
+  },
+  {
+   "type": "choose",
+   "outputIndex": 0
+  },
+  {
+   "type": "pull",
+   "item": "1f85a17f-35c4-59cc-87c0-56203bed5712"
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 23,
+   "source": "tray"
+  },
+  {
+   "type": "swap"
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 15,
+   "source": "tray"
+  },
+  {
+   "type": "promote",
+   "cell": 15
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 27
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 2
+  },
+  {
+   "type": "drop-on",
+   "slot": 1,
+   "cell": 2,
+   "source": "tray"
+  },
+  {
+   "type": "move",
+   "from": 1,
+   "to": 26
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 21,
+   "source": "tray"
+  },
+  {
+   "type": "choose",
+   "outputIndex": 1
+  },
+  {
+   "type": "pull",
+   "item": "1ca5d3dd-adef-5788-973d-83c2d4b0f606"
+  },
+  {
+   "type": "hold",
+   "slot": 2
+  },
+  {
+   "type": "move",
+   "from": 21,
+   "to": 34
+  },
+  {
+   "type": "promote",
+   "cell": 34
+  },
+  {
+   "type": "choose",
+   "outputIndex": 7
+  },
+  {
+   "type": "shore",
+   "cell": 2
+  },
+  {
+   "type": "pluck-hold",
+   "cell": 23
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 1,
+   "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 9,
+   "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 33
+  },
+  {
+   "type": "promote",
+   "cell": 33
+  },
+  {
+   "type": "choose",
+   "outputIndex": 1
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 20
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 0,
+   "source": "tray"
+  },
+  {
+   "type": "hold",
+   "slot": 2
+  },
+  {
+   "type": "pluck-hold",
+   "cell": 26
+  },
+  {
+   "type": "clear",
+   "cell": 31
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 12
+  },
+  {
+   "type": "drop-on",
+   "slot": 0,
+   "cell": 20,
+   "source": "tray"
+  },
+  {
+   "type": "undo"
+  },
+  {
+   "type": "shore",
+   "cell": 20
+  },
+  {
+   "type": "promote",
+   "cell": 12
+  },
+  {
+   "type": "cancel-choice"
+  },
+  {
+   "type": "unshore",
+   "cell": 20
+  },
+  {
+   "type": "promote",
+   "cell": 12
+  },
+  {
+   "type": "choose",
+   "outputIndex": 5
+  },
+  {
+   "type": "move",
+   "from": 34,
+   "to": 8
+  },
+  {
+   "type": "hint"
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 14,
+   "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 21
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 27
+  },
+  {
+   "type": "promote",
+   "cell": 27
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 31
+  },
+  {
+   "type": "wipe-board"
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 17
+  },
+  {
+   "type": "promote",
+   "cell": 17
+  },
+  {
+   "type": "choose",
+   "outputIndex": 5
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 20
+  },
+  {
+   "type": "wipe-board"
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 9
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 3,
+   "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 12
+  },
+  {
+   "type": "promote",
+   "cell": 12
+  },
+  {
+   "type": "choose",
+   "outputIndex": 6
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 10
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 4,
+   "source": "tray"
+  },
+  {
+   "type": "hold",
+   "slot": 2
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 26
+  },
+  {
+   "type": "promote",
+   "cell": 26
+  },
+  {
+   "type": "choose",
+   "outputIndex": 5
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 6,
+   "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 14,
+   "source": "tray"
+  },
+  {
+   "type": "promote",
+   "cell": 14
+  },
+  {
+   "type": "hold",
+   "slot": 0
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 30
+  },
+  {
+   "type": "promote",
+   "cell": 30
+  },
+  {
+   "type": "choose",
+   "outputIndex": 11
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 24
+  },
+  {
+   "type": "promote",
+   "cell": 24
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 25
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 24,
+   "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 19,
+   "source": "tray"
+  },
+  {
+   "type": "choose",
+   "outputIndex": 0
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 28
+  },
+  {
+   "type": "promote",
+   "cell": 28
+  },
+  {
+   "type": "choose",
+   "outputIndex": 6
+  }
+ ],
+ "expect": {
+  "initialStateHash": "5d5a5e6450ed2a3c",
+  "finalStateHash": "90b84764e0e93c4c",
+  "eventsHash": "7859ca30dcd56bfc",
+  "summary": {
+   "score": 5701,
+   "moves": 59,
+   "made": 30,
+   "over": true,
+   "found": 26,
+   "chapter": 1,
+   "missionsDone": 6,
+   "lives": 0,
+   "manifestFound": 0,
+   "bonusFound": 0,
+   "coreTurns": null,
+   "helpers": {
+    "swap": 0,
+    "clear": 0,
+    "hint": 0,
+    "mv": 0,
+    "shore": 0,
+    "pluck": 0,
+    "pull": 0
+   },
+   "undos": 0,
+   "events": {
+    "chapter-up": 2,
+    "combine": 31,
+    "dealt": 18,
+    "discovery": 26,
+    "mission-done": 6,
+    "mission-failed": 3,
+    "over": 1,
+    "placed": 37,
+    "shipped": 4,
+    "wipe": 1
+   }
+  }
+ }
+}
