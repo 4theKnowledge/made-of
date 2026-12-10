@@ -14,6 +14,8 @@ export interface EvidenceDrawerProps {
   /** Names at each end, for the pair header. */
   fromName: string | null;
   toName: string | null;
+  /** The link's confidence, from the explore edge. */
+  confidence: Confidence;
   /** Called when the drawer should close. */
   onClose: () => void;
 }
@@ -64,10 +66,10 @@ export function EvidenceDrawer({
   type,
   fromName,
   toName,
+  confidence,
   onClose,
 }: EvidenceDrawerProps) {
   const [data, setData] = useState<EvidencePayload | null>(null);
-  const [confidence, setConfidence] = useState<Confidence>("strong");
   const [loading, setLoading] = useState(false);
   const closeBtnRef = useRef<HTMLButtonElement | null>(null);
 
@@ -113,11 +115,6 @@ export function EvidenceDrawer({
   const srcNum = (id: string) =>
     sourceOrder.findIndex((s) => s.id === id) + 1;
 
-  // Try to infer confidence from the first evidence entry if we have it.
-  // (The API doesn't currently return the link's confidence; we fall back
-  // to "strong" and keep it in state so the user can hint it if we add
-  // the field later.)
-  void setConfidence;
 
   return (
     <>

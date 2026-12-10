@@ -64,12 +64,14 @@ export function Bowtie({ view, mode, daily, onChipClick }: BowtieViewProps) {
     type: LinkType | null;
     fromName: string | null;
     toName: string | null;
+    confidence: Confidence;
   }>({
     linkCode: null,
     direction: "up",
     type: null,
     fromName: null,
     toName: null,
+    confidence: "strong",
   });
 
   // Reset recipe when the focus item changes.
@@ -241,6 +243,7 @@ export function Bowtie({ view, mode, daily, onChipClick }: BowtieViewProps) {
       type: edge.type,
       fromName: direction === "up" ? edge.item.name : view.item.name,
       toName: direction === "up" ? view.item.name : edge.item.name,
+      confidence: edge.confidence,
     });
   };
 
@@ -512,6 +515,7 @@ export function Bowtie({ view, mode, daily, onChipClick }: BowtieViewProps) {
         type={evidenceState.type}
         fromName={evidenceState.fromName}
         toName={evidenceState.toName}
+        confidence={evidenceState.confidence}
         onClose={() =>
           setEvidenceState((s) => ({ ...s, linkCode: null, type: null }))
         }

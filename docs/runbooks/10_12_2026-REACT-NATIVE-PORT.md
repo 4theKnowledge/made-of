@@ -580,7 +580,7 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 | C15 | After an engine bump mid-run, the app banks the run through `/finalize-legacy`, starts a fresh one and shows the web's T-0313 notice as a dismissable banner. | Same guarantee as the web: a finished run always reaches the leaderboard. | T-0557 |
 | C16 | Combine sound in the app: render the web's synth voices to sample files once (our own assets, generated from the same synth code) and play them with `expo-audio`. | Live Web Audio synthesis doesn't exist in React Native, and `react-native-audio-api` isn't in Expo Go. Same sounds, no paid service. | T-0557 |
 | C17 | The app's item page follows the web's Explore page: focus card with stats, tier and kind pills, fact and "First appeared"; recipe switch; groups in the web's order, sorted by tier then name, with "+N more" folding; evidence pills and a sources sheet; "Report it"; the big-bang chain; Share with the public `/i/<slug>` URL. | Composition parity (D12). | T-0559 |
-| C18 | The app's evidence sheet shows each link's real confidence. The web's sheet always says "Strong" (a web bug, filed separately if confirmed). | Accuracy over parity. | T-0559 |
+| C18 | The app's evidence sheet shows each link's real confidence. The web's sheet always says "Strong" (a web bug; fixed in the same pass, see the fixes table). | Accuracy over parity. | T-0559 |
 | C19 | Taxonomy labels are copied into `apps/app/src/lib/taxonomy.ts` for now instead of importing `@made-of/core` (that needs a Metro config change); the app's public URLs default to `https://madeof.app` (override `EXPO_PUBLIC_SITE_URL`). | Smallest change; fold into `@made-of/core` with the Phase 3 typed client. | T-0559 |
 | C20 | The leaderboard tab takes `?game=link|combine`; Link's result card opens it on the Link view. Segmented controls use a grey thumb in dark mode. | Parity and a dark-mode fix. | T-0559 |
 | C6 | Combine on the phone drops the "Drag a tile onto the board…" tip. | Your call. | T-0557 |
@@ -600,6 +600,7 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 | 10 Dec 2026 | Combine tray tiles rendered about 28 px (the column's layout reported 13 px). | Tiles sized from the board area. | T-0557 |
 | 10 Dec 2026 | Sign-out from the app got 403 from Better Auth. | The dev proxy sends an `Origin` on `/api/auth` POSTs and forwards PUT, PATCH and DELETE. | T-0559 |
 | 10 Dec 2026 | Segmented controls showed the selected half as a pale block in dark mode. | New `selected`/`onSelected` theme tokens. | T-0559 |
+| 10 Dec 2026 | Web: the Explore evidence drawer always said "Strong", whatever the link's confidence (it never received it). | `Bowtie` passes the edge's `confidence` to `EvidenceDrawer` (`src/components/bowtie/{Bowtie,EvidenceDrawer}.tsx`). | T-0559 |
 
 ### Waiting for you
 
