@@ -295,6 +295,16 @@ export const RunStartDaily = {
   response: z.strictObject({ runId: RunId, startedAt: IsoTime.nullable() }),
 };
 
+/** One item as a thin client draws it (T-0547): never recipes. */
+export const MoveItem = z.strictObject({
+  name: z.string().min(1),
+  slug: z.string(),
+  tier: z.enum(["F", "N", "M", "C", "P", "S"]),
+  kind: z.string().min(1),
+  symbol: z.string().nullable(),
+  tool: z.literal(true).optional(),
+});
+
 /**
  * DEV ONLY spike (T-0528): one move applied on the server, for measuring a
  * server-authoritative Combine. 404 unless the dev-hook gates pass
@@ -313,11 +323,37 @@ export const RunMove = {
     seq: NonNegInt,
     noop: z.boolean(),
     events: z.array(RunEvent),
+    /** Items new to the view since the last move (T-0547). */
+    items: z.record(z.string(), MoveItem),
     timings: z.record(z.string(), z.number()),
   }),
 };
 
+/** DEV ONLY (T-0547): the run's current client view, for a thin client to
+ *  draw after /runs/start. Never the rng, seed or recipes. */
+export const RunMoveView = {
+  response: z.strictObject({
+    seq: NonNegInt,
+    /** The client view: the run state minus rng, seed, the undo snapshot
+     *  and dealer bookkeeping, plus `canUndo`. */
+    state: z.looseObject({ board: z.array(Slot), tray: z.array(Slot), hold: z.array(Slot), canUndo: z.boolean() }),
+    affordances: z.strictObject({
+      targets: z.record(z.string(), z.record(z.string(), z.looseObject({}))),
+      promote: z.array(NonNegInt),
+    }),
+    /** Every item id in the view, keyed by id. */
+    items: z.record(z.string(), MoveItem),
+    startedAt: IsoTime.nullable(),
+  }),
+};
+
 export const combineRunRoutes = {
+  "GET /api/combine/runs/[id]/move": {
+    auth: "player",
+    ...RunMoveView,
+    notes:
+      "DEV ONLY (T-0547): 404 unless the dev-hook gates pass (x-dev-key). The run's client view (no rng, seed or recipes), seq, affordances and items. 409 on an ended run or stale engine.",
+  },
   "POST /api/combine/runs/[id]/move": {
     auth: "player",
     ...RunMove,

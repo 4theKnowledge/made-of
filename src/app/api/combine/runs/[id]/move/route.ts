@@ -43,6 +43,13 @@ export const runtime = "nodejs";
  *
  * The response carries `Server-Timing` (auth, load, bundle, step, save,
  * disc, view, total) and the same numbers in `timings`.
+ *
+ * T-0547 (the native board): each answer also carries `items`, the
+ * name, tier, kind and slug of every item id the move brought into view
+ * that the previous view didn't have, so a thin client can draw tiles
+ * without the theme bundle. `GET` returns the run's current view, seq,
+ * affordances and the items for everything in it: what a thin client
+ * loads after /runs/start (whose state still carries rng and seed).
  */
 
 /** Last answered move per run, so a retried request gets the same answer
@@ -65,7 +72,7 @@ async function cachedBundle(mode: ServerMode, theme: string, dailyKey: string | 
     byKey = new Map();
     bundleCache.set(live, byKey);
   }
-  const key = `${mode}|${theme}`;
+  const key = `${mode}|${theme}|${dailyKey ?? ""}`;
   const hit = byKey.get(key);
   if (hit) return hit;
   const built = await bundleForRun(mode, theme, dailyKey);
@@ -98,6 +105,104 @@ function affordances(bundle: ThemeBundle, state: GameState) {
   return { targets, promote };
 }
 
+/** What a thin client needs to draw an item: never recipes. */
+interface CatalogItem {
+  name: string;
+  slug: string;
+  tier: string;
+  kind: string;
+  symbol: string | null;
+  /** Used as a tool ("made with") somewhere: the tray's tool badge. */
+  tool?: true;
+}
+
+/** Every bundle item id found anywhere in `values` (strings, array
+ *  entries, object keys and values), e.g. a view, events, affordances. */
+function itemIds(bundle: ThemeBundle, values: unknown[]): Set<string> {
+  const out = new Set<string>();
+  const walk = (v: unknown) => {
+    if (typeof v === "string") {
+      if (bundle.items.has(v)) out.add(v);
+    } else if (Array.isArray(v)) {
+      for (const x of v) walk(x);
+    } else if (v && typeof v === "object") {
+      for (const [k, x] of Object.entries(v)) {
+        if (bundle.items.has(k)) out.add(k);
+        walk(x);
+      }
+    }
+  };
+  for (const v of values) walk(v);
+  return out;
+}
+
+function catalog(bundle: ThemeBundle, ids: Iterable<string>, skip?: ReadonlySet<string>) {
+  const items: Record<string, CatalogItem> = {};
+  for (const id of ids) {
+    if (skip?.has(id)) continue;
+    const it = bundle.items.get(id);
+    if (!it) continue;
+    items[id] = {
+      name: it.name,
+      slug: it.slug,
+      tier: it.tier,
+      kind: it.kind,
+      symbol: it.symbol,
+      ...(bundle.tools.has(id) ? { tool: true as const } : {}),
+    };
+  }
+  return items;
+}
+
+async function ownerFor(): Promise<{ owner: RunOwner | null; admin: boolean; userId: string | null }> {
+  const session = await getSession();
+  const userId = session?.user?.id ?? null;
+  const anonId = userId ? null : await readAnonId();
+  const owner: RunOwner | null = userId
+    ? { kind: "user", id: userId }
+    : anonId
+      ? { kind: "anon", id: anonId }
+      : null;
+  const admin = (session?.user as { role?: string } | undefined)?.role === "admin";
+  return { owner, admin, userId };
+}
+
+/** The run's current client view, for a thin client to draw from. */
+export async function GET(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
+  if (!devHooksAllowed(req)) return new NextResponse(null, { status: 404 });
+  const { owner } = await ownerFor();
+  if (!owner) return NextResponse.json({ error: "no identity" }, { status: 401 });
+  const { id } = await params;
+  const run = await getRunForOwner(id, owner);
+  if (!run) return NextResponse.json({ error: "run not found" }, { status: 404 });
+  if (run.status !== "active") {
+    return NextResponse.json({ error: "run not active", status: run.status, epoch: run.epoch }, { status: 409 });
+  }
+  if (!isEngineVersionCurrent(run.engineVersion)) {
+    return NextResponse.json({ error: "engine version mismatch", engineVersionMismatch: true }, { status: 409 });
+  }
+  let bundle: ThemeBundle;
+  try {
+    bundle =
+      req.headers.get("x-move-bundle-cache") === "1"
+        ? await cachedBundle(run.mode as ServerMode, run.theme, run.dailyKey || null)
+        : await bundleForRun(run.mode as ServerMode, run.theme, run.dailyKey || null);
+  } catch (err) {
+    console.error("[runs/move] bundle build failed:", err);
+    return NextResponse.json({ error: "bundle unavailable" }, { status: 500 });
+  }
+  const state = upgradeState(run.stateJson as unknown as GameState);
+  const view = clientView(state);
+  const afford = affordances(bundle, state);
+  return NextResponse.json({
+    seq: run.eventCount,
+    state: view,
+    affordances: afford,
+    items: catalog(bundle, itemIds(bundle, [view, afford])),
+    startedAt: run.startedAt?.toISOString() ?? null,
+  });
+}
+
 export async function POST(req: NextRequest, { params }: { params: Promise<{ id: string }> }) {
   if (!devHooksAllowed(req)) return new NextResponse(null, { status: 404 });
   const t0 = performance.now();
@@ -109,16 +214,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     mark = now;
   };
 
-  const session = await getSession();
-  const userId = session?.user?.id ?? null;
-  const anonId = userId ? null : await readAnonId();
-  const owner: RunOwner | null = userId
-    ? { kind: "user", id: userId }
-    : anonId
-      ? { kind: "anon", id: anonId }
-      : null;
+  const { owner, admin, userId } = await ownerFor();
   if (!owner) return NextResponse.json({ error: "no identity" }, { status: 401 });
-  const admin = (session?.user as { role?: string } | undefined)?.role === "admin";
   lap("auth");
 
   const { id } = await params;
@@ -216,6 +313,13 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
   const nextView = clientView(result.state);
   const diff = diffViews(prevView, nextView);
   const afford = affordances(bundle, result.state);
+  // A refused hint (no charges left) is a noop: it must not leak the hint.
+  const sentHint = hint && !noop ? hint : null;
+  const items = catalog(
+    bundle,
+    itemIds(bundle, [nextView, events, afford, sentHint]),
+    itemIds(bundle, [prevView]),
+  );
   const bytes = {
     storedState: JSON.stringify(result.state).length,
     fullView: JSON.stringify(nextView).length,
@@ -232,7 +336,8 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
     events,
     ...(body.full === true ? { state: nextView } : { diff }),
     affordances: afford,
-    ...(hint ? { hint } : {}),
+    items,
+    ...(sentHint ? { hint: sentHint } : {}),
     bytes,
     timings,
   };

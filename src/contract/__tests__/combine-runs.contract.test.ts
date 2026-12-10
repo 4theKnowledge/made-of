@@ -671,4 +671,44 @@ describe("POST /api/combine/runs/[id]/move (dev only)", () => {
     await start(intruder, { mode: "fast", theme: "everything" });
     expectError(await intruder.post(at(run.runId, "move"), { seq: 2, action: { type: "swap" } }, dev()), 404);
   });
+
+  it("GET: the current view with items for every tile, never rng or seed (T-0547)", async () => {
+    const c = guest();
+    const run = await start(c, { mode: "endless", theme: "everything" });
+    expectError(await c.get(at(run.runId, "move")), 404);
+    const res = await c.get(at(run.runId, "move"), undefined, dev());
+    const body = expectContract("GET /api/combine/runs/[id]/move", res);
+    expect(body.seq).toBe(0);
+    expect(JSON.stringify(res.json)).not.toContain('"rng"');
+    expect(JSON.stringify(res.json)).not.toContain('"initialSeed"');
+    expect(JSON.stringify(res.json)).not.toContain('"recipes"');
+    for (const id of [...body.state.board, ...body.state.tray, ...body.state.hold]) {
+      if (id) expect(body.items[id], `item ${id}`).toBeTruthy();
+    }
+    const intruder = guest();
+    await start(intruder, { mode: "fast", theme: "everything" });
+    expectError(await intruder.get(at(run.runId, "move"), undefined, dev()), 404);
+  });
+
+  it("POST: items carry what the move brought into view; a refused hint sends none", async () => {
+    const c = guest();
+    const run = await start(c, { mode: "fast", theme: "everything" });
+    const view = expectContract("GET /api/combine/runs/[id]/move", await c.get(at(run.runId, "move"), undefined, dev()));
+    const res = await c.post(at(run.runId, "move"), { seq: 1, action: place(run.state) }, dev());
+    const body = expectContract("POST /api/combine/runs/[id]/move", res);
+    // Ids already in view aren't resent.
+    for (const id of Object.keys(body.items)) expect(view.items[id]).toBeUndefined();
+    // Spend every hint, then one more: the refused one is a noop without a hint.
+    let seq = body.seq;
+    for (let i = 0; i < 20; i++) {
+      const h = await c.post(at(run.runId, "move"), { seq: seq + 1, action: { type: "hint" } }, dev());
+      expect(h.status).toBe(200);
+      if ((h.json as { noop: boolean }).noop) {
+        expect(h.json).not.toHaveProperty("hint");
+        return;
+      }
+      seq = (h.json as { seq: number }).seq;
+    }
+    throw new Error("hints never ran out");
+  });
 });
