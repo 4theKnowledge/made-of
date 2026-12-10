@@ -114,3 +114,16 @@ export async function apiFetch(url: string, init: RequestInit = {}): Promise<Res
   remember(res);
   return res;
 }
+
+/**
+ * Drop the held cookies whose names start with `prefix` (native only; the
+ * web's jar is the browser's). Sign-out uses it for the session cookies
+ * (`madeof.`), leaving the guest's `madeof_anon` in place (T-0559).
+ */
+export function forgetCookies(prefix: string) {
+  if (!native) return;
+  const next = { ...current() };
+  for (const name of Object.keys(next)) if (name.startsWith(prefix)) delete next[name];
+  jar = next;
+  deviceStore.set(KEY, JSON.stringify(next));
+}

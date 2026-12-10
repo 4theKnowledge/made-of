@@ -18,6 +18,13 @@ const light = {
   good: '#2C7A36',
   warn: '#9A6A08',
   bad: '#B0352B',
+  /**
+   * A picked segment or chip (segmented controls, day chips): ink in light,
+   * as on the web; in dark a raised grey like the system control, because a
+   * pale ink block glares on a dark phone screen (T-0559).
+   */
+  selected: '#111417',
+  onSelected: '#FFFFFF',
   /** Tier text colours (--tF … --tS). */
   tierText: { F: '#5A3EAD', N: '#357030', M: '#94630A', C: '#0D6E77', P: '#B03B2F', S: '#33528F' },
 };
@@ -33,6 +40,8 @@ const dark: typeof light = {
   good: '#86CC7C',
   warn: '#E6B552',
   bad: '#F38C80',
+  selected: '#4A4F55',
+  onSelected: '#ECEDE8',
   tierText: { F: '#B3A0F5', N: '#93D284', M: '#EDBE5E', C: '#7DD3CE', P: '#F49A85', S: '#9DB0EC' },
 };
 

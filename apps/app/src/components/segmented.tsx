@@ -35,9 +35,9 @@ export function Segmented<T extends string>({
             style={({ pressed }) => [
               styles.segment,
               i > 0 && { borderLeftWidth: Border.width, borderLeftColor: c.ink },
-              { backgroundColor: on ? c.ink : pressed ? c.soft : c.surface },
+              { backgroundColor: on ? c.selected : pressed ? c.soft : c.surface },
             ]}>
-            <Text numberOfLines={1} style={[styles.label, { color: on ? c.surface : c.ink }]}>
+            <Text numberOfLines={1} style={[styles.label, { color: on ? c.onSelected : c.ink }]}>
               {o.label}
             </Text>
           </Pressable>

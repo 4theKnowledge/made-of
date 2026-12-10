@@ -579,6 +579,10 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 | C14 | Combine best score in the app: kept per mode, theme and score season on the device, and taken from `/api/account/stats` when signed in. | The web's in-game best is device-only; stats is the server-backed one. | T-0557 |
 | C15 | After an engine bump mid-run, the app banks the run through `/finalize-legacy`, starts a fresh one and shows the web's T-0313 notice as a dismissable banner. | Same guarantee as the web: a finished run always reaches the leaderboard. | T-0557 |
 | C16 | Combine sound in the app: render the web's synth voices to sample files once (our own assets, generated from the same synth code) and play them with `expo-audio`. | Live Web Audio synthesis doesn't exist in React Native, and `react-native-audio-api` isn't in Expo Go. Same sounds, no paid service. | T-0557 |
+| C17 | The app's item page follows the web's Explore page: focus card with stats, tier and kind pills, fact and "First appeared"; recipe switch; groups in the web's order, sorted by tier then name, with "+N more" folding; evidence pills and a sources sheet; "Report it"; the big-bang chain; Share with the public `/i/<slug>` URL. | Composition parity (D12). | T-0559 |
+| C18 | The app's evidence sheet shows each link's real confidence. The web's sheet always says "Strong" (a web bug, filed separately if confirmed). | Accuracy over parity. | T-0559 |
+| C19 | Taxonomy labels are copied into `apps/app/src/lib/taxonomy.ts` for now instead of importing `@made-of/core` (that needs a Metro config change); the app's public URLs default to `https://madeof.app` (override `EXPO_PUBLIC_SITE_URL`). | Smallest change; fold into `@made-of/core` with the Phase 3 typed client. | T-0559 |
+| C20 | The leaderboard tab takes `?game=link|combine`; Link's result card opens it on the Link view. Segmented controls use a grey thumb in dark mode. | Parity and a dark-mode fix. | T-0559 |
 | C6 | Combine on the phone drops the "Drag a tile onto the board…" tip. | Your call. | T-0557 |
 
 ### Fixes and bugs
@@ -594,6 +598,8 @@ You asked (10 Dec 2026) for the port to be carried to parity with the web, with 
 | 10 Dec 2026 | Combine stall: after 3 quick drags the tray looked empty and End run showed nothing. Four causes: a drop during an in-flight move was ignored and its tile stayed parked over the board; no request timeout, so a hung fetch blocked everything; the result sheet was presented while another sheet was closing (iOS ignores it); a failed finish could never be retried. | The tile springs home when a drop is refused; 8 s timeout with same-sequence retry, and finish waits for the in-flight move; one-at-a-time sheet presenter; a failed finish resets to "Bank run". | T-0557 |
 | 10 Dec 2026 | Combine resync: coming back to the app or a dropped connection left a stale board; 409s weren't handled. | Re-read the server's view on foreground, 1.5 s after a network error and on pull to refresh; sequence mismatch adopts the server's view, an inactive run resumes, an engine mismatch banks and restarts (C15). | T-0557 |
 | 10 Dec 2026 | Combine tray tiles rendered about 28 px (the column's layout reported 13 px). | Tiles sized from the board area. | T-0557 |
+| 10 Dec 2026 | Sign-out from the app got 403 from Better Auth. | The dev proxy sends an `Origin` on `/api/auth` POSTs and forwards PUT, PATCH and DELETE. | T-0559 |
+| 10 Dec 2026 | Segmented controls showed the selected half as a pale block in dark mode. | New `selected`/`onSelected` theme tokens. | T-0559 |
 
 ### Waiting for you
 

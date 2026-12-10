@@ -61,6 +61,33 @@ export type CombineDailyTheme = NonNullable<
   z.infer<(typeof Contract.CombineDailyLeaderboard)['query']>['theme']
 >;
 
+/** `GET /api/links/:code/evidence`: the evidence and sources for one link. */
+export type LinkEvidence = Response<typeof Contract.LinkEvidence>;
+
+/** `GET /api/banners/active`: at most one live banner meant for this caller. */
+export type ActiveBanner = NonNullable<Response<typeof Contract.BannerActive>['banner']>;
+
+export type FeedbackType = z.infer<typeof Contract.FeedbackType>;
+
+/** `GET /api/account/stats`: the signed-in player's stats. */
+export type AccountStats = Response<typeof Contract.AccountStats>;
+export type NotificationPref = z.infer<typeof Contract.NotificationPref>;
+
+/**
+ * Better Auth's `GET /api/auth/get-session` user (not in the contract: it's
+ * the auth library's own route). Only the fields the Account tab shows.
+ */
+export interface SessionUser {
+  id: string;
+  email: string;
+  emailVerified: boolean;
+  createdAt: string;
+  tier?: string | null;
+  role?: string | null;
+  handle?: string | null;
+  handleLockedAt?: string | null;
+}
+
 /** Up / down labels per link type, as on the web item page. */
 export const LinkLabel: Record<LinkType, { up: string; down: string }> = {
   f: { up: 'Made from', down: 'Goes into' },
@@ -83,6 +110,8 @@ export function apiBase(): string {
 }
 
 export class ApiError extends Error {
+  /** The body's `error` string, when a write failed with one. */
+  serverMessage: string | null = null;
   constructor(
     readonly status: number,
     readonly url: string,
@@ -120,6 +149,33 @@ function devCheck(url: string, body: unknown, schema: PickSchema) {
   }
 }
 
+/** The server's `{ error }` message when it sent one, else null. */
+async function errorOf(res: globalThis.Response): Promise<string | null> {
+  try {
+    const body = (await res.json()) as { error?: unknown };
+    return typeof body?.error === 'string' ? body.error : null;
+  } catch {
+    return null;
+  }
+}
+
+/** A write (or a read whose failure the screen handles itself): throws ApiError with the server's message. */
+async function send<T>(method: string, path: string, body?: unknown): Promise<T> {
+  const url = `${apiBase()}${path}`;
+  const res = await apiFetch(url, {
+    method,
+    headers: { accept: 'application/json', ...(body !== undefined ? { 'content-type': 'application/json' } : {}) },
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  });
+  if (!res.ok) {
+    const err = new ApiError(res.status, url);
+    err.serverMessage = await errorOf(res);
+    throw err;
+  }
+  const text = await res.text();
+  return (text ? JSON.parse(text) : null) as T;
+}
+
 export const api = {
   linkToday: () => get<LinkDaily>('/api/link', (c) => c.LinkDaily.response),
   search: (q: string) =>
@@ -144,4 +200,32 @@ export const api = {
       `/api/combine/daily/leaderboard?day=${encodeURIComponent(day)}&theme=${encodeURIComponent(theme)}`,
       (c) => c.CombineDailyLeaderboard.response,
     ),
+  /** Public; the evidence and sources behind one link. */
+  evidence: (linkCode: string) =>
+    get<LinkEvidence>(`/api/links/${encodeURIComponent(linkCode)}/evidence`, (c) => c.LinkEvidence.response),
+  /** Public; audience filtering happens on the server. */
+  banner: () =>
+    get<Response<typeof Contract.BannerActive>>('/api/banners/active', (c) => c.BannerActive.response).then((r) => r.banner),
+  /** Anyone may send feedback, except recipe suggestions (signed in). 429 after a burst. */
+  feedback: (type: FeedbackType, payload: Record<string, unknown>, url?: string) =>
+    send<{ ok: true }>('POST', '/api/feedback', { type, payload, ...(url ? { url } : {}) }),
+  /** The signed-in user, or null when signed out. */
+  session: () =>
+    send<{ user: SessionUser } | null>('GET', '/api/auth/get-session').then((r) => r?.user ?? null),
+  signOut: () => send<unknown>('POST', '/api/auth/sign-out', {}),
+  accountStats: () => get<AccountStats>('/api/account/stats', (c) => c.AccountStats.response),
+  notifications: () =>
+    get<Response<typeof Contract.AccountNotificationsGet>>('/api/account/notifications', (c) => c.AccountNotificationsGet.response).then(
+      (r) => r.prefs,
+    ),
+  setNotification: (pref: Pick<NotificationPref, 'kind' | 'channel'>, enabled: boolean) =>
+    send<{ prefs: NotificationPref[] }>('PUT', '/api/account/notifications', { kind: pref.kind, channel: pref.channel, enabled }).then(
+      (r) => r.prefs,
+    ),
+  rerollHandle: () => send<{ ok: true; handle: string }>('PATCH', '/api/account/handle').then((r) => r.handle),
+  keepHandle: (handle: string) => send<{ ok: true; handle: string }>('POST', '/api/account/handle', { handle }).then((r) => r.handle),
+  setTimezone: (timezone: string) => send<{ ok: true }>('POST', '/api/account/timezone', { timezone }),
+  deleteAccount: () => send<{ ok: true }>('DELETE', '/api/account'),
+  /** Development only (404 in production): the web's keyless "Dev sign in". */
+  devSignIn: (email: string) => send<{ ok: true }>('POST', '/api/dev/sign-in', { email }),
 };

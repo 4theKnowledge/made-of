@@ -1,3 +1,4 @@
+import { useLocalSearchParams } from 'expo-router';
 import { useRef, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
@@ -24,12 +25,22 @@ const GAMES = [
 /**
  * The web's /leaderboard (D12): the page head, then one panel with the game
  * switch, the day and its target, seven day chips ending today (the
- * player's local date) and the ranked rows. Read-only and public; the
- * "You" highlight waits for sign-in (Phase 3).
+ * player's local date) and the ranked rows. Read-only and public.
+ *
+ * `?game=link|combine` opens that view, like the web's `/leaderboard?game=link`
+ * (T-0473): e.g. Link's result card navigates here with
+ * `{ game: 'link', t: String(Date.now()) }`. A fresh `t` per tap re-applies
+ * the param even when the player switched views since.
  */
 export default function LeaderboardScreen() {
   const c = useTheme();
-  const [game, setGame] = useState<Game>('combine');
+  const params = useLocalSearchParams<{ game?: string; t?: string }>();
+  const asked: Game = params.game === 'link' ? 'link' : 'combine';
+  const paramKey = `${params.game ?? ''}#${params.t ?? ''}`;
+  // The player's own pick holds until the params change.
+  const [choice, setChoice] = useState<{ paramKey: string; game: Game } | null>(null);
+  const game = choice?.paramKey === paramKey ? choice.game : asked;
+  const setGame = (g: Game) => setChoice({ paramKey, game: g });
   const today = localDayKey();
   const days = lastDays(today);
   // null follows "today", so the board rolls over at local midnight.
@@ -108,10 +119,10 @@ export default function LeaderboardScreen() {
                   styles.day,
                   {
                     borderColor: isToday ? c.accent : c.ink,
-                    backgroundColor: on ? c.ink : pressed ? c.soft : c.surface,
+                    backgroundColor: on ? c.selected : pressed ? c.soft : c.surface,
                   },
                 ]}>
-                <Text style={[styles.dayLabel, { color: on ? c.surface : c.ink }]}>{chipLabel(d, isToday)}</Text>
+                <Text style={[styles.dayLabel, { color: on ? c.onSelected : c.ink }]}>{chipLabel(d, isToday)}</Text>
               </Pressable>
             );
           })}
