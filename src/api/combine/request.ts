@@ -12,6 +12,7 @@ import { randomUUID } from "node:crypto";
 import { getSessionFor } from "@/lib/request-session";
 import { ANON_COOKIE_MAX_AGE_SEC, ANON_COOKIE_NAME, readAnonIdFrom, signAnonId } from "@/lib/anon-cookie";
 import type { RunOwner } from "@/lib/anon-session";
+import { isProduction } from "@/lib/runtime";
 
 export type { RunOwner };
 type Session = Awaited<ReturnType<typeof getSessionFor>>;
@@ -65,7 +66,7 @@ export async function requestRunOwnerMinting(
     "Path=/",
     `Expires=${expires}`,
     `Max-Age=${ANON_COOKIE_MAX_AGE_SEC}`,
-    ...(process.env.NODE_ENV === "production" ? ["Secure"] : []),
+    ...(isProduction() ? ["Secure"] : []),
     "HttpOnly",
     "SameSite=lax",
   ];

@@ -17,6 +17,7 @@ import {
   STEALTH_API_DENIED,
   stealthSignInTarget,
 } from "@/lib/request-rules";
+import { isProduction } from "@/lib/runtime";
 
 /** Next's matcher skips the health check (and static assets, which the
  *  server has none of), so Railway can probe it without the CF header. */
@@ -55,7 +56,7 @@ export const gates: MiddlewareHandler = async (c, next) => {
   return next();
 };
 
-const isProd = process.env.NODE_ENV === "production";
+const isProd = isProduction();
 
 /** The enforced half of next.config.ts's security headers. The Report-Only
  *  resource CSP is for HTML pages; the server sends JSON. */

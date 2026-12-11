@@ -18,6 +18,7 @@ import { getExploreView } from "@/graph/explore";
 import { getLiveSnapshot } from "@/graph/live";
 import { searchLive } from "@/graph/search";
 import { everything } from "@/graph/snapshot";
+import { isProduction } from "@/lib/runtime";
 
 const notFound = (c: Context) => c.json({ error: "not_found" }, 404);
 
@@ -116,7 +117,7 @@ itemRoutes.get("/api/pictograms/kind/:code", async (c) => {
  * never in production. Phase 3 replaces both with the session's entitlements.
  */
 function isPaid(req: Request): boolean {
-  if (process.env.NODE_ENV !== "production") {
+  if (!isProduction()) {
     return req.headers.get("x-dev-entitlement") === "family";
   }
   return false;

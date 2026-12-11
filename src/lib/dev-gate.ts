@@ -1,4 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
+import { isProduction } from "@/lib/runtime";
 
 /**
  * Dev-only test hooks (T-0500). A request may use one only when all four
@@ -10,7 +11,7 @@ import { timingSafeEqual } from "node:crypto";
  * Any failure means "no hook": callers carry on as normal, they don't 404.
  */
 export function devHooksAllowed(req: Request): boolean {
-  if (process.env.NODE_ENV === "production") return false;
+  if (isProduction()) return false;
   const expected = process.env.DEV_LOGIN_KEY;
   if (!expected) return false;
   if (req.headers.get("x-origin-lock")) return false;

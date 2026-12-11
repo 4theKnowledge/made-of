@@ -1,5 +1,6 @@
 import "server-only";
 import { Resend } from "resend";
+import { isProduction } from "@/lib/runtime";
 
 /**
  * Daily reminder email (T-0431). Styled like the magic-link email in
@@ -210,7 +211,7 @@ export async function sendDailyReminder(opts: {
   const key = process.env.RESEND_API_KEY;
   if (!key) {
     // Never log recipients in production; there, a missing key is a failure.
-    if (process.env.NODE_ENV === "production") {
+    if (isProduction()) {
       return { status: "failed", error: "RESEND_API_KEY is not set" };
     }
     console.log(`[notifications] daily reminder for ${opts.to}: ${opts.email.subject}\n${opts.email.text}`);

@@ -20,6 +20,7 @@ import { AUTH_IP_ADDRESS_HEADERS } from "./auth-ip";
 import { suggestAvailableHandle } from "./handle";
 import { randomHandleCandidate } from "./handle-words";
 import { redeemInvite } from "./invites";
+import { isProduction } from "@/lib/runtime";
 
 // Construct the Better Auth instance lazily so that `next build` (which
 // evaluates route modules without DATABASE_URL / RESEND_API_KEY) doesn't
@@ -98,7 +99,7 @@ export function invitesRequired(): boolean {
 // Dev-only admin allowlist. Comma-separated emails in DEV_ADMIN_EMAILS get
 // `role = "admin"` on sign-in. In production this always returns false.
 export function isDevAdminEmail(email: string): boolean {
-  if (process.env.NODE_ENV === "production") return false;
+  if (isProduction()) return false;
   const raw = process.env.DEV_ADMIN_EMAILS;
   if (!raw) return false;
   const needle = email.trim().toLowerCase();
@@ -252,17 +253,17 @@ function buildAuth() {
           maxAge: 0,
           httpOnly: true,
           sameSite: "lax",
-          secure: process.env.NODE_ENV === "production",
+          secure: isProduction(),
         });
       }),
     },
     advanced: {
       cookiePrefix: "madeof",
       ipAddress: { ipAddressHeaders: AUTH_IP_ADDRESS_HEADERS },
-      useSecureCookies: process.env.NODE_ENV === "production",
+      useSecureCookies: isProduction(),
       defaultCookieAttributes: {
         sameSite: "lax",
-        secure: process.env.NODE_ENV === "production",
+        secure: isProduction(),
         httpOnly: true,
       },
     },
@@ -299,7 +300,7 @@ function buildAuth() {
               throw new APIError("BAD_REQUEST", { message: "An invite code is required to sign up." });
             }
           }
-          if (process.env.NODE_ENV !== "production") {
+          if (!isProduction()) {
             devSignInCodes.set(email, otp);
             console.log(`[auth] sign-in code for ${email}: ${otp}`);
             return;

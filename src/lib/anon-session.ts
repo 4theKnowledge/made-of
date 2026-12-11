@@ -25,6 +25,7 @@ import {
   signAnonId as sign,
 } from "./anon-cookie";
 import { getSession } from "./session";
+import { isProduction } from "@/lib/runtime";
 
 // The cookie's name, signing and parsing live in ./anon-cookie, framework
 // free, so apps/server can read it from a request's headers (T-0567).
@@ -51,7 +52,7 @@ export async function getOrMintAnonId(): Promise<string> {
   jar.set(COOKIE_NAME, value, {
     httpOnly: true,
     sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
+    secure: isProduction(),
     maxAge: COOKIE_MAX_AGE_SEC,
     path: "/",
   });

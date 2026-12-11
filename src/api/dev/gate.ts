@@ -9,6 +9,7 @@
  */
 
 import { timingSafeEqual } from "node:crypto";
+import { isProduction } from "@/lib/runtime";
 
 function constantTimeEqualsString(a: string, b: string): boolean {
   const ab = Buffer.from(a);
@@ -18,7 +19,7 @@ function constantTimeEqualsString(a: string, b: string): boolean {
 }
 
 export function devLoginGatesPass(req: Request): boolean {
-  if (process.env.NODE_ENV === "production") return false;
+  if (isProduction()) return false;
   const expectedKey = process.env.DEV_LOGIN_KEY;
   if (!expectedKey) return false;
   if (req.headers.get("x-origin-lock")) return false;

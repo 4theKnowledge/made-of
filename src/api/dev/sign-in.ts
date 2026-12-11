@@ -6,9 +6,10 @@
 
 import { json, text } from "@/api/respond";
 import { devCodeSession } from "./code-session";
+import { isProduction } from "@/lib/runtime";
 
 export async function POST(req: Request): Promise<Response> {
-  if (process.env.NODE_ENV === "production") {
+  if (isProduction()) {
     return text("Not found", 404);
   }
 

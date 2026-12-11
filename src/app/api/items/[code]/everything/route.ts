@@ -7,6 +7,7 @@ import {
   withRateLimit,
 } from "@/api/rate-limit";
 import { everything } from "@/graph/snapshot";
+import { isProduction } from "@/lib/runtime";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -56,7 +57,7 @@ export async function GET(
  * session lookup + the entitlements() function.
  */
 function isPaid(req: NextRequest): boolean {
-  if (process.env.NODE_ENV !== "production") {
+  if (!isProduction()) {
     return req.headers.get("x-dev-entitlement") === "family";
   }
   return false;

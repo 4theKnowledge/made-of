@@ -6,6 +6,7 @@
  */
 
 import { SHARE_PATH } from "@made-of/core/combine/share-card";
+import { isProduction } from "@/lib/runtime";
 
 /**
  * Origin lock: Cloudflare adds the `x-origin-lock` header to every proxied
@@ -30,7 +31,7 @@ let warnedOriginLockDisabled = false;
 export function originLockRejection(
   headers: Headers,
 ): { status: 404 | 503; body: string } | null {
-  if (process.env.NODE_ENV !== "production") return null;
+  if (!isProduction()) return null;
 
   // Explicit kill switch: used while Cloudflare isn't yet in front of the
   // Railway domain. Without this, the service is unreachable from a browser
