@@ -496,10 +496,11 @@ export function JourneySheet({
   );
 }
 
-/** The web's MissionJourney (JourneySheet.tsx, T-0610): "This run", the
- *  level and lives, how many missions to the next level, a card per open
- *  mission, then the run's mission log and discoveries as pages inside the
- *  sheet (‹ This run goes back). */
+/** The web's MissionJourney (JourneySheet.tsx, T-0610), at the web's
+ *  measured sizes (.cbagesheet, .cbjmission, .cbjitem, .cbjchip, .cbjnav):
+ *  "This run", the level and lives, how many missions to the next level, a
+ *  card per open mission, then the run's mission log and discoveries as
+ *  pages inside the sheet ("‹ This run" goes back). */
 function MissionJourney({
   view,
   items,
@@ -520,50 +521,47 @@ function MissionJourney({
   const toNext = Math.max(0, MISSIONS_PER_LEVEL - view.levelProgress);
   const log = view.missionLog ?? [];
   const missed = log.filter((e) => !e.ok).length;
-  const meta = [styles.jMeta, { color: colors.muted }];
+  const muted = { color: colors.muted };
+  const ink = { color: colors.ink };
 
   if (page !== 'main') {
     return (
       <>
-        <Pressable onPress={() => setPage('main')} accessibilityRole="button" accessibilityLabel="Back to this run" hitSlop={8} style={styles.jBack}>
-          <Text style={{ fontFamily: Fonts.bold, fontSize: 14, color: colors.ink }}>‹ This run</Text>
+        <Pressable onPress={() => setPage('main')} accessibilityRole="button" accessibilityLabel="Back to this run" hitSlop={10} style={styles.jBack}>
+          <Text style={[styles.jBackText, { color: colors.accent }]}>‹ This run</Text>
         </Pressable>
         {page === 'missions' ? (
           <>
-            <Text variant="heading">Missions this run</Text>
-            <Text variant="muted">
+            <Text style={[styles.jH3, ink]}>Missions this run</Text>
+            <Text style={[styles.jP, muted]}>
               {view.missionsDone} done{missed > 0 ? `, ${missed} missed` : ''}. Newest first.
             </Text>
-            <View accessibilityRole="list">
+            <View style={styles.jLog} accessibilityRole="list">
               {[...log].reverse().map((e, i) => (
-                <View key={i} style={[styles.jLogRow, { borderColor: colors.line }]}>
-                  <Text
-                    accessibilityLabel={e.ok ? 'Done' : 'Missed'}
-                    style={{ fontFamily: Fonts.bold, width: 18, color: e.ok ? colors.good : colors.bad }}>
+                <View key={i} style={[styles.jLogRow, { borderColor: colors.ink }]}>
+                  <Text accessibilityLabel={e.ok ? 'Done' : 'Missed'} style={[styles.jMark, { color: e.ok ? colors.good : colors.bad }]}>
                     {e.ok ? '✓' : '✗'}
                   </Text>
-                  <Text style={{ flex: 1, color: colors.ink }}>
+                  <Text style={[styles.jLogText, ink]} numberOfLines={2}>
                     {cap(missionLabel({ id: 0, kind: e.kind, target: e.target, need: e.need, have: 0, reward: 0, helper: null, dealtAt: 0, turns: null }, items))}
                   </Text>
-                  <Text style={meta}>turn {e.at}</Text>
+                  <Text style={[styles.jMeta, muted]}>turn {e.at}</Text>
                 </View>
               ))}
             </View>
           </>
         ) : (
           <>
-            <Text variant="heading">Discoveries this run</Text>
-            <Text variant="muted">
+            <Text style={[styles.jH3, ink]}>Discoveries this run</Text>
+            <Text style={[styles.jP, muted]}>
               {view.found.length} {view.found.length === 1 ? 'thing' : 'things'} made for the first time this run. Tap one for details.
             </Text>
-            <ManifestTiles label="Discoveries this run">
-              {(w) =>
-                [...view.found].reverse().flatMap((id) => {
-                  const it = items.get(id);
-                  return it ? [<ManifestTile key={id} item={it} width={w} colors={colors} onPress={() => onItem(id)} label={`${cap(it.name)}. More about it`} />] : [];
-                })
-              }
-            </ManifestTiles>
+            <View style={styles.jChips} accessibilityRole="list">
+              {[...view.found].reverse().map((id) => {
+                const it = items.get(id);
+                return it ? <ItemChip key={id} item={it} colors={colors} onPress={() => onItem(id)} /> : null;
+              })}
+            </View>
           </>
         )}
       </>
@@ -572,53 +570,63 @@ function MissionJourney({
 
   return (
     <>
-      <Text style={[styles.menuK, styles.jKicker, { color: colors.ink }]}>This run</Text>
+      <Text style={[styles.jKicker, ink]}>This run</Text>
       <View style={styles.headRow}>
-        <Text variant="heading">Level {level}</Text>
+        <Text style={[styles.jH3, ink]}>Level {level}</Text>
         {view.lives != null ? (
           <View style={styles.jLives} accessibilityLabel={`${view.lives} of ${START_LIVES} lives`}>
             <Lives lives={view.lives} colors={colors} size={9} />
-            <Text style={meta}>
+            <Text style={[styles.jLivesText, muted]}>
               {view.lives} {view.lives === 1 ? 'life' : 'lives'}
             </Text>
           </View>
         ) : null}
       </View>
-      <Text variant="muted">
+      <Text style={[styles.jP, muted]}>
         {toNext} more mission{toNext === 1 ? '' : 's'} to Level {level + 1}.
         {view.lives != null ? ' Run out of turns on one and you lose a life.' : ''}
       </Text>
-      {(view.missions ?? []).map((m) => (
-        <MissionCard key={m.id} m={m} view={view} items={items} examples={examples?.[String(m.id)]} fact={m.target ? facts?.[m.target] : undefined} colors={colors} onItem={onItem} />
-      ))}
-      <View style={[styles.jNav, { borderColor: colors.line }]}>
-        <Pressable
-          onPress={() => setPage('missions')}
-          disabled={log.length === 0}
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.jNavRow, { opacity: log.length === 0 ? 0.45 : pressed ? 0.6 : 1 }]}>
-          <Text style={{ flex: 1, fontFamily: Fonts.bold, color: colors.ink }}>Missions this run</Text>
-          <Text style={meta}>
-            {view.missionsDone} done{missed > 0 ? ` · ${missed} missed` : ''} ›
-          </Text>
-        </Pressable>
-        <View style={[styles.jNavSep, { backgroundColor: colors.line }]} />
-        <Pressable
-          onPress={() => setPage('finds')}
-          disabled={view.found.length === 0}
-          accessibilityRole="button"
-          style={({ pressed }) => [styles.jNavRow, { opacity: view.found.length === 0 ? 0.45 : pressed ? 0.6 : 1 }]}>
-          <Text style={{ flex: 1, fontFamily: Fonts.bold, color: colors.ink }}>Discoveries this run</Text>
-          <Text style={meta}>{view.found.length} ›</Text>
-        </Pressable>
+      <View style={styles.jList}>
+        {(view.missions ?? []).map((m) => (
+          <MissionCard key={m.id} m={m} view={view} items={items} examples={examples?.[String(m.id)]} fact={m.target ? facts?.[m.target] : undefined} colors={colors} onItem={onItem} />
+        ))}
+        <NavRow label="Missions this run" meta={`${view.missionsDone} done${missed > 0 ? ` · ${missed} missed` : ''} ›`} disabled={log.length === 0} colors={colors} onPress={() => setPage('missions')} />
+        <NavRow label="Discoveries this run" meta={`${view.found.length} ›`} disabled={view.found.length === 0} colors={colors} onPress={() => setPage('finds')} />
       </View>
     </>
   );
 }
 
-/** The web's MissionCard: name and reward, the turns-left bar (urgent near
- *  the end), then the make mission's item card, or the kind / ship / fresh
- *  note with "Ones you know". */
+/** The web's .cbjnav button. */
+function NavRow({ label, meta, disabled, colors, onPress }: { label: string; meta: string; disabled: boolean; colors: Palette; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      accessibilityLabel={`${label}. ${meta.replace(' ›', '')}`}
+      style={({ pressed }) => [styles.jNav, { borderColor: colors.ink, backgroundColor: pressed ? colors.line : colors.surface, opacity: disabled ? 0.5 : 1 }]}>
+      <Text style={[styles.jNavLabel, { color: colors.ink }]}>{label}</Text>
+      <Text style={[styles.jMeta, styles.jMetaBold, { color: colors.muted }]}>{meta}</Text>
+    </Pressable>
+  );
+}
+
+/** The web's ItemChip (.cbjchip): a 40pt tile with its name under it. */
+function ItemChip({ item, colors, onPress }: { item: CatalogItem; colors: Palette; onPress: () => void }) {
+  return (
+    <Pressable onPress={onPress} accessibilityRole="button" accessibilityLabel={`${cap(item.name)}. More about it`} style={({ pressed }) => [styles.jChip, { opacity: pressed ? 0.7 : 1 }]}>
+      <TileFace item={item} size={40} label={false} />
+      <Text style={[styles.jChipName, { color: colors.ink }]} numberOfLines={2}>
+        {cap(item.name)}
+      </Text>
+    </Pressable>
+  );
+}
+
+/** The web's MissionCard: name and reward, the turns-left bar (red near the
+ *  end), then the make mission's item card (fact in two lines at most), or
+ *  the kind / ship / fresh note with "Ones you know" chips. */
 function MissionCard({
   m,
   view,
@@ -639,7 +647,8 @@ function MissionCard({
   const left = turnsLeft(m, view.moves);
   const urgent = left != null && left <= URGENT_TURNS;
   const pct = left != null && m.turns ? Math.max(0, Math.min(100, Math.round((100 * left) / m.turns))) : 0;
-  const meta = [styles.jMeta, { color: urgent ? colors.bad : colors.muted }];
+  const muted = { color: colors.muted };
+  const timeColor = { color: urgent ? colors.bad : colors.muted };
   let body: ReactNode = null;
   const target = m.kind === 'make' && m.target ? items.get(m.target) : undefined;
   if (target && m.target) {
@@ -650,58 +659,67 @@ function MissionCard({
         accessibilityRole="button"
         accessibilityLabel={`${cap(target.name)}. More about it`}
         style={({ pressed }) => [styles.jItem, { opacity: pressed ? 0.7 : 1 }]}>
-        <TileFace item={target} size={48} label={false} />
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text style={{ fontFamily: Fonts.bold, color: colors.ink }}>{cap(target.name)}</Text>
-          <Text style={[styles.jKind, { color: colors.muted }]}>{cap(target.kind)}</Text>
-          {fact ? <Text style={[styles.missionNote, { color: colors.ink }]}>{fact}</Text> : null}
+        <TileFace item={target} size={44} label={false} />
+        <View style={styles.jItemText}>
+          <Text style={[styles.jItemName, { color: colors.ink }]} numberOfLines={1}>
+            {cap(target.name)}
+          </Text>
+          <Text style={[styles.jMeta, muted]} numberOfLines={1}>
+            {cap(target.kind)}
+          </Text>
+          {fact ? (
+            <Text style={[styles.jFact, muted]} numberOfLines={2}>
+              {fact}
+            </Text>
+          ) : null}
         </View>
       </Pressable>
     );
   } else if (m.kind === 'kind' || m.kind === 'ship' || m.kind === 'fresh') {
-    const shown = m.kind === 'fresh' ? [] : (examples ?? []).slice(0, MISSION_EXAMPLES_SHOWN).flatMap((id) => {
-      const it = items.get(id);
-      return it ? [{ id, it }] : [];
-    });
+    const shown =
+      m.kind === 'fresh'
+        ? []
+        : (examples ?? []).slice(0, MISSION_EXAMPLES_SHOWN).flatMap((id) => {
+            const it = items.get(id);
+            return it ? [{ id, it }] : [];
+          });
     const note = missionNote(m);
     body = (
       <>
         {note ? (
-          <Text style={[styles.missionNote, { color: colors.muted }]}>
+          <Text style={[styles.missionNote, muted]}>
             {note}
             {shown.length > 0 ? MISSION_EXAMPLES_LEAD : ''}
           </Text>
         ) : null}
         {shown.length > 0 ? (
-          <ManifestTiles label="Ones you know">
-            {(w) =>
-              shown.map(({ id, it }) => (
-                <ManifestTile key={id} item={it} width={w} colors={colors} onPress={() => onItem(id)} label={`${cap(it.name)}. More about it`} />
-              ))
-            }
-          </ManifestTiles>
+          <View style={styles.jChips} accessibilityRole="list" accessibilityLabel="Ones you know">
+            {shown.map(({ id, it }) => (
+              <ItemChip key={id} item={it} colors={colors} onPress={() => onItem(id)} />
+            ))}
+          </View>
         ) : null}
       </>
     );
   }
   return (
-    <View style={[styles.jCard, { borderColor: urgent ? colors.bad : colors.ink, backgroundColor: colors.soft }]}>
+    <View style={[styles.jCard, { borderColor: urgent ? colors.bad : colors.ink, backgroundColor: colors.surface }]}>
       <View style={styles.jTop}>
-        <Text style={{ flex: 1, fontFamily: Fonts.bold, fontSize: 15, color: colors.ink }}>{cap(missionLabel(m, items))}</Text>
-        <Text style={[styles.jMeta, { color: colors.muted }]}>{missionReward(m)}</Text>
+        <Text style={[styles.jTitle, { color: colors.ink }]}>{cap(missionLabel(m, items))}</Text>
+        <Text style={[styles.jMeta, muted]}>{missionReward(m)}</Text>
       </View>
       {left != null ? (
         <View style={styles.jTime}>
-          <View style={[styles.jBar, { borderColor: colors.ink }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+          <View style={[styles.jBar, { borderColor: urgent ? colors.bad : colors.ink }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <View style={{ width: `${pct}%`, height: '100%', backgroundColor: urgent ? colors.bad : colors.ink }} />
           </View>
-          <Text style={meta}>
+          <Text style={[styles.jMeta, timeColor]}>
             {m.need > 1 ? `${m.have}/${m.need} · ` : ''}
             {left} turn{left === 1 ? '' : 's'} left
           </Text>
         </View>
       ) : m.need > 1 ? (
-        <Text style={meta}>
+        <Text style={[styles.jMeta, muted]}>
           {m.have}/{m.need}
         </Text>
       ) : null}
@@ -1170,20 +1188,35 @@ const styles = StyleSheet.create({
   count: { fontFamily: Fonts.monoMedium, fontSize: 15, minWidth: 24, textAlign: 'right' },
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   missionNote: { fontSize: 12.5, lineHeight: 17.5 },
-  jKicker: { textAlign: 'left', marginBottom: -6 },
+  // The web's measured sizes at 390 (T-0610): .cbagesheet, .cbjmission, .cbjitem, .cbjchip, .cbjnav.
+  jKicker: { fontFamily: Fonts.body, fontSize: 15, lineHeight: 22.5 },
+  jH3: { fontFamily: Fonts.bold, fontSize: 16, lineHeight: 24 },
+  jP: { fontFamily: Fonts.body, fontSize: 13, lineHeight: 18.2 },
   jLives: { flexDirection: 'row', alignItems: 'center', gap: 6 },
-  jMeta: { fontFamily: Fonts.mono, fontSize: 11.5 },
-  jCard: { borderWidth: 2, borderRadius: 6, padding: 12, gap: 8 },
-  jTop: { flexDirection: 'row', alignItems: 'baseline', gap: 8 },
+  jLivesText: { fontFamily: Fonts.mono, fontSize: 11, lineHeight: 16.5, letterSpacing: 0.44, textTransform: 'uppercase' },
+  jList: { gap: 6 },
+  jCard: { borderWidth: 1.5, borderRadius: 4, paddingVertical: 8, paddingHorizontal: 10, gap: 6 },
+  jTop: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 10 },
+  jTitle: { flex: 1, fontFamily: Fonts.bold, fontSize: 14, lineHeight: 21 },
+  jMeta: { fontFamily: Fonts.mono, fontSize: 10.5, lineHeight: 15.75, letterSpacing: 0.42, textTransform: 'uppercase' },
+  jMetaBold: { fontFamily: Fonts.monoMedium },
   jTime: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  jBar: { flex: 1, height: 8, borderWidth: 1.5, borderRadius: 4, overflow: 'hidden' },
-  jItem: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  jKind: { fontFamily: Fonts.monoMedium, fontSize: 10.5, letterSpacing: 0.6, textTransform: 'uppercase' },
-  jNav: { borderWidth: 1.5, borderRadius: 6 },
-  jNavRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 48, paddingHorizontal: 12 },
-  jNavSep: { height: 1.5 },
-  jBack: { alignSelf: 'flex-start', paddingVertical: 4 },
-  jLogRow: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 40, borderBottomWidth: 1 },
+  jBar: { flex: 1, height: 8, borderWidth: 1, borderRadius: 3, overflow: 'hidden' },
+  jItem: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  jItemText: { flex: 1, minWidth: 0, gap: 2 },
+  jItemName: { fontFamily: Fonts.bold, fontSize: 13, lineHeight: 19.5 },
+  jFact: { fontFamily: Fonts.body, fontSize: 12, lineHeight: 16.2 },
+  jChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  jChip: { width: 58, alignItems: 'center', gap: 3 },
+  jChipName: { fontFamily: Fonts.body, fontSize: 10.5, lineHeight: 12, textAlign: 'center' },
+  jNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: 10, borderWidth: 1.5, borderRadius: 4 },
+  jNavLabel: { flex: 1, fontFamily: Fonts.bold, fontSize: 13 },
+  jBack: { alignSelf: 'flex-start' },
+  jBackText: { fontFamily: Fonts.bold, fontSize: 13 },
+  jLog: { gap: 4 },
+  jLogRow: { flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 8, paddingHorizontal: 10, borderWidth: 1.5, borderRadius: 4 },
+  jMark: { width: 18, textAlign: 'center', fontFamily: Fonts.bold, fontSize: 13 },
+  jLogText: { flex: 1, fontFamily: Fonts.body, fontSize: 13 },
   resSheet: { alignItems: 'center', gap: 12 },
   resX: { position: 'absolute', top: 8, right: 8, width: 32, height: 32, alignItems: 'center', justifyContent: 'center', zIndex: 2 },
   rankRow: { flexDirection: 'row', alignItems: 'baseline', gap: 10, alignSelf: 'stretch', paddingVertical: 10, paddingHorizontal: 14, borderWidth: 1.5, borderRadius: 3 },
