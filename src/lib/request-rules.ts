@@ -118,6 +118,12 @@ const STEALTH_PUBLIC_PREFIXES = [
   "/api/dev/login",
   "/api/dev/users",
   "/api/health",
+  // What the app draws before and around its sign-in sheet (T-0599, user's
+  // call 11 Dec 2026): item and kind pictograms (live snapshot only), the
+  // site banner, and the version check.
+  "/api/pictograms",
+  "/api/banners/active",
+  "/api/version",
   "/terms",
   "/privacy",
   "/favicon.ico",

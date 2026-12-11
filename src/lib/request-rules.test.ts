@@ -39,3 +39,17 @@ describe("item preview paths in stealth mode (T-0592)", () => {
     expect(itemPreviewPath("water")).toBe("/i/water/preview");
   });
 });
+
+describe("stealth allowlist for the app's signed-out screen (T-0599)", () => {
+  it("opens pictograms, the active banner and the version check", () => {
+    for (const p of ["/api/pictograms/item/water", "/api/pictograms/kind/cosmic", "/api/banners/active", "/api/version"]) {
+      expect(isStealthPublic(p), p).toBe(true);
+    }
+  });
+
+  it("keeps the rest of the API behind sign-in", () => {
+    for (const p of ["/api/banners", "/api/leaderboard", "/api/items/directory", "/api/home", "/api/versions"]) {
+      expect(isStealthPublic(p), p).toBe(false);
+    }
+  });
+});
