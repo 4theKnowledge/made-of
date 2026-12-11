@@ -510,9 +510,13 @@ function Game({
           {() => (
             <View style={[styles.column, styles.game]}>
               {coach}
-              <Spot on={spot === 'chapter'} colors={c} radius={6}>
-                <Progress view={v} items={g.items} colors={c} onOpen={() => sheets.open('journey')} />
-              </Spot>
+              {/* The tutorial hides the strip, as the web does (T-0602): only
+                  the missions lesson shows it, since it teaches the strip. */}
+              {tut == null || v.missions ? (
+                <Spot on={spot === 'chapter'} colors={c} radius={6}>
+                  <Progress view={v} items={g.items} colors={c} onOpen={() => sheets.open('journey')} />
+                </Spot>
+              ) : null}
               <View style={styles.boardArea} onLayout={(e) => setArea({ x: e.nativeEvent.layout.x, y: e.nativeEvent.layout.y, w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
                 {spot === 'board' ? <Spot on colors={c} radius={6} style={styles.cover}>{null}</Spot> : null}
                 {g.fx.chain > 1 ? <FxPill text={`×${g.fx.chain} chain`} colors={c} /> : null}
