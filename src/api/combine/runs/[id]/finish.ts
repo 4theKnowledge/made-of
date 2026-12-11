@@ -267,6 +267,8 @@ export async function POST(
       season,
       mode: run.mode,
       engineVersion: ENGINE_VERSION,
+      // Lets the invalidation banker (T-0619) see this run is already banked.
+      runId: run.id,
       // T-0459: endless bests restart with each score season. Without
       // this the stats count every run as old scoring (T-0519).
       ...(run.mode === "endless" ? { scoreSeason: SCORE_SEASON } : {}),

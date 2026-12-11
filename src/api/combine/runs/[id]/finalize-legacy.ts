@@ -1,6 +1,6 @@
 import { requestRunOwner, requestSession } from "@/api/combine/request";
 import { limiters, visitorKey, withRateLimit } from "@/api/rate-limit";
-import { getRunForOwner, invalidateRun } from "@/combine/run-store";
+import { getRunForOwner, markRunInvalidated } from "@/combine/run-store";
 import { finalizeFromStoredState } from "@/combine/progress-writer";
 import { ENGINE_VERSION, type GameState } from "@/combine/engine";
 
@@ -94,7 +94,7 @@ export async function POST(
   // finalizeFromStoredState ends the run; mark it invalidated instead
   // (distinct from `ended` — this run didn't reach a natural conclusion
   // under the current reducer).
-  await invalidateRun(run.id);
+  await markRunInvalidated(run.id);
 
   return Response.json({
     finalized: true,

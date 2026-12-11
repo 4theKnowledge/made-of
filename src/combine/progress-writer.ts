@@ -74,6 +74,8 @@ export async function finalizeFromStoredState(
     engineVersion: opts.engineVersion,
     // Additive engine revision (T-0580): informational only, never gated on.
     engineRevision: ENGINE_REVISION,
+    // Lets the invalidation banker (T-0619) see this run is already banked.
+    runId: run.id,
   };
   // T-0459: endless bests restart with each score season.
   if (run.mode === "endless") base.scoreSeason = SCORE_SEASON;

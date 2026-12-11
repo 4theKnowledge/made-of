@@ -7,7 +7,7 @@
  * one-way) have a single enforcer.
  */
 
-import { and, desc, eq, inArray, lt, sql } from "drizzle-orm";
+import { and, desc, eq, inArray, lt, sql, type SQL } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import type { CombineRun, CombineRunOwnerKind } from "@/db/schema";
 import { ENGINE_VERSION, type GameState } from "./engine";
@@ -80,7 +80,7 @@ export async function getActiveRun(
     .limit(1);
   if (!row) return null;
   if (row.engineVersion !== ENGINE_VERSION) {
-    await invalidateRun(row.id);
+    await invalidateRun(row.id, "engine-bump");
     return null;
   }
   return row;
@@ -128,7 +128,7 @@ export async function listActiveRuns(owner: RunOwnerKey): Promise<CombineRun[]> 
   // run and every checkpoint/finish would 409.
   const stale = rows.filter((r) => r.engineVersion !== ENGINE_VERSION);
   if (stale.length > 0) {
-    await Promise.all(stale.map((r) => invalidateRun(r.id)));
+    for (const r of stale) await invalidateRun(r.id, "engine-bump");
   }
   return rows.filter((r) => r.engineVersion === ENGINE_VERSION);
 }
@@ -267,11 +267,29 @@ export async function endRun(runId: string): Promise<CombineRun | null> {
   return row ?? null;
 }
 
-/** Transition a run to `invalidated`. Used by admin reset or the
- *  anon→user merge collision path. Idempotent. */
-export async function invalidateRun(runId: string): Promise<CombineRun | null> {
+/** Bank, then invalidate, every active run matching `where` (T-0619).
+ *  Invalidation used to flip status only, so a signed-in player's
+ *  in-flight run never reached their scores or collection. Banking is
+ *  best-effort: a failure is logged and never blocks the edit or deploy
+ *  that is ending the runs. Returns the count of rows transitioned. */
+export async function bankAndInvalidate(where: SQL | undefined, reason: string): Promise<number> {
   const db = getDb();
-  const [row] = await db
+  const rows = await db
+    .select()
+    .from(schema.combineRuns)
+    .where(and(where, eq(schema.combineRuns.status, "active")));
+  if (rows.length === 0) return 0;
+  try {
+    // Imported lazily: run-bank -> progress-writer -> run-store is a cycle.
+    const { bankRuns } = await import("./run-bank");
+    const tally = await bankRuns(rows, { reason });
+    if (tally.banked + tally["discoveries-only"] + tally.failed > 0) {
+      console.log(`[run-store] banked before invalidating (${reason}):`, JSON.stringify(tally));
+    }
+  } catch (err) {
+    console.error(`[run-store] banking before invalidation (${reason}) failed:`, err);
+  }
+  const updated = await db
     .update(schema.combineRuns)
     .set({
       status: "invalidated",
@@ -279,101 +297,82 @@ export async function invalidateRun(runId: string): Promise<CombineRun | null> {
       updatedAt: new Date(),
       epoch: sql`${schema.combineRuns.epoch} + 1`,
     })
+    .where(
+      and(
+        inArray(
+          schema.combineRuns.id,
+          rows.map((r) => r.id),
+        ),
+        eq(schema.combineRuns.status, "active"),
+      ),
+    )
+    .returning({ id: schema.combineRuns.id });
+  return updated.length;
+}
+
+/** Transition a run to `invalidated`, banking it first if it was still
+ *  active (T-0619). Used by admin reset, stale-engine reads and the
+ *  anon->user merge collision path. Idempotent. */
+export async function invalidateRun(runId: string, reason = "invalidated"): Promise<CombineRun | null> {
+  await bankAndInvalidate(eq(schema.combineRuns.id, runId), reason);
+  const [row] = await getDb()
+    .select()
+    .from(schema.combineRuns)
     .where(eq(schema.combineRuns.id, runId))
-    .returning();
+    .limit(1);
   return row ?? null;
+}
+
+/** Flip one run to `invalidated` without banking it: for a caller that has
+ *  already banked it (finalize-legacy writes its result first). */
+export async function markRunInvalidated(runId: string): Promise<void> {
+  await getDb()
+    .update(schema.combineRuns)
+    .set({
+      status: "invalidated",
+      endedAt: new Date(),
+      updatedAt: new Date(),
+      epoch: sql`${schema.combineRuns.epoch} + 1`,
+    })
+    .where(eq(schema.combineRuns.id, runId));
 }
 
 /** Invalidate every active run for a given theme code. Called from admin
  *  mutations that touch a theme's definition or membership — the old bundle
  *  baked into each run's state is now stale, so players bounce back to the
- *  picker via the existing 409 reconciliation path. Returns the count of
- *  rows transitioned. */
+ *  picker via the existing 409 reconciliation path. Each run is banked
+ *  first. Returns the count of rows transitioned. */
 export async function invalidateRunsForTheme(theme: string): Promise<number> {
-  const db = getDb();
-  const rows = await db
-    .update(schema.combineRuns)
-    .set({
-      status: "invalidated",
-      endedAt: new Date(),
-      updatedAt: new Date(),
-      epoch: sql`${schema.combineRuns.epoch} + 1`,
-    })
-    .where(
-      and(
-        eq(schema.combineRuns.theme, theme),
-        eq(schema.combineRuns.status, "active"),
-      ),
-    )
-    .returning({ id: schema.combineRuns.id });
-  return rows.length;
+  return bankAndInvalidate(eq(schema.combineRuns.theme, theme), "theme-edit");
 }
 
 /** Invalidate the active daily runs for one (theme, day). Used when an
  *  admin changes today's daily and opts to restart players mid-run: their
  *  next checkpoint 409s and the client reconciles, same as theme edits.
- *  Returns the count of rows transitioned. */
+ *  Each run is banked first. Returns the count of rows transitioned. */
 export async function invalidateDailyRunsForDay(theme: string, day: string): Promise<number> {
-  const db = getDb();
-  const rows = await db
-    .update(schema.combineRuns)
-    .set({
-      status: "invalidated",
-      endedAt: new Date(),
-      updatedAt: new Date(),
-      epoch: sql`${schema.combineRuns.epoch} + 1`,
-    })
-    .where(
-      and(
-        eq(schema.combineRuns.theme, theme),
-        eq(schema.combineRuns.mode, "daily"),
-        eq(schema.combineRuns.dailyKey, day),
-        eq(schema.combineRuns.status, "active"),
-      ),
-    )
-    .returning({ id: schema.combineRuns.id });
-  return rows.length;
+  return bankAndInvalidate(
+    and(
+      eq(schema.combineRuns.theme, theme),
+      eq(schema.combineRuns.mode, "daily"),
+      eq(schema.combineRuns.dailyKey, day),
+    ),
+    "daily-edit",
+  );
 }
 
 /** Invalidate every active run across all themes. Used by broad admin
  *  operations (bulk uploads, pictogram uploads) where we can't cheaply
- *  enumerate which themes were touched. Returns the count. */
+ *  enumerate which themes were touched. Each run is banked first. */
 export async function invalidateAllActiveRuns(): Promise<number> {
-  const db = getDb();
-  const rows = await db
-    .update(schema.combineRuns)
-    .set({
-      status: "invalidated",
-      endedAt: new Date(),
-      updatedAt: new Date(),
-      epoch: sql`${schema.combineRuns.epoch} + 1`,
-    })
-    .where(eq(schema.combineRuns.status, "active"))
-    .returning({ id: schema.combineRuns.id });
-  return rows.length;
+  return bankAndInvalidate(undefined, "content-edit");
 }
 
 /** Invalidate active runs for a set of theme codes. Safe with an empty
- *  list (no-op). Returns the count of rows transitioned. */
+ *  list (no-op). Each run is banked first. */
 export async function invalidateRunsForThemes(themes: string[]): Promise<number> {
   if (themes.length === 0) return 0;
-  const db = getDb();
-  const rows = await db
-    .update(schema.combineRuns)
-    .set({
-      status: "invalidated",
-      endedAt: new Date(),
-      updatedAt: new Date(),
-      epoch: sql`${schema.combineRuns.epoch} + 1`,
-    })
-    .where(
-      and(
-        inArray(schema.combineRuns.theme, themes),
-        eq(schema.combineRuns.status, "active"),
-      ),
-    )
-    .returning({ id: schema.combineRuns.id });
-  return rows.length;
+  return bankAndInvalidate(inArray(schema.combineRuns.theme, themes), "content-edit");
 }
 
 /** Invalidate active runs for every theme that contains any of the given
