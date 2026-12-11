@@ -186,16 +186,18 @@ describe("gates (parity with src/middleware.ts)", () => {
 
   it("stealth mode: only a full session opens the API; the allowlist stays open", async () => {
     await withEnv({ STEALTH_MODE: "1" }, async () => {
+      // The API answers 401 JSON, never a redirect to the sign-in page (T-0595).
       const res = await get("/api/search?q=water");
-      expect(res.status).toBe(307);
-      expect(res.headers.get("location")).toBe("/sign-in");
+      expect(res.status).toBe(401);
+      expect(res.headers.get("location")).toBeNull();
+      expect(await res.json()).toEqual({ error: "sign_in_required" });
       const signedIn = await get("/api/search?q=water", { cookie: "madeof.session_token=full" });
       expect(signedIn.status).toBe(200);
       // A cookie alone isn't enough: a forged token, or an anonymous
       // account (anyone can make one, T-0577), still goes to sign-in.
       for (const token of ["forged", "anon"]) {
         const r = await get("/api/search?q=water", { cookie: `madeof.session_token=${token}` });
-        expect(r.status, token).toBe(307);
+        expect(r.status, token).toBe(401);
       }
       expect((await get("/api/health")).status).toBe(200);
     });

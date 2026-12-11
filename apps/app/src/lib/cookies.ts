@@ -214,6 +214,15 @@ export async function apiFetch(url: string, init: RequestInit = {}): Promise<Res
   }
   const res = await fetch(url, { ...init, headers, credentials: 'omit' });
   await remember(res);
+  // Redirected off the API (an older server's stealth gate sends signed-out
+  // requests to the sign-in page): that's a 401, not data. The release client
+  // would otherwise hand the HTML page to a screen as its data (T-0595).
+  if (res.redirected && path && !pathOf(res.url)) {
+    return new Response(JSON.stringify({ error: 'sign_in_required' }), {
+      status: 401,
+      headers: { 'content-type': 'application/json' },
+    });
+  }
   return res;
 }
 

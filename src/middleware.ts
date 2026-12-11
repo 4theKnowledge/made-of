@@ -9,6 +9,7 @@ import {
   itemPreviewPath,
   originLockRejection,
   stealthModeOn,
+  STEALTH_API_DENIED,
   stealthSignInTarget,
 } from "@/lib/request-rules";
 
@@ -46,6 +47,7 @@ export function middleware(req: NextRequest): NextResponse | Promise<NextRespons
   // anyone can make an anonymous one. Flip STEALTH_MODE off to open the site.
   if (stealthModeOn() && !isStealthPublic(pathname)) {
     const toSignIn = () => {
+      if (pathname.startsWith("/api/")) return NextResponse.json(STEALTH_API_DENIED, { status: 401 });
       const target = new URL(stealthSignInTarget(pathname, req.nextUrl.search), req.nextUrl);
       const url = req.nextUrl.clone();
       url.pathname = target.pathname;

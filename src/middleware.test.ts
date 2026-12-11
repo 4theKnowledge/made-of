@@ -81,6 +81,13 @@ describe("middleware share links (T-0448)", () => {
       expect(to.searchParams.get("next")).toBe("/combine?m=daily");
     });
 
+    it("answers the API with a JSON 401, not a redirect to the sign-in page (T-0595)", async () => {
+      const res = get("/api/leaderboard") as Response;
+      expect(res.status).toBe(401);
+      expect(res.headers.get("location")).toBeNull();
+      expect(await res.json()).toEqual({ error: "sign_in_required" });
+    });
+
     it("does not let a lookalike path through", () => {
       expect(get("/combine/sx").headers.get("location")).toContain("/sign-in");
     });

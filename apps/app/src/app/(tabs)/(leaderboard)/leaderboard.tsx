@@ -79,7 +79,7 @@ export default function LeaderboardScreen() {
   // Each day's target, as the web's page load reads it (GET /api/leaderboard,
   // T-0578): the Combine list size from the schedule, Link's par. Until it
   // loads, or for a day it doesn't cover, the size the day's runs recorded.
-  const planned = meta.data?.days.find((d) => d.day === day);
+  const planned = meta.data?.days?.find((d) => d.day === day);
   const target =
     shown?.game === 'combine'
       ? (planned?.combineTarget ?? shown.data.rows.find((r) => r.manifestSize > 0)?.manifestSize ?? null)

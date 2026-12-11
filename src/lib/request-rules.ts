@@ -185,6 +185,13 @@ export function isFullSession(session: unknown): boolean {
   return !!user && !user.isAnonymous;
 }
 
+/**
+ * What a signed-out stealth request to the API gets: a JSON 401, not a
+ * redirect to the sign-in page. A client that follows the redirect reads the
+ * HTML page as data; the TestFlight app crashed on exactly that (T-0595).
+ */
+export const STEALTH_API_DENIED = { error: "sign_in_required" } as const;
+
 /** Stealth mode is on: every non-public route needs a full session. */
 export function stealthModeOn(): boolean {
   return process.env.STEALTH_MODE === "1";

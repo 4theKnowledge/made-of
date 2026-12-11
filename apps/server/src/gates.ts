@@ -14,6 +14,7 @@ import {
   isStealthPublic,
   originLockRejection,
   stealthModeOn,
+  STEALTH_API_DENIED,
   stealthSignInTarget,
 } from "@/lib/request-rules";
 
@@ -46,6 +47,7 @@ export const gates: MiddlewareHandler = async (c, next) => {
       // Relative Location: when Next proxies to us its middleware has
       // already run this same gate, so this only fires on direct hits, and
       // the browser resolves it against whichever host it asked.
+      if (pathname.startsWith("/api/")) return c.json(STEALTH_API_DENIED, 401);
       return c.redirect(stealthSignInTarget(pathname, url.search), 307);
     }
   }

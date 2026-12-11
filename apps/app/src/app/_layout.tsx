@@ -6,7 +6,7 @@ import { useFonts } from 'expo-font';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { useEffect } from 'react';
-import { View } from 'react-native';
+import { Pressable, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
 
@@ -18,6 +18,30 @@ import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useSettings } from '@/lib/settings';
 
 SplashScreen.preventAutoHideAsync();
+
+/**
+ * Last resort for a screen that throws while rendering: a calm message and
+ * Try again, instead of the release build aborting the whole app (T-0595:
+ * TestFlight build 2 died on the Leaderboard screen reading a sign-in page
+ * as data).
+ */
+export function ErrorBoundary({ error, retry }: { error: Error; retry: () => Promise<void> }) {
+  const c = Colors[useColorScheme() === 'dark' ? 'dark' : 'light'];
+  return (
+    <View style={{ flex: 1, alignItems: 'center', justifyContent: 'center', gap: 14, padding: 32, backgroundColor: c.bg }}>
+      <Text style={{ fontFamily: Fonts.bold, fontSize: 18, color: c.ink, textAlign: 'center' }}>Something went wrong</Text>
+      <Text style={{ fontFamily: Fonts.body, fontSize: 14, lineHeight: 20, color: c.muted, textAlign: 'center' }}>
+        {`This screen hit a problem. Try again, and if it keeps happening, let us know.\n\n${error.message}`.slice(0, 400)}
+      </Text>
+      <Pressable
+        onPress={() => void retry()}
+        accessibilityRole="button"
+        style={({ pressed }) => ({ paddingHorizontal: 18, height: 40, justifyContent: 'center', borderRadius: 6, borderWidth: 1.5, borderColor: c.ink, opacity: pressed ? 0.6 : 1 })}>
+        <Text style={{ fontFamily: Fonts.bold, fontSize: 14, color: c.ink }}>Try again</Text>
+      </Pressable>
+    </View>
+  );
+}
 
 export default function RootLayout() {
   const scheme = useColorScheme() === 'dark' ? 'dark' : 'light';
