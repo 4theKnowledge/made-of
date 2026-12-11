@@ -419,6 +419,8 @@ Takeaways:
 
   > Made Of includes content-management tools for our own staff (a review queue for new items, banner and feedback management, the daily puzzle schedule and quick item edits). They appear under Account → Admin only for staff accounts, whose role is set on our server, and every staff action is checked by the server. They don't change what players can see or do, and no ordinary account can reach them, so the demo account you're given won't show them. Sign-in is by a one-time code sent by email; the review account's details are in the sign-in fields above.
 
+  **TestFlight for now: internal testers only** (your call, 11 Dec 2026). Internal testers (App Store Connect team members, any role, up to 100) skip Beta App Review. **Before inviting external testers** (email invites or a public link), the first build of each version goes through Beta App Review, and reviewers must be able to sign in: build the review login first (T-0609), then fill the review notes and sign-in fields.
+
   Also fill **Sign-in required → User name** with a review account (a normal player, not staff) and explain the email code in the notes, since reviewers need a working login: an inbox you can read, or ask before adding a fixed review code. Fallback if review still objects: the internal build variant in Phase 4b step 5.
 
 ---
