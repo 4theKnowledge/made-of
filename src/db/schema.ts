@@ -563,6 +563,46 @@ export const authVerification = pgTable(
 );
 
 /* ========================================================================
+ * Admin step-up and audit (T-0603, runbook Phase 4b steps 2 and 3).
+ * ====================================================================== */
+
+/**
+ * When a session last passed the app's local check (Face ID, fingerprint or
+ * passcode) before admin writes. One row per session, gone with it. The
+ * server can't see the check itself, only that the app asked: this guards
+ * against an unlocked, unattended phone, not a hostile client.
+ */
+export const adminStepUps = pgTable("admin_step_ups", {
+  sessionId: text("session_id")
+    .primaryKey()
+    .references(() => authSession.id, { onDelete: "cascade" }),
+  steppedUpAt: timestamp("stepped_up_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+/**
+ * Every admin write: who, what and when, and how it ended. Never the
+ * request body (it can hold personal data). `status` is null until the
+ * handler answers (or for good, if the route isn't wrapped).
+ */
+export const adminAudit = pgTable(
+  "admin_audit",
+  {
+    id: bigint("id", { mode: "number" }).primaryKey().generatedAlwaysAsIdentity(),
+    userId: text("user_id").references(() => authUser.id, { onDelete: "set null" }),
+    method: text("method").notNull(),
+    path: text("path").notNull(),
+    targetId: text("target_id"),
+    status: smallint("status"),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("admin_audit_user_idx").on(t.userId)],
+);
+
+/* ========================================================================
  * Progress, reports, subscriptions.
  * ====================================================================== */
 

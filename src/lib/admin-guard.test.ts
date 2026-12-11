@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { auditDb, InvariantViolation, type GraphAudit } from "@/data/invariants";
 import { getSessionFor } from "./request-session";
+import { recordAdminWrite } from "./admin-audit";
 import {
   adminSessionFor,
   assertInvariants,
@@ -8,9 +9,29 @@ import {
   isAdminFor,
   isInvariantViolation,
   requireAdminFor,
+  STEP_UP_WINDOW_MS,
 } from "./admin-guard";
 
 vi.mock("./request-session", () => ({ getSessionFor: vi.fn() }));
+vi.mock("./admin-audit", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./admin-audit")>()),
+  recordAdminWrite: vi.fn(async () => {}),
+}));
+/** The step-up lookup's result rows; null means the database must not be touched. */
+const stepUps = vi.hoisted(() => ({ rows: null as null | unknown[], where: [] as unknown[] }));
+vi.mock("@/db/client", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/db/client")>()),
+  getDb: () => {
+    if (!stepUps.rows) throw new Error("database touched");
+    const chain = {
+      select: () => chain,
+      from: () => chain,
+      where: (w: unknown) => (stepUps.where.push(w), chain),
+      limit: async () => stepUps.rows,
+    };
+    return chain;
+  },
+}));
 vi.mock("@/data/invariants", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/data/invariants")>()),
   auditDb: vi.fn(),
@@ -19,7 +40,11 @@ vi.mock("@/data/invariants", async (importOriginal) => ({
 const session = (role?: string) => ({ user: { id: "u1", role }, session: {} }) as never;
 const req = { headers: new Headers({ cookie: "madeof.session_token=x" }) };
 
-afterEach(() => vi.clearAllMocks());
+afterEach(() => {
+  vi.clearAllMocks();
+  stepUps.rows = null;
+  stepUps.where = [];
+});
 
 describe("admin gate from request headers", () => {
   it("401 signed out", async () => {
@@ -48,6 +73,74 @@ describe("admin gate from request headers", () => {
     expect(out.denied).toBeNull();
     expect(out.session?.user.id).toBe("u1");
     expect(getSessionFor).toHaveBeenCalledWith(req.headers);
+  });
+});
+
+describe("admin writes: audit and step-up (T-0603)", () => {
+  const admin = { user: { id: "u1", role: "admin" }, session: { id: "s1" } } as never;
+  const write = (path: string, headers: Record<string, string> = {}, method = "POST") => ({
+    method,
+    url: `http://localhost${path}`,
+    headers: new Headers({ cookie: "madeof.session_token=x", ...headers }),
+  });
+  const app = { "x-made-of-client": "app" };
+
+  it("the window is five minutes", () => {
+    expect(STEP_UP_WINDOW_MS).toBe(300_000);
+  });
+
+  it("a web write passes without a step-up and is logged before the handler", async () => {
+    vi.mocked(getSessionFor).mockResolvedValue(admin);
+    const req = write("/api/admin/banners");
+    expect(await requireAdminFor(req)).toBeNull();
+    expect(recordAdminWrite).toHaveBeenCalledWith(req, { userId: "u1", method: "POST", path: "/api/admin/banners" });
+  });
+
+  it("reads are neither logged nor stepped up, from the app too", async () => {
+    vi.mocked(getSessionFor).mockResolvedValue(admin);
+    for (const method of ["GET", "HEAD"]) expect(await requireAdminFor(write("/api/admin/banners", app, method))).toBeNull();
+    expect(await requireAdminFor({ headers: new Headers(app) })).toBeNull();
+    expect(await adminSessionFor(new Headers(app))).toMatchObject({ denied: null });
+    expect(recordAdminWrite).not.toHaveBeenCalled();
+  });
+
+  it("an app write without a fresh step-up: 403 step_up_required, logged as refused", async () => {
+    vi.mocked(getSessionFor).mockResolvedValue(admin);
+    stepUps.rows = [];
+    const req = write("/api/admin/banners/b1", app, "PATCH");
+    const res = (await requireAdminFor(req))!;
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "step_up_required" });
+    expect(recordAdminWrite).toHaveBeenCalledWith(req, { userId: "u1", method: "PATCH", path: "/api/admin/banners/b1", status: 403 });
+    expect(stepUps.where).toHaveLength(1);
+  });
+
+  it("an app write with a fresh step-up passes", async () => {
+    vi.mocked(getSessionFor).mockResolvedValue(admin);
+    stepUps.rows = [{ at: new Date() }];
+    const req = write("/api/admin/banners", app);
+    expect(await requireAdminFor(req)).toBeNull();
+    expect(recordAdminWrite).toHaveBeenCalledWith(req, { userId: "u1", method: "POST", path: "/api/admin/banners" });
+  });
+
+  it("no session id: never stepped up, without a query", async () => {
+    vi.mocked(getSessionFor).mockResolvedValue({ user: { id: "u1", role: "admin" }, session: {} } as never);
+    const res = (await requireAdminFor(write("/api/admin/banners", app)))!;
+    expect(res.status).toBe(403);
+  });
+
+  it("the step-up call itself needs no step-up", async () => {
+    vi.mocked(getSessionFor).mockResolvedValue(admin);
+    expect(await requireAdminFor(write("/api/admin/step-up", app))).toBeNull();
+    expect(recordAdminWrite).toHaveBeenCalledTimes(1);
+  });
+
+  it("non-admins are refused before anything is logged", async () => {
+    vi.mocked(getSessionFor).mockResolvedValue(session("user"));
+    expect((await requireAdminFor(write("/api/admin/banners", app)))!.status).toBe(403);
+    vi.mocked(getSessionFor).mockResolvedValue(null);
+    expect((await requireAdminFor(write("/api/admin/banners", app)))!.status).toBe(401);
+    expect(recordAdminWrite).not.toHaveBeenCalled();
   });
 });
 

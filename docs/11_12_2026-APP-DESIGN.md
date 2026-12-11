@@ -116,6 +116,17 @@ How this relates to other docs:
 - **Item grids use the manifest tile** (`ManifestTile` in `screens/combine/manifest.tsx`, the web's `.cbmanifest`): the name sits inside the tile under the pictogram, in four equal columns sized from the measured width, with a ×N badge at the top right. History adds the web's search (shown above 16 items) beside A–Z / Newest.
 - **A search field's Go key opens the best match:** exact name, then prefix, then substring.
 
+### Admin screens (Phase 4b, D16)
+
+- **Entry:** an "Admin" row on Account, in its own group, shown only to admin accounts. It opens a hub list: Review queue, Feedback, Banners, Combine daily, Items, Share and email previews, Audit log. Admin pages sit in the Account stack (no nested stack, so one header) with a blank title, like run history.
+- **Calls:** every admin request goes through `apps/app/src/lib/admin.ts` (`adminGet`, `adminWrite`). Nothing admin is cached on the device.
+- **Writes ask for Face ID first** (passcode fallback), once per 4.5 minutes. A build without the module refuses writes with "Admin changes need the latest app build."; reads still work.
+- **Forms with text fields open in a page sheet** (grabber, no Close button, its own toast host) so the keyboard behaves; detail views without fields use the bottom sheet.
+- **Dates are typed** as `YYYY-MM-DD HH:MM` in the phone's time zone (no date-picker dependency); a bad date shows an error by the field.
+- **Errors are toasts** in the web admin's words ("Update failed: <code>"); local failures (Face ID cancelled, old build) show their plain message.
+- **Publishing an item toasts "<Name> is live." with Undo.**
+- **The phone stays the quick tool:** links, recipes, pictograms, item delete, Combine daily setup, day pins and hand-picked lists are edited on the website; each screen says so and opens the page there.
+
 ## 7. Feedback: motion, haptics, sound
 
 - **Motion** follows the web's timings (C31): fuse 300 ms, pop 420 ms with the web's overshoot, ship 380 ms, chain arcs, floats. Every animation runs on the UI thread (Reanimated) and has a Reduce Motion fallback.

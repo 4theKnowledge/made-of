@@ -22,7 +22,7 @@ import { limiters } from "@/api/rate-limit";
  *
  *  Audit: `[admin-action] restart-daily-for-me ...` via console.warn. */
 export async function POST(req: Request) {
-  const { session, denied } = await adminSessionFor(req.headers);
+  const { session, denied } = await adminSessionFor(req);
   if (denied) return denied;
 
   const rl = limiters.adminResetDaily.take("admin:restart-daily-for-me");

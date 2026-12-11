@@ -1,7 +1,9 @@
 import Constants from 'expo-constants';
+import { router, type Href } from 'expo-router';
 import { useEffect, useState, type ReactNode } from 'react';
 import { Alert, Platform, Pressable, StyleSheet, TextInput, View } from 'react-native';
 
+import { ActionGroup, ActionRow } from '@/components/action-row';
 import { Card } from '@/components/card';
 import { Btn, FeedbackSheet } from '@/components/feedback-sheet';
 import { LatencyCheck } from '@/components/latency-check';
@@ -10,6 +12,7 @@ import { refreshBanner } from '@/components/site-banner';
 import { Text } from '@/components/text';
 import { Border, Fonts, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { useIsAdmin } from '@/lib/admin';
 import { api, apiBase, ApiError, type NotificationPref } from '@/lib/api';
 import { apiFetch } from '@/lib/cookies';
 import { reloadSettings, setSetting } from '@/lib/settings';
@@ -59,6 +62,7 @@ export default function AccountScreen() {
   const c = useTheme();
   const session = useSession();
   const user = session.user;
+  const isAdmin = useIsAdmin();
   const [health, setHealth] = useState<Health>({ state: 'checking' });
   const [refreshing, setRefreshing] = useState(false);
   const [feedback, setFeedback] = useState(false);
@@ -108,24 +112,36 @@ export default function AccountScreen() {
         <SignedOut error={session.status === 'error'} guest={session.guest} />
       )}
 
+      {/* Admins only (D16); the server is the gate for every admin route. */}
+      {isAdmin && (
+        <ActionGroup>
+          <ActionRow
+            first
+            label="Admin"
+            detail="Review queue, feedback, banners, the Combine daily, items, previews and the audit log."
+            onPress={() => router.push('/admin' as Href)}
+          />
+        </ActionGroup>
+      )}
+
       <Section title="Settings" note="Saved on this device.">
-        <Card style={styles.group}>
+        <ActionGroup>
           <ActionRow
             first
             label="Show the welcome again"
             detail="The cards from your first launch."
             onPress={() => setSetting('welcomeSeen', false)}
           />
-        </Card>
+        </ActionGroup>
       </Section>
 
       <Section title="More" note="Free for everyone. No ads.">
-        <Card style={styles.group}>
+        <ActionGroup>
           <ActionRow first label="Send feedback" detail="Suggest an item or a recipe, or tell us what looks wrong." onPress={() => setFeedback(true)} />
           {SITE_PAGES.map((p) => (
             <ActionRow key={p.path} label={p.label} detail={p.detail} onPress={() => openWeb(p.path)} />
           ))}
-        </Card>
+        </ActionGroup>
       </Section>
       <FeedbackSheet open={feedback} onDismiss={() => setFeedback(false)} />
 
@@ -324,53 +340,8 @@ function DevSignIn() {
   );
 }
 
-function ActionRow({
-  label,
-  detail,
-  onPress,
-  disabled,
-  first,
-}: {
-  label: string;
-  detail: string;
-  onPress: () => void;
-  disabled?: boolean;
-  first?: boolean;
-}) {
-  const c = useTheme();
-  return (
-    <Pressable
-      onPress={onPress}
-      disabled={disabled}
-      accessibilityRole="button"
-      accessibilityHint={detail}
-      style={({ pressed }) => [styles.row, first && styles.first, { borderColor: c.line, backgroundColor: pressed ? c.soft : 'transparent' }]}>
-      <View style={styles.rowText}>
-        <Text style={[styles.rowLabel, { color: disabled ? c.muted : c.accent }]}>{label}</Text>
-        <Text variant="muted">{detail}</Text>
-      </View>
-      <Text style={{ fontFamily: Fonts.bold, color: disabled ? c.line : c.muted }} aria-hidden>
-        ›
-      </Text>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
   section: { gap: Spacing.three },
   sectionHead: { gap: Spacing.half },
-  group: { paddingVertical: 0, paddingHorizontal: 0, gap: 0, overflow: 'hidden' },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: Spacing.three,
-    minHeight: 64,
-    paddingVertical: Spacing.three,
-    paddingHorizontal: Spacing.five,
-    borderTopWidth: StyleSheet.hairlineWidth,
-  },
-  first: { borderTopWidth: 0 },
-  rowText: { flex: 1, gap: Spacing.half },
-  rowLabel: { fontFamily: Fonts.bold, fontSize: 16, lineHeight: 22 },
   input: { borderWidth: Border.width, borderRadius: 3, paddingHorizontal: 12, minHeight: 44, fontSize: 15, fontFamily: Fonts.body },
 });

@@ -246,7 +246,7 @@ export function RunList({ runs, themes }: { runs: RunHistoryRun[]; themes: Accou
   );
 }
 
-function ChipGroup({ label, children }: { label: string; children: ReactNode }) {
+export function ChipGroup({ label, children }: { label: string; children: ReactNode }) {
   return (
     <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel={label}>
       <Text variant="mono" style={styles.chipLabel}>
@@ -257,7 +257,7 @@ function ChipGroup({ label, children }: { label: string; children: ReactNode }) 
   );
 }
 
-function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
+export function Chip({ label, active, onPress }: { label: string; active: boolean; onPress: () => void }) {
   const c = useTheme();
   return (
     <Pressable

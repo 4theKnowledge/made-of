@@ -14,8 +14,10 @@
  */
 
 import { Hono } from "hono";
-import { mount, type RouteTable } from "./mount";
+import { withAdminAudit } from "@/lib/admin-audit";
+import { mount, type RouteModule, type RouteTable } from "./mount";
 import * as adminAccountsAnonCleanup from "@/api/admin/accounts/anon-cleanup";
+import * as adminAudit from "@/api/admin/audit";
 import * as adminBanners from "@/api/admin/banners";
 import * as adminBannersById from "@/api/admin/banners/[id]";
 import * as adminBulkApply from "@/api/admin/bulk/apply";
@@ -65,9 +67,11 @@ import * as adminPictogramsMissing from "@/api/admin/pictograms/missing";
 import * as adminRecipes from "@/api/admin/recipes";
 import * as adminRecipesById from "@/api/admin/recipes/[id]";
 import * as adminSnapshotReload from "@/api/admin/snapshot/reload";
+import * as adminStepUp from "@/api/admin/step-up";
 
 export const ADMIN_ROUTES: RouteTable = [
   ["/api/admin/accounts/anon-cleanup", adminAccountsAnonCleanup], // POST
+  ["/api/admin/audit", adminAudit], // GET
   ["/api/admin/banners", adminBanners], // GET POST
   ["/api/admin/banners/:id", adminBannersById], // PATCH DELETE
   ["/api/admin/bulk/apply", adminBulkApply], // POST
@@ -117,6 +121,12 @@ export const ADMIN_ROUTES: RouteTable = [
   ["/api/admin/recipes", adminRecipes], // POST
   ["/api/admin/recipes/:id", adminRecipesById], // PATCH DELETE
   ["/api/admin/snapshot/reload", adminSnapshotReload], // POST
+  ["/api/admin/step-up", adminStepUp], // POST
 ];
 
-export const adminRoutes = mount(new Hono(), ADMIN_ROUTES);
+/** Each write fills in its outcome on the audit row the gate opened (T-0603,
+ *  src/lib/admin-audit.ts); the Next route files wrap the same way. */
+export const adminRoutes = mount(
+  new Hono(),
+  ADMIN_ROUTES.map(([path, mod]) => [path, withAdminAudit(mod as RouteModule)] as const),
+);

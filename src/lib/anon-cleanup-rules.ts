@@ -65,6 +65,7 @@ export const ACTIVITY_SOURCES: readonly ActivitySource[] = [
 export const NOT_ACTIVITY: Readonly<Record<string, string>> = {
   notification_sends: "Our emails to the player, not something they did.",
   subscriptions: "A purchase, which exempts the account outright.",
+  admin_audit: "Admin writes: only admin accounts have them, and those are never anonymous.",
 };
 
 /** The facts the rule needs about one account. */

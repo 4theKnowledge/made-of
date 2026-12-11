@@ -27,6 +27,9 @@ import { deviceStore } from '@/lib/device-store';
 
 const KEY = 'api.cookies.v1';
 
+/** The header that marks the app's requests (the server's APP_CLIENT_HEADER, src/lib/admin-guard.ts). */
+export const APP_CLIENT_HEADER = 'x-made-of-client';
+
 type Jar = Record<string, { value: string; expires?: number }>;
 
 const native = Platform.OS !== 'web';
@@ -200,6 +203,10 @@ export async function apiFetch(url: string, init: RequestInit = {}): Promise<Res
   if (beforePlay && PLAY.test(path)) await beforePlay(path);
   if (!native) return fetch(url, { ...init, credentials: 'include' });
   const headers = new Headers(init.headers);
+  // Marks the native app's requests: the server asks a fresh step-up (Face ID
+  // or passcode) before admin writes from the app, not from the website
+  // (T-0603). Native only: the web harness is a browser.
+  headers.set(APP_CLIENT_HEADER, 'app');
   // Better Auth checks the origin of cookie-carrying writes; native fetch
   // sends none. The server's expo plugin takes this instead (the dev proxy
   // also stands in for it).

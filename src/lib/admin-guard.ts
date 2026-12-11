@@ -8,6 +8,18 @@
  * Hard rule: entitlements are enforced on the server. Every /api/admin/*
  * handler starts with `requireAdminFor(req)`; apps/server's admin test
  * checks each route answers 401 signed out and 403 for a non-admin.
+ *
+ * Admin writes (T-0603, runbook Phase 4b steps 2 and 3):
+ * - Every write an admin makes is audit-logged here (./admin-audit), before
+ *   the handler runs; never the body.
+ * - A write from the native app (it sends `x-made-of-client: app`) also needs
+ *   a step-up recorded for this session within the last 5 minutes (POST
+ *   /api/admin/step-up, after the app's Face ID, fingerprint or passcode
+ *   check); otherwise 403 `step_up_required`. The server can't verify the
+ *   biometric check, only that the app asked for one: this guards against
+ *   an unlocked, unattended phone, not a hostile client (which could send
+ *   the step-up call itself, and could leave the header off). The web admin
+ *   sends no such header and works as before.
  */
 
 import {
@@ -17,24 +29,69 @@ import {
   isCleanAudit,
   type GraphAudit,
 } from "@/data/invariants";
+import { and, eq, gt } from "drizzle-orm";
+import { getDb, schema } from "@/db/client";
 import type { DbExecutor } from "@/graph/load";
+import { isAdminWrite, recordAdminWrite } from "./admin-audit";
 import { getSessionFor } from "./request-session";
+
+/** How long a step-up lasts on the server. The app re-asks a little sooner. */
+export const STEP_UP_WINDOW_MS = 5 * 60_000;
+/** The header the native app sends on every request (apps/app lib/cookies.ts). */
+export const APP_CLIENT_HEADER = "x-made-of-client";
+/** The one admin write that doesn't need a step-up: it records one. */
+export const STEP_UP_PATH = "/api/admin/step-up";
+
+/** What the gate reads off a request: headers, plus method and URL for writes. */
+export type AdminRequest = { headers: Headers; method?: string; url?: string };
 
 type Session = NonNullable<Awaited<ReturnType<typeof getSessionFor>>>;
 
 const roleOf = (session: Session | null) =>
   (session?.user as { role?: string } | undefined)?.role;
 
-/** The admin's session for a request, or the 401/403 to send instead. */
+/** True when the request comes from the native app. */
+export const fromApp = (headers: Headers) => headers.get(APP_CLIENT_HEADER) === "app";
+
+/** True when this session stepped up within STEP_UP_WINDOW_MS. */
+export async function hasFreshStepUp(sessionId: string | undefined): Promise<boolean> {
+  if (!sessionId) return false;
+  const since = new Date(Date.now() - STEP_UP_WINDOW_MS);
+  const rows = await getDb()
+    .select({ at: schema.adminStepUps.steppedUpAt })
+    .from(schema.adminStepUps)
+    .where(and(eq(schema.adminStepUps.sessionId, sessionId), gt(schema.adminStepUps.steppedUpAt, since)))
+    .limit(1);
+  return rows.length > 0;
+}
+
+/**
+ * The admin's session for a request, or the response to send instead: 401
+ * signed out, 403 `forbidden` without the admin role, 403
+ * `step_up_required` for an app write without a fresh step-up. Pass the
+ * request itself (not only its headers) so writes are logged and stepped up;
+ * bare headers are treated as a read.
+ */
 export async function adminSessionFor(
-  headers: Headers,
+  req: Headers | AdminRequest,
 ): Promise<{ session: Session; denied: null } | { session: null; denied: Response }> {
-  const session = await getSessionFor(headers);
+  const r: AdminRequest = req instanceof Headers ? { headers: req } : req;
+  const session = await getSessionFor(r.headers);
   if (!session) {
     return { session: null, denied: Response.json({ error: "unauthorized" }, { status: 401 }) };
   }
   if (roleOf(session) !== "admin") {
     return { session: null, denied: Response.json({ error: "forbidden" }, { status: 403 }) };
+  }
+  if (isAdminWrite(r.method) && r.url) {
+    const path = new URL(r.url, "http://local").pathname;
+    const entry = { userId: session.user.id, method: r.method!, path };
+    const sessionId = (session.session as { id?: string } | undefined)?.id;
+    if (path !== STEP_UP_PATH && fromApp(r.headers) && !(await hasFreshStepUp(sessionId))) {
+      await recordAdminWrite(req, { ...entry, status: 403 });
+      return { session: null, denied: Response.json({ error: "step_up_required" }, { status: 403 }) };
+    }
+    await recordAdminWrite(req, entry);
   }
   return { session, denied: null };
 }
@@ -45,8 +102,8 @@ export async function adminSessionFor(
  * `null` when the request is an admin's. Mirrors the UI gate in
  * /admin/layout.tsx.
  */
-export async function requireAdminFor(req: { headers: Headers }): Promise<Response | null> {
-  return (await adminSessionFor(req.headers)).denied;
+export async function requireAdminFor(req: AdminRequest): Promise<Response | null> {
+  return (await adminSessionFor(req)).denied;
 }
 
 /** True if the request's session belongs to an admin. */

@@ -46,7 +46,7 @@ const GROUPS: ToolGroup[] = [
   },
   {
     title: "Ops",
-    blurb: "Access, announcements, emails, share previews, feedback, and exports.",
+    blurb: "Access, announcements, emails, share previews, feedback, the audit log, and exports.",
     tools: [
       { href: "/admin/codes", label: "Invite codes" },
       { href: "/admin/banners", label: "Site banners" },
@@ -54,6 +54,7 @@ const GROUPS: ToolGroup[] = [
       { href: "/admin/share", label: "Share previews" },
       { href: "/admin/changelog", label: "Changelog" },
       { href: "/admin/feedback", label: "Feedback" },
+      { href: "/admin/audit", label: "Audit log" },
       { href: "/admin/debug", label: "Debug" },
       { href: "/api/admin/export", label: "Download export", download: true },
     ],

@@ -267,6 +267,13 @@
       "when": 1796939856747,
       "tag": "0037_anonymous_accounts",
       "breakpoints": true
+    },
+    {
+      "idx": 38,
+      "version": "7",
+      "when": 1796958471144,
+      "tag": "0038_admin_step_up_audit",
+      "breakpoints": true
     }
   ]
 }

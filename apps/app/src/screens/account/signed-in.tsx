@@ -42,7 +42,7 @@ export function SignedInAccount({
         </Detail>
         {user.role === 'admin' && (
           <Detail label="Role">
-            <Text>Admin · admin screens come to the app soon; use the website for now.</Text>
+            <Text>Admin</Text>
           </Detail>
         )}
         <Detail label="Member since">

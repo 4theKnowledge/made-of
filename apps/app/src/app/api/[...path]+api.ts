@@ -10,7 +10,8 @@ async function forward(req: Request): Promise<Response> {
   const src = new URL(req.url);
   const target = `${ORIGIN}${src.pathname}${src.search}`;
   const headers = new Headers();
-  for (const name of ['accept', 'content-type', 'cookie', 'authorization']) {
+  // x-made-of-client marks the app's requests (admin step-up, T-0603).
+  for (const name of ['accept', 'content-type', 'cookie', 'authorization', 'x-made-of-client']) {
     const v = req.headers.get(name);
     if (v) headers.set(name, v);
   }

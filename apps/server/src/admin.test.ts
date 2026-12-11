@@ -12,7 +12,7 @@
 
 import { readdirSync, readFileSync, statSync } from "node:fs";
 import { join, relative, sep } from "node:path";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { reloadSnapshot } from "@/graph/live";
 import { renderTestEmail, sendTestEmail } from "@/lib/email/test-emails";
 import { resetAllLimiters } from "@/api/rate-limit";
@@ -131,12 +131,32 @@ describe.each(cases)("%s %s", (method, pattern) => {
 
 describe("as an admin", () => {
   const admin = { user: "u-admin", role: "admin" };
+  // Admin writes try the audit insert first; on the throwing test database
+  // that's logged (src/lib/admin-audit.ts) and the write goes on.
+  let quiet: ReturnType<typeof vi.spyOn>;
+  beforeEach(() => {
+    quiet = vi.spyOn(console, "error").mockImplementation(() => {});
+  });
+  afterEach(() => quiet.mockRestore());
 
   it("snapshot reload rebuilds this process's snapshot (which announces it)", async () => {
     const res = await call("POST", "/api/admin/snapshot/reload", admin);
     expect(res.status).toBe(200);
     expect(await res.json()).toEqual({ snapshotVersion: 42 });
     expect(reloadSnapshot).toHaveBeenCalledWith();
+  });
+
+  it("an app write needs a fresh step-up; the web's doesn't (T-0603)", async () => {
+    const res = await app.request("/api/admin/snapshot/reload", {
+      method: "POST",
+      headers: { "cf-connecting-ip": "10.9.0.1", "x-test-user": "u-admin", "x-test-role": "admin", "x-made-of-client": "app" },
+    });
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "step_up_required" });
+    expect(reloadSnapshot).not.toHaveBeenCalled();
+    expect((await call("POST", "/api/admin/snapshot/reload", admin)).status).toBe(200);
+    // The audit insert hit the throwing test database: logged, not fatal.
+    expect(quiet).toHaveBeenCalled();
   });
 
   it("the bulk template downloads with the same headers", async () => {

@@ -1,4 +1,8 @@
-import * as handlers from "@/api/admin/email-test";
+import { withAdminAudit } from "@/lib/admin-audit";
+import * as routes from "@/api/admin/email-test";
+
+// Each write fills in its outcome on the audit row the gate opened (T-0603).
+const handlers = withAdminAudit(routes);
 
 export const dynamic = "force-dynamic";
 export const runtime = "nodejs";
