@@ -612,6 +612,11 @@ function NavRow({ label, meta, disabled, colors, onPress }: { label: string; met
   );
 }
 
+/** Manifest tiles in mission cards (T-0616): names inside, one row. */
+const MISSION_TILE_W = 72;
+const CARD_PAD_X = 10;
+const CARD_BORDER = 1.5;
+
 /** The web's ItemChip (.cbjchip): a 40pt tile with its name under it. */
 function ItemChip({ item, colors, onPress }: { item: CatalogItem; colors: Palette; onPress: () => void }) {
   return (
@@ -644,6 +649,7 @@ function MissionCard({
   colors: Palette;
   onItem: (id: string) => void;
 }) {
+  const [bodyW, setBodyW] = useState(0);
   const left = turnsLeft(m, view.moves);
   const urgent = left != null && left <= URGENT_TURNS;
   const pct = left != null && m.turns ? Math.max(0, Math.min(100, Math.round((100 * left) / m.turns))) : 0;
@@ -653,27 +659,23 @@ function MissionCard({
   const target = m.kind === 'make' && m.target ? items.get(m.target) : undefined;
   if (target && m.target) {
     const id = m.target;
+    // The tile carries the name; beside it, the kind and the fact. The
+    // fact's width is measured, not left to flex: on iOS the row's text
+    // column got no width and the fact ran off the card (T-0616).
     body = (
-      <Pressable
-        onPress={() => onItem(id)}
-        accessibilityRole="button"
-        accessibilityLabel={`${cap(target.name)}. More about it`}
-        style={({ pressed }) => [styles.jItem, { opacity: pressed ? 0.7 : 1 }]}>
-        <TileFace item={target} size={44} label={false} />
-        <View style={styles.jItemText}>
-          <Text style={[styles.jItemName, { color: colors.ink }]} numberOfLines={1}>
-            {cap(target.name)}
-          </Text>
+      <View style={styles.jItem}>
+        <ManifestTile item={target} width={MISSION_TILE_W} colors={colors} onPress={() => onItem(id)} label={`${cap(target.name)}. More about it`} />
+        <View style={[styles.jItemText, bodyW > 0 ? { width: bodyW - MISSION_TILE_W - 10 } : { flex: 1 }]}>
           <Text style={[styles.jMeta, muted]} numberOfLines={1}>
             {cap(target.kind)}
           </Text>
           {fact ? (
-            <Text style={[styles.jFact, muted]} numberOfLines={2}>
+            <Text style={[styles.jFact, muted]} numberOfLines={3}>
               {fact}
             </Text>
           ) : null}
         </View>
-      </Pressable>
+      </View>
     );
   } else if (m.kind === 'kind' || m.kind === 'ship' || m.kind === 'fresh') {
     const shown =
@@ -693,17 +695,26 @@ function MissionCard({
           </Text>
         ) : null}
         {shown.length > 0 ? (
-          <View style={styles.jChips} accessibilityRole="list" accessibilityLabel="Ones you know">
+          <ScrollView
+            horizontal
+            showsHorizontalScrollIndicator={false}
+            contentContainerStyle={styles.jRow}
+            accessibilityRole="list"
+            accessibilityLabel="Ones you know">
             {shown.map(({ id, it }) => (
-              <ItemChip key={id} item={it} colors={colors} onPress={() => onItem(id)} />
+              <ManifestTile key={id} item={it} width={MISSION_TILE_W} colors={colors} onPress={() => onItem(id)} label={`${cap(it.name)}. More about it`} />
             ))}
-          </View>
+          </ScrollView>
         ) : null}
       </>
     );
   }
   return (
-    <View style={[styles.jCard, { borderColor: urgent ? colors.bad : colors.ink, backgroundColor: colors.surface }]}>
+    <View
+      // The card's inner width, for the make mission's fact (T-0616): the
+      // card is the one box here whose width is always the sheet's.
+      onLayout={(e) => setBodyW(Math.floor(e.nativeEvent.layout.width - 2 * (CARD_PAD_X + CARD_BORDER)))}
+      style={[styles.jCard, { borderColor: urgent ? colors.bad : colors.ink, backgroundColor: colors.surface }]}>
       <View style={styles.jTop}>
         <Text style={[styles.jTitle, { color: colors.ink }]}>{cap(missionLabel(m, items))}</Text>
         <Text style={[styles.jMeta, muted]}>{missionReward(m)}</Text>
@@ -1195,7 +1206,7 @@ const styles = StyleSheet.create({
   jLives: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   jLivesText: { fontFamily: Fonts.mono, fontSize: 11, lineHeight: 16.5, letterSpacing: 0.44, textTransform: 'uppercase' },
   jList: { gap: 6 },
-  jCard: { borderWidth: 1.5, borderRadius: 4, paddingVertical: 8, paddingHorizontal: 10, gap: 6 },
+  jCard: { borderWidth: CARD_BORDER, borderRadius: 4, paddingVertical: 8, paddingHorizontal: CARD_PAD_X, gap: 6 },
   jTop: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 10 },
   jTitle: { flex: 1, fontFamily: Fonts.bold, fontSize: 14, lineHeight: 21 },
   jMeta: { fontFamily: Fonts.mono, fontSize: 10.5, lineHeight: 15.75, letterSpacing: 0.42, textTransform: 'uppercase' },
@@ -1203,10 +1214,11 @@ const styles = StyleSheet.create({
   jTime: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   jBar: { flex: 1, height: 8, borderWidth: 1, borderRadius: 3, overflow: 'hidden' },
   jItem: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', gap: 10 },
-  jItemText: { flex: 1, minWidth: 0, gap: 2 },
+  jItemText: { minWidth: 0, gap: 2 },
   jItemName: { fontFamily: Fonts.bold, fontSize: 13, lineHeight: 19.5 },
   jFact: { fontFamily: Fonts.body, fontSize: 12, lineHeight: 16.2, flexShrink: 1 },
   jChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  jRow: { flexDirection: 'row', gap: 6, paddingRight: 2 },
   jChip: { width: 58, alignItems: 'center', gap: 3 },
   jChipName: { fontFamily: Fonts.body, fontSize: 10.5, lineHeight: 12, textAlign: 'center' },
   jNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: 10, borderWidth: 1.5, borderRadius: 4 },
