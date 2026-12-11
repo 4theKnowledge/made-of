@@ -519,6 +519,7 @@ const Cell = memo(function Cell({
             <TileFace
               item={item}
               size={size}
+              crumbling={crumbleLeft > 0 && !shored && !cellFx}
               style={[
                 (canDrop || hinted || targetable) && !moving && { boxShadow: `0 0 0 2.5px ${accent}, 2px 2px 0 ${TileInk}` },
                 moving && { boxShadow: `3px 5px 0 ${TileInk}`, transform: [{ translateY: -3 }] },

@@ -20,6 +20,7 @@ export const TileFace = memo(function TileFace({
   size,
   label = true,
   faded = false,
+  crumbling = false,
   ink,
   style,
   children,
@@ -31,6 +32,8 @@ export const TileFace = memo(function TileFace({
   label?: boolean;
   /** The drop-preview ghost on an empty cell. */
   faded?: boolean;
+  /** Crumbling on the board: grey, faded and hatched, as the web's `.cbc.crumbling`. */
+  crumbling?: boolean;
   style?: StyleProp<ViewStyle>;
   children?: ReactNode;
 }) {
@@ -58,10 +61,12 @@ export const TileFace = memo(function TileFace({
     <View
       style={[
         styles.tile,
-        { width: size, height: size, backgroundColor: TierFill[item.tier] },
+        { width: size, height: size, backgroundColor: crumbling ? greyed(TierFill[item.tier]) : TierFill[item.tier] },
         faded && styles.faded,
+        crumbling && styles.crumbling,
         style,
       ]}>
+      {crumbling ? <Hatch size={size} /> : null}
       {face}
       {label && (
         <Text numberOfLines={2} style={[styles.name, { fontSize: font, lineHeight: font * 1.08 }]}>
@@ -118,5 +123,28 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
   },
   faded: { opacity: 0.4, boxShadow: 'none', borderStyle: 'dashed' },
+  crumbling: { opacity: 0.6 },
   name: { fontFamily: Fonts.bold, color: TileInk, textAlign: 'center', maxWidth: '96%' },
 });
+
+/** The web's `grayscale(.85)` on a flat fill: 85% of the way to the colour's own grey. */
+function greyed(hex: string): string {
+  const n = parseInt(hex.slice(1), 16);
+  const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];
+  const y = 0.2126 * r + 0.7152 * g + 0.0722 * b;
+  const mix = (c: number) => Math.round(c + (y - c) * 0.85);
+  return `rgb(${mix(r)}, ${mix(g)}, ${mix(b)})`;
+}
+
+/** The web's crumbling hatch: 1px ink lines every 7px at 135°, 8% ink. */
+function Hatch({ size }: { size: number }) {
+  const lines: ReactNode[] = [];
+  for (let x = -size; x < size; x += 7) {
+    lines.push(<Line key={x} x1={x} y1={0} x2={x + size} y2={size} stroke="rgba(17,20,23,0.08)" strokeWidth={1} />);
+  }
+  return (
+    <Svg pointerEvents="none" width={size} height={size} style={StyleSheet.absoluteFill} aria-hidden>
+      {lines}
+    </Svg>
+  );
+}

@@ -103,6 +103,7 @@ How this relates to other docs:
 - **Unknown things show only "?"** (no "Something new" caption, no name); VoiceOver reads "Unknown item". Never send or show the name of something undiscovered.
 - **Selected or picked-up tile:** a calm pulsing accent ring (opacity 0.4↔1, about 900 ms) and a slight lift; Reduce Motion gets a static thick ring. Stops the moment the tile is placed or released.
 - Adornments (discovery, mastery, first-find) follow the web's.
+- **Crumbling tiles look it** (T-0614), as the web's `.cbc.crumbling`: the tier fill 85% of the way to grey, the whole tile at 0.6 opacity, and faint diagonal ink hatching (8% ink, every 7pt), with the red countdown badge. A shored tile, or one already crumbling away, drops the look.
 - Not-found pictograms draw as ink outlines so they read in dark mode (C28).
 - Minimum touch target 44pt; chips in Combine are 36pt where the web's are 30px (C27).
 
