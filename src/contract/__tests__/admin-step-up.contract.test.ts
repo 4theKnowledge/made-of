@@ -35,7 +35,11 @@ describe("admin step-up and audit", () => {
     expect(refused.status).toBe(403);
     expect(refused.json).toEqual({ error: "step_up_required" });
 
-    expect((await admin.get("/api/admin/banners", undefined, APP)).status).toBe(200);
+    // The short admin session (T-0607): app reads need a step-up too; the web's don't.
+    const readRefused = await admin.get("/api/admin/banners", undefined, APP);
+    expect(readRefused.status).toBe(403);
+    expect(readRefused.json).toEqual({ error: "step_up_required" });
+    expect((await admin.get("/api/admin/banners")).status).toBe(200);
     expect((await admin.post("/api/admin/banners", {})).status).toBe(400);
 
     const up = await admin.post("/api/admin/step-up", {}, APP);
@@ -44,6 +48,7 @@ describe("admin step-up and audit", () => {
     expect(Date.parse(expiresAt) - Date.now()).toBeGreaterThan(4 * 60_000);
 
     expect((await admin.post("/api/admin/banners", {}, APP)).status).toBe(400);
+    expect((await admin.get("/api/admin/banners", undefined, APP)).status).toBe(200);
 
     const res = await admin.get("/api/admin/audit", { limit: "200" });
     expect(res.status).toBe(200);

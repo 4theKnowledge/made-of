@@ -48,6 +48,20 @@ export function isCleanAudit(audit: GraphAudit): boolean {
 }
 
 /**
+ * The problems in `after` that weren't in `before` (T-0606): what a write
+ * introduced. Problems already in the graph (a draft not linked in yet) don't
+ * block an unrelated write.
+ */
+export function newProblems(before: GraphAudit, after: GraphAudit): GraphAudit {
+  const orphanIds = new Set(before.orphans.map((o) => o.id));
+  const deadEnds = new Set(before.deadEndRaws.map((d) => `${d.theme}:${d.id}`));
+  return {
+    orphans: after.orphans.filter((o) => !orphanIds.has(o.id)),
+    deadEndRaws: after.deadEndRaws.filter((d) => !deadEnds.has(`${d.theme}:${d.id}`)),
+  };
+}
+
+/**
  * Run both invariant checks against `snapshot`. `themes` defaults to
  * `["everything"]` — expand once more themes exist.
  *

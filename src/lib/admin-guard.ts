@@ -28,6 +28,7 @@ import {
   formatAudit,
   isCleanAudit,
   type GraphAudit,
+  newProblems,
 } from "@/data/invariants";
 import { and, eq, gt } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
@@ -35,8 +36,14 @@ import type { DbExecutor } from "@/graph/load";
 import { isAdminWrite, recordAdminWrite } from "./admin-audit";
 import { getSessionFor } from "./request-session";
 
-/** How long a step-up lasts on the server. The app re-asks a little sooner. */
+/** How long a step-up covers app admin writes. The app re-asks a little sooner. */
 export const STEP_UP_WINDOW_MS = 5 * 60_000;
+/**
+ * How long a step-up covers app admin reads: the short admin session
+ * (T-0607, D16). The account's sign-in lasts as usual; admin access from
+ * the app lapses 15 minutes after the last Face ID check.
+ */
+export const ADMIN_SESSION_WINDOW_MS = 15 * 60_000;
 /** The header the native app sends on every request (apps/app lib/cookies.ts). */
 export const APP_CLIENT_HEADER = "x-made-of-client";
 /** The one admin write that doesn't need a step-up: it records one. */
@@ -53,10 +60,10 @@ const roleOf = (session: Session | null) =>
 /** True when the request comes from the native app. */
 export const fromApp = (headers: Headers) => headers.get(APP_CLIENT_HEADER) === "app";
 
-/** True when this session stepped up within STEP_UP_WINDOW_MS. */
-export async function hasFreshStepUp(sessionId: string | undefined): Promise<boolean> {
+/** True when this session stepped up within `windowMs` (default: the write window). */
+export async function hasFreshStepUp(sessionId: string | undefined, windowMs = STEP_UP_WINDOW_MS): Promise<boolean> {
   if (!sessionId) return false;
-  const since = new Date(Date.now() - STEP_UP_WINDOW_MS);
+  const since = new Date(Date.now() - windowMs);
   const rows = await getDb()
     .select({ at: schema.adminStepUps.steppedUpAt })
     .from(schema.adminStepUps)
@@ -68,7 +75,8 @@ export async function hasFreshStepUp(sessionId: string | undefined): Promise<boo
 /**
  * The admin's session for a request, or the response to send instead: 401
  * signed out, 403 `forbidden` without the admin role, 403
- * `step_up_required` for an app write without a fresh step-up. Pass the
+ * `step_up_required` for an app request without a fresh step-up (5 minutes
+ * for writes, 15 for reads: the short admin session). Pass the
  * request itself (not only its headers) so writes are logged and stepped up;
  * bare headers are treated as a read.
  */
@@ -83,10 +91,14 @@ export async function adminSessionFor(
   if (roleOf(session) !== "admin") {
     return { session: null, denied: Response.json({ error: "forbidden" }, { status: 403 }) };
   }
-  if (isAdminWrite(r.method) && r.url) {
+  const sessionId = (session.session as { id?: string } | undefined)?.id;
+  const write = isAdminWrite(r.method);
+  if (!write && fromApp(r.headers) && !(await hasFreshStepUp(sessionId, ADMIN_SESSION_WINDOW_MS))) {
+    return { session: null, denied: Response.json({ error: "step_up_required" }, { status: 403 }) };
+  }
+  if (write && r.url) {
     const path = new URL(r.url, "http://local").pathname;
     const entry = { userId: session.user.id, method: r.method!, path };
-    const sessionId = (session.session as { id?: string } | undefined)?.id;
     if (path !== STEP_UP_PATH && fromApp(r.headers) && !(await hasFreshStepUp(sessionId))) {
       await recordAdminWrite(req, { ...entry, status: 403 });
       return { session: null, denied: Response.json({ error: "step_up_required" }, { status: 403 }) };
@@ -114,14 +126,22 @@ export async function isAdminFor(headers: Headers): Promise<boolean> {
 /**
  * Run the graph-shape audit against the current DB state through the
  * given executor (pass `tx` from inside a transaction so uncommitted
- * writes are visible). If the audit fails, throws `InvariantViolation`
- * so the surrounding transaction rolls back — catch at the route
- * boundary with `isInvariantViolation` and return `invariantResponse`.
+ * writes are visible). If the write introduced a problem, throws
+ * `InvariantViolation` so the surrounding transaction rolls back — catch at
+ * the route boundary with `isInvariantViolation` and return
+ * `invariantResponse`.
+ *
+ * Only new problems count (T-0606): when the audit isn't clean, it's
+ * compared with the committed graph, read outside the transaction, and
+ * problems already there (a draft not linked in yet) are let through. The
+ * second audit runs only on a dirty graph.
  */
 export async function assertInvariants(executor: DbExecutor): Promise<void> {
-  const audit = await auditDb(executor);
-  if (!isCleanAudit(audit)) {
-    throw new InvariantViolation(audit);
+  const after = await auditDb(executor);
+  if (isCleanAudit(after)) return;
+  const introduced = newProblems(await auditDb(getDb()), after);
+  if (!isCleanAudit(introduced)) {
+    throw new InvariantViolation(introduced);
   }
 }
 

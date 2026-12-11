@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { auditDb, InvariantViolation, type GraphAudit } from "@/data/invariants";
 import { getSessionFor } from "./request-session";
 import { recordAdminWrite } from "./admin-audit";
@@ -10,6 +10,7 @@ import {
   isInvariantViolation,
   requireAdminFor,
   STEP_UP_WINDOW_MS,
+  ADMIN_SESSION_WINDOW_MS,
 } from "./admin-guard";
 
 vi.mock("./request-session", () => ({ getSessionFor: vi.fn() }));
@@ -96,11 +97,23 @@ describe("admin writes: audit and step-up (T-0603)", () => {
     expect(recordAdminWrite).toHaveBeenCalledWith(req, { userId: "u1", method: "POST", path: "/api/admin/banners" });
   });
 
-  it("reads are neither logged nor stepped up, from the app too", async () => {
+  it("web reads are neither logged nor stepped up", async () => {
     vi.mocked(getSessionFor).mockResolvedValue(admin);
+    for (const method of ["GET", "HEAD"]) expect(await requireAdminFor(write("/api/admin/banners", {}, method))).toBeNull();
+    expect(await adminSessionFor(new Headers())).toMatchObject({ denied: null });
+    expect(recordAdminWrite).not.toHaveBeenCalled();
+  });
+
+  it("app reads need a step-up in the last 15 minutes, the short admin session (T-0607); never logged", async () => {
+    expect(ADMIN_SESSION_WINDOW_MS).toBe(900_000);
+    vi.mocked(getSessionFor).mockResolvedValue(admin);
+    stepUps.rows = [];
+    const res = (await requireAdminFor(write("/api/admin/banners", app, "GET")))!;
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "step_up_required" });
+    expect((await adminSessionFor(new Headers(app))).denied?.status).toBe(403);
+    stepUps.rows = [{ at: new Date() }];
     for (const method of ["GET", "HEAD"]) expect(await requireAdminFor(write("/api/admin/banners", app, method))).toBeNull();
-    expect(await requireAdminFor({ headers: new Headers(app) })).toBeNull();
-    expect(await adminSessionFor(new Headers(app))).toMatchObject({ denied: null });
     expect(recordAdminWrite).not.toHaveBeenCalled();
   });
 
@@ -145,15 +158,33 @@ describe("admin writes: audit and step-up (T-0603)", () => {
 });
 
 describe("graph invariants", () => {
+  // auditDb is mocked; the committed-graph read only needs a handle.
+  beforeEach(() => {
+    stepUps.rows = [];
+  });
   const dirty: GraphAudit = { orphans: [{ id: "i1", name: "Thing", tier: "M", kind: "material" }], deadEndRaws: [] };
 
   it("a clean audit passes; a dirty one throws InvariantViolation", async () => {
     vi.mocked(auditDb).mockResolvedValueOnce({ orphans: [], deadEndRaws: [] });
     await expect(assertInvariants({} as never)).resolves.toBeUndefined();
-    vi.mocked(auditDb).mockResolvedValueOnce(dirty);
+    vi.mocked(auditDb).mockResolvedValueOnce(dirty).mockResolvedValueOnce({ orphans: [], deadEndRaws: [] });
     const err = await assertInvariants({} as never).catch((e: unknown) => e);
     expect(isInvariantViolation(err)).toBe(true);
     expect(isInvariantViolation(new Error("x"))).toBe(false);
+  });
+
+  it("only problems the write introduced count (T-0606)", async () => {
+    const other = { id: "i2", name: "Other", tier: "M", kind: "material" };
+    // Already orphaned before the write: let through.
+    vi.mocked(auditDb).mockResolvedValueOnce(dirty).mockResolvedValueOnce(dirty);
+    await expect(assertInvariants({} as never)).resolves.toBeUndefined();
+    // A new orphan next to the old one: refused, naming only the new one.
+    vi.mocked(auditDb)
+      .mockResolvedValueOnce({ orphans: [...dirty.orphans, other], deadEndRaws: [] })
+      .mockResolvedValueOnce(dirty);
+    const err = await assertInvariants({} as never).catch((e: unknown) => e);
+    expect(isInvariantViolation(err)).toBe(true);
+    expect((err as InvariantViolation).audit).toEqual({ orphans: [other], deadEndRaws: [] });
   });
 
   it("422 with the offender list", async () => {

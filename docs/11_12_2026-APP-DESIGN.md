@@ -120,7 +120,7 @@ How this relates to other docs:
 
 - **Entry:** an "Admin" row on Account, in its own group, shown only to admin accounts. It opens a hub list: Review queue, Feedback, Banners, Combine daily, Items, Share and email previews, Audit log. Admin pages sit in the Account stack (no nested stack, so one header) with a blank title, like run history.
 - **Calls:** every admin request goes through `apps/app/src/lib/admin.ts` (`adminGet`, `adminWrite`). Nothing admin is cached on the device.
-- **Writes ask for Face ID first** (passcode fallback), once per 4.5 minutes. A build without the module refuses writes with "Admin changes need the latest app build."; reads still work.
+- **Admin asks for Face ID** (passcode fallback): before a write, once per 4.5 minutes, and before any admin screen loads once 15 minutes have passed since the last check (the short admin session). A build without the module refuses writes with "Admin changes need the latest app build."; reads still work.
 - **Forms with text fields open in a page sheet** (grabber, no Close button, its own toast host) so the keyboard behaves; detail views without fields use the bottom sheet.
 - **Dates are typed** as `YYYY-MM-DD HH:MM` in the phone's time zone (no date-picker dependency); a bad date shows an error by the field.
 - **Errors are toasts** in the web admin's words ("Update failed: <code>"); local failures (Face ID cancelled, old build) show their plain message.

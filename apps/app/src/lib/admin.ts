@@ -5,6 +5,8 @@
  *   the gate (every /api/admin/* route checks the role, T-0583); this only
  *   hides what the server already blocks.
  * - `adminGet(path)`: a read. Never cached on the device (no MMKV, no disk).
+ *   Reads need a step-up too, within 15 minutes: the short admin session
+ *   (T-0607). Opening Admin after a quarter of an hour asks for Face ID.
  * - `adminWrite(method, path, body)`: a write. Runs the step-up first (a
  *   fresh Face ID / passcode check, Phase 4b step 2), then sends.
  * - `stepUp()`: the local check, then POST /api/admin/step-up (T-0603). The
@@ -56,8 +58,17 @@ async function call<T>(method: string, path: string, body?: unknown): Promise<T>
   return data as T;
 }
 
-export function adminGet<T>(path: string): Promise<T> {
-  return call<T>('GET', path);
+/** A read: inside the short admin session, else step up first; retried once if the server says it lapsed. */
+export async function adminGet<T>(path: string): Promise<T> {
+  await stepUp(SESSION_CACHE_MS);
+  try {
+    return await call<T>('GET', path);
+  } catch (e) {
+    if (!(e instanceof AdminError && e.status === 403 && e.code === 'step_up_required')) throw e;
+    steppedUpAt = 0;
+    await stepUp(SESSION_CACHE_MS);
+    return call<T>('GET', path);
+  }
 }
 
 type LocalAuth = typeof import('expo-local-authentication');
@@ -83,27 +94,28 @@ function loadLocalAuth(): LocalAuth | null {
   return localAuth;
 }
 
-/** Re-ask a little before the server's 5-minute window closes. */
+/** Re-ask a little before the server's windows close: 5 minutes for writes, 15 for reads. */
 const STEP_UP_CACHE_MS = 4.5 * 60_000;
+const SESSION_CACHE_MS = 14.5 * 60_000;
 let steppedUpAt = 0;
 let inFlight: Promise<void> | null = null;
 
 /** Why a local check failed, in words for the toast. */
 function checkFailed(error: string | undefined): AdminError {
   if (error === 'user_cancel' || error === 'system_cancel' || error === 'app_cancel') {
-    return new AdminError(0, 'step_up_cancelled', 'Admin change cancelled.');
+    return new AdminError(0, 'step_up_cancelled', 'Cancelled.');
   }
   if (error === 'not_enrolled' || error === 'passcode_not_set' || error === 'not_available') {
-    return new AdminError(0, 'step_up_unavailable', 'Set a passcode on this phone to make admin changes.');
+    return new AdminError(0, 'step_up_unavailable', 'Set a passcode on this phone to use admin.');
   }
   return new AdminError(0, 'step_up_failed', 'Couldn’t confirm it’s you. Try again.');
 }
 
 async function runStepUp(): Promise<void> {
   const auth = loadLocalAuth();
-  if (!auth) throw new AdminError(0, 'step_up_unavailable', 'Admin changes need the latest app build.');
+  if (!auth) throw new AdminError(0, 'step_up_unavailable', 'Admin needs the latest app build.');
   const result = await auth.authenticateAsync({
-    promptMessage: 'Confirm admin change',
+    promptMessage: 'Confirm it’s you to use admin',
     cancelLabel: 'Cancel',
     // Biometrics, with the phone's passcode as the fallback.
     disableDeviceFallback: false,
@@ -119,9 +131,9 @@ async function runStepUp(): Promise<void> {
  * minutes, and once for writes that arrive together. The web harness skips
  * it (the server only asks the app, which marks its requests).
  */
-export async function stepUp(): Promise<void> {
+export async function stepUp(maxAgeMs = STEP_UP_CACHE_MS): Promise<void> {
   if (Platform.OS === 'web') return;
-  if (Date.now() - steppedUpAt < STEP_UP_CACHE_MS) return;
+  if (Date.now() - steppedUpAt < maxAgeMs) return;
   inFlight ??= runStepUp().finally(() => {
     inFlight = null;
   });
