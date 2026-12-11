@@ -5,7 +5,7 @@ import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 import { ItemTile } from '@/components/item-tile';
 import { Screen } from '@/components/screen';
-import { refreshBanner, SiteBanner } from '@/components/site-banner';
+import { refreshBanner } from '@/components/site-banner';
 import { SearchField } from '@/components/search-field';
 import { Text } from '@/components/text';
 import { Border, Fonts, Spacing, TierFill, TileInk } from '@/constants/theme';
@@ -68,7 +68,6 @@ export default function PlayScreen() {
 
   return (
     <Screen onRefresh={refresh} refreshing={home.refreshing}>
-      <SiteBanner />
       <View style={styles.header}>
         <Text variant="mono">{longDate(new Date())}</Text>
         <Text variant="title">Made Of</Text>

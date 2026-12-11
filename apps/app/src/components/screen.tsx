@@ -3,6 +3,7 @@ import { RefreshControl, ScrollView, StyleSheet, View } from 'react-native';
 
 import { SafeArea } from '@/components/safe-area';
 import { SCROLL_UNDER_TAB_BAR, TabBarProbe, useNowPlayingInset, useUnderTabBarInset } from '@/components/now-playing-bar';
+import { ToastAnchor } from '@/components/toast';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
@@ -58,6 +59,7 @@ export function Screen({
         )}
       </SafeArea>
       <TabBarProbe />
+      <ToastAnchor />
     </View>
   );
 }

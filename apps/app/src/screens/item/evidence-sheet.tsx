@@ -1,11 +1,14 @@
 import { BottomSheet, RNHostView } from '@expo/ui';
+import { useEffect } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/text';
+import { ToastHost } from '@/components/toast';
 import { Border, Fonts, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, type LinkEvidence, type LinkType } from '@/lib/api';
 import { openWeb } from '@/lib/site';
+import { toast } from '@/lib/toast';
 import { CONFIDENCE, REL, type Confidence } from '@/lib/taxonomy';
 import { useFetch } from '@/lib/use-fetch';
 
@@ -39,7 +42,15 @@ export function EvidenceSheet({ target, onClose }: { target: EvidenceTarget | nu
   return (
     <BottomSheet isPresented={target !== null} onDismiss={onClose} containerColor={c.surface} snapPoints={['half', 'full']}>
       <RNHostView matchContents={{ vertical: false }}>
-        {target ? <Body target={target} onClose={onClose} /> : <View />}
+        {target ? (
+          <View style={{ flex: 1 }}>
+            <Body target={target} onClose={onClose} />
+            {/* The sheet covers the app's toast host, so it has its own (C70). */}
+            <ToastHost inSheet />
+          </View>
+        ) : (
+          <View />
+        )}
       </RNHostView>
     </BottomSheet>
   );
@@ -49,6 +60,16 @@ function Body({ target, onClose }: { target: EvidenceTarget; onClose: () => void
   const c = useTheme();
   const colour = useConfidenceColour();
   const ev = useFetch(() => api.evidence(target.linkCode), [target.linkCode]);
+  // A load error is an alert toast with Try again (C70); the pair, the
+  // confidence and the note stay in the sheet. Closing the sheet takes the
+  // toast with it.
+  const failed = ev.refreshing ? null : ev.error;
+  const retry = ev.retry;
+  useEffect(() => {
+    if (!failed) return;
+    const id = toast.error('Couldn’t load the evidence.', { action: { label: 'Try again', onPress: retry } });
+    return () => toast.dismiss(id);
+  }, [failed, retry]);
   const cf = CONFIDENCE[target.confidence];
   const rel = REL[target.type][target.direction].toLowerCase();
 
@@ -82,15 +103,9 @@ function Body({ target, onClose }: { target: EvidenceTarget; onClose: () => void
         </View>
       </View>
 
-      {ev.loading ? (
+      {ev.loading || (ev.error && ev.refreshing) ? (
         <ActivityIndicator color={c.ink} style={{ padding: 16 }} />
-      ) : ev.error ? (
-        <Pressable onPress={ev.retry} accessibilityRole="button">
-          <Text variant="muted">
-            Couldn’t load the evidence. <Text variant="link">Try again</Text>
-          </Text>
-        </Pressable>
-      ) : ev.data && ev.data.evidence.length > 0 ? (
+      ) : ev.error ? null : ev.data && ev.data.evidence.length > 0 ? (
         <>
           <Text variant="kicker" accessibilityRole="header" style={{ color: c.muted }}>
             Evidence

@@ -9,6 +9,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError, type AccountStats, type NotificationPref, type SessionUser } from '@/lib/api';
 import { forgetSession, refreshSession, signOut } from '@/lib/session';
 import { openSignIn } from '@/lib/sign-in';
+import { toast } from '@/lib/toast';
 import { StatsPanel } from '@/screens/account/stats-panel';
 
 /**
@@ -137,15 +138,12 @@ function Badge({ tone, label }: { tone: 'good' | 'warn'; label: string }) {
 
 /** The web's HandlePicker: reroll until you like it, then keep it for good. */
 function HandlePicker({ initial, locked: initialLocked }: { initial: string | null; locked: boolean }) {
-  const c = useTheme();
   const [handle, setHandle] = useState(initial);
   const [locked, setLocked] = useState(initialLocked);
   const [busy, setBusy] = useState<'reroll' | 'keep' | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   async function run(kind: 'reroll' | 'keep') {
     setBusy(kind);
-    setError(null);
     try {
       if (kind === 'reroll') setHandle(await api.rerollHandle());
       else if (handle) {
@@ -154,7 +152,7 @@ function HandlePicker({ initial, locked: initialLocked }: { initial: string | nu
         void refreshSession();
       }
     } catch (e) {
-      setError((e instanceof ApiError && e.serverMessage) || (kind === 'reroll' ? 'Could not reroll' : 'Could not save'));
+      toast.error((e instanceof ApiError && e.serverMessage) || (kind === 'reroll' ? 'Could not reroll' : 'Could not save'));
     } finally {
       setBusy(null);
     }
@@ -180,7 +178,6 @@ function HandlePicker({ initial, locked: initialLocked }: { initial: string | nu
       <Text variant="muted" style={{ fontSize: 12 }}>
         Pick carefully — names can’t be changed once saved.
       </Text>
-      {error && <Text style={{ color: c.bad, fontSize: 13 }}>{error}</Text>}
     </View>
   );
 }
@@ -197,7 +194,6 @@ function Notifications({
 }) {
   const c = useTheme();
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState<string | null>(null);
   const daily = prefs.find((p) => p.kind === 'daily_reminder' && p.channel === 'email');
   if (!daily) return null;
   let tz: string | null = null;
@@ -210,11 +206,10 @@ function Notifications({
   async function toggle() {
     if (!daily) return;
     setBusy(true);
-    setError(null);
     try {
       onPrefs(await api.setNotification(daily, !daily.enabled));
     } catch {
-      setError('Couldn’t save that. Try again.');
+      toast.error('Couldn’t save that. Try again.');
     } finally {
       setBusy(false);
     }
@@ -246,7 +241,6 @@ function Notifications({
       <Text variant="muted" style={{ fontSize: 12 }}>
         Times use {tz ? <Text variant="mono" style={{ fontSize: 12 }}>{tz}</Text> : 'your device’s timezone'}.
       </Text>
-      {error && <Text style={{ color: c.bad, fontSize: 13 }}>{error}</Text>}
     </View>
   );
 }
@@ -267,9 +261,7 @@ function confirmDelete(): Promise<boolean> {
 
 /** The web's AccountActions: sign out, and delete the account (Apple requires it in the app). */
 function Manage() {
-  const c = useTheme();
   const [busy, setBusy] = useState<'out' | 'del' | null>(null);
-  const [error, setError] = useState<string | null>(null);
 
   async function doSignOut() {
     setBusy('out');
@@ -280,12 +272,11 @@ function Manage() {
   async function doDelete() {
     if (!(await confirmDelete())) return;
     setBusy('del');
-    setError(null);
     try {
       await api.deleteAccount();
       forgetSession();
     } catch {
-      setError('Could not delete account. Try again later.');
+      toast.error('Could not delete account. Try again later.');
     } finally {
       setBusy(null);
     }
@@ -295,7 +286,6 @@ function Manage() {
     <View style={{ gap: 12, alignItems: 'flex-start' }}>
       <Btn label={busy === 'out' ? 'Signing out…' : 'Sign out'} onPress={doSignOut} disabled={busy !== null} />
       <Btn label={busy === 'del' ? 'Deleting…' : 'Delete account'} onPress={doDelete} disabled={busy !== null} tone="bad" />
-      {error && <Text style={{ color: c.bad, fontSize: 13 }}>{error}</Text>}
     </View>
   );
 }

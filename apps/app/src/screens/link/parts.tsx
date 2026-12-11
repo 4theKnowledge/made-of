@@ -224,10 +224,8 @@ export function StatusLine({ g, puzzle }: BoardProps) {
   let text: string;
   let color = c.ink;
   let tip = false;
-  if (g.errMsg) {
-    text = g.errMsg;
-    color = c.bad;
-  } else if (g.hintMsg) {
+  // A failed request is an alert toast (C70), not this line.
+  if (g.hintMsg) {
     text = g.hintMsg;
     if (game.lastHintCode) {
       color = c.accent;
@@ -255,11 +253,6 @@ export function StatusLine({ g, puzzle }: BoardProps) {
         selectable>
         {text}
       </Text>
-      {g.errMsg ? (
-        <Pressable onPress={g.dismissErr} accessibilityRole="button" hitSlop={10}>
-          <Text style={{ fontFamily: Fonts.medium, fontSize: 14, color: c.bad, textDecorationLine: 'underline' }}>Dismiss</Text>
-        </Pressable>
-      ) : null}
     </View>
   );
 }

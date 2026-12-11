@@ -30,6 +30,7 @@ import {
 import { cap, failMsg, freeGameKey, gameKey, newGame, NO_HINT, plural, type GameState, type ShareCard, shareText, shareTitle, shareUrl } from './game';
 import { deviceStore } from '@/lib/device-store';
 import { haptic } from '@/lib/haptics';
+import { toast } from '@/lib/toast';
 import { clearNowPlaying, setNowPlaying } from '@/lib/now-playing';
 
 export interface Board {
@@ -78,12 +79,17 @@ export function useLinkGame(puzzle: BoardPuzzle) {
   const [boardError, setBoardError] = useState<string>('');
   const [busy, setBusy] = useState(false);
   const [hintMsg, setHintMsg] = useState('');
-  const [errMsg, setErrMsg] = useState('');
+  /** A failed move, undo, hint or give-up is an alert toast (C70), not a
+   *  status line: the next action clears it. */
+  const errToast = useRef<number | null>(null);
+  const fail = useCallback((e: unknown) => {
+    errToast.current = toast.error(failMsg(errStatus(e)));
+  }, []);
+  const clearErr = useCallback(() => toast.dismiss(errToast.current), []);
   const [way, setWay] = useState<WayStep[] | null>(null);
   const [serverResult, setServerResult] = useState<LinkResult | null>(null);
   const [finish, setFinish] = useState<FinishState>('idle');
   const [resultOpen, setResultOpen] = useState(false);
-  const [shareStatus, setShareStatus] = useState('');
 
   const here = game.path[game.path.length - 1];
 
@@ -205,7 +211,7 @@ export function useLinkGame(puzzle: BoardPuzzle) {
       if (busy || game.done || !board) return;
       setBusy(true);
       setHintMsg('');
-      setErrMsg('');
+      clearErr();
       try {
         const res = await linkApi.move(ref, board.view.item.code, to);
         if (!res.ok) {
@@ -240,12 +246,12 @@ export function useLinkGame(puzzle: BoardPuzzle) {
           haptic('move');
         }
       } catch (e) {
-        setErrMsg(failMsg(errStatus(e)));
+        fail(e);
       } finally {
         setBusy(false);
       }
     },
-    [board, busy, ref, game, sendFinish],
+    [board, busy, ref, game, sendFinish, fail, clearErr],
   );
 
   const undo = useCallback(async () => {
@@ -254,7 +260,7 @@ export function useLinkGame(puzzle: BoardPuzzle) {
     const path = game.path.slice(0, -1);
     setBusy(true);
     setHintMsg('');
-    setErrMsg('');
+    clearErr();
     try {
       const b = await loadBoard(path[path.length - 1].code);
       setBoard(b);
@@ -262,15 +268,15 @@ export function useLinkGame(puzzle: BoardPuzzle) {
       // A step along the board, backwards.
       haptic('move');
     } catch (e) {
-      setErrMsg(failMsg(errStatus(e)));
+      fail(e);
     } finally {
       setBusy(false);
     }
-  }, [busy, game, loadBoard]);
+  }, [busy, game, loadBoard, fail, clearErr]);
 
   const hint = useCallback(async () => {
     if (busy || game.done || !board) return;
-    setErrMsg('');
+    clearErr();
     try {
       const { hint: h } = await linkApi.hint(ref, board.view.item.code);
       if (!h) {
@@ -287,13 +293,13 @@ export function useLinkGame(puzzle: BoardPuzzle) {
       setHintMsg(hintText(h));
       haptic('hint');
     } catch (e) {
-      setErrMsg(failMsg(errStatus(e)));
+      fail(e);
     }
-  }, [board, busy, ref, game.done]);
+  }, [board, busy, ref, game.done, fail, clearErr]);
 
   const doGiveUp = useCallback(async () => {
     setBusy(true);
-    setErrMsg('');
+    clearErr();
     setHintMsg('');
     try {
       const { steps } = await linkApi.giveUp(ref);
@@ -303,11 +309,11 @@ export function useLinkGame(puzzle: BoardPuzzle) {
       // The way revealed: the hint's light tick, not the wrong move's error.
       haptic('hint');
     } catch (e) {
-      setErrMsg(failMsg(errStatus(e)));
+      fail(e);
     } finally {
       setBusy(false);
     }
-  }, [ref]);
+  }, [ref, fail, clearErr]);
 
   // A give-up restored from this device (or recorded on another) comes
   // back without its way: ask again. The server has already recorded the
@@ -369,20 +375,19 @@ export function useLinkGame(puzzle: BoardPuzzle) {
     const url = shareUrl(card);
     const text = shareText(card);
     const title = `Made Of · ${shareTitle(card)}`;
-    setShareStatus('');
     try {
       // Web without the Web Share API (most desktops): copy instead, as the
       // web app does.
       const nav = globalThis.navigator as Navigator | undefined;
       if (Platform.OS === 'web' && !nav?.share) {
         await nav?.clipboard?.writeText(`${text}\n${url}`);
-        setShareStatus('Copied. Paste it anywhere.');
+        toast.show('Copied. Paste it anywhere.');
         return;
       }
       // iOS shows `url` as its own item; Android reads only `message`.
       await Share.share(Platform.OS === 'ios' ? { message: text, url, title } : { message: `${text}\n${url}`, title });
     } catch {
-      setShareStatus('Couldn’t share from here.');
+      toast.error('Couldn’t share from here.');
     }
   }, [day, game.deltas, hints, moves, puzzle]);
 
@@ -394,8 +399,6 @@ export function useLinkGame(puzzle: BoardPuzzle) {
     refresh,
     busy,
     hintMsg,
-    errMsg,
-    dismissErr: () => setErrMsg(''),
     way,
     moves,
     hints,
@@ -404,7 +407,6 @@ export function useLinkGame(puzzle: BoardPuzzle) {
     resultOpen,
     openResult: () => setResultOpen(true),
     closeResult: () => setResultOpen(false),
-    shareStatus,
     move,
     undo,
     hint,

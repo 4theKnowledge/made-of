@@ -8,7 +8,7 @@ import { FeedbackSheet, type FeedbackPrefill } from '@/components/feedback-sheet
 import { ItemTile } from '@/components/item-tile';
 import { LoadState } from '@/components/load-state';
 import { Screen } from '@/components/screen';
-import { refreshBanner, SiteBanner } from '@/components/site-banner';
+import { refreshBanner } from '@/components/site-banner';
 import { Text } from '@/components/text';
 import { Border, Fonts, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -81,7 +81,6 @@ export function ItemScreen() {
             : undefined,
         }}
       />
-      <SiteBanner />
       {!v ? (
         view.error instanceof ApiError && view.error.status === 404 ? (
           <NotOnTheMap />

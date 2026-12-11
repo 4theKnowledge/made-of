@@ -7,6 +7,7 @@ import { LoadState } from '@/components/load-state';
 import { SafeArea } from '@/components/safe-area';
 import { NowPlayingHeaderChip } from '@/components/now-playing-bar';
 import { Text } from '@/components/text';
+import { ToastAnchor } from '@/components/toast';
 import { Border, Fonts, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api } from '@/lib/api';
@@ -69,6 +70,7 @@ export function LinkScreen({ mode }: { mode: LinkMode }) {
 
   return (
     <SafeArea style={{ backgroundColor: c.bg }}>
+      <ToastAnchor />
       {/* D20 (T-0561): the header holds the controls. Back · the mode as a
           native drop-down title · the other game's switch chip, then help. */}
       <Stack.Screen
@@ -452,11 +454,6 @@ function ResultCard({
           <View style={{ alignItems: 'center' }}>
             <TextButton label="Play today’s Link" onPress={onDaily} />
           </View>
-        ) : null}
-        {g.shareStatus ? (
-          <Text variant="muted" accessibilityLiveRegion="polite" style={styles.centre}>
-            {g.shareStatus}
-          </Text>
         ) : null}
       </BottomArea>
     </View>

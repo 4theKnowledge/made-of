@@ -17,7 +17,7 @@ import { LoadState } from '@/components/load-state';
 import { SCROLL_UNDER_TAB_BAR, TabBarProbe, useNowPlayingInset, useUnderTabBarInset } from '@/components/now-playing-bar';
 import { SafeArea } from '@/components/safe-area';
 import { SearchField } from '@/components/search-field';
-import { refreshBanner, SiteBanner } from '@/components/site-banner';
+import { refreshBanner } from '@/components/site-banner';
 import { Text } from '@/components/text';
 import { Fonts, Spacing, TierName } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -125,7 +125,6 @@ export function ExploreScreen() {
   const total = entries.length;
   const header = (
     <View style={styles.head} onLayout={(e) => setHeadH(Math.round(e.nativeEvent.layout.height))}>
-      <SiteBanner />
       <View style={{ gap: 6 }}>
         <Text variant="title" accessibilityRole="header">
           Explore

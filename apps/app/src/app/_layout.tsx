@@ -12,6 +12,8 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 
 import { VersionGate } from '@/components/version-gate';
 import { SignInSheet } from '@/components/sign-in-sheet';
+import { SiteBanner } from '@/components/site-banner';
+import { ToastHost } from '@/components/toast';
 import { Welcome } from '@/components/welcome';
 import { Colors, Fonts } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
@@ -73,14 +75,23 @@ export default function RootLayout() {
         <ThemeProvider value={theme}>
           {/* While the welcome shows, screen readers skip the app behind it. */}
           <View style={{ flex: 1 }} aria-hidden={showWelcome} importantForAccessibility={showWelcome ? 'no-hide-descendants' : 'auto'}>
-            <Stack
-              screenOptions={{
-                headerTitleStyle: { fontFamily: Fonts.bold },
-                headerBackButtonDisplayMode: 'minimal',
-                contentStyle: { backgroundColor: c.bg },
-              }}>
-              <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
-            </Stack>
+            {/* The site banner, pinned at the top of the app under the status
+                bar (C71); nothing when there's no banner. */}
+            <SiteBanner />
+            {/* A provider of its own, so the screens' safe area starts under
+                the banner (it measures its own place on screen). */}
+            <SafeAreaProvider style={{ flex: 1 }}>
+              <Stack
+                screenOptions={{
+                  headerTitleStyle: { fontFamily: Fonts.bold },
+                  headerBackButtonDisplayMode: 'minimal',
+                  contentStyle: { backgroundColor: c.bg },
+                }}>
+                <Stack.Screen name="(tabs)" options={{ headerShown: false }} />
+              </Stack>
+              {/* One alert toast host for the app (C70, lib/toast.ts). */}
+              <ToastHost />
+            </SafeAreaProvider>
           </View>
           {showWelcome && <Welcome />}
           {/* One sign-in sheet for the whole app (lib/sign-in.ts opens it). */}

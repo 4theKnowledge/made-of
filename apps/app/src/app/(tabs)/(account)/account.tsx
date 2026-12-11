@@ -6,7 +6,7 @@ import { Card } from '@/components/card';
 import { Btn, FeedbackSheet } from '@/components/feedback-sheet';
 import { LatencyCheck } from '@/components/latency-check';
 import { Screen } from '@/components/screen';
-import { refreshBanner, SiteBanner } from '@/components/site-banner';
+import { refreshBanner } from '@/components/site-banner';
 import { Text } from '@/components/text';
 import { Border, Fonts, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -16,6 +16,7 @@ import { reloadSettings, setSetting } from '@/lib/settings';
 import { forgetSession, refreshSession, useSession } from '@/lib/session';
 import { openSignIn } from '@/lib/sign-in';
 import { openWeb } from '@/lib/site';
+import { toast } from '@/lib/toast';
 import { useFetch } from '@/lib/use-fetch';
 import { SignedInAccount } from '@/screens/account/signed-in';
 
@@ -90,7 +91,6 @@ export default function AccountScreen() {
 
   return (
     <Screen onRefresh={refresh} refreshing={refreshing}>
-      <SiteBanner />
       <View style={{ gap: 6 }}>
         <Text variant="kicker">Account</Text>
         <Text variant="title" numberOfLines={1} accessibilityRole="header">
@@ -186,19 +186,23 @@ function Section({ title, note, children }: { title: string; note?: string; chil
  * Development builds keep the web's Dev sign in.
  */
 function SignedOut({ error, guest }: { error: boolean; guest: boolean }) {
-  const c = useTheme();
   const [busy, setBusy] = useState(false);
-  const [resetError, setResetError] = useState<string | null>(null);
+  // Failures are alert toasts (C70). A failed session check asks for a
+  // pull, so it stays until the pull clears it.
+  useEffect(() => {
+    if (!error) return;
+    const id = toast.error('Couldn’t check whether you’re signed in. Pull to try again.', { sticky: true });
+    return () => toast.dismiss(id);
+  }, [error]);
 
   async function reset() {
     if (!(await confirmReset())) return;
     setBusy(true);
-    setResetError(null);
     try {
       await api.deleteAccount();
       forgetSession();
     } catch {
-      setResetError('Could not reset. Try again later.');
+      toast.error('Could not reset. Try again later.');
     } finally {
       setBusy(false);
     }
@@ -211,11 +215,6 @@ function SignedOut({ error, guest }: { error: boolean; guest: boolean }) {
         Signing in lets you save your Combine collection, personal bests and pinned items across devices.
         {guest ? ' Until then, what you play is kept for this phone.' : ''}
       </Text>
-      {error && (
-        <Text variant="muted" style={{ fontSize: 13 }}>
-          Couldn’t check whether you’re signed in. Pull to try again.
-        </Text>
-      )}
       <View style={{ alignSelf: 'flex-start' }}>
         <Btn label="Sign in" primary onPress={() => openSignIn()} />
       </View>
@@ -224,7 +223,6 @@ function SignedOut({ error, guest }: { error: boolean; guest: boolean }) {
           <View style={{ alignSelf: 'flex-start' }}>
             <Btn label={busy ? 'Resetting…' : 'Reset everything'} tone="bad" onPress={reset} disabled={busy} />
           </View>
-          {resetError && <Text style={{ color: c.bad, fontSize: 13 }}>{resetError}</Text>}
         </View>
       )}
       {__DEV__ && <DevSignIn />}
@@ -270,15 +268,13 @@ function DevSignIn() {
   const [other, setOther] = useState(false);
   const [email, setEmail] = useState('');
   const [busy, setBusy] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
   async function go(addr: string, key: string) {
     setBusy(key);
-    setError(null);
     try {
       await api.devSignIn(addr.trim());
       await refreshSession();
     } catch (e) {
-      setError((e instanceof ApiError && e.serverMessage) || 'Dev sign-in failed.');
+      toast.error((e instanceof ApiError && e.serverMessage) || 'Dev sign-in failed.');
     } finally {
       setBusy(null);
     }
@@ -324,7 +320,6 @@ function DevSignIn() {
           </View>
         </>
       )}
-      {error && <Text style={{ color: c.bad, fontSize: 13 }}>{error}</Text>}
     </View>
   );
 }

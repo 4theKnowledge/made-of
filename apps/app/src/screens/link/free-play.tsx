@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactElement } from 'react';
+import { useEffect, useRef, useState, type ReactElement } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View, type RefreshControlProps } from 'react-native';
 
 import { ItemTile } from '@/components/item-tile';
@@ -7,6 +7,7 @@ import { Text } from '@/components/text';
 import { Border, Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, type SearchResult } from '@/lib/api';
+import { toast } from '@/lib/toast';
 
 import { LinkApiError, linkApi, type BoardPuzzle } from './api';
 import { cap, failMsg } from './game';
@@ -38,19 +39,20 @@ export function FreePlayPicker({
   const [start, setStart] = useState<SearchResult | null>(null);
   const [goal, setGoal] = useState<SearchResult | null>(null);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  // A pair the server won't start is an alert toast (C70).
+  const errToast = useRef<number | null>(null);
 
   const go = async () => {
     if (!start || !goal || busy) return;
     setBusy(true);
-    setError('');
+    toast.dismiss(errToast.current);
     try {
       const r = await linkApi.freeStart(start.code, goal.code);
       setBusy(false);
       onStart({ date: '', number: 0, par: r.par, start: r.start, goal: r.goal, free: true });
     } catch (e) {
       const err = e instanceof LinkApiError ? e : new LinkApiError(0);
-      setError(ERRORS[err.code] ?? failMsg(err.status));
+      errToast.current = toast.error(ERRORS[err.code] ?? failMsg(err.status));
       setBusy(false);
     }
   };
@@ -68,11 +70,6 @@ export function FreePlayPicker({
         </Text>
         <ItemPick label="Start" value={start} onChange={setStart} />
         <ItemPick label="Goal" value={goal} onChange={setGoal} />
-        {error ? (
-          <Text accessibilityRole="alert" style={{ color: c.bad, fontSize: 14, lineHeight: 20 }}>
-            {error}
-          </Text>
-        ) : null}
         <LinkButton
           label={busy ? 'Checking…' : 'Start puzzle'}
           primary

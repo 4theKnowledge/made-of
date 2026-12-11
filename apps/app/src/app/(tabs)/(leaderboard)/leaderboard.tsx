@@ -5,7 +5,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Card } from '@/components/card';
 import { LoadState } from '@/components/load-state';
 import { Screen } from '@/components/screen';
-import { refreshBanner, SiteBanner } from '@/components/site-banner';
+import { refreshBanner } from '@/components/site-banner';
 import { Segmented } from '@/components/segmented';
 import { Text } from '@/components/text';
 import { Fonts } from '@/constants/theme';
@@ -89,7 +89,6 @@ export default function LeaderboardScreen() {
 
   return (
     <Screen onRefresh={refresh} refreshing={board.refreshing}>
-      <SiteBanner />
       <View style={styles.head}>
         <Text variant="kicker">Leaderboard</Text>
         <Text variant="title">Who’s on top.</Text>
