@@ -6,6 +6,7 @@
  */
 
 import { SHARE_PATH } from "@made-of/core/combine/share-card";
+import { edge } from "@/lib/edge";
 import { isProduction } from "@/lib/runtime";
 
 /**
@@ -32,6 +33,10 @@ export function originLockRejection(
   headers: Headers,
 ): { status: 404 | 503; body: string } | null {
   if (!isProduction()) return null;
+
+  // Cloudflare proxy off (T-0625): Railway's edge is in front, no lock to
+  // check, and the client IP comes from X-Real-IP, so nothing is forgeable.
+  if (edge() === "railway") return null;
 
   // Explicit kill switch: used while Cloudflare isn't yet in front of the
   // Railway domain. Without this, the service is unreachable from a browser

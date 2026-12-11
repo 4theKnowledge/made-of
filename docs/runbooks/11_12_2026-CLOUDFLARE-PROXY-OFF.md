@@ -1,6 +1,6 @@
 # Turning off the Cloudflare proxy (DNS only)
 
-Status: not started (written 11 Dec 2026, T-0612). Nothing here has been done. Turning the proxy off is your call; it changes a hard rule in `CLAUDE.md` ("Trust only Cloudflare"), so that rule is rewritten in the same change (step 2).
+Status: step 1 done (T-0625, 11 Dec 2026): the code reads `EDGE`, and `CLAUDE.md`'s trust rule is rewritten. With `EDGE` unset nothing has changed. Next: steps 2–4, which are yours (Railway variable, then the Cloudflare toggle). To undo at any point, follow **Rollback** below.
 
 ## Why
 
@@ -32,7 +32,7 @@ Unaffected: dev login (its first gate, `NODE_ENV !== "production"`, already bloc
 
 ## Steps
 
-### 1. Code: read the client IP from the edge we're behind (one task, before the switch)
+### 1. Code: read the client IP from the edge we're behind (one task, before the switch) [DONE]
 
 Add a single setting, `EDGE=cloudflare|railway` (default `cloudflare`, so nothing changes until it's set), read in one helper, e.g. `src/lib/edge.ts`:
 
@@ -46,6 +46,8 @@ Add a single setting, `EDGE=cloudflare|railway` (default `cloudflare`, so nothin
 - Docs in the same change: `CLAUDE.md` "Trust only Cloudflare" bullet becomes "Trust only the edge in front (`EDGE`): Cloudflare with the origin lock, or Railway's edge with no public Railway domain"; this runbook's Status; the services runbook's Cloudflare section.
 
 Deploy it with `EDGE` unset: behaviour is identical to today.
+
+Landed in T-0625: `src/lib/edge.ts` (`edge()`, `clientIpHeader()`), used by `visitorKey`, `AUTH_IP_ADDRESS_HEADERS`, the middleware session check and `originLockRejection` (which `apps/server/src/gates.ts` shares). `visitorKey` no longer falls back to `x-forwarded-for` in production. Both forwarding hops (Next → apps/server rewrite, apps/server → Next `forwardTo`) pass `X-Real-IP` through unchanged. Tests: `src/lib/edge.test.ts`.
 
 ### 2. Before the switch (5 minutes)
 

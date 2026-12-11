@@ -1,5 +1,6 @@
 import { getSessionCookie } from "better-auth/cookies";
 import { NextResponse, type NextRequest } from "next/server";
+import { clientIpHeader } from "@/lib/edge";
 import { SHARE_PATH, hasShareResult, pickShareParams } from "@made-of/core/combine/share-card";
 import {
   isCrossOriginWrite,
@@ -93,7 +94,7 @@ function toItemPreview(req: NextRequest, slug: string): NextResponse {
 async function fetchSession(req: NextRequest): Promise<unknown> {
   const base = (process.env.SERVER_ORIGIN ?? `http://127.0.0.1:${process.env.PORT ?? 3000}`).replace(/\/$/, "");
   const headers = new Headers({ accept: "application/json" });
-  for (const h of ["cookie", "x-origin-lock", "cf-connecting-ip"]) {
+  for (const h of ["cookie", "x-origin-lock", clientIpHeader()]) {
     const v = req.headers.get(h);
     if (v) headers.set(h, v);
   }

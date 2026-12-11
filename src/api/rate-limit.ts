@@ -2,7 +2,8 @@
  * In-memory token-bucket rate limiter.
  *
  * One `RateLimiter` instance per route, keyed by visitor identity. Visitor
- * identity is Cloudflare's `CF-Connecting-IP` header when signed out, or the
+ * identity is the edge's client IP header (`CF-Connecting-IP`, or `X-Real-IP`
+ * under EDGE=railway, src/lib/edge.ts) when signed out, or the
  * user id when signed in (phase 4 wires this up). In dev we fall back to the
  * request's own `x-forwarded-for` so you can test by hitting from curl.
  *
@@ -14,6 +15,9 @@
  * and apps/server share it (T-0540). Each route's limiter lives in whichever
  * process serves that route, so moving a route never splits its counters.
  */
+
+import { clientIpHeader } from "@/lib/edge";
+import { isProduction } from "@/lib/runtime";
 
 /** Anything with request headers: a web `Request`, a `NextRequest`. */
 type HasHeaders = { headers: Headers };
@@ -153,9 +157,13 @@ export function resetAllLimiters() {
 
 /** Visitor identity key for anonymous rate limits. */
 export function visitorKey(req: HasHeaders): string {
-  const cf = req.headers.get("cf-connecting-ip");
-  if (cf) return `ip:${cf}`;
-  // Dev fallback: trust the first x-forwarded-for or the next-url hostname.
+  // Only the header the edge in front sets (T-0625): under EDGE=railway a
+  // CF-Connecting-IP is client-forged and ignored.
+  const ip = req.headers.get(clientIpHeader());
+  if (ip) return `ip:${ip}`;
+  // Dev fallback: trust the first x-forwarded-for. Never in production,
+  // where it is client-controlled.
+  if (isProduction()) return "ip:unknown";
   const xff = req.headers.get("x-forwarded-for")?.split(",")[0]?.trim();
   if (xff) return `ip:${xff}`;
   return "ip:unknown";
