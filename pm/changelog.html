@@ -32,7 +32,15 @@
     text-decoration: none; padding: 4px 2px; border-bottom: 2px solid transparent; }
   header nav.app-nav a:hover { color: var(--fg); }
   header nav.app-nav a.active { color: var(--fg-strong); border-bottom-color: var(--link); }
-  header .header-actions { display: flex; gap: 8px; }
+  header .header-actions { display: flex; gap: 8px; align-items: center; }
+  /* Live-update status (T-0574): green live, amber held back while editing,
+     grey when the server isn't answering. */
+  .live-status { display: inline-flex; align-items: center; gap: 6px; margin-right: 6px;
+    font-size: 12px; color: var(--muted); cursor: default; white-space: nowrap; }
+  .live-status .dot { width: 8px; height: 8px; border-radius: 50%; background: var(--muted); }
+  .live-status.live .dot { background: var(--ok); }
+  .live-status.waiting { color: #ffd27a; }
+  .live-status.waiting .dot { background: #ffd27a; }
   header .header-actions button { background: var(--link); color: #0b0d10; border: 0;
     border-radius: 4px; padding: 6px 12px; font: inherit; font-weight: 600; cursor: pointer;
     font-size: 12px; }
@@ -186,6 +194,7 @@
     </nav>
   </div>
   <div class="header-actions">
+    <span id="live-status" class="live-status" role="status"><span class="dot"></span><span class="label">connecting</span></span>
     <button type="button" id="btn-help" class="secondary" title="Quick reference (press ?)">?</button>
     <button type="button" id="btn-new-cl">+ Changelog</button>
   </div>
@@ -681,6 +690,59 @@ async function refresh() {
 
 parseUrl();
 refresh();
+
+// ── live updates (T-0572) ──
+// Poll a tiny change stamp and re-fetch only when changelog.jsonl changed
+// (agents append via the MCP server, a separate process). Skips while the
+// tab is hidden; defers while a form field has focus so typing isn't lost.
+const POLL_MS = 1500;
+// Live status indicator (T-0574). State: live | waiting | offline.
+let lastChangedMs = null, lastCheckedMs = null;
+function stampMs(stamp) {
+  const m = /^\d+-(\d+)-\d+$/.exec(stamp || "");
+  return m ? Number(BigInt(m[1]) / 1000000n) : null;
+}
+function setLiveStatus(state) {
+  const el = document.getElementById("live-status");
+  if (!el) return;
+  el.className = "live-status " + state;
+  el.querySelector(".label").textContent =
+    state === "live" ? "live" : state === "waiting" ? "update waiting" : "offline";
+  const iso = (ms) => new Date(ms).toISOString().replace(/\.\d+Z$/, "Z");
+  const lines = [];
+  if (state === "waiting") lines.push("New changes will load when you finish editing.");
+  if (state === "offline") lines.push("Can't reach the pm server; retrying.");
+  if (lastChangedMs) lines.push(`Data last changed ${formatRelTime(iso(lastChangedMs))} (${formatAbs(iso(lastChangedMs))} UTC)`);
+  if (lastCheckedMs) lines.push(`Last checked ${formatAbs(iso(lastCheckedMs))} UTC`);
+  el.title = lines.join("\n");
+}
+let seenClStamp = null;
+let polling = false;
+async function pollVersion() {
+  if (polling || document.hidden) return;
+  polling = true;
+  try {
+    const v = await apiGet("/api/version");
+    lastCheckedMs = Date.now();
+    lastChangedMs = stampMs(v.changelog);
+    if (seenClStamp === null) { seenClStamp = v.changelog; setLiveStatus("live"); return; }
+    if (v.changelog !== seenClStamp) {
+      const a = document.activeElement;
+      if (a && a.matches("input, textarea, select")) { setLiveStatus("waiting"); return; }
+      seenClStamp = v.changelog;
+      await refresh();
+    }
+    setLiveStatus("live");
+  } catch {
+    // Server restarting (run.sh hot-reload) or down: try again next tick.
+    setLiveStatus("offline");
+  } finally {
+    polling = false;
+  }
+}
+setInterval(pollVersion, POLL_MS);
+document.addEventListener("visibilitychange", () => { if (!document.hidden) pollVersion(); });
+pollVersion();
 </script>
 </body>
 </html>

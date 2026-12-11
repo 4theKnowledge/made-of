@@ -61,6 +61,7 @@ then — the JSONL imports trivially.
 - `POST   /api/tasks/bulk_update` `{ids? | filter?, patch}` → `{updated, errors}`. Exactly one of `ids`/`filter`; filter keys: status, tag, assignee, group, priority, ready.
 - `POST   /api/tasks/bulk_delete` `{ids? | filter?}` → `{deleted}`. Refuses whole call if any matched task is referenced by an unmatched task's `depends_on`.
 - `GET    /api/changelog?since=&kind=&limit=` → `[entry, ...]` (newest first)
+- `GET    /api/version` → `{tasks, changelog}` change stamps (inode-mtime-size of each JSONL). Both pages poll this every 1.5s while visible and re-fetch only when their file's stamp changes, so writes from the MCP server show up live. A refresh waits while you're mid-edit (field focused, answer/review/body editor open). A dot in the header shows the state: green `live`, amber `update waiting` (held back by an edit), grey `offline`; hover for when the data last changed.
 - `POST   /api/changelog` `{kind, summary, refs?}` → `entry`
 - `DELETE /api/changelog/<id>` → `entry` (the deleted record). Errors 404 if unknown.
 - `POST   /api/changelog/bulk_delete` `{ids? | filter?}` → `{deleted}`. Filter keys: kind, since.

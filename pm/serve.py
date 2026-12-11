@@ -25,6 +25,7 @@ Endpoints:
     POST   /api/tasks/bulk_update           → bulk_update_tasks({ids? | filter?, patch})
     POST   /api/tasks/bulk_delete           → bulk_delete_tasks({ids? | filter?})
     GET    /api/changelog             → recent_changes(?since=&kind=&limit=)
+    GET    /api/version               → {tasks, changelog} change stamps; the UI polls this
     POST   /api/changelog             → append_changelog(body)
     DELETE /api/changelog/<id>        → delete_changelog(id)
     POST   /api/changelog/bulk_delete → bulk_delete_changelog({ids? | filter?})
@@ -57,6 +58,17 @@ TASK_QUESTION_RE = re.compile(r"^/api/tasks/(T-\d+)/questions/(Q\d+)$")
 TASK_REVIEW_ITEMS_RE = re.compile(r"^/api/tasks/(T-\d+)/review_items$")
 TASK_REVIEW_ITEM_RE = re.compile(r"^/api/tasks/(T-\d+)/review_items/(R\d+)$")
 CL_ID_RE = re.compile(r"^/api/changelog/(C-\d+)$")
+
+
+def _file_stamp(name: str) -> str:
+    """Cheap change stamp for a data file. store.py writes via os.replace, so
+    any write (from this server or the MCP server process) changes the inode
+    as well as mtime/size. Missing file → "0"."""
+    try:
+        st = (PM_DIR / name).stat()
+    except FileNotFoundError:
+        return "0"
+    return f"{st.st_ino}-{st.st_mtime_ns}-{st.st_size}"
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -168,6 +180,13 @@ class Handler(BaseHTTPRequestHandler):
                 parent_task_id=parent_task_id,
                 open_questions_for=open_questions_for,
             ))
+            return
+
+        if path == "/api/version":
+            self._send_json(200, {
+                "tasks": _file_stamp("tasks.jsonl"),
+                "changelog": _file_stamp("changelog.jsonl"),
+            })
             return
 
         if path == "/api/changelog":
