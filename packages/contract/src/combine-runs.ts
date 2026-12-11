@@ -186,6 +186,9 @@ export const ThinAffordances = z.strictObject({
   /** Kind and ship mission id → up to five items the player already knows
    *  that would count: this run's finds and their collection only (T-0594). */
   missionExamples: z.record(z.string(), z.array(z.string())),
+  /** Make-mission target id → its fact, for the mission's item card (T-0610).
+   *  Optional so an app can talk to a server from before it. */
+  missionFacts: z.record(z.string(), z.string()).optional(),
 });
 
 /** `?view=thin` (T-0557): the web's /runs/start and /runs/[id]/finish answer

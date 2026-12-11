@@ -766,6 +766,7 @@ function Game({
         view={v}
         items={g.items}
         examples={g.aff.missionExamples}
+        facts={g.aff.missionFacts}
         colors={c}
         onItem={openItem}
         onBook={openBook}

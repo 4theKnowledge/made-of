@@ -83,6 +83,17 @@ describe("thin view", () => {
     expect(thinView(bundle, state).affordances.onOk["tray:0"]).toBeUndefined();
   });
 
+  it("make missions carry their target's fact for the item card, and only theirs (T-0610)", () => {
+    const state = fresh();
+    const withFact = [...bundle.items].filter(([, it]) => it.fact).map(([id]) => id);
+    const mission = (id: number, k: Mission["kind"], target: string | null): Mission => ({ id, kind: k, target, need: 1, have: 0, reward: 150, helper: null, dealtAt: 0, turns: 6 });
+    state.missions = [mission(1, "make", withFact[0]), mission(2, "kind", bundle.items.get(withFact[1])!.kind), mission(3, "fresh", null)];
+    const facts = thinView(bundle, state).affordances.missionFacts;
+    expect(facts).toEqual({ [withFact[0]]: bundle.items.get(withFact[0])!.fact });
+    state.missions = null;
+    expect(thinView(bundle, state).affordances.missionFacts).toEqual({});
+  });
+
   it("kind and ship missions carry examples the player knows, newest first, never the rest of the kind (T-0594)", () => {
     const state = fresh();
     // A kind with at least seven items in the bundle, so some stay unknown.

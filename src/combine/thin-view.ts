@@ -58,6 +58,10 @@ export interface Affordances {
    *  T-0594). Only this run's finds and the collection, never the rest of
    *  the kind; missions with none are left out. */
   missionExamples: Record<number, string[]>;
+  /** Make-mission target id → its fact, for the Journey sheet's item card
+   *  (the web's MissionCard, T-0610). The target is already named by the
+   *  mission; at most one fact per open mission. */
+  missionFacts: Record<string, string>;
 }
 
 /** A stable token for a recipe the player may not have made: recipe ids
@@ -139,7 +143,12 @@ export function affordances(bundle: ThemeBundle, state: GameState): Affordances 
       if (ids.length) examples[m.id] = ids;
     }
   }
-  return { targets, promote, promoteN, ready, onOk, missionExamples: examples };
+  const facts: Record<string, string> = {};
+  for (const m of state.missions ?? []) {
+    const fact = m.kind === "make" && m.target ? bundle.items.get(m.target)?.fact : undefined;
+    if (fact && m.target) facts[m.target] = fact;
+  }
+  return { targets, promote, promoteN, ready, onOk, missionExamples: examples, missionFacts: facts };
 }
 
 /** What a thin client needs to draw an item: never recipes. */

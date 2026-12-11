@@ -35,6 +35,17 @@ export interface CatalogItem {
   tool?: true;
 }
 
+/** One line of the run's mission history (engine MissionLogEntry). */
+export interface MissionLogEntry {
+  kind: Mission['kind'];
+  target: string | null;
+  need: number;
+  /** True if finished, false if it ran out of turns. */
+  ok: boolean;
+  /** The turn it ended on. */
+  at: number;
+}
+
 export interface Mission {
   id: number;
   kind: 'make' | 'kind' | 'ship' | 'chain' | 'fresh';
@@ -110,6 +121,8 @@ export interface CombineView {
   coreTurns: number | null;
   missions: Mission[] | null;
   missionsDone: number;
+  /** Finished and missed missions, oldest first (capped by the engine); the Journey sheet's log (T-0610). */
+  missionLog?: MissionLogEntry[];
   levelProgress: number;
   lives: number | null;
 }
@@ -135,6 +148,8 @@ export interface Affordances {
   /** Kind and ship mission id → up to five things the player already knows
    *  that would count (the web's Journey sheet, T-0594). Never anything undiscovered. */
   missionExamples?: Record<string, string[]>;
+  /** Make-mission target id → its fact, for the mission's item card (T-0610). */
+  missionFacts?: Record<string, string>;
 }
 
 export interface ReadyRecipe {
