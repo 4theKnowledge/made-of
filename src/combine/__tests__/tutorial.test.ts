@@ -346,3 +346,22 @@ describe("lessons", () => {
     expect(s.found).toEqual([T("pasta")]);
   });
 });
+
+describe("tutorial tips fit the coach card (T-0600)", () => {
+  // The app's coach card shows a tip in two lines at most (88 characters fit
+  // at 375pt); longer copy would shrink or cut off.
+  const MAX = 88;
+  it(`every tip is ${MAX} characters or fewer`, () => {
+    const long: string[] = [];
+    for (const lesson of LESSONS) {
+      for (const step of lesson.steps) {
+        const tips =
+          typeof step.tip === "string"
+            ? [step.tip]
+            : [true, false].map((choosing) => (step.tip as (s: unknown) => string)({ choosing } as never));
+        for (const t of tips) if (t.length > MAX) long.push(`${t.length}: ${t}`);
+      }
+    }
+    expect(long).toEqual([]);
+  });
+});

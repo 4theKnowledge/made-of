@@ -233,17 +233,17 @@ export const LESSONS: readonly Lesson[] = [
     },
     steps: [
       {
-        tip: "Some recipes need three or more tiles. Lemonade is lemon, sugar and water. Put the sugar where it touches both.",
+        tip: "Lemonade takes three tiles: lemon, sugar and water. Put the sugar where it touches both.",
         hl: (s) => ({ tray: traySlot(s, "sugar"), board: [5, 10] }),
         allow: placeOnly("sugar", () => [5, 10]),
         done: found("lemonade"),
       },
       {
-        tip: "Recipe tiles must all connect, but a chain counts: the sugar links the lemon and the water.",
+        tip: "Recipe tiles must all connect, but a chain counts: sugar links the lemon and water.",
         next: "Next",
       },
       {
-        tip: "Chains can be long. Cake takes six things, in two halves down there. Put the butter in the gap to join them.",
+        tip: "Cake takes six things, in two halves down there. Put the butter in the gap to join them.",
         hl: (s) => ({ tray: traySlot(s, "butter"), board: [31] }),
         allow: placeOnly("butter", () => [31]),
         done: found("cake"),
@@ -267,13 +267,13 @@ export const LESSONS: readonly Lesson[] = [
     },
     steps: [
       {
-        tip: "You've made pasta, so now the board helps. Pick up the flour: squares that light up make pasta. Drop it on one.",
+        tip: "Now the board helps. Pick up the flour: squares that light up make pasta. Drop it there.",
         hl: (s) => ({ tray: traySlot(s, "flour") }),
         allow: placeOnly("flour", (s) => emptyAround(s, "egg")),
         done: (s) => s.board.filter((x) => x === T("egg")).length < 2,
       },
       {
-        tip: "Squares only light up for things you've already made. New recipes are still yours to find.",
+        tip: "Squares only light up for things you've made before. New recipes are yours to find.",
         next: "Next lesson",
       },
     ],
@@ -301,7 +301,7 @@ export const LESSONS: readonly Lesson[] = [
     },
     steps: [
       {
-        tip: "In Endless you have three missions at a time, up here. The number on each is how many turns you have left to finish it.",
+        tip: "Endless gives you three missions at a time, up here. Each number is the turns left.",
         spot: "chapter",
         next: "Next",
       },
@@ -313,12 +313,12 @@ export const LESSONS: readonly Lesson[] = [
         done: (s) => s.chapter >= 1,
       },
       {
-        tip: "Mission done: points, and a new mission takes its place. That was your third this level, so you're on Level 2.",
+        tip: "Mission done: points and a new mission. That was your third this level: Level 2!",
         spot: "chapter",
         next: "Next",
       },
       {
-        tip: "Levels grow your hold and give a life back. Run a mission out of turns and you lose a life.",
+        tip: "Levels grow your hold and give a life back. A mission that runs out of turns costs one.",
         spot: "chapter",
         next: "Next lesson",
       },
@@ -340,11 +340,11 @@ export const LESSONS: readonly Lesson[] = [
         signal: "book-open",
       },
       {
-        tip: "Here's the pasta and lemonade you just made. Endless games, in any theme, all add to this one collection.",
+        tip: "Here's your pasta and lemonade. Endless games in any theme all add to this collection.",
         next: "Next",
       },
       {
-        tip: "Your collection is saved to your account. Without one, it only lasts until you leave, so sign in to keep it.",
+        tip: "Your account saves your collection. Without one, it's gone when you leave: sign in.",
         next: "Next",
       },
       {
@@ -362,13 +362,13 @@ export const LESSONS: readonly Lesson[] = [
         tip: (s) =>
           s.choosing
             ? "Milk can become more than one thing. Pick one to find out what."
-            : "See the arrow on the milk? Some tiles can turn into something new on their own. Tap the milk.",
+            : "See the arrow on the milk? Some tiles turn into something new by themselves. Tap it.",
         hl: (s) => (s.choosing ? {} : { board: [14] }),
         allow: (a) => a.type === "promote" && a.cell === 14,
         done: (s) => s.found.includes(T("butter")) || s.found.includes(T("cream")),
       },
       {
-        tip: "Watch for that arrow: one tap turns a tile into something new, and it counts as a discovery.",
+        tip: "Watch for that arrow: one tap turns a tile into something new, and counts as a find.",
         next: "Next lesson",
       },
     ],
@@ -456,7 +456,7 @@ export const LESSONS: readonly Lesson[] = [
     },
     steps: [
       {
-        tip: "Recipes shows what you can make with the tiles you have. Open it and tap a ? to see what it needs.",
+        tip: "Recipes shows what your tiles can make. Open it and tap a ? to see what it needs.",
         spot: "recipes",
         signal: "recipe-chip",
       },
@@ -467,7 +467,7 @@ export const LESSONS: readonly Lesson[] = [
         done: found("cheese"),
       },
       {
-        tip: "You don't need the sugar yet. Drag it into your hold, the row just above your tiles, to keep it for later.",
+        tip: "No need for the sugar yet. Drag it into your hold, the row above your tiles, for later.",
         spot: "hold",
         hl: (s) => ({ tray: traySlot(s, "sugar") }),
         allow: (a, s) => a.type === "hold" && tileOf(a, s) === T("sugar"),
@@ -502,13 +502,13 @@ export const LESSONS: readonly Lesson[] = [
     },
     steps: [
       {
-        tip: "No flour in sight? Your history keeps everything you've had this run. Tap History to look.",
+        tip: "No flour in sight? History keeps everything you've had this run. Tap it to look.",
         spot: "history",
         signal: "history-open",
       },
       {
         // T-0596: History is for looking; pulling is a helper.
-        tip: "There's the flour from earlier. History is just for looking: to bring a copy back, close it and open Helpers.",
+        tip: "There's the flour. History is just for looking: to bring a copy back, open Helpers.",
         spot: "helpers",
         hl: () => ({ history: [T("flour")] }),
         signal: "helpers-open",
@@ -593,7 +593,7 @@ export const LESSONS: readonly Lesson[] = [
         done: (s) => cellOf(s, "apple") < 0,
       },
       {
-        tip: "Stash lifts a tile into your hold without using a turn. Choose Stash, then tap the lemon.",
+        tip: "Stash lifts a tile into your hold without a turn. Choose Stash, then tap the lemon.",
         spot: "helpers",
         menu: "pluck",
         hl: (s) => ({ board: [cellOf(s, "lemon")] }),
@@ -601,7 +601,7 @@ export const LESSONS: readonly Lesson[] = [
         done: (s) => s.hold.includes(T("lemon")),
       },
       {
-        tip: "Last, Wipe: it clears the board and hold but costs all your helpers. It unlocks at level 3.",
+        tip: "Last, Wipe: clears the board and hold but costs all your helpers. Unlocks at level 3.",
         next: "Start playing",
       },
     ],

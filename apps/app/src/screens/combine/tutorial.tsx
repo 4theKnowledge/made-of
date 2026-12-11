@@ -111,14 +111,13 @@ export function CoachCard({
     );
   }, [nudge, shake, reduce]);
   const shakeStyle = useAnimatedStyle(() => ({ transform: [{ translateX: shake.get() }] }));
-  const last = step.step === step.steps - 1;
   return (
     <Animated.View
       accessibilityLabel={`Tutorial: ${step.title}`}
       style={[styles.coach, { borderColor: c.ink, backgroundColor: c.bg, boxShadow: `4px 4px 0 ${c.ink}` }, shakeStyle]}>
       <View style={styles.head}>
         <Text numberOfLines={1} style={[styles.lesson, { color: c.muted }]}>
-          {step.lesson + 1}/{step.lessons.length} · {step.title}
+          {step.lesson + 1}/{step.lessons.length}
         </Text>
         <View style={styles.nav}>
           <Pressable
@@ -157,13 +156,15 @@ export function CoachCard({
           onPress={() => setListFor(listOpen ? null : key)}
           accessibilityRole="button"
           accessibilityState={{ expanded: listOpen }}
-          accessibilityLabel="Choose a lesson"
+          accessibilityLabel={`Choose a lesson. Now: ${step.title}`}
           style={[styles.lessonsBtn, { borderColor: c.ink, backgroundColor: listOpen ? c.ink : c.bg }]}>
           <Svg width={13} height={13} viewBox="0 0 16 16" fill="none" stroke={listOpen ? c.bg : c.ink} strokeWidth={1.8} strokeLinecap="round">
             <Path d="M5.5 4h8M5.5 8h8M5.5 12h8M2.5 4h0M2.5 8h0M2.5 12h0" />
           </Svg>
-          <Text style={{ fontFamily: Fonts.bold, fontSize: 12.5, color: listOpen ? c.bg : c.ink }}>Lessons</Text>
         </Pressable>
+        {step.next ? (
+          <CbButton label={step.next} primary onPress={onNext} colors={c} style={styles.nextBtn} testID="combine-tutorial-next" />
+        ) : null}
         <Pressable onPress={onExit} accessibilityRole="button" accessibilityLabel="Exit tutorial" hitSlop={8} style={styles.close}>
           <Text style={{ fontSize: 20, lineHeight: 22, color: c.ink }}>×</Text>
         </Pressable>
@@ -190,23 +191,12 @@ export function CoachCard({
         </View>
       ) : (
         <View style={styles.main}>
-          {step.next ? (
-            <View style={styles.actions}>
-              {last ? (
-                <Pressable
-                  onPress={() => onJump(step.lesson)}
-                  accessibilityRole="button"
-                  accessibilityLabel="Replay lesson"
-                  style={[styles.replay, { borderColor: c.ink, backgroundColor: c.surface }]}>
-                  <Svg width={15} height={15} viewBox="0 0 16 16" fill="none" stroke={c.ink} strokeWidth={1.8} strokeLinecap="round" strokeLinejoin="round">
-                    <Path d="M3 8a5 5 0 1 0 1.6-3.7M3 2.5v2.8h2.8" />
-                  </Svg>
-                </Pressable>
-              ) : null}
-              <CbButton label={step.next} primary onPress={onNext} colors={c} style={styles.nextBtn} testID="combine-tutorial-next" />
-            </View>
-          ) : null}
-          <Text accessibilityLiveRegion="polite" style={[styles.tip, { color: c.ink }]}>
+          <Text
+            accessibilityLiveRegion="polite"
+            numberOfLines={2}
+            adjustsFontSizeToFit
+            minimumFontScale={0.85}
+            style={[styles.tip, { color: c.ink }]}>
             {step.tip}
           </Text>
         </View>
@@ -223,20 +213,19 @@ const styles = StyleSheet.create({
   nudgeActions: { flexDirection: 'row', gap: 6, justifyContent: 'flex-end' },
   small: { minHeight: 36, paddingHorizontal: 12 },
   coach: { paddingTop: 8, paddingHorizontal: 12, paddingBottom: 10, borderWidth: 2.5, borderRadius: 6 },
-  head: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 22, marginBottom: 4 },
-  lesson: { flexShrink: 1, fontFamily: Fonts.mono, fontSize: 10.5, letterSpacing: 0.6, textTransform: 'uppercase' },
-  nav: { flexDirection: 'row', alignItems: 'center', gap: 2, marginLeft: 'auto' },
+  head: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 30, marginBottom: 6 },
+  lesson: { flexShrink: 0, fontFamily: Fonts.mono, fontSize: 10.5, letterSpacing: 0.6, textTransform: 'uppercase' },
+  nav: { flexDirection: 'row', alignItems: 'center', gap: 2, marginRight: 'auto' },
   back: { width: 24, height: 24, alignItems: 'center', justifyContent: 'center' },
   dots: { flexDirection: 'row', alignItems: 'center' },
   dot: { width: 6, height: 6, borderRadius: 3, borderWidth: 1.5, marginHorizontal: 2 },
-  lessonsBtn: { flexDirection: 'row', alignItems: 'center', gap: 5, height: 28, paddingHorizontal: 9, borderWidth: 1.5, borderRadius: 999 },
+  lessonsBtn: { alignItems: 'center', justifyContent: 'center', width: 28, height: 28, borderWidth: 1.5, borderRadius: 999 },
   close: { marginRight: -4, paddingHorizontal: 2 },
   lessonRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 36, paddingVertical: 4, paddingHorizontal: 6, borderRadius: 6 },
   n: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   restart: { fontFamily: Fonts.mono, fontSize: 10, letterSpacing: 0.6 },
-  main: { minHeight: 3 * 1.36 * 14 },
-  actions: { flexDirection: 'row', gap: 6, alignSelf: 'flex-end', marginBottom: 6 },
-  replay: { width: 30, height: 30, borderWidth: 1.5, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
+  // Two lines, always: the card never changes height between steps (T-0600).
+  main: { height: 2 * 19, justifyContent: 'center' },
   nextBtn: { minHeight: 30, height: 30, paddingHorizontal: 12 },
   tip: { fontSize: 14, lineHeight: 19 },
 });
