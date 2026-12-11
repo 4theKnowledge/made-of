@@ -1,6 +1,8 @@
 # Turning off the Cloudflare proxy (DNS only)
 
-Status: step 1 done (T-0625, 11 Dec 2026): the code reads `EDGE`, and `CLAUDE.md`'s trust rule is rewritten. With `EDGE` unset nothing has changed. Next: steps 2–4, which are yours (Railway variable, then the Cloudflare toggle). To undo at any point, follow **Rollback** below.
+Status: switched 11 Dec 2026 (T-0625). `EDGE=railway` on both services and the `madeof.app` record is DNS only. Step 4 is done apart from the forged-IP rate-limit check (run it from a phone hotspot so it doesn't lock your own IP out of sign-in for an hour); step 5 waits a day. To undo, follow **Rollback** below.
+
+Measured from Perth after the switch: edge `sin1` (was `lax1` via Cloudflare `PER`); a request on a reused connection (what the app does between moves) ~68 ms, was ~440 ms; a cold request with DNS, TCP and TLS ~210 ms. Certificate valid (Let's Encrypt, madeof.app, to 27 Jan 2027); `http://` 301s to `https://`. `www.madeof.app` has no DNS record (it had none before either).
 
 ## Why
 
@@ -49,7 +51,7 @@ Deploy it with `EDGE` unset: behaviour is identical to today.
 
 Landed in T-0625: `src/lib/edge.ts` (`edge()`, `clientIpHeader()`), used by `visitorKey`, `AUTH_IP_ADDRESS_HEADERS`, the middleware session check and `originLockRejection` (which `apps/server/src/gates.ts` shares). `visitorKey` no longer falls back to `x-forwarded-for` in production. Both forwarding hops (Next → apps/server rewrite, apps/server → Next `forwardTo`) pass `X-Real-IP` through unchanged. Tests: `src/lib/edge.test.ts`.
 
-### 2. Before the switch (5 minutes)
+### 2. Before the switch (5 minutes) [DONE]
 
 - Note the current numbers so you can compare afterwards:
   ```sh
@@ -59,7 +61,7 @@ Landed in T-0625: `src/lib/edge.ts` (`edge()`, `clientIpHeader()`), used by `vis
 - Confirm neither Railway service has a service domain (Railway → each service → Settings → Networking: only madeof.app on the web service, nothing on made-of-server).
 - No TTL to lower: turning the proxy off takes effect within a few minutes.
 
-### 3. The switch (in this order, a few minutes apart)
+### 3. The switch (in this order, a few minutes apart) [DONE]
 
 1. **Railway**, both services (web and made-of-server): set `EDGE=railway`. They redeploy. The site keeps working: the origin lock is off, and the client IP now comes from `X-Real-IP`, which Railway sets on every request whether or not Cloudflare is in front, so rate limits keep working through the change. (While Cloudflare is still in front, `X-Real-IP` is a Cloudflare address, so for those few minutes visitors share rate-limit buckets per Cloudflare location. Do step 2 promptly.)
 2. **Cloudflare** → DNS → the `madeof.app` record: click the orange cloud so it turns grey (**DNS only**). Do the same for `www` if it exists and points at Railway.
