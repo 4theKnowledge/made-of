@@ -141,6 +141,21 @@ describe("thin view", () => {
     if (!state.board.includes(a.out) && !state.tray.includes(a.out) && !state.hold.includes(a.out)) expect(out.items[a.out]).toBeUndefined();
   });
 
+  it("a daily run's own collection counts as known in the picker and the glow (T-0617)", () => {
+    const [a, b] = bundle.recipes.filter((r) => r.all.length === 2).slice(0, 2);
+    const state = fresh();
+    state.found = [];
+    state.lifetimeKnown = [];
+    state.choosing = { options: [a, b], cells: [0, 1], mult: 1, cancellable: true };
+    // Without the scope collection (a daily run carries no lifetimeKnown), nothing is named.
+    expect(thinView(bundle, state).state.choosing!.options.map((o) => o.out)).toEqual([null, null]);
+    // With it, what the player has found in that scope is named, and only that.
+    const out = thinView(bundle, state, [b.out]);
+    expect(out.state.choosing!.options.map((o) => o.out)).toEqual([null, b.out]);
+    expect(out.items[b.out]).toBeDefined();
+    expect(thinClientView(state, [a.out, b.out]).choosing!.options.map((o) => o.out)).toEqual([a.out, b.out]);
+  });
+
   it("finds item ids in keys and values, and the catalog skips what the client has", () => {
     const [a, b] = [...bundle.items.keys()];
     expect([...itemIds(bundle, [{ [a]: [b, "nope"] }])].sort()).toEqual([a, b].sort());

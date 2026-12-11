@@ -9,7 +9,7 @@ import {
   type ServerMode,
 } from "@/combine/server-engine";
 import { affordances, catalog, itemIds, thinView, thinClientView } from "@/combine/thin-view";
-import { cachedBundle, knownBefore } from "@/combine/thin-view-db";
+import { cachedBundle, knownBefore, scopeKnownFor } from "@/combine/thin-view-db";
 import { SCORE_SEASON } from "@/combine/score-season";
 import { getRunForOwner, saveRunMove } from "@/combine/run-store";
 import { writeDiscoveriesFromState } from "@/combine/discoveries-writer";
@@ -104,9 +104,10 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
     return Response.json({ error: "bundle unavailable" }, { status: 500 });
   }
   const state = upgradeState(run.stateJson as unknown as GameState);
+  const scopeKnown = await scopeKnownFor(owner.kind === "user" ? owner.id : null, run.dailyKey || null).catch(() => []);
   return Response.json({
     seq: run.eventCount,
-    ...thinView(bundle, state),
+    ...thinView(bundle, state, scopeKnown),
     startedAt: run.startedAt?.toISOString() ?? null,
     scoreSeason: SCORE_SEASON,
   });
@@ -228,10 +229,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   }
   lap("disc");
 
-  const prevView = thinClientView(prev);
-  const nextView = thinClientView(result.state);
+  // A daily run's own collection, for what the picker and glow may name (T-0617).
+  const scopeKnown = await scopeKnownFor(userId, run.dailyKey || null).catch(() => [] as string[]);
+  const prevView = thinClientView(prev, scopeKnown);
+  const nextView = thinClientView(result.state, scopeKnown);
   const diff = diffViews(prevView, nextView);
-  const afford = affordances(bundle, result.state);
+  const afford = affordances(bundle, result.state, scopeKnown);
   // A refused hint (no charges left) is a noop: it must not leak the hint.
   const sentHint = hint && !noop ? hint : null;
   const items = catalog(

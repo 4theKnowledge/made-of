@@ -80,8 +80,8 @@ function opaqueId(id: string): string {
  *  for each tray and hold tile, the cells where it makes something the
  *  player already knows (the drop-target glow), and which board cells can
  *  be promoted (the promote badge). */
-export function affordances(bundle: ThemeBundle, state: GameState): Affordances {
-  const known = state.lifetimeKnown ?? [];
+export function affordances(bundle: ThemeBundle, state: GameState, scopeKnown: readonly string[] = []): Affordances {
+  const known = scopeKnown.length ? [...(state.lifetimeKnown ?? []), ...scopeKnown] : state.lifetimeKnown ?? [];
   const targets: Record<string, Record<number, Preview>> = {};
   const add = (source: "tray" | "hold", tiles: Array<string | null>) => {
     tiles.forEach((t, slot) => {
@@ -205,17 +205,17 @@ export function catalog(bundle: ThemeBundle, ids: Iterable<string>, skip?: Reado
 /**
  * The client view for the thin client, with the open picker cut down to
  * what it shows (T-0557): an output only once the player knows it (this
- * run or lifetime: the web's knownIds), and ingredients only for the
+ * run, the endless lifetime, or `scopeKnown`: the web's knownIds), and ingredients only for the
  * "which recipe" picker, whose ingredients are tiles on the board. The
  * web hides the rest client-side; the app never receives it (D14). The
  * order is the engine's (known first, the unknown shuffled by the run's
  * rng), and the player picks by index, as `choose` takes it.
  */
-export function thinClientView(state: GameState) {
+export function thinClientView(state: GameState, scopeKnown: readonly string[] = []) {
   const view = clientView(state);
   const c = state.choosing;
   if (!c) return view;
-  const known = new Set<string>([...state.found, ...(state.lifetimeKnown ?? [])]);
+  const known = new Set<string>([...state.found, ...(state.lifetimeKnown ?? []), ...scopeKnown]);
   const ingredients = c.kind === "ingredients";
   return {
     ...view,
@@ -230,9 +230,15 @@ export function thinClientView(state: GameState) {
   };
 }
 
-export function thinView(bundle: ThemeBundle, state: GameState) {
-  const view = thinClientView(state);
-  const afford = affordances(bundle, state);
+/**
+ * `scopeKnown` is the player's collection in the run's scope when the state
+ * doesn't carry it: a daily run has no `lifetimeKnown` (endless only), so
+ * the server passes the daily collection (T-0617), matching the web's
+ * knownIds (found + the run-scope collection).
+ */
+export function thinView(bundle: ThemeBundle, state: GameState, scopeKnown: readonly string[] = []) {
+  const view = thinClientView(state, scopeKnown);
+  const afford = affordances(bundle, state, scopeKnown);
   return { state: view, affordances: afford, items: catalog(bundle, itemIds(bundle, [view, afford])) };
 }
 

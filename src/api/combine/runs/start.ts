@@ -12,7 +12,7 @@ import { utcDayKey } from "@made-of/core/combine/daily-window";
 import { isOpenDay } from "@made-of/core/combine/daily-window";
 import { devSeedOverride } from "@/lib/dev-gate";
 import { thinView, wantsThinView } from "@/combine/thin-view";
-import { cachedBundle } from "@/combine/thin-view-db";
+import { cachedBundle, scopeKnownFor } from "@/combine/thin-view-db";
 import { upgradeState, type GameState } from "@/combine/engine";
 import { SCORE_SEASON } from "@/combine/score-season";
 
@@ -103,7 +103,11 @@ async function start(req: Request, owner: RunOwner): Promise<Response> {
         startedAt: existing.startedAt?.toISOString() ?? null,
         resumed: true,
         engineVersion: existing.engineVersion,
-        ...thinView(resumedBundle, upgradeState(existing.stateJson as unknown as GameState)),
+        ...thinView(
+          resumedBundle,
+          upgradeState(existing.stateJson as unknown as GameState),
+          await scopeKnownFor(owner.kind === "user" ? owner.id : null, dailyKey).catch(() => []),
+        ),
         scoreSeason: SCORE_SEASON,
       });
     }
@@ -187,7 +191,7 @@ async function start(req: Request, owner: RunOwner): Promise<Response> {
       startedAt: row.startedAt?.toISOString() ?? null,
       resumed: false,
       engineVersion: row.engineVersion,
-      ...thinView(bundle, state),
+      ...thinView(bundle, state, await scopeKnownFor(owner.kind === "user" ? owner.id : null, dailyKey).catch(() => [])),
       scoreSeason: SCORE_SEASON,
     });
   }

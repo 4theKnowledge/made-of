@@ -97,3 +97,16 @@ export async function knownBefore(userId: string | null, dailyKey: string | null
     .where(and(eq(d.userId, userId), eq(d.scope, scopeForRun(dailyKey)), inArray(d.itemId, ids)));
   return new Set(rows.map((r) => r.itemId));
 }
+
+/** What a thin view needs beyond the state (T-0617): a daily run's
+ *  collection in its own scope, as item ids. Endless runs carry theirs in
+ *  `state.lifetimeKnown`, and guests have none, so both get []. */
+export async function scopeKnownFor(userId: string | null, dailyKey: string | null): Promise<string[]> {
+  if (!userId || !dailyKey) return [];
+  const d = schema.combineDiscoveries;
+  const rows = await getDb()
+    .select({ itemId: d.itemId })
+    .from(d)
+    .where(and(eq(d.userId, userId), eq(d.scope, scopeForRun(dailyKey))));
+  return rows.map((r) => r.itemId);
+}
