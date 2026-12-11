@@ -8,4 +8,4 @@
  * ships an EAS Update in the same release (ways of working).
  * src/combine/__tests__/app-engine-version.test.ts keeps the two equal.
  */
-export const APP_ENGINE_VERSION = 15;
+export const APP_ENGINE_VERSION = 16;

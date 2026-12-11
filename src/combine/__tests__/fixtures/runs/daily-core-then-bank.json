@@ -1,7 +1,7 @@
 {
  "name": "daily-core-then-bank",
  "description": "Daily: completes the core list early and finds a bonus item, then plays until the run ends.",
- "engineVersion": 15,
+ "engineVersion": 16,
  "bundle": "everything-daily",
  "start": {
   "theme": "everything",

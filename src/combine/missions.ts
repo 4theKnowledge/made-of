@@ -101,6 +101,39 @@ export function missionTurns(kind: MissionKind, parts: number): number {
  *  likely, so returning players still see variety (T-0466). */
 const LIFETIME_NEW_WEIGHT = 3;
 
+/** Kinds at the root of the tree (T-0615). Everything traces back to the
+ *  big bang, so for a new player nearly every early recipe is a star or an
+ *  element. Missions and the starting board lean away from them so the
+ *  early game shows a spread of kinds. */
+export const ROOT_KINDS: ReadonlySet<string> = new Set(["element", "cosmic"]);
+/** Weight on a root-kind starter tile. */
+export const ROOT_KIND_WEIGHT = 0.3;
+/** Weight on a root-kind make target or kind mission. */
+const ROOT_MISSION_WEIGHT = 0.1;
+/** Weight on a kind another mission on show already targets. */
+const ACTIVE_KIND_WEIGHT = 0.3;
+/** Weight on a kind made at least `MADE_KIND_MANY` times this run. */
+const MADE_KIND_WEIGHT = 0.6;
+const MADE_KIND_MANY = 2;
+
+/** How much a mission about `kind` should be wanted right now (T-0615). */
+function kindVariety(kind: string, activeKinds: ReadonlySet<string>, madeByKind: ReadonlyMap<string, number>): number {
+  let w = 1;
+  if (ROOT_KINDS.has(kind)) w *= ROOT_MISSION_WEIGHT;
+  if (activeKinds.has(kind)) w *= ACTIVE_KIND_WEIGHT;
+  if ((madeByKind.get(kind) ?? 0) >= MADE_KIND_MANY) w *= MADE_KIND_WEIGHT;
+  return w;
+}
+
+function pickWeightedFrom<T>(rng: RngState, xs: T[], weights: number[]): T {
+  let r = rand(rng) * weights.reduce((a, w) => a + w, 0);
+  for (let i = 0; i < xs.length; i++) {
+    r -= weights[i];
+    if (r <= 0) return xs[i];
+  }
+  return xs[xs.length - 1];
+}
+
 /** Recipes the player could finish from this run alone: raw ingredients,
  *  anything made this run, or anything in play. Not the lifetime
  *  collection (T-0466): counting it handed returning players deep
@@ -129,6 +162,16 @@ export function drawMission(v: MissionView): Mission | null {
   const lifetime = new Set(v.lifetimeKnown);
   const activeTargets = new Set(v.active.map((m) => m.target).filter((t): t is string => t != null));
   const activeKinds = new Set(v.active.filter((m) => m.kind !== "make").map((m) => m.kind));
+  // The item kinds already on show (a make's target kind, a kind
+  // mission's kind) and made this run, for variety (T-0615).
+  const kindOfItem = (id: string) => bundle.items.get(id)?.kind ?? "";
+  const shownKinds = new Set<string>();
+  for (const m of v.active) {
+    if (m.kind === "make" && m.target) shownKinds.add(kindOfItem(m.target));
+    if (m.kind === "kind" && m.target) shownKinds.add(m.target);
+  }
+  const madeByKind = new Map<string, number>();
+  for (const id of v.found) madeByKind.set(kindOfItem(id), (madeByKind.get(kindOfItem(id)) ?? 0) + 1);
 
   // make: an output not made this run, leaning towards ones new to the
   // collection. Smallest recipe size sets the reward.
@@ -162,10 +205,20 @@ export function drawMission(v: MissionView): Mission | null {
     return recipes.length > 0;
   });
   if (available.length === 0) return null;
-  const total = available.reduce((a, [, w]) => a + w, 0);
+  // A kind mission only as often as its best kind is wanted (T-0615): when
+  // the only kinds on offer are root kinds, "make 2 cosmic" is rare.
+  const kindPull = Math.max(0, ...kindPool.map((k) => kindVariety(k, shownKinds, madeByKind)));
+  // Likewise a make mission, when every makeable target is a root kind:
+  // "make 3 new things" beats a fourth "make sun".
+  const makePull = Math.max(0, ...makePool.map((o) => kindVariety(kindOfItem(o), shownKinds, madeByKind)));
+  const weighted = available.map(([k, w]): [MissionKind, number] => [
+    k,
+    k === "kind" ? w * kindPull : k === "make" ? w * Math.max(makePull, 0.25) : w,
+  ]);
+  const total = weighted.reduce((a, [, w]) => a + w, 0);
   let roll = rand(rng) * total;
-  let kind: MissionKind = available[available.length - 1][0];
-  for (const [k, w] of available) {
+  let kind: MissionKind = weighted[weighted.length - 1][0];
+  for (const [k, w] of weighted) {
     roll -= w;
     if (roll <= 0) {
       kind = k;
@@ -177,9 +230,12 @@ export function drawMission(v: MissionView): Mission | null {
   let need = 1;
   let reward = 200;
   if (kind === "make") {
-    // Favour small recipes (weight 1 / parts²) and lifetime-new outputs.
+    // Favour small recipes (weight 1 / parts²), lifetime-new outputs, and
+    // kinds not already on show or made a lot (T-0615).
     const weights = makePool.map(
-      (o) => (lifetime.has(o) ? 1 : LIFETIME_NEW_WEIGHT) / (sizeByOut.get(o) ?? 2) ** 2,
+      (o) =>
+        ((lifetime.has(o) ? 1 : LIFETIME_NEW_WEIGHT) / (sizeByOut.get(o) ?? 2) ** 2) *
+        kindVariety(kindOfItem(o), shownKinds, madeByKind),
     );
     let r = rand(rng) * weights.reduce((a, w) => a + w, 0);
     target = makePool[makePool.length - 1];
@@ -192,7 +248,7 @@ export function drawMission(v: MissionView): Mission | null {
     }
     reward = 50 * tierOf(bundle, target) * Math.max(2, sizeByOut.get(target) ?? 2);
   } else if (kind === "kind") {
-    target = pickFrom(rng, kindPool);
+    target = pickWeightedFrom(rng, kindPool, kindPool.map((k) => kindVariety(k, shownKinds, madeByKind)));
     need = 2;
   } else if (kind === "ship") {
     need = 2;

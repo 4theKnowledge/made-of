@@ -1,7 +1,7 @@
 {
  "name": "daily-helpers",
  "description": "Daily: heavy helper and undo use; completes the core, then the board fills.",
- "engineVersion": 15,
+ "engineVersion": 16,
  "bundle": "everything-daily",
  "start": {
   "theme": "everything",

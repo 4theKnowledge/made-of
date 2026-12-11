@@ -1,7 +1,7 @@
 {
  "name": "daily-short",
  "description": "Daily: a few moves then stops (a resumed run).",
- "engineVersion": 15,
+ "engineVersion": 16,
  "bundle": "everything-daily",
  "start": {
   "theme": "everything",

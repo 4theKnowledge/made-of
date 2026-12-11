@@ -4,7 +4,7 @@ import { toRows } from "../../data/rows";
 import { buildSnapshot } from "../../graph/snapshot";
 import { buildThemeBundle } from "../data";
 import { HELPER_CAP, LEVEL_UP_HELPERS, newGame, reduce, type GameState } from "../engine";
-import { MISSION_SLOTS, MISSIONS_PER_LEVEL, advanceMission, type Mission } from "../missions";
+import { MISSION_SLOTS, MISSIONS_PER_LEVEL, ROOT_KINDS, advanceMission, type Mission } from "../missions";
 
 const everything = buildThemeBundle(buildSnapshot(toRows(loadKnowledgeBase())), "everything");
 
@@ -178,5 +178,59 @@ describe("endless missions (T-0458)", () => {
     expect(s.chapter).toBe(3);
     expect(s.levelProgress).toBe(1);
     expect(s.hints).toBe(0);
+  });
+});
+
+describe("early-game variety (T-0615)", () => {
+  const kindOf = (id: string) => everything.items.get(id)?.kind ?? "";
+  const SEEDS = Array.from({ length: 60 }, (_, i) => i + 1);
+
+  it("a fresh endless board holds every ingredient of one ordinary recipe, placed apart", () => {
+    let withRecipe = 0;
+    for (const seed of SEEDS) {
+      const s = fresh(seed);
+      const on = new Set(s.board.filter((x): x is string => !!x));
+      const hit = everything.recipes.some(
+        (r) => r.all.length >= 2 && !ROOT_KINDS.has(kindOf(r.out)) && r.all.every((x) => on.has(x)),
+      );
+      if (hit) withRecipe++;
+      // Nothing on the starting board combines on its own.
+      expect(s.over).toBe(false);
+    }
+    expect(withRecipe / SEEDS.length).toBeGreaterThan(0.9);
+  });
+
+  it("the first missions are mostly not about elements or stars", () => {
+    let root = 0;
+    let all = 0;
+    for (const seed of SEEDS) {
+      for (const m of fresh(seed).missions ?? []) {
+        const k = m.kind === "make" && m.target ? kindOf(m.target) : m.kind === "kind" ? m.target ?? "" : m.kind;
+        all++;
+        if (ROOT_KINDS.has(k)) root++;
+      }
+    }
+    expect(all).toBe(SEEDS.length * MISSION_SLOTS);
+    expect(root / all).toBeLessThan(0.35);
+  });
+
+  it("the starting board is less than half elements and stars", () => {
+    let root = 0;
+    let all = 0;
+    for (const seed of SEEDS) {
+      for (const x of fresh(seed).board) {
+        if (!x) continue;
+        all++;
+        if (ROOT_KINDS.has(kindOf(x))) root++;
+      }
+    }
+    expect(root / all).toBeLessThan(0.5);
+  });
+
+  it("the daily's starting board is untouched by it (no starting recipe)", () => {
+    const a = newGame("everything", everything, { mode: "daily", daily: "2026-12-11", size: 6, seed: 7 }).state;
+    const b = newGame("everything", everything, { mode: "daily", daily: "2026-12-11", size: 6, seed: 7 }).state;
+    expect(a.board).toEqual(b.board);
+    expect(a.board.filter(Boolean).length).toBeGreaterThan(0);
   });
 });

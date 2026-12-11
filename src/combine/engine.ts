@@ -39,6 +39,8 @@ import { isClassic } from "@made-of/core/combine/types";
 import {
   MISSION_SLOTS,
   MISSIONS_PER_LEVEL,
+  ROOT_KIND_WEIGHT,
+  ROOT_KINDS,
   START_LIVES,
   advanceMission,
   drawMission,
@@ -84,7 +86,7 @@ export function repeatScoreFactor(n: number): number {
  * It is fine (and expected) to skip bumping for pure refactors that
  * leave the reducer's output-for-input identical.
  */
-export const ENGINE_VERSION = 15;
+export const ENGINE_VERSION = 16;
 
 /**
  * Combine engine changes come in two kinds (CLAUDE.md):
@@ -1497,15 +1499,45 @@ export function newGame(
       })
     : null;
   const BASE_FLOOR = Math.min(2, bundle.base.length);
+  // A recipe to start on (T-0615): the ingredients of one ordinary recipe
+  // (not a star or an element, 2–3 parts, no tools) seeded apart, so a new
+  // player's first missions can point at something recognisable instead of
+  // only the stars and elements the base atoms make.
+  if (mode !== "daily" && mode !== "tutorial" && extraStarters.length > 0) {
+    const eligible = new Set([...bundle.base, ...extraStarters]);
+    const options = bundle.recipes.filter(
+      (r) =>
+        r.all.length >= 2 &&
+        r.all.length <= 3 &&
+        !ROOT_KINDS.has(bundle.items.get(r.out)?.kind ?? "") &&
+        r.all.every((x) => eligible.has(x) && !bundle.tools.has(x)),
+    );
+    if (options.length > 0) {
+      // Lean to recognisable outputs (minerals count half) made from
+      // recognisable things (each root-kind ingredient counts 0.4×).
+      const weights = options.map(
+        (r) =>
+          (bundle.items.get(r.out)?.kind === "mineral" ? 0.5 : 1) *
+          0.4 ** r.all.filter((x) => ROOT_KINDS.has(bundle.items.get(x)?.kind ?? "")).length,
+      );
+      const first = pickWeighted(state.rng, options, weights);
+      for (const x of first?.all ?? []) {
+        if (seedTiles.length < spots.length && !seedTiles.includes(x)) seedTiles.push(x);
+      }
+    }
+  }
   // Pick until we hit seedCount, falling back to base-only when we'd miss
   // the base floor. Weighted when extras are present; uniform otherwise.
   for (let k = 0; mode !== "daily" && seedTiles.length < spots.length && k < 50; k++) {
     const basesSoFar = seedTiles.filter((t) => baseSet.has(t)).length;
     const remaining = spots.length - seedTiles.length;
     const needBasesNow = BASE_FLOOR - basesSoFar >= remaining;
+    // A spread of kinds (T-0615): root kinds (elements, cosmic) and kinds
+    // already on the board count for less, so a new player's first board
+    // isn't mostly atoms and ores.
     const x = needBasesNow || !wideWeights
       ? pick(state.rng, bundle.base)
-      : pickWeighted(state.rng, wideStarters, wideWeights);
+      : pickWeighted(state.rng, wideStarters, wideWeights.map((w, i) => w * starterVariety(bundle, wideStarters[i], seedTiles)));
     if (x && !seedTiles.includes(x) && !bundle.tools.has(x)) {
       seedTiles.push(x);
     }
@@ -1527,13 +1559,16 @@ export function newGame(
       k++;
     }
   } else {
-    seedTiles.forEach((x, k) => {
-      const cell = spots[k];
-      if (cell == null) return;
-      // Skip if placing would already combine with the existing seeds.
-      const m = matchAt(bundle, state.board, cell, x, size);
-      if (!m) state.board[cell] = x;
-    });
+    // Each seed takes the first free spot where it wouldn't combine with
+    // the seeds already down (T-0615: the starting recipe's ingredients
+    // land apart rather than being dropped).
+    const free = [...spots];
+    for (const x of seedTiles) {
+      const at = free.findIndex((cell) => !matchAt(bundle, state.board, cell, x, size));
+      if (at < 0) continue;
+      state.board[free[at]] = x;
+      free.splice(at, 1);
+    }
   }
 
   // Missions are dealt after the starting board so they can use it.
@@ -2097,3 +2132,14 @@ function sealIfDiscovered(state: GameState, events: readonly Event[]): void {
 
 /* --- Convenience exports for the UI / tests --------------------------- */
 export { buildThemeBundle, playsInOne, playsInTwo };
+
+/** Each starter of the same kind already down multiplies a tile's weight by this (T-0615). */
+const STARTER_REPEAT_KIND_WEIGHT = 0.25;
+
+/** Weight factor for a starter tile given the starters already picked (T-0615). */
+function starterVariety(bundle: ThemeBundle, id: string, picked: readonly string[]): number {
+  const kind = bundle.items.get(id)?.kind ?? "";
+  let w = ROOT_KINDS.has(kind) ? ROOT_KIND_WEIGHT : 1;
+  for (const p of picked) if ((bundle.items.get(p)?.kind ?? "") === kind) w *= STARTER_REPEAT_KIND_WEIGHT;
+  return w;
+}

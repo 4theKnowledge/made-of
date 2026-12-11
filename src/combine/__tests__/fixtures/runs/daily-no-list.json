@@ -1,7 +1,7 @@
 {
  "name": "daily-no-list",
  "description": "Daily with no core list (pre-manifest days still replay).",
- "engineVersion": 15,
+ "engineVersion": 16,
  "bundle": "everything-daily",
  "start": {
   "theme": "everything",

@@ -1,7 +1,7 @@
 {
  "name": "endless-pull-heavy",
  "description": "Everything, returning player who leans on helpers and pulls from history.",
- "engineVersion": 15,
+ "engineVersion": 16,
  "bundle": "everything-endless",
  "start": {
   "theme": "everything",
@@ -226,9 +226,75 @@
  },
  "actions": [
   {
+   "type": "promote",
+   "cell": 8
+  },
+  {
+   "type": "promote",
+   "cell": 13
+  },
+  {
+   "type": "choose",
+   "outputIndex": 1
+  },
+  {
+   "type": "hold",
+   "slot": 1
+  },
+  {
+   "type": "pull",
+   "item": "24b55d6f-c5ee-5f46-a68e-36fce41c0101"
+  },
+  {
    "type": "place",
    "slot": 0,
-   "cell": 27,
+   "cell": 25
+  },
+  {
+   "type": "clear",
+   "cell": 13
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 3
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 19,
+   "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 30
+  },
+  {
+   "type": "swap"
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 2,
+   "source": "tray"
+  },
+  {
+   "type": "choose",
+   "outputIndex": 0
+  },
+  {
+   "type": "promote",
+   "cell": 2
+  },
+  {
+   "type": "choose",
+   "outputIndex": 7
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 24,
    "source": "tray"
   },
   {
@@ -237,8 +303,130 @@
   },
   {
    "type": "place",
+   "slot": 0,
+   "cell": 14
+  },
+  {
+   "type": "undo"
+  },
+  {
+   "type": "pull",
+   "item": "f989b055-1334-5ed2-a9fc-9076014105e4"
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 11
+  },
+  {
+   "type": "promote",
+   "cell": 11
+  },
+  {
+   "type": "cancel-choice"
+  },
+  {
+   "type": "promote",
+   "cell": 11
+  },
+  {
+   "type": "choose",
+   "outputIndex": 1
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 5,
+   "source": "tray"
+  },
+  {
+   "type": "move",
+   "from": 2,
+   "to": 27
+  },
+  {
+   "type": "pluck-hold",
+   "cell": 8
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 11
+  },
+  {
+   "type": "promote",
+   "cell": 11
+  },
+  {
+   "type": "choose",
+   "outputIndex": 8
+  },
+  {
+   "type": "place",
    "slot": 1,
-   "cell": 31
+   "cell": 3
+  },
+  {
+   "type": "move",
+   "from": 28,
+   "to": 31
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 1,
+   "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 5,
+   "source": "tray"
+  },
+  {
+   "type": "move",
+   "from": 19,
+   "to": 0
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 12
+  },
+  {
+   "type": "hint"
+  },
+  {
+   "type": "pluck-hold",
+   "cell": 12
+  },
+  {
+   "type": "drop-on",
+   "slot": 1,
+   "cell": 0,
+   "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 23
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 34
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 4,
+   "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 17,
+   "source": "tray"
   },
   {
    "type": "hold",
@@ -246,41 +434,25 @@
   },
   {
    "type": "place",
-   "slot": 2,
-   "cell": 1,
-   "source": "tray"
-  },
-  {
-   "type": "promote",
-   "cell": 31
+   "slot": 0,
+   "cell": 25
   },
   {
    "type": "hint"
   },
   {
-   "type": "move",
-   "from": 8,
-   "to": 21
+   "type": "place",
+   "slot": 1,
+   "cell": 35
   },
   {
-   "type": "place",
-   "slot": 0,
-   "cell": 19
+   "type": "swap"
   },
   {
    "type": "place",
    "slot": 1,
-   "cell": 29
-  },
-  {
-   "type": "hold",
-   "slot": 0
-  },
-  {
-   "type": "place",
-   "slot": 1,
-   "cell": 25,
-   "source": "hold"
+   "cell": 29,
+   "source": "tray"
   },
   {
    "type": "choose",
@@ -288,236 +460,327 @@
   },
   {
    "type": "pull",
-   "item": "1f85a17f-35c4-59cc-87c0-56203bed5712"
+   "item": "bd4818b7-f132-57a8-9953-06897c20049d"
   },
   {
-   "type": "place",
-   "slot": 1,
-   "cell": 23,
-   "source": "tray"
+   "type": "promote",
+   "cell": 29
   },
   {
-   "type": "swap"
+   "type": "choose",
+   "outputIndex": 11
   },
   {
    "type": "place",
    "slot": 0,
-   "cell": 15,
-   "source": "tray"
-  },
-  {
-   "type": "promote",
-   "cell": 15
-  },
-  {
-   "type": "place",
-   "slot": 1,
-   "cell": 27
-  },
-  {
-   "type": "place",
-   "slot": 2,
-   "cell": 2
-  },
-  {
-   "type": "drop-on",
-   "slot": 1,
-   "cell": 2,
-   "source": "tray"
-  },
-  {
-   "type": "move",
-   "from": 1,
-   "to": 26
-  },
-  {
-   "type": "place",
-   "slot": 0,
-   "cell": 21,
-   "source": "tray"
-  },
-  {
-   "type": "choose",
-   "outputIndex": 1
-  },
-  {
-   "type": "pull",
-   "item": "1ca5d3dd-adef-5788-973d-83c2d4b0f606"
-  },
-  {
-   "type": "hold",
-   "slot": 2
-  },
-  {
-   "type": "move",
-   "from": 21,
-   "to": 34
-  },
-  {
-   "type": "promote",
-   "cell": 34
-  },
-  {
-   "type": "choose",
-   "outputIndex": 7
-  },
-  {
-   "type": "shore",
-   "cell": 2
-  },
-  {
-   "type": "pluck-hold",
    "cell": 23
   },
   {
-   "type": "place",
-   "slot": 0,
-   "cell": 1,
-   "source": "tray"
-  },
-  {
-   "type": "place",
-   "slot": 2,
-   "cell": 9,
-   "source": "tray"
-  },
-  {
-   "type": "place",
-   "slot": 0,
-   "cell": 33
-  },
-  {
    "type": "promote",
-   "cell": 33
-  },
-  {
-   "type": "choose",
-   "outputIndex": 1
-  },
-  {
-   "type": "place",
-   "slot": 1,
-   "cell": 20
-  },
-  {
-   "type": "place",
-   "slot": 1,
-   "cell": 0,
-   "source": "tray"
-  },
-  {
-   "type": "hold",
-   "slot": 2
-  },
-  {
-   "type": "pluck-hold",
-   "cell": 26
-  },
-  {
-   "type": "clear",
-   "cell": 31
-  },
-  {
-   "type": "place",
-   "slot": 0,
-   "cell": 12
-  },
-  {
-   "type": "drop-on",
-   "slot": 0,
-   "cell": 20,
-   "source": "tray"
-  },
-  {
-   "type": "undo"
+   "cell": 23
   },
   {
    "type": "shore",
-   "cell": 20
+   "cell": 1
   },
   {
    "type": "promote",
-   "cell": 12
+   "cell": 23
   },
   {
    "type": "cancel-choice"
   },
   {
+   "type": "promote",
+   "cell": 23
+  },
+  {
+   "type": "choose",
+   "outputIndex": 1
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 35
+  },
+  {
    "type": "unshore",
-   "cell": 20
+   "cell": 1
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 19,
+   "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 13
   },
   {
    "type": "promote",
-   "cell": 12
+   "cell": 13
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 2
+  },
+  {
+   "type": "pull",
+   "item": "3b2fa387-868a-5f48-81c2-ecd4f0e37b3b"
+  },
+  {
+   "type": "drop-on",
+   "slot": 0,
+   "cell": 2,
+   "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 28
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 26
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 20,
+   "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 18
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 12,
+   "source": "tray"
+  },
+  {
+   "type": "clear",
+   "cell": 3
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 2
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 8,
+   "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 30
+  },
+  {
+   "type": "wipe-board"
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 17
+  },
+  {
+   "type": "promote",
+   "cell": 17
   },
   {
    "type": "choose",
    "outputIndex": 5
   },
   {
-   "type": "move",
-   "from": 34,
-   "to": 8
-  },
-  {
-   "type": "hint"
-  },
-  {
-   "type": "place",
-   "slot": 0,
-   "cell": 14,
-   "source": "tray"
-  },
-  {
-   "type": "place",
-   "slot": 1,
-   "cell": 21
-  },
-  {
-   "type": "place",
-   "slot": 2,
-   "cell": 27
-  },
-  {
    "type": "promote",
-   "cell": 27
-  },
-  {
-   "type": "place",
-   "slot": 0,
-   "cell": 31
+   "cell": 17
   },
   {
    "type": "wipe-board"
   },
   {
-   "type": "promote",
-   "cell": 31
-  },
-  {
-   "type": "choose",
-   "outputIndex": 7
-  },
-  {
-   "type": "promote",
-   "cell": 31
-  },
-  {
    "type": "place",
    "slot": 1,
-   "cell": 18
-  },
-  {
-   "type": "promote",
-   "cell": 18
-  },
-  {
-   "type": "choose",
-   "outputIndex": 1
+   "cell": 9
   },
   {
    "type": "place",
    "slot": 2,
+   "cell": 16
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 3,
+   "source": "tray"
+  },
+  {
+   "type": "promote",
+   "cell": 16
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 8
+  },
+  {
+   "type": "promote",
+   "cell": 8
+  },
+  {
+   "type": "cancel-choice"
+  },
+  {
+   "type": "promote",
+   "cell": 8
+  },
+  {
+   "type": "choose",
+   "outputIndex": 5
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 23
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 11,
+   "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 25
+  },
+  {
+   "type": "promote",
+   "cell": 25
+  },
+  {
+   "type": "choose",
+   "outputIndex": 5
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 17
+  },
+  {
+   "type": "drop-on",
+   "slot": 1,
+   "cell": 17,
+   "source": "tray"
+  },
+  {
+   "type": "hint"
+  },
+  {
+   "type": "hold",
+   "slot": 0
+  },
+  {
+   "type": "hold",
+   "slot": 2
+  },
+  {
+   "type": "drop-on",
+   "slot": 0,
+   "cell": 16,
+   "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 20
+  },
+  {
+   "type": "hold",
+   "slot": 2
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 10,
+   "source": "tray"
+  },
+  {
+   "type": "choose",
+   "outputIndex": 0
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 14
+  },
+  {
+   "type": "promote",
+   "cell": 14
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 24
+  },
+  {
+   "type": "promote",
+   "cell": 24
+  },
+  {
+   "type": "choose",
+   "outputIndex": 0
+  },
+  {
+   "type": "swap"
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 18,
+   "source": "tray"
+  },
+  {
+   "type": "pull",
+   "item": "0a7a9408-cade-554f-a33e-26ae9d48cccc"
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 13,
+   "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 29
+  },
+  {
+   "type": "hold",
+   "slot": 1
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 7,
+   "source": "tray"
+  },
+  {
+   "type": "hold",
+   "slot": 2
+  },
+  {
+   "type": "place",
+   "slot": 0,
    "cell": 6
   },
   {
@@ -528,130 +791,106 @@
   },
   {
    "type": "place",
+   "slot": 2,
+   "cell": 32
+  },
+  {
+   "type": "place",
    "slot": 0,
-   "cell": 11
-  },
-  {
-   "type": "promote",
-   "cell": 11
-  },
-  {
-   "type": "choose",
-   "outputIndex": 6
+   "cell": 5
   },
   {
    "type": "place",
    "slot": 2,
-   "cell": 7
-  },
-  {
-   "type": "place",
-   "slot": 0,
-   "cell": 25,
+   "cell": 4,
    "source": "tray"
   },
   {
    "type": "place",
    "slot": 1,
-   "cell": 15
+   "cell": 14
   },
   {
    "type": "promote",
-   "cell": 15
+   "cell": 14
   },
   {
-   "type": "choose",
-   "outputIndex": 6
+   "type": "hold",
+   "slot": 2
   },
   {
    "type": "place",
-   "slot": 2,
-   "cell": 3
+   "slot": 0,
+   "cell": 6
+  },
+  {
+   "type": "hold",
+   "slot": 1
   },
   {
    "type": "drop-on",
    "slot": 1,
-   "cell": 27,
-   "source": "tray"
-  },
-  {
-   "type": "place",
-   "slot": 2,
-   "cell": 1,
+   "cell": 6,
    "source": "tray"
   },
   {
    "type": "place",
    "slot": 0,
-   "cell": 25
+   "cell": 26
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 33
+  },
+  {
+   "type": "drop-on",
+   "slot": 1,
+   "cell": 26,
+   "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 9
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 35
   },
   {
    "type": "promote",
-   "cell": 25
+   "cell": 35
   },
   {
    "type": "choose",
    "outputIndex": 4
   },
   {
-   "type": "drop-on",
-   "slot": 2,
-   "cell": 1,
-   "source": "tray"
-  },
-  {
    "type": "place",
    "slot": 0,
-   "cell": 4
-  },
-  {
-   "type": "place",
-   "slot": 1,
-   "cell": 26
-  },
-  {
-   "type": "place",
-   "slot": 2,
-   "cell": 20,
+   "cell": 15,
    "source": "tray"
   },
   {
    "type": "place",
-   "slot": 0,
-   "cell": 24
-  },
-  {
-   "type": "promote",
-   "cell": 24
-  },
-  {
-   "type": "choose",
-   "outputIndex": 8
-  },
-  {
-   "type": "place",
    "slot": 1,
-   "cell": 5
-  },
-  {
-   "type": "place",
-   "slot": 1,
-   "cell": 19,
-   "source": "tray"
+   "cell": 16
   }
  ],
  "expect": {
-  "initialStateHash": "56824d9a50ed2a3c",
-  "finalStateHash": "58e0e97820e93c4c",
-  "eventsHash": "77682910dcd56bfc",
+  "initialStateHash": "516b2fc860ed2a3c",
+  "finalStateHash": "ba3453b490e93c4c",
+  "eventsHash": "11736e97dcd56bfc",
   "summary": {
-   "score": 6493,
-   "moves": 59,
-   "made": 31,
+   "score": 9687,
+   "moves": 99,
+   "made": 46,
    "over": true,
-   "found": 26,
-   "chapter": 2,
-   "missionsDone": 6,
+   "found": 37,
+   "chapter": 3,
+   "missionsDone": 9,
    "lives": 0,
    "manifestFound": 0,
    "bonusFound": 0,
@@ -667,16 +906,16 @@
    },
    "undos": 0,
    "events": {
-    "chapter-up": 2,
-    "combine": 32,
-    "crumble": 1,
-    "dealt": 17,
-    "discovery": 26,
-    "mission-done": 6,
-    "mission-failed": 3,
+    "chapter-up": 3,
+    "combine": 46,
+    "dealt": 31,
+    "discovery": 37,
+    "mission-done": 9,
+    "mission-failed": 4,
     "over": 1,
-    "placed": 37,
-    "shipped": 6
+    "placed": 64,
+    "shipped": 10,
+    "wipe": 1
    }
   }
  }

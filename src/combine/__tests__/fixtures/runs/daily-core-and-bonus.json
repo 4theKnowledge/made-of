@@ -1,7 +1,7 @@
 {
  "name": "daily-core-and-bonus",
  "description": "Daily: plays on after the core for the bonus row.",
- "engineVersion": 15,
+ "engineVersion": 16,
  "bundle": "everything-daily",
  "start": {
   "theme": "everything",
