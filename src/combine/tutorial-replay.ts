@@ -50,6 +50,7 @@ const SIGNALS: ReadonlySet<string> = new Set<TutorialSignal>([
   "move-mode",
   "shore-mode",
   "history-open",
+  "pull-open",
   "recipe-chip",
   "more-open",
   "discovery-closed",

@@ -9,9 +9,9 @@ import { RecipeChips } from "./ReachableColumn";
  * Phone-width stand-in for the reachable-recipes column (T-0397). The
  * column cost the board ~12% of its width on a phone, and the board has to
  * fit on screen without scrolling. Here it's a small button in the hold row
- * showing how many recipes are ready; tapping it swaps the hold slots for
- * the same chips, in place, so nothing covers the board and nothing moves
- * (the hold comes back on close). Chips
+ * showing how many recipes are ready; tapping it lays the same chips over
+ * the hold tray, so nothing covers the board and nothing moves (the hold
+ * comes back on close, T-0596). Chips
  * still toggle the ingredient highlight on the board. Hidden above 600px,
  * where the column stays.
  */
@@ -100,6 +100,7 @@ export function RecipesButton({
         <svg viewBox="0 0 24 24" aria-hidden="true">
           <path d={RECIPES_ICON} />
         </svg>
+        <span className="lbl">Recipes</span>
         <b>{n}</b>
       </button>
       {open && n > 0 && (

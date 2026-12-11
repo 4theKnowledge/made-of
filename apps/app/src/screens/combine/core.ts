@@ -28,3 +28,8 @@ export {
   type IntroCell,
 } from '../../../../../packages/core/src/combine/daily-intro';
 export { groupHistoryByLevel, type HistoryGroup } from '../../../../../packages/core/src/combine/history-groups';
+export {
+  MISSION_EXAMPLES_LEAD,
+  MISSION_EXAMPLES_SHOWN,
+  missionNote,
+} from '../../../../../packages/core/src/combine/mission-examples';

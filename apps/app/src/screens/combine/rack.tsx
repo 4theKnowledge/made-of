@@ -1,4 +1,4 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
@@ -311,8 +311,8 @@ interface RackProps {
   onGrab?: (on: boolean) => void;
 }
 
-const HOLD_TILE = 36;
-const HOLD_SHEET_TILE = 64;
+/** The hold tray's largest tile: the old history strip's 30pt. */
+const HOLD_TILE = 30;
 /** The web's hold icon (a bookmark). */
 const HOLD_ICON = 'M6 3h12v18l-6-4-6 4z';
 const NONE: readonly number[] = [];
@@ -335,92 +335,55 @@ function Badge({ n, colors, inverted, dim }: { n: number; colors: Palette; inver
   );
 }
 
+/** The web's history clock (the old history strip's icon). */
+const HISTORY_ICON = 'M3 12a9 9 0 1 0 3-6.7M3 4v5h5M12 7v5l3 2';
+
 /**
- * D23 trial (T-0573): Hold, Recipes and Helpers as three equal buttons.
- * Hold shows held/capacity and takes a tile dropped on it (it lights up as a
- * drop target during any drag, with ✕ when full); tapping it opens the held
- * tiles as a sheet, and a tile picked there rides on the button until it's
- * placed (drag it, or tap a cell). Recipes opens the recipe list as a sheet.
+ * The row under the board (T-0596, revising D23): History, Recipes and
+ * Helpers as three equal buttons, the mission buttons' height. History
+ * shows how many things the run has had and opens the History sheet (just
+ * looking; pulling is a helper). Recipes opens the recipe list as a sheet.
  */
-export function HoldRow({
-  holdRef,
+export function ActionRow({
+  view,
+  colors,
   helpersLeft,
   modeActive,
+  onHistory,
   onHelpers,
-  onHoldOpen,
   onRecipes,
   ready,
   spot = null,
-  ...p
-}: RackProps & {
-  /** The tutorial's spotlight: hold, recipes or helpers. */
+}: {
+  view: CombineView;
+  colors: Palette;
+  /** The tutorial's spotlight: history, recipes or helpers. */
   spot?: string | null;
-  holdRef: DragShared['holdRef'];
   helpersLeft: number;
   modeActive: boolean;
+  onHistory: () => void;
   onHelpers: () => void;
-  onHoldOpen: () => void;
   onRecipes: () => void;
   ready: ReadyRecipe[];
 }) {
-  const { view, items, selected, colors, drag } = p;
-  const held = view.hold.filter((h) => h != null).length;
-  const capacity = view.hold.length;
-  const full = held >= capacity;
   const n = ready.length;
-  const picked = selected?.source === 'hold' ? selected.slot : null;
-  const pickedItem = picked != null && view.hold[picked] ? items.get(view.hold[picked]!) : undefined;
-  // -1 idle; any other value means a tile is being dragged (-2: over Hold).
-  const zone = useAnimatedStyle(() => {
-    const h = drag.hover.get();
-    const dragging = h !== -1;
-    return {
-      borderColor: dragging ? (full ? colors.bad : colors.accent) : colors.ink,
-      borderWidth: h === -2 ? 2.5 : 1.5,
-      backgroundColor: h === -2 ? (full ? `${colors.bad}22` : colors.soft) : colors.surface,
-    };
-  });
-  const noRoom = useAnimatedStyle(() => ({ opacity: full && drag.hover.get() !== -1 ? 1 : 0 }));
+  const had = view.history.length;
   const helpersOff = view.over || (!modeActive && helpersLeft === 0);
   return (
     <View style={styles.holdRow}>
-      <Spot on={spot === 'hold'} colors={colors} radius={8} style={styles.third}>
-        <Animated.View ref={holdRef} style={[styles.sideBtn, zone]}>
-          {pickedItem && picked != null ? (
-            <View style={styles.pickedWrap}>
-              <DragTile
-                {...p}
-                item={pickedItem}
-                source="hold"
-                slot={picked}
-                size={HOLD_TILE}
-                label={false}
-                selected
-                highlight={false}
-                onTap={() => p.onSlotTap('hold', picked)}
-                onInfo={() => p.onInfo(view.hold[picked]!)}
-                accessibilityLabel={`Picked from hold: ${cap(pickedItem.name)}. Tap a square to place it, or tap again to put it back`}
-                okCells={p.onOk?.[`hold:${picked}`] ?? NONE}
-                occupied={view.board.map((c) => c != null)}
-                holdRoom={false}
-              />
-            </View>
-          ) : (
-            <Pressable
-              onPress={onHoldOpen}
-              accessibilityRole="button"
-              accessibilityLabel={`Hold, ${held} of ${capacity} held. ${held ? 'Open it to use a tile' : 'Drag a tile here to keep it for later'}`}
-              style={[styles.sideInner, styles.fillInner]}>
-              <Icon d={HOLD_ICON} color={colors.ink} size={14} />
-              <Text numberOfLines={1} style={[styles.btnLabel, { color: colors.ink }]}>
-                Hold <Text style={styles.holdCount}>{held}/{capacity}</Text>
-              </Text>
-            </Pressable>
-          )}
-          <Animated.View pointerEvents="none" style={[styles.verdict, styles.btnVerdict, { backgroundColor: colors.bad }, noRoom]}>
-            <Text style={styles.verdictText}>✕</Text>
-          </Animated.View>
-        </Animated.View>
+      {/* 'shelf' is the old server's name for the history spotlight. */}
+      <Spot on={spot === 'history' || spot === 'shelf'} colors={colors} radius={8} style={styles.third}>
+        <Pressable
+          onPress={onHistory}
+          accessibilityRole="button"
+          accessibilityLabel={`History: ${had} item${had === 1 ? '' : 's'}, ${view.found.length} made. Open your history`}
+          style={({ pressed }) => [styles.sideBtn, styles.sideInner, { borderColor: colors.ink, backgroundColor: pressed ? colors.soft : colors.surface }]}>
+          <Icon d={HISTORY_ICON} color={colors.ink} size={14} />
+          <Text numberOfLines={1} style={[styles.btnLabel, { color: colors.ink }]}>
+            History
+          </Text>
+          <Badge n={had} colors={colors} dim={had === 0} />
+        </Pressable>
       </Spot>
       <Spot on={spot === 'recipes'} colors={colors} radius={8} style={styles.third}>
         <Pressable
@@ -470,51 +433,104 @@ export function HoldRow({
   );
 }
 
-/** The held tiles, all of them, in a centred wrapping grid; tap one to pick it up. */
-export function HoldSheetBody({
-  view,
-  items,
-  colors,
-  lockTo,
-  onPick,
-}: {
-  view: CombineView;
-  items: ReadonlyMap<string, CatalogItem>;
-  colors: Palette;
-  /** The tutorial's outlined hold slots (the rest are dimmed and locked). */
-  lockTo: readonly number[] | null;
-  onPick: (slot: number) => void;
+/** Hold tray padding and gap (pt): with the 1.5 border, 16 slots fit one row at 375. */
+const HOLD_PAD = 6;
+const HOLD_GAP = 4;
+const HOLD_MIN = 16;
+
+/**
+ * The hold tray (T-0596): the old history strip's bordered box, under the
+ * board beside the tray. Held tiles drag onto the board, or tap one then a
+ * square, like tray tiles; a tray tile dragged here (or selected, then the
+ * tray tapped) is held. Empty slots are dashed, up to the capacity. Tiles
+ * size to the measured width so every slot fits one row.
+ */
+export function HoldTray({
+  holdRef,
+  onHoldTap,
+  spot = null,
+  ...p
+}: RackProps & {
+  holdRef: DragShared['holdRef'];
+  /** A tray tile is selected and the tray was tapped: hold it. */
+  onHoldTap: () => void;
+  spot?: string | null;
 }) {
+  const { view, items, selected, colors, drag } = p;
+  const [w, setW] = useState(0);
+  const capacity = view.hold.length;
   const held = view.hold.filter((h) => h != null).length;
+  const full = held >= capacity;
+  const inner = Math.max(0, w - 2 * HOLD_PAD - 3);
+  const size = capacity
+    ? Math.max(HOLD_MIN, Math.min(HOLD_TILE, Math.floor((inner - (capacity - 1) * HOLD_GAP) / capacity)))
+    : HOLD_TILE;
+  // The "Hold" label shows only where the slots leave room for it.
+  const showLabel = w > 0 && inner - (capacity * size + (capacity - 1) * HOLD_GAP) >= 76;
+  const tapReady = selected?.source === 'tray' && view.tray[selected.slot] != null && !full;
+  // -1 idle; any other value means a tile is being dragged (-2: over the hold).
+  const zone = useAnimatedStyle(() => {
+    const h = drag.hover.get();
+    const dragging = h !== -1;
+    return {
+      borderColor: dragging ? (full ? colors.bad : colors.accent) : tapReady ? colors.accent : colors.line,
+      borderWidth: h === -2 ? 2.5 : 1.5,
+      backgroundColor: h === -2 ? (full ? `${colors.bad}22` : colors.soft) : held === 0 ? colors.soft : 'transparent',
+    };
+  });
+  const noRoom = useAnimatedStyle(() => ({ opacity: full && drag.hover.get() !== -1 ? 1 : 0 }));
+  const occupied = view.board.map((c) => c != null);
   return (
-    <>
-      <Text style={[styles.tallyText, { color: colors.ink, alignSelf: 'center' }]}>
-        Hold · {held}/{view.hold.length}
-      </Text>
-      {held === 0 ? (
-        <Text style={{ color: colors.muted, textAlign: 'center', fontSize: 14, lineHeight: 20 }}>Drag a tile onto Hold to keep it for later.</Text>
-      ) : (
-        <View style={styles.holdGrid}>
+    <Spot on={spot === 'hold'} colors={colors} radius={6}>
+      <Animated.View ref={holdRef} onLayout={(e) => setW(e.nativeEvent.layout.width)} style={[styles.holdTray, zone]}>
+        {/* Behind the slots: a tap on the tray (not a tile) holds the selected
+            tray tile. A sibling, not a wrapper, so tiles never nest in it. */}
+        <Pressable
+          onPress={tapReady ? onHoldTap : undefined}
+          accessibilityRole="button"
+          accessibilityLabel={`Hold, ${held} of ${capacity} held. ${tapReady ? 'Tap to keep the selected tile here' : 'Drag a tile here to keep it for later'}`}
+          style={StyleSheet.absoluteFill}
+        />
+        <View style={styles.holdSlots} pointerEvents="box-none">
           {view.hold.map((id, slot) => {
             const it = id ? items.get(id) : undefined;
-            if (!id || !it) return <View key={`e${slot}`} style={[styles.holdGridEmpty, { borderColor: colors.line }]} />;
-            const off = lockTo != null && !lockTo.includes(slot);
-            const on = lockTo?.includes(slot) ?? false;
+            if (!id || !it) {
+              return <View key={`e${slot}`} style={[styles.holdEmpty, { width: size, height: size, borderColor: colors.line }]} />;
+            }
+            const sel = selected?.source === 'hold' && selected.slot === slot;
             return (
-              <Pressable
+              <DragTile
                 key={slot}
-                disabled={off}
-                onPress={() => onPick(slot)}
-                accessibilityRole="button"
-                accessibilityLabel={`Pick up ${cap(it.name)}`}
-                style={({ pressed }) => [off && styles.locked, pressed && { transform: [{ translateY: 1 }] }]}>
-                <TileFace item={it} size={HOLD_SHEET_TILE} style={on && { boxShadow: `0 0 0 2.5px ${colors.accent}, 2px 2px 0 ${TileInk}` }} />
-              </Pressable>
+                {...p}
+                item={it}
+                source="hold"
+                slot={slot}
+                size={size}
+                label={false}
+                selected={sel}
+                highlight={p.hintIds?.has(id) ?? false}
+                onTap={() => p.onSlotTap('hold', slot)}
+                onInfo={() => p.onInfo(id)}
+                accessibilityLabel={`Held: ${cap(it.name)}${sel ? ', selected' : ''}`}
+                okCells={p.onOk?.[`hold:${slot}`] ?? NONE}
+                occupied={occupied}
+                holdRoom={false}
+                lock={p.lock}
+              />
             );
           })}
+          {showLabel ? (
+            <View style={styles.holdLabel} pointerEvents="none">
+              <Icon d={HOLD_ICON} color={colors.muted} size={13} />
+              <Text style={[styles.tallyText, { color: colors.muted }]}>{held ? `${held} held` : 'Hold'}</Text>
+            </View>
+          ) : null}
         </View>
-      )}
-    </>
+        <Animated.View pointerEvents="none" style={[styles.verdict, styles.btnVerdict, { backgroundColor: colors.bad }, noRoom]}>
+          <Text style={styles.verdictText}>✕</Text>
+        </Animated.View>
+      </Animated.View>
+    </Spot>
   );
 }
 
@@ -586,13 +602,12 @@ const styles = StyleSheet.create({
   sideBtn: { height: 40, borderWidth: 1.5, borderRadius: 5, overflow: 'visible' },
   btnLabel: { fontFamily: Fonts.bold, fontSize: 12, flexShrink: 1 },
   sideInner: { flexDirection: 'row', alignItems: 'center', justifyContent: 'center', gap: 5, paddingHorizontal: 4 },
-  /** Hold's own press area fills its 40pt box. */
-  fillInner: { flex: 1 },
-  holdCount: { fontFamily: Fonts.monoMedium, fontSize: 12 },
-  pickedWrap: { flex: 1, alignItems: 'center', justifyContent: 'center' },
   btnVerdict: { top: -9, right: -9 },
-  holdGrid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 12, paddingVertical: 6 },
-  holdGridEmpty: { width: HOLD_SHEET_TILE, height: HOLD_SHEET_TILE, borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 3 },
+  // The old history strip's box (T-0596): 1.5 border, radius 4, 40pt tall.
+  holdTray: { minHeight: 40, paddingHorizontal: HOLD_PAD, borderWidth: 1.5, borderRadius: 4, justifyContent: 'center' },
+  holdSlots: { flexDirection: 'row', alignItems: 'center', gap: HOLD_GAP, minHeight: 37, paddingVertical: 3 },
+  holdEmpty: { borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 3 },
+  holdLabel: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 6 },
   recipeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, borderWidth: 1.5, borderRadius: 8, alignSelf: 'stretch' },
   recipeParts: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4 },
   recipePart: { flexDirection: 'row', alignItems: 'center', gap: 4 },

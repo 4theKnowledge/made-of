@@ -29,7 +29,6 @@ export function DetailCard({
   onDismiss,
   onReport,
   onReportRecipe,
-  pull,
 }: {
   tileId: string;
   bundle: ThemeBundle;
@@ -61,16 +60,6 @@ export function DetailCard({
   /** Open the feedback sheet pre-seeded for a specific recipe (ingredient
    *  list + output). Called from a per-recipe-row report tap. */
   onReportRecipe?: (ingredients: string[]) => void;
-  /** History pull for this item (T-0394). Omitted when the item isn't in
-   *  the run's history or can't be pulled at all (terminal, fast mode).
-   *  `blocked` explains why it's disabled right now, or null if usable. */
-  pull?: {
-    left: number;
-    blocked: string | null;
-    onPull: () => void;
-    /** Tutorial (T-0400): pulse the button as the step's target. */
-    guide?: boolean;
-  };
 }) {
   const item = bundle.items.get(tileId);
   // Routing-picker state. Thumbs-up is treated as a direct item-level vote
@@ -382,23 +371,7 @@ export function DetailCard({
             )}
           </div>
         )}
-        {pull && (
-          <div style={{ marginTop: 12 }}>
-            <button
-              data-tour="pull"
-              type="button"
-              className={`cbh${pull.guide ? " cbguide" : ""}`}
-              style={{ width: "100%" }}
-              onClick={pull.onPull}
-              disabled={pull.blocked != null}
-            >
-              Pull into hold ({pull.left} left)
-            </button>
-            {pull.blocked && (
-              <p style={{ margin: "6px 0 0", fontSize: 12, color: "var(--muted)" }}>{pull.blocked}</p>
-            )}
-          </div>
-        )}
+        {/* No Pull here (T-0596): pulling is the Pull helper's pick in History. */}
         {canExplore ? (
           <ButtonGroup align="stretch" style={{ marginTop: 12 }}>
             <a

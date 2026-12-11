@@ -132,6 +132,9 @@ export interface Affordances {
   ready?: ReadyRecipe[];
   /** `"tray:0"` → occupied cells a drop would combine on: the drag tile's ✓ / ✕. */
   onOk?: Record<string, number[]>;
+  /** Kind and ship mission id → up to five things the player already knows
+   *  that would count (the web's Journey sheet, T-0594). Never anything undiscovered. */
+  missionExamples?: Record<string, string[]>;
 }
 
 export interface ReadyRecipe {
@@ -235,6 +238,8 @@ export type TutorialSignal =
   | 'move-mode'
   | 'shore-mode'
   | 'history-open'
+  /** History opened in pick mode from the Pull helper (T-0596). */
+  | 'pull-open'
   | 'recipe-chip'
   | 'more-open'
   | 'discovery-closed'
@@ -245,6 +250,8 @@ export type TutorialZone =
   | 'tray'
   | 'board'
   | 'hold'
+  /** The History button (T-0596). 'shelf' and 'pull' are an older server's names. */
+  | 'history'
   | 'shelf'
   | 'score'
   | 'helpers'

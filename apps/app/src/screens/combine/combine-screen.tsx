@@ -22,12 +22,12 @@ import { CollectionSheet, ItemDetailSheet } from './detail';
 import { cellCentre, cellSize, type DragShared } from './drag';
 import { AlertToast, ToastStack } from './toasts';
 import { HeaderRight, ModeTitle } from './header';
-import { FxPill, helperInstruction, HistoryRow, Progress } from './hud';
+import { FxPill, helperInstruction, Progress } from './hud';
 import { HowToSheet } from './howto';
 import { Spot } from './spot';
 import { CoachCard, GestureHand, markTutorialSeen, TutorialNudgeSheet, useTutorialSeen } from './tutorial';
 import { TileFace } from './tile';
-import { HoldRow, HoldSheetBody, Tray } from './rack';
+import { ActionRow, HoldTray, Tray } from './rack';
 import { RecipesSheet } from './recipes-sheet';
 import { ScoresSheet } from './scores-sheet';
 import { SoundHost } from './sound-sheet';
@@ -40,7 +40,6 @@ import {
   ModeSheet,
   MoreSheet,
   ResultSheet,
-  Sheet,
   SheetCoach,
 } from './sheets';
 import { useCombineRun, type CombineRun } from './use-combine-run';
@@ -50,7 +49,8 @@ import { useCombineRun, type CombineRun } from './use-combine-run';
  * a page in the Play tab's stack, above the tab bar; the run lives on the
  * server, so leaving keeps it and opening again resumes it. The board
  * keeps the web's composition (D12): top bar, tip, level and missions,
- * history, the board, hold and helpers, then the tray in thumb reach.
+ * the board, History, Recipes and Helpers, the hold, then the tray in
+ * thumb reach (T-0596).
  * Touch only (D17, D18): drag or tap-to-select, never keys.
  *
  * Params: `mode` = daily | endless, `theme` = a Combine theme code (endless;
@@ -92,7 +92,7 @@ export function CombineScreen() {
   );
 }
 
-type SheetName = 'scores' | 'nudge' | 'choose' | 'hold' | 'recipes' | 'helpers' | 'mode' | 'more' | 'journey' | 'history' | 'howto' | 'result' | 'detail' | 'book';
+type SheetName = 'scores' | 'nudge' | 'choose' | 'recipes' | 'helpers' | 'mode' | 'more' | 'journey' | 'history' | 'howto' | 'result' | 'detail' | 'book';
 
 /** Native sheets present one at a time: asking for the next while the last
  *  is still sliding away is silently ignored on iOS. That's how "End run"
@@ -202,6 +202,8 @@ function Game({
   const [handOff, setHandOff] = useState<string | null>(null);
   const sheets = useSheets();
   const [activeReady, setActiveReady] = useState<string | null>(null);
+  /** History is open from the Pull helper: tap a tile to pull it (T-0596). */
+  const [pickPull, setPickPull] = useState(false);
   const signedIn = !!useSession().user;
   const [seen, dismissNudge] = useTutorialSeen(signedIn);
   /** The daily intro's pull to refresh (T-0582). */
@@ -511,18 +513,6 @@ function Game({
               <Spot on={spot === 'chapter'} colors={c} radius={6}>
                 <Progress view={v} items={g.items} colors={c} onOpen={() => sheets.open('journey')} />
               </Spot>
-              <Spot on={spot === 'shelf'} colors={c} radius={6}>
-                <HistoryRow
-                  view={v}
-                  items={g.items}
-                  pulling={g.helperMode === 'pull'}
-                  colors={c}
-                  onOpen={() => {
-                    sheets.open('history');
-                    tut?.signal('history-open');
-                  }}
-                />
-              </Spot>
               <View style={styles.boardArea} onLayout={(e) => setArea({ x: e.nativeEvent.layout.x, y: e.nativeEvent.layout.y, w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
                 {spot === 'board' ? <Spot on colors={c} radius={6} style={styles.cover}>{null}</Spot> : null}
                 {g.fx.chain > 1 ? <FxPill text={`×${g.fx.chain} chain`} colors={c} /> : null}
@@ -568,12 +558,17 @@ function Game({
                 </View>
               ) : (
                 <>
-                  <HoldRow
-                    {...rack}
+                  <ActionRow
+                    view={v}
+                    colors={c}
                     spot={spot}
-                    holdRef={holdRef}
                     helpersLeft={helpersLeft}
                     modeActive={g.helperMode != null}
+                    onHistory={() => {
+                      setPickPull(false);
+                      sheets.open('history');
+                      tut?.signal('history-open');
+                    }}
                     onHelpers={() => {
                       if (g.helperMode) g.setHelperMode(null);
                       else {
@@ -581,16 +576,20 @@ function Game({
                         tut?.signal('helpers-open');
                       }
                     }}
-                    onHoldOpen={() => {
-                      // A tray tile is up: tapping Hold keeps it (the tap path to the drop).
-                      if (g.selected?.source === 'tray') return void g.toHold(g.selected.slot);
-                      sheets.open('hold');
-                    }}
                     onRecipes={() => {
                       setActiveReady(null);
                       sheets.open('recipes');
                     }}
                     ready={ready}
+                  />
+                  <HoldTray
+                    {...rack}
+                    spot={spot}
+                    holdRef={holdRef}
+                    onHoldTap={() => {
+                      // A tray tile is up: tapping the hold keeps it (the tap path to the drop).
+                      if (g.selected?.source === 'tray') g.toHold(g.selected.slot);
+                    }}
                   />
                   <View onLayout={(e) => setTrayAt({ x: e.nativeEvent.layout.x, y: e.nativeEvent.layout.y, w: e.nativeEvent.layout.width })}>
                     <Spot on={spot === 'tray'} colors={c} radius={8}>
@@ -665,19 +664,6 @@ function Game({
           g.cancelChoice();
         }}
       />
-      <Sheet open={sheets.sheet === 'hold'} onClose={() => sheets.close('hold')} colors={c} label="Hold">
-        <HoldSheetBody
-          view={v}
-          items={g.items}
-          colors={c}
-          lockTo={tutLock && hl ? hl.hold : null}
-          onPick={(slot) => {
-            sheets.close('hold');
-            if (!(g.selected?.source === 'hold' && g.selected.slot === slot)) rack.onSlotTap('hold', slot);
-            haptic('pickup');
-          }}
-        />
-      </Sheet>
       <RecipesSheet
         open={sheets.sheet === 'recipes'}
         onClose={() => sheets.close('recipes')}
@@ -695,8 +681,17 @@ function Game({
         open={sheets.sheet === 'helpers'}
         onClose={() => sheets.close('helpers')}
         view={v}
+        items={g.items}
         colors={c}
-        onHelper={g.helper}
+        onHelper={(k) => {
+          // Pull opens History to pick from (T-0596); the rest arm or fire.
+          if (k !== 'pull') return g.helper(k);
+          g.setHelperMode(null);
+          g.setSelected(null);
+          setPickPull(true);
+          sheets.open('history');
+          tut?.signal('pull-open');
+        }}
         only={step?.menu ?? null}
       />
       <ModeSheet
@@ -744,14 +739,19 @@ function Game({
       />
       <HistorySheet
         open={sheets.sheet === 'history'}
-        onClose={() => sheets.close('history')}
+        onClose={() => {
+          sheets.close('history');
+          setPickPull(false);
+        }}
         view={v}
         items={g.items}
         colors={c}
+        pick={pickPull}
         only={step && step.hl.history.length ? step.hl.history : null}
         onItem={(id) => {
-          if (g.helperMode === 'pull') {
+          if (pickPull) {
             sheets.close('history');
+            setPickPull(false);
             g.pull(id);
           } else openItem(id);
         }}
@@ -761,6 +761,7 @@ function Game({
         onClose={() => sheets.close('journey')}
         view={v}
         items={g.items}
+        examples={g.aff.missionExamples}
         colors={c}
         onItem={openItem}
         onBook={openBook}
@@ -774,8 +775,6 @@ function Game({
         detail={g.detail}
         items={g.items}
         colors={c}
-        canPull={!v.over}
-        spotPull={spot === 'pull'}
         signedIn={signedIn}
         onReport={(payload) => {
           g.closeItem();
@@ -784,11 +783,6 @@ function Game({
         onSignIn={() => {
           sheets.closeAll();
           router.push('/account');
-        }}
-        onPull={(id) => {
-          sheets.closeAll();
-          g.closeItem();
-          g.pull(id, true);
         }}
         onItem={openItem}
         onExplore={(code) => {

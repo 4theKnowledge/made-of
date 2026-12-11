@@ -1,4 +1,4 @@
-import type { CatalogItem, Mission } from './api';
+import type { CatalogItem, CombineView, Mission } from './api';
 
 /**
  * Display text and constants the board shows, mirrored from the web board
@@ -66,4 +66,19 @@ export function formatDuration(ms: number): string {
   const s = Math.round(ms / 1000);
   const m = Math.floor(s / 60);
   return m >= 60 ? `${Math.floor(m / 60)}h ${m % 60}m` : `${m}:${String(s % 60).padStart(2, '0')}`;
+}
+
+/** Why a history item can't be pulled into the hold, or null if it can
+ *  (the engine's `pull` rules, T-0596). Finished things (shipped to the
+ *  shelf) never come back; a tool already in play isn't copied. The
+ *  server still decides: this only greys out the pick. */
+export function pullBlocked(view: CombineView, items: ReadonlyMap<string, CatalogItem>, id: string): string | null {
+  if (view.shelf.includes(id)) return 'finished';
+  if (items.get(id)?.tool && [...view.board, ...view.tray, ...view.hold].includes(id)) return 'in play';
+  return null;
+}
+
+/** The Pull helper has something to do: a charge, room in the hold and a pullable item. */
+export function canPull(view: CombineView, items: ReadonlyMap<string, CatalogItem>): boolean {
+  return view.pulls > 0 && view.hold.some((h) => h == null) && view.history.some((id) => pullBlocked(view, items, id) == null);
 }

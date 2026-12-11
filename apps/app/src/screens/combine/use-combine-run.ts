@@ -65,7 +65,8 @@ import { NO_TOASTS, type Toasts } from './toasts';
  * stored state before a fresh run starts (T-0313's notice).
  */
 
-export type HelperMode = 'clear' | 'move' | 'shore' | 'pluck' | 'pull';
+/** An armed board helper. Pluck is "Stash" to players (T-0596); Pull opens History instead. */
+export type HelperMode = 'clear' | 'move' | 'shore' | 'pluck';
 export type Selected = { source: TileSource; slot: number } | null;
 export type CellFx = 'placed' | 'pop' | 'discover' | 'nope' | 'crumble' | 'fuse' | 'ship';
 
@@ -1063,9 +1064,8 @@ export function useCombineRun({
     setHelperMode((m) => (m === which ? null : which));
   };
 
-  /** Pull from history: from the pull helper, or the detail card's button. */
-  const pull = (item: string, fromCard = false) => {
-    if (!fromCard && helperMode !== 'pull') return;
+  /** Pull from history: the Pull helper's pick (T-0596). The server judges it. */
+  const pull = (item: string) => {
     setHelperMode(null);
     submitIdle({ type: 'pull', item });
   };

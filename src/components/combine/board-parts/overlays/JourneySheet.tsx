@@ -14,6 +14,13 @@ import {
 import type { ThemeBundle } from "@/combine/types";
 import type { CombineItem } from "@made-of/core/combine/types";
 import { KIND, cap } from "@made-of/core/taxonomy";
+import {
+  MISSION_EXAMPLES_LEAD,
+  MISSION_EXAMPLES_SHOWN,
+  knownNewestFirst,
+  missionExamples,
+  missionNote,
+} from "@made-of/core/combine/mission-examples";
 import { LivesMeter, URGENT_TURNS } from "@/components/combine/board-parts/board/ChapterBar";
 import { fillVar } from "@/components/combine/board-parts/util";
 import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
@@ -82,17 +89,11 @@ function MissionJourney({
   const level = state.chapter + 1;
   const toNext = Math.max(0, MISSIONS_PER_LEVEL - state.levelProgress);
   const [view, setView] = useState<"main" | "missions" | "finds">("main");
-  const known = useMemo(() => {
-    const out: string[] = [];
-    const seen = new Set<string>();
-    // Newest first: this run's finds, then the collection.
-    for (const id of [...state.found].reverse().concat(state.lifetimeKnown)) {
-      if (seen.has(id) || !bundle.items.has(id)) continue;
-      seen.add(id);
-      out.push(id);
-    }
-    return out;
-  }, [state.found, state.lifetimeKnown, bundle]);
+  // Newest first: this run's finds, then the collection.
+  const known = useMemo(
+    () => knownNewestFirst(state.found, state.lifetimeKnown, (id) => bundle.items.has(id)),
+    [state.found, state.lifetimeKnown, bundle],
+  );
   const missed = state.missionLog.filter((e) => !e.ok).length;
 
   if (view !== "main") {
@@ -214,20 +215,19 @@ function MissionCard({
       );
     }
   } else if (m.kind === "kind" || m.kind === "ship") {
-    const examples =
-      m.kind === "kind"
-        ? known.filter((id) => bundle.items.get(id)?.kind === m.target)
-        : known.filter((id) => isFinishedThing(bundle, id));
-    const note =
-      m.kind === "kind"
-        ? `Any ${KIND[m.target ?? ""]?.toLowerCase() ?? m.target} counts, even one you've made before.`
-        : "Finished things are made objects nothing else is built from, like bread or a sweater.";
+    // Shared with the app's thin view (T-0594): only items the player knows.
+    const examples = missionExamples(
+      m,
+      known,
+      (id) => bundle.items.get(id)?.kind,
+      (id) => isFinishedThing(bundle, id),
+    );
     body = (
       <>
-        <p className="cbjnote">{note}{examples.length > 0 ? " Ones you know:" : ""}</p>
+        <p className="cbjnote">{missionNote(m)}{examples.length > 0 ? MISSION_EXAMPLES_LEAD : ""}</p>
         {examples.length > 0 && (
           <div className="cbjchips">
-            {examples.slice(0, 5).map((id) => {
+            {examples.slice(0, MISSION_EXAMPLES_SHOWN).map((id) => {
               const it = bundle.items.get(id);
               return it ? <ItemChip key={id} item={it} onInfo={onInfo} /> : null;
             })}
@@ -236,7 +236,7 @@ function MissionCard({
       </>
     );
   } else if (m.kind === "fresh") {
-    body = <p className="cbjnote">Anything you haven&apos;t made yet this run counts.</p>;
+    body = <p className="cbjnote">{missionNote(m)}</p>;
   }
   return (
     <li className={`cbagerow cbjmission${urgent ? " urgent" : ""}`}>

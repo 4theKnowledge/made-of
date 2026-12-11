@@ -856,12 +856,17 @@ describe("thin view: ?view=thin on start and finish, item and book (T-0557)", ()
     /** Every id the client is given a name for is on the table, in the
      *  history, already found, or a goal the board shows (a mission's
      *  target, the daily's list): never an output it hasn't made. */
-    const named = (items: Record<string, unknown>, v: View) => {
+    type Aff = { missionExamples: Record<string, string[]> };
+    const named = (items: Record<string, unknown>, v: View, aff?: Aff) => {
       const goals = [...(v.missions ?? []).map((m) => m.target ?? null), ...(v.manifest ?? []), ...(v.bonus ?? [])];
       const seen = new Set([...v.board, ...v.tray, ...v.hold, ...v.history, ...v.found, ...v.shelf, ...goals].filter(Boolean) as string[]);
       for (const id of Object.keys(items)) expect(seen.has(id), `named ${id}`).toBe(true);
+      // A mission's examples (T-0594) are things the player knows: a guest
+      // has no collection, so only this run's finds.
+      const found = new Set(v.found);
+      for (const id of Object.values(aff?.missionExamples ?? {}).flat()) expect(found.has(id), `example ${id}`).toBe(true);
     };
-    named((res.json as { items: Record<string, unknown> }).items, view);
+    named((res.json as { items: Record<string, unknown> }).items, view, (res.json as { affordances: Aff }).affordances);
     let seq = 0;
     for (let k = 0; k < 8; k++) {
       const slot = view.tray.findIndex((t) => t != null);
@@ -870,15 +875,48 @@ describe("thin view: ?view=thin on start and finish, item and book (T-0557)", ()
       const r = await c.post(at(thin.runId, "move"), { seq: seq + 1, action: { type: "place", slot, cell }, full: true }, dev());
       expect(r.status, r.text).toBe(200);
       noSecrets(r, secrets);
-      const body = r.json as { seq: number; state: View; items: Record<string, unknown> };
+      const body = r.json as { seq: number; state: View; items: Record<string, unknown>; affordances: Aff };
       seq = body.seq;
       view = body.state;
-      named(body.items, view);
+      named(body.items, view, body.affordances);
       if (view.choosing) break;
     }
     const got = await c.get(at(thin.runId, "move"), undefined, dev());
     noSecrets(got, secrets);
-    named((got.json as { items: Record<string, unknown> }).items, (got.json as { state: View }).state);
+    named((got.json as { items: Record<string, unknown> }).items, (got.json as { state: View }).state, (got.json as { affordances: Aff }).affordances);
+  });
+
+  it("D14: a kind mission's examples are only things the player knows, this run or their collection (T-0594)", async () => {
+    const c = guest();
+    const thin = expectContract("POST /api/combine/runs/start", await c.post(`${START}?view=thin`, { mode: "endless", theme: "everything" }, dev()));
+    runIds.add(thin.runId);
+    // A kind with at least three collectables in the theme, from the book.
+    const book = expectContract("GET /api/combine/runs/[id]/book", await c.get(at(thin.runId, "book"), undefined, dev()));
+    const { kind, all } = book.kinds.find((k) => k.all.length >= 3)!;
+    const [mine, collected, unknown] = all;
+    // The run as a returning player has it: one of the kind made this run,
+    // one in the collection, and a kind mission on show.
+    const stored = (await runRow(thin.runId)).stateJson as Record<string, unknown>;
+    await getDb()
+      .update(schema.combineRuns)
+      .set({
+        stateJson: {
+          ...stored,
+          found: [mine],
+          lifetimeKnown: [collected],
+          missions: [{ id: 99, kind: "kind", target: kind, need: 2, have: 0, reward: 200, helper: null, dealtAt: 0, turns: null }],
+        },
+      })
+      .where(eq(schema.combineRuns.id, thin.runId));
+    const got = await c.get(at(thin.runId, "move"), undefined, dev());
+    const body = expectContract("GET /api/combine/runs/[id]/move", got);
+    noSecrets(got, ['"rng"', '"initialSeed"', '"seed"', '"lastSnapshot"', '"lifetimeKnown"', '"recipes"']);
+    expect(body.affordances.missionExamples).toEqual({ "99": [mine, collected] });
+    expect(body.items[mine]).toBeTruthy();
+    expect(body.items[collected]).toBeTruthy();
+    // The rest of the kind stays unnamed unless it's on the table.
+    const table = [...body.state.board, ...body.state.tray, ...body.state.hold];
+    if (!table.includes(unknown)) expect(body.items[unknown]).toBeUndefined();
   });
 
   it("finish: every state shape is the client view", async () => {

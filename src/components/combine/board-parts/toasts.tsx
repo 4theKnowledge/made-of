@@ -95,7 +95,7 @@ export function ChapterToast({
     toast.grants.clear > 0 ? `${toast.grants.clear} clear` : null,
     toast.grants.hint > 0 ? `${toast.grants.hint} hint` : null,
     toast.grants.shore > 0 ? `${toast.grants.shore} shore` : null,
-    toast.grants.pluck > 0 ? `${toast.grants.pluck} pluck` : null,
+    toast.grants.pluck > 0 ? `${toast.grants.pluck} stash` : null,
     (toast.grants.pull ?? 0) > 0 ? `${toast.grants.pull} pull` : null,
   ].filter(Boolean) as string[];
   return (

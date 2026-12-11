@@ -126,7 +126,7 @@ import {
 } from "@/components/combine/board-parts/overlays/ModeIntro";
 import { ChapterBar } from "@/components/combine/board-parts/board/ChapterBar";
 import { missionLabel, missionReward } from "@/combine/missions";
-import { HistoryRow } from "@/components/combine/board-parts/board/HistoryRow";
+import { HistoryButton } from "@/components/combine/board-parts/board/HistoryButton";
 import { Board } from "@/components/combine/board-parts/board/Board";
 import { ReachableColumn } from "@/components/combine/board-parts/board/ReachableColumn";
 import { RecipesButton } from "@/components/combine/board-parts/board/RecipesButton";
@@ -791,10 +791,12 @@ export function CombineBoard({
   );
   // Shore-mode: next tap on a crumbling tile resets its counter.
   const [shoreMode, setShoreMode] = useState(false);
-  // Pluck-mode: next tap on a board tile lifts it into hold.
+  // Pluck-mode ("Stash" to players, T-0596): next tap on a board tile lifts it into hold.
   const [pluckMode, setPluckMode] = useState(false);
-  // History picker (T-0393): pull something you've had into hold.
+  // History sheet (T-0393): just looking, from the History button.
   const [historyOpen, setHistoryOpen] = useState(false);
+  // ...or Pull's pick (T-0596): tap something you've had to pull it into hold.
+  const [historyPick, setHistoryPick] = useState(false);
   // Wipe-board confirmation dialog.
   const [wipeConfirm, setWipeConfirm] = useState(false);
   // End-run confirmation dialog — endless/fast only, see engine `finish`.
@@ -2599,6 +2601,22 @@ export function CombineBoard({
     collection,
   ]);
 
+  // Why a history item can't be pulled, by the engine's `pull` rules
+  // (T-0596): finished things never come back, a tool in play isn't copied.
+  const pullBlocked = useCallback(
+    (id: string): string | null =>
+      bundle.terminal.has(id)
+        ? "finished"
+        : bundle.tools.has(id) && [...state.board, ...state.tray, ...state.hold].includes(id)
+          ? "in play"
+          : null,
+    [bundle, state.board, state.tray, state.hold],
+  );
+  const pullable = useMemo(
+    () => hasHistory(state.mode) && state.history.some((id) => pullBlocked(id) == null),
+    [state.mode, state.history, pullBlocked],
+  );
+
   const onHelper = useCallback(
     (
       which:
@@ -2614,13 +2632,14 @@ export function CombineBoard({
     ) => {
       setHelpersOpen(false);
       if (which === "pull") {
-        if (state.pulls <= 0 || state.over) return;
+        if (state.pulls <= 0 || state.over || !pullable) return;
         if (!state.hold.some((v) => v == null)) return;
         setClearMode(false);
         setMoveMode(null);
         setShoreMode(false);
         setPluckMode(false);
         setSelectedSlot(null);
+        setHistoryPick(true);
         setHistoryOpen(true);
         return;
       }
@@ -2717,6 +2736,7 @@ export function CombineBoard({
       state.shore,
       state.pluck,
       state.pulls,
+      pullable,
       state.chapter,
       state.hold,
       state.board,
@@ -2920,8 +2940,8 @@ export function CombineBoard({
     if (shoreMode) tutSignal("shore-mode");
   }, [shoreMode, tutSignal]);
   useEffect(() => {
-    if (historyOpen) tutSignal("history-open");
-  }, [historyOpen, tutSignal]);
+    if (historyOpen) tutSignal(historyPick ? "pull-open" : "history-open");
+  }, [historyOpen, historyPick, tutSignal]);
   // Fires on close, and straight away if the card is already gone (or never
   // showed) when the step starts, so the step can't wait forever.
   useEffect(() => {
@@ -2963,6 +2983,7 @@ export function CombineBoard({
     setClearMode(false);
     setPluckMode(false);
     setHistoryOpen(false);
+    setHistoryPick(false);
     setMoreOpen(false);
     setBookOpen(false);
     setInfoTile(null);
@@ -3135,24 +3156,6 @@ export function CombineBoard({
             onAges={() => setAgesOpen(true)}
           />
         )}
-        {/* The missions lesson shows the strip instead (keeps the tray on screen). */}
-        {!(onRails && state.missions) && (
-          <HistoryRow
-            state={state}
-            bundle={bundle}
-            fx={fx}
-            newUnlocks={newUnlocks}
-            onInfo={(id) => setInfoTile(id)}
-            onOpenHistory={() => {
-              setClearMode(false);
-              setMoveMode(null);
-              setShoreMode(false);
-              setPluckMode(false);
-              setSelectedSlot(null);
-              setHistoryOpen(true);
-            }}
-          />
-        )}
         {(!loaded || dailyStartPending) && (
           <BoardPlaceholder size={6} traySlots={3} holdSlots={3} />
         )}
@@ -3243,6 +3246,23 @@ export function CombineBoard({
           helperGuide={onRails ? currentStep(tut)?.menu ?? null : null}
           highlight={tutHl ? tutHl.hold : reachableHighlight?.hold ?? null}
           lock={tutHl != null}
+          pullable={pullable}
+          leading={
+            hasHistory(state.mode) ? (
+              <HistoryButton
+                state={state}
+                onOpen={() => {
+                  setClearMode(false);
+                  setMoveMode(null);
+                  setShoreMode(false);
+                  setPluckMode(false);
+                  setSelectedSlot(null);
+                  setHistoryPick(false);
+                  setHistoryOpen(true);
+                }}
+              />
+            ) : null
+          }
           trailing={
             <RecipesButton
               bundle={bundle}
@@ -3453,9 +3473,24 @@ export function CombineBoard({
               setHistoryOpen(false);
               setInfoTile(id);
             }}
-            onDismiss={() => setHistoryOpen(false)}
+            onDismiss={() => {
+              setHistoryOpen(false);
+              setHistoryPick(false);
+            }}
             guide={tutHl?.history ?? null}
             newUnlocks={newUnlocks}
+            pick={
+              historyPick
+                ? {
+                    blocked: pullBlocked,
+                    onPull: (id) => {
+                      setHistoryOpen(false);
+                      setHistoryPick(false);
+                      act({ type: "pull", item: id });
+                    },
+                  }
+                : undefined
+            }
           />
         )}
         {themeOpen && (
@@ -3595,32 +3630,6 @@ export function CombineBoard({
             itemReactions={itemReactions}
             onVoteReaction={state.mode === "tutorial" ? undefined : voteReaction}
             reactionsAuthed={reactionsAuthed}
-            pull={
-              hasHistory(state.mode) &&
-              !state.over &&
-              state.history.includes(infoTile) &&
-              !bundle.terminal.has(infoTile)
-                ? {
-                    left: state.pulls,
-                    blocked:
-                      state.pulls <= 0
-                        ? "No pulls left. Making new things earns more."
-                        : !state.hold.some((v) => v == null)
-                          ? "Your hold is full. Place something from it first."
-                          : bundle.tools.has(infoTile) &&
-                              [...state.board, ...state.tray, ...state.hold].includes(infoTile)
-                            ? "This tool is already in play."
-                            : null,
-                    guide: onRails && currentStep(tut)?.spot === "pull",
-                    onPull: () => {
-                      const id = infoTile;
-                      setInfoTile(null);
-                      setInfoCell(null);
-                      act({ type: "pull", item: id });
-                    },
-                  }
-                : undefined
-            }
             onDismiss={() => {
               setInfoTile(null);
               setInfoCell(null);
@@ -3793,7 +3802,7 @@ export function CombineBoard({
           </h3>
           <p style={{ margin: 0, color: "var(--muted)", fontSize: 14 }}>
             No tray or hold tile can finish a combine from here. You can spend
-            a helper — move, swap, clear, pluck, or wipe — to keep going, or
+            a helper — move, swap, clear, stash, or wipe — to keep going, or
             finish now and bank your score.
           </p>
           <ButtonGroup>

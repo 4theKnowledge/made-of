@@ -5,6 +5,7 @@
 
 import { describe, expect, it } from "vitest";
 import { newGame, type GameState } from "../engine";
+import { isFinishedThing, type Mission } from "../missions";
 import { HIDDEN_FIELDS } from "@made-of/core/combine/move-view";
 import { catalog, collectionBook, itemDetail, itemIds, thinClientView, thinView, wantsThinView } from "../thin-view";
 import { loadBundle, loadFixtures } from "./run-fixtures/format";
@@ -80,6 +81,33 @@ describe("thin view", () => {
     expect(aff.targets["tray:0"]?.[7]).toBeUndefined();
     state.board[7] = "__nothing__";
     expect(thinView(bundle, state).affordances.onOk["tray:0"]).toBeUndefined();
+  });
+
+  it("kind and ship missions carry examples the player knows, newest first, never the rest of the kind (T-0594)", () => {
+    const state = fresh();
+    // A kind with at least seven items in the bundle, so some stay unknown.
+    const byKind = new Map<string, string[]>();
+    for (const [id, it] of bundle.items) byKind.set(it.kind, [...(byKind.get(it.kind) ?? []), id]);
+    const [kind, ids] = [...byKind].find(([, v]) => v.length >= 7 && !v.some((id) => isFinishedThing(bundle, id)))!;
+    const finished = [...bundle.items.keys()].filter((id) => isFinishedThing(bundle, id));
+    const mission = (id: number, k: Mission["kind"], target: string | null): Mission => ({ id, kind: k, target, need: 2, have: 0, reward: 200, helper: null, dealtAt: 0, turns: null });
+    state.missions = [mission(1, "kind", kind), mission(2, "ship", null), mission(3, "make", ids[0])];
+    state.found = [ids[0], ids[1]];
+    state.lifetimeKnown = [ids[2], ids[1], ids[3], ids[4], ids[5], "__not_in_bundle__"];
+    const out = thinView(bundle, state);
+    // This run's finds newest first, then the collection; five at most.
+    expect(out.affordances.missionExamples[1]).toEqual([ids[1], ids[0], ids[2], ids[3], ids[4]]);
+    expect(out.affordances.missionExamples[3]).toBeUndefined();
+    for (const id of out.affordances.missionExamples[1]) expect(out.items[id], id).toBeTruthy();
+    // Nothing unknown: ids[6] is of the kind but not found.
+    expect(out.affordances.missionExamples[1]).not.toContain(ids[6]);
+    // Ship: only known finished things.
+    expect(out.affordances.missionExamples[2]).toBeUndefined();
+    state.lifetimeKnown = [finished[0]];
+    expect(thinView(bundle, state).affordances.missionExamples[2]).toEqual([finished[0]]);
+    // No kind or ship mission, nothing sent.
+    state.missions = [mission(3, "make", ids[0])];
+    expect(thinView(bundle, state).affordances.missionExamples).toEqual({});
   });
 
   it("cuts an open picker down to what it shows: known outputs, and ingredients only for which-recipe", () => {

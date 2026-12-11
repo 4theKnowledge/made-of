@@ -165,7 +165,7 @@ function ChapterToast({ t, onDismiss }: { t: ChapterToastData; onDismiss: () => 
       ['clear', 'clear'],
       ['hint', 'hint'],
       ['shore', 'shore'],
-      ['pluck', 'pluck'],
+      ['pluck', 'stash'],
       ['pull', 'pull'],
     ] as const
   )

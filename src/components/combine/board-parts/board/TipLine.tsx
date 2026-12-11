@@ -29,7 +29,7 @@ export function TipLine({
         : "These make more than one thing. Pick one.";
   else if (clearMode) tip = "Tap a tile to clear it.";
   else if (shoreMode) tip = "Tap a crumbling tile to steady it. Long-press a steadied tile to release or inspect it.";
-  else if (pluckMode) tip = "Tap a tile to pull it into hold.";
+  else if (pluckMode) tip = "Tap a tile to stash it in your hold.";
   else if (moveMode) {
     if (moveMode.from == null) {
       tip = "Tap or drag a tile to where it should go. Moving isn't a turn.";

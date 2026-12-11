@@ -11,8 +11,9 @@ import { groupHistoryByLevel } from "@made-of/core/combine/history-groups";
 
 /** History sheet (T-0393/T-0394): everything this run has had (starters,
  *  dealt tiles, things made), A–Z by default or newest first, with a search box once the
- *  list gets long. Tapping an item opens its detail card, which shows how
- *  it's made and offers "Pull into hold" when it can be pulled. */
+ *  list gets long. Browsing is just looking: tapping an item opens its
+ *  detail card. Opened from the Pull helper (`pick`, T-0596), a tap pulls
+ *  that item into the hold instead; ones that can't come back are locked. */
 export function HistorySheet({
   state,
   bundle,
@@ -20,6 +21,7 @@ export function HistorySheet({
   onDismiss,
   guide = null,
   newUnlocks,
+  pick,
 }: {
   state: GameState;
   bundle: ThemeBundle;
@@ -30,6 +32,9 @@ export function HistorySheet({
   /** Tutorial (T-0400): mark this item and lock the others. */
   guide?: string | null;
   onDismiss: () => void;
+  /** Pull's pick mode: why an item can't be pulled (null = it can), and
+   *  the pull itself. */
+  pick?: { blocked: (id: string) => string | null; onPull: (id: string) => void };
 }) {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<"az" | "newest" | "level">("az");
@@ -55,9 +60,11 @@ export function HistorySheet({
     const wasMade = made.has(it.id);
     const n = state.madeCounts[it.id] ?? 1;
     const isUnlocked = newUnlocks?.has(it.id) ?? false;
+    const blocked = pick ? pick.blocked(it.id) : null;
     const cls = ["cbmanifest-tile"];
     if (isUnlocked) cls.push("unlock");
     if (guide) cls.push(guide === it.id ? "cbguide" : "cblocked");
+    else if (blocked) cls.push("cblocked");
     return (
       <button
         key={it.id}
@@ -66,10 +73,19 @@ export function HistorySheet({
         className={cls.join(" ")}
         style={fillVar(it)}
         title={label}
-        aria-label={`${label}${wasMade ? `, made this run${n > 1 ? ` ×${n}` : ""}` : ""}${
-          isUnlocked ? ", new in your collection" : ""
-        }. Show details`}
-        onClick={() => onSelect(it.id)}
+        aria-label={
+          pick
+            ? blocked === "finished"
+              ? `${label}, finished: can't be pulled`
+              : blocked
+                ? `${label}, already in play: can't be pulled`
+                : `Pull ${label} into your hold`
+            : `${label}${wasMade ? `, made this run${n > 1 ? ` ×${n}` : ""}` : ""}${
+                isUnlocked ? ", new in your collection" : ""
+              }. Show details`
+        }
+        disabled={blocked != null}
+        onClick={() => (pick ? pick.onPull(it.id) : onSelect(it.id))}
       >
         <Pictogram name={it.name} tier={it.tier} kind={it.kind} symbol={it.symbol} />
         <em className="cbmanifest-name">{label}</em>
@@ -87,13 +103,13 @@ export function HistorySheet({
     );
   };
   return (
-    <ResponsiveSheet open onDismiss={onDismiss} ariaLabel="History" className="cbagesheet">
-      <span className="k">History</span>
-      <h3>Everything you&apos;ve had this run</h3>
+    <ResponsiveSheet open onDismiss={onDismiss} ariaLabel={pick ? "Pull" : "History"} className="cbagesheet">
+      <span className="k">{pick ? "Pull" : "History"}</span>
+      <h3>{pick ? "Pick something to pull into your hold" : <>Everything you&apos;ve had this run</>}</h3>
       <p>
-        Tap an item to see how it&apos;s made, or pull a copy back into your hold (uses a pull and a
-        turn). {state.pulls} pull{state.pulls === 1 ? "" : "s"} left; making new things earns
-        more.
+        {pick
+          ? `Uses a pull and a turn. ${state.pulls} pull${state.pulls === 1 ? "" : "s"} left; making new things earns more.`
+          : "Tap an item to see how it’s made."}
       </p>
       <div className="cbhistory-tools">
         {state.history.length > 16 && (

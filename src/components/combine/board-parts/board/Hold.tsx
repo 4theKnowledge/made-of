@@ -8,6 +8,22 @@ import {
   type HelperKey,
 } from "@/components/combine/board-parts/board/HelpersButton";
 
+/** Hold tray geometry (px): the largest slot, the smallest, the gap and
+ *  the side padding. Slots shrink so every one fits a row (16 at 375). */
+const SLOT_MAX = 30;
+const SLOT_MIN = 16;
+const SLOT_GAP = 4;
+const PAD_X = 6;
+/** Room the "Hold" / "N held" tally needs beside the slots. */
+const TALLY_W = 76;
+
+/**
+ * Under the board (T-0596, revising D23): a row of History, Recipes and
+ * Helpers, then the hold tray, the old history strip's bordered box, which
+ * sits just above the dealt tray. Filled slots drag onto the board (or tap,
+ * then tap a cell); empty slots are dashed up to the capacity; a tray tile
+ * dragged or tapped onto the tray is held.
+ */
 export function Hold({
   state,
   bundle,
@@ -26,7 +42,9 @@ export function Hold({
   onToggleHelpers,
   onHelper,
   helperGuide = null,
+  leading,
   trailing,
+  pullable,
   highlight,
   lock = false,
 }: {
@@ -61,9 +79,12 @@ export function Hold({
   onHelper: (which: HelperKey) => void;
   /** Tutorial: the one helper the current step wants (others locked). */
   helperGuide?: HelperKey | null;
-  /** Rendered between the hold zone and Helpers (the phone recipes
-   *  button, T-0397). */
+  /** First in the button row: the History button (T-0596). */
+  leading?: React.ReactNode;
+  /** Between History and Helpers: the phone recipes button (T-0397). */
   trailing?: React.ReactNode;
+  /** Something in the history can be pulled (the Pull helper's gate). */
+  pullable: boolean;
   /** Hold slots holding the active recipe chip's ingredients (T-0397). */
   highlight?: ReadonlySet<number> | null;
   /** Tutorial rails (T-0400): only highlighted held tiles can be used. */
@@ -80,6 +101,13 @@ export function Hold({
     left: false,
     right: false,
   });
+  const [width, setWidth] = useState(0);
+  const n = state.hold.length;
+  const inner = Math.max(0, width - 2 * PAD_X);
+  const slot = n
+    ? Math.max(SLOT_MIN, Math.min(SLOT_MAX, Math.floor((inner - (n - 1) * SLOT_GAP) / n)))
+    : SLOT_MAX;
+  const showTally = width > 0 && inner - (n * slot + (n - 1) * SLOT_GAP) >= TALLY_W;
   useEffect(() => {
     const el = holdRef.current;
     if (!el) return;
@@ -89,6 +117,7 @@ export function Hold({
       setOverflow((prev) =>
         prev.left === left && prev.right === right ? prev : { left, right },
       );
+      setWidth(el.clientWidth);
     };
     update();
     el.addEventListener("scroll", update, { passive: true });
@@ -108,13 +137,30 @@ export function Hold({
   if (overflow.right) classes.push("ov-r");
   if (lock) classes.push("cblock");
   return (
-    <div className="cbholdrow">
+    <div className="cbholdarea">
+      <div className="cbholdrow">
+        {leading}
+        {trailing}
+        <HelpersButton
+          state={state}
+          helpersOpen={helpersOpen}
+          clearMode={clearMode}
+          moveMode={moveMode}
+          shoreMode={shoreMode}
+          pluckMode={pluckMode}
+          pullable={pullable}
+          onToggleHelpers={onToggleHelpers}
+          onHelper={onHelper}
+          guide={helperGuide}
+        />
+      </div>
       <div
       ref={holdRef}
       className={classes.join(" ")}
+      style={{ "--cbhs": `${slot}px` } as React.CSSProperties}
       data-cbholdzone="1"
       data-tour="hold"
-      aria-label="Hold — drag or tap a tile here to save for later. Held tiles crumble when the chapter moves past them."
+      aria-label={`Hold, ${heldCount} of ${n} held. Drag or tap a tile here to save it for later.`}
       onClick={(e) => {
         if (selected?.source !== "tray") return;
         if ((e.target as HTMLElement).closest(".cbheld")) return;
@@ -142,6 +188,7 @@ export function Hold({
               variant="slot"
               item={item}
               className={extra}
+              data-testid={`combine-hold-${slot}`}
               onPointerDown={(e) => onSlotPointerDown(slot, "hold", e)}
               onClick={() => onSlotTap("hold", slot)}
               onContextMenu={(e) => e.preventDefault()}
@@ -151,25 +198,15 @@ export function Hold({
           );
         })}
       </span>
-      <span className="cbshelf-empty cbshelf-tally" aria-hidden="true">
-        <svg viewBox="0 0 24 24" aria-hidden="true">
-          <path d="M6 3h12v18l-6-4-6 4z" />
-        </svg>
-        {empty ? <em>Hold</em> : <em>{heldCount} held</em>}
-      </span>
+      {showTally && (
+        <span className="cbshelf-empty cbshelf-tally" aria-hidden="true">
+          <svg viewBox="0 0 24 24" aria-hidden="true">
+            <path d="M6 3h12v18l-6-4-6 4z" />
+          </svg>
+          {empty ? <em>Hold</em> : <em>{heldCount} held</em>}
+        </span>
+      )}
       </div>
-      {trailing}
-      <HelpersButton
-        state={state}
-        helpersOpen={helpersOpen}
-        clearMode={clearMode}
-        moveMode={moveMode}
-        shoreMode={shoreMode}
-        pluckMode={pluckMode}
-        onToggleHelpers={onToggleHelpers}
-        onHelper={onHelper}
-        guide={helperGuide}
-      />
     </div>
   );
 }

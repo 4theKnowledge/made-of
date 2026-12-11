@@ -9,8 +9,8 @@ import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
 import { useSetting, useSettings } from '@/lib/settings';
 
 import type { CatalogItem, CombineTheme, CombineView } from './api';
-import { groupHistoryByLevel } from './core';
-import { cap, formatDuration, missionLabel, missionReward, START_LIVES, turnsLeft, WIPE_UNLOCK_CHAPTER } from './format';
+import { groupHistoryByLevel, MISSION_EXAMPLES_LEAD, MISSION_EXAMPLES_SHOWN, missionNote } from './core';
+import { cap, formatDuration, missionLabel, missionReward, pullBlocked, START_LIVES, turnsLeft, WIPE_UNLOCK_CHAPTER } from './format';
 import { Lives } from './hud';
 import { ManifestGrid, ManifestTile, ManifestTiles, NextDailyCountdown } from './manifest';
 import { openSoundSheet } from './sound';
@@ -105,7 +105,7 @@ export function Sheet({
   );
 }
 
-type HelperKey = 'hint' | 'swap' | 'undo' | 'wipe' | HelperMode;
+type HelperKey = 'hint' | 'swap' | 'undo' | 'wipe' | 'pull' | HelperMode;
 
 /** The web's HelpersButton icons (24-unit strokes). */
 const HELPER_ICON: Record<HelperKey, string> = {
@@ -124,6 +124,7 @@ export function HelpersSheet({
   open,
   onClose,
   view,
+  items,
   colors,
   onHelper,
   only = null,
@@ -131,6 +132,7 @@ export function HelpersSheet({
   open: boolean;
   onClose: () => void;
   view: CombineView;
+  items: ReadonlyMap<string, CatalogItem>;
   colors: Palette;
   onHelper: (k: HelperKey) => void;
   /** The tutorial's step: only this helper, marked; the rest locked. */
@@ -140,19 +142,45 @@ export function HelpersSheet({
   const boardEmpty = !view.board.some((b) => b != null);
   const wipe = view.chapter >= WIPE_UNLOCK_CHAPTER;
   const anyHelper = view.swaps + view.clears + view.hints + view.mv + view.shore + view.pluck + view.pulls > 0;
-  const rows: { k: HelperKey; name: string; what: string; count: number | null; off: boolean }[] = [
+  const pullable = view.history.some((id) => pullBlocked(view, items, id) == null);
+  // label: the web's aria label where it names why a helper is off (T-0596).
+  const rows: { k: HelperKey; name: string; what: string; count: number | null; off: boolean; label?: string }[] = [
     { k: 'hint', name: 'Hint', what: 'Point out a combo, new ones first. If nothing fits, it teaches a recipe.', count: view.hints, off: view.hints === 0 },
     { k: 'move', name: 'Move', what: 'Pick up a tile on the board and put it somewhere else. Not a turn.', count: view.mv, off: view.mv === 0 },
     { k: 'swap', name: 'Swap', what: 'Trade your three tiles for three new ones', count: view.swaps, off: view.swaps === 0 },
     { k: 'clear', name: 'Clear', what: 'Remove one tile from the board', count: view.clears, off: view.clears === 0 },
     { k: 'shore', name: 'Shore', what: 'Anchor a crumbling tile — it won’t crumble again.', count: view.shore, off: view.shore === 0 },
-    { k: 'pluck', name: 'Pluck', what: 'Pull a tile off the board into hold. Not a turn.', count: view.pluck, off: view.pluck === 0 || holdFull || boardEmpty },
     {
+      // "Stash" to players (T-0596); the engine's action stays pluck-hold.
+      k: 'pluck',
+      name: 'Stash',
+      what: 'Lift a tile off the board into your hold. Not a turn.',
+      count: view.pluck,
+      off: view.pluck === 0 || holdFull || boardEmpty,
+      label:
+        view.pluck === 0
+          ? 'Stash used'
+          : holdFull
+            ? 'Stash unavailable — hold is full'
+            : boardEmpty
+              ? 'Stash unavailable — board is empty'
+              : `Stash a tile into hold, ${view.pluck} left`,
+    },
+    {
+      // Opens History to pick from (T-0596).
       k: 'pull',
       name: 'Pull',
       what: 'Bring anything you’ve had this run into your hold. Uses a turn. Making new things earns more.',
       count: view.pulls,
-      off: view.pulls === 0 || holdFull || view.history.length === 0,
+      off: view.pulls === 0 || holdFull || !pullable,
+      label:
+        view.pulls === 0
+          ? 'Pull used'
+          : holdFull
+            ? 'Pull unavailable — hold is full'
+            : !pullable
+              ? 'Pull unavailable — nothing in your history can be pulled'
+              : `Pull something you've had into hold, ${view.pulls} left`,
     },
     {
       k: 'wipe',
@@ -175,7 +203,7 @@ export function HelpersSheet({
             onHelper(r.k);
           }}
           accessibilityRole="button"
-          accessibilityLabel={`${r.name}. ${r.what}${r.count != null ? ` ${r.count} left.` : ''}`}
+          accessibilityLabel={r.label ?? `${r.name}. ${r.what}${r.count != null ? ` ${r.count} left.` : ''}`}
           accessibilityState={{ disabled: r.off }}
           style={({ pressed }) => [
             styles.helperRow,
@@ -400,6 +428,7 @@ export function JourneySheet({
   onClose,
   view,
   items,
+  examples,
   colors,
   onItem,
   onBook,
@@ -408,6 +437,8 @@ export function JourneySheet({
   onClose: () => void;
   view: CombineView;
   items: ReadonlyMap<string, CatalogItem>;
+  /** The server's mission id → known examples (T-0594). */
+  examples?: Record<string, string[]>;
   colors: Palette;
   onItem: (id: string) => void;
   /** Open the collection book (the web's More → Collection). */
@@ -431,14 +462,45 @@ export function JourneySheet({
           <Text variant="muted">Finish missions to level up. Run out of turns on one and it costs a life.</Text>
           {view.missions.map((m) => {
             const left = turnsLeft(m, view.moves);
+            // The web's MissionCard note and "Ones you know" examples (T-0594):
+            // the server picks them from what the player already knows.
+            const note = missionNote(m);
+            const shown = (examples?.[String(m.id)] ?? [])
+              .slice(0, MISSION_EXAMPLES_SHOWN)
+              .flatMap((id) => {
+                const it = items.get(id);
+                return it ? [{ id, it }] : [];
+              });
             return (
               <View key={m.id} style={[styles.row, { borderColor: colors.line }]}>
-                <View style={{ flex: 1 }}>
+                <View style={{ flex: 1, gap: 4 }}>
                   <Text style={{ fontFamily: Fonts.bold, color: colors.ink }}>{missionLabel(m, items)}</Text>
                   <Text variant="mono" style={{ fontSize: 11 }}>
                     {m.have}/{m.need} · {missionReward(m)}
                     {left != null ? ` · ${left} turns left` : ''}
                   </Text>
+                  {note ? (
+                    <Text style={[styles.missionNote, { color: colors.muted }]}>
+                      {note}
+                      {shown.length > 0 ? MISSION_EXAMPLES_LEAD : ''}
+                    </Text>
+                  ) : null}
+                  {shown.length > 0 ? (
+                    <ManifestTiles label="Ones you know">
+                      {(w) =>
+                        shown.map(({ id, it }) => (
+                          <ManifestTile
+                            key={id}
+                            item={it}
+                            width={w}
+                            colors={colors}
+                            onPress={() => onItem(id)}
+                            label={`${cap(it.name)}. More about it`}
+                          />
+                        ))
+                      }
+                    </ManifestTiles>
+                  ) : null}
                 </View>
               </View>
             );
@@ -466,8 +528,10 @@ export function JourneySheet({
 
 /** The web's HistorySheet (T-0394): everything the run has had, A–Z,
  *  newest first or (endless, T-0580) by the level each was first had at,
- *  with the web's search over 16 items. An item opens its detail card,
- *  which offers the pull. */
+ *  with the web's search over 16 items. Browsing is just looking: an item
+ *  opens its detail card. Opened from the Pull helper (`pick`, T-0596), a
+ *  tap pulls that item into the hold instead; ones that can't come back
+ *  are locked. */
 export function HistorySheet({
   open,
   onClose,
@@ -475,6 +539,7 @@ export function HistorySheet({
   items,
   colors,
   onItem,
+  pick = false,
   only = null,
 }: {
   open: boolean;
@@ -483,6 +548,8 @@ export function HistorySheet({
   items: ReadonlyMap<string, CatalogItem>;
   colors: Palette;
   onItem: (id: string) => void;
+  /** Pull's pick mode: tap a tile to pull it. */
+  pick?: boolean;
   /** The tutorial's step: only these items can be tapped; the rest are locked. */
   only?: string[] | null;
 }) {
@@ -510,12 +577,13 @@ export function HistorySheet({
   return (
     <Sheet open={open} onClose={onClose} colors={colors} label="History" snapPoints={searchable ? [{ fraction: 0.72 }, 'full'] : undefined}>
       <Text variant="mono" style={{ fontSize: 10.5, letterSpacing: 1, textTransform: 'uppercase', color: colors.accent }}>
-        History
+        {pick ? 'Pull' : 'History'}
       </Text>
-      <Text variant="heading">Everything you’ve had this run</Text>
+      <Text variant="heading">{pick ? 'Pick something to pull into your hold' : 'Everything you’ve had this run'}</Text>
       <Text style={{ fontSize: 14, lineHeight: 19, color: colors.ink }}>
-        Tap an item to see how it’s made, or pull a copy back into your hold (uses a pull and a turn). {view.pulls} pull
-        {view.pulls === 1 ? '' : 's'} left; making new things earns more.
+        {pick
+          ? `Uses a pull and a turn. ${view.pulls} pull${view.pulls === 1 ? '' : 's'} left; making new things earns more.`
+          : 'Tap an item to see how it’s made.'}
       </Text>
       <View style={styles.histTools}>
         {searchable ? (
@@ -560,6 +628,8 @@ export function HistorySheet({
                 g.items.map((it) => {
                   const n = view.madeCounts[it.id] ?? 1;
                   const wasMade = made.has(it.id);
+                  const blocked = pick ? pullBlocked(view, items, it.id) : null;
+                  const name = cap(it.name);
                   return (
                     <ManifestTile
                       key={it.id}
@@ -567,10 +637,18 @@ export function HistorySheet({
                       width={w}
                       colors={colors}
                       onPress={() => onItem(it.id)}
-                      label={`${cap(it.name)}${wasMade ? `, made this run${n > 1 ? ` ×${n}` : ''}` : ''}. Show details`}
+                      label={
+                        pick
+                          ? blocked === 'finished'
+                            ? `${name}, finished: can't be pulled`
+                            : blocked
+                              ? `${name}, already in play: can't be pulled`
+                              : `Pull ${name} into your hold`
+                          : `${name}${wasMade ? `, made this run${n > 1 ? ` ×${n}` : ''}` : ''}. Show details`
+                      }
                       count={wasMade ? n : 0}
                       ring={only?.includes(it.id) ?? false}
-                      locked={only != null && !only.includes(it.id)}
+                      locked={blocked != null || (only != null && !only.includes(it.id))}
                     />
                   );
                 })
@@ -907,6 +985,7 @@ const styles = StyleSheet.create({
   },
   count: { fontFamily: Fonts.monoMedium, fontSize: 15, minWidth: 24, textAlign: 'right' },
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  missionNote: { fontSize: 12.5, lineHeight: 17.5 },
   resSheet: { alignItems: 'center', gap: 12 },
   resX: { position: 'absolute', top: 8, right: 8, width: 32, height: 32, alignItems: 'center', justifyContent: 'center', zIndex: 2 },
   rankRow: { flexDirection: 'row', alignItems: 'baseline', gap: 10, alignSelf: 'stretch', paddingVertical: 10, paddingHorizontal: 14, borderWidth: 1.5, borderRadius: 3 },

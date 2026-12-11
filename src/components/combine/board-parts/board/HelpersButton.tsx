@@ -20,6 +20,7 @@ export function HelpersButton({
   moveMode,
   shoreMode,
   pluckMode,
+  pullable = true,
   onToggleHelpers,
   onHelper,
   guide = null,
@@ -30,6 +31,9 @@ export function HelpersButton({
   moveMode: boolean;
   shoreMode: boolean;
   pluckMode: boolean;
+  /** Something in the history can be pulled (not finished, not a tool in
+   *  play): Pull opens History to pick from (T-0596). */
+  pullable?: boolean;
   onToggleHelpers: () => void;
   onHelper: (which: HelperKey) => void;
   /** Tutorial: mark this helper and lock the rest. */
@@ -195,20 +199,21 @@ export function HelpersButton({
             disabled={state.pluck === 0 || holdFull || boardEmpty}
             aria-label={
               state.pluck === 0
-                ? "Pluck used"
+                ? "Stash used"
                 : holdFull
-                  ? "Pluck unavailable — hold is full"
+                  ? "Stash unavailable — hold is full"
                   : boardEmpty
-                    ? "Pluck unavailable — board is empty"
-                    : `Pluck a tile into hold, ${state.pluck} left`
+                    ? "Stash unavailable — board is empty"
+                    : `Stash a tile into hold, ${state.pluck} left`
             }
           >
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M12 3v10M9 10l3 3 3-3M5 15v5h14v-5" />
             </svg>
+            {/* "Stash" to players (T-0596); the engine's action stays pluck-hold. */}
             <span className="nm">
-              <b className="t">Pluck</b>
-              <em>Pull a tile off the board into hold. Not a turn.</em>
+              <b className="t">Stash</b>
+              <em>Lift a tile off the board into your hold. Not a turn.</em>
             </span>
             <b className="c">{state.pluck}</b>
           </button>
@@ -217,13 +222,15 @@ export function HelpersButton({
               type="button"
               className={row("pull")}
               onClick={() => onHelper("pull")}
-              disabled={state.pulls === 0 || holdFull || state.history.length === 0}
+              disabled={state.pulls === 0 || holdFull || !pullable}
               aria-label={
                 state.pulls === 0
                   ? "Pull used"
                   : holdFull
                     ? "Pull unavailable — hold is full"
-                    : `Pull something you've had into hold, ${state.pulls} left`
+                    : !pullable
+                      ? "Pull unavailable — nothing in your history can be pulled"
+                      : `Pull something you've had into hold, ${state.pulls} left`
               }
             >
               <svg viewBox="0 0 24 24" aria-hidden="true">

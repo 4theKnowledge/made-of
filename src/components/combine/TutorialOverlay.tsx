@@ -119,7 +119,7 @@ export function TutorialOverlay({
 
   const lesson = LESSONS[pos.lesson];
   const atBottom =
-    !dock && (spot === "score" || spot === "shelf" || spot === "more");
+    !dock && (spot === "score" || spot === "more");
   // Ring sits 4px outside the target, clamped so it (and its 7px ripple)
   // always stays on screen, even around controls flush to an edge.
   const pad = 4;

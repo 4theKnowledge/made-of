@@ -320,16 +320,25 @@ describe("lessons", () => {
     expect(tutorialAllows(at, { type: "undo" }, placed)).toBe(true);
   });
 
-  it("history: only the flour's card advances the guide", () => {
-    const pos = { lesson: idx("history"), step: 1 };
-    expect(signalStep(pos, "card-open", T("milk"))).toBe(pos);
-    expect(signalStep(pos, "card-open", T("flour")).step).toBe(2);
+  it("history: browsing History doesn't pass the Pull step (T-0596)", () => {
+    const pos = { lesson: idx("history"), step: 2 };
+    expect(signalStep(pos, "history-open")).toBe(pos);
+    expect(signalStep(pos, "pull-open").step).toBe(3);
   });
 
-  it("history: pull flour → pasta", () => {
+  it("history: only the flour can be pulled", () => {
+    const L = idx("history");
+    const s0 = lessonState(L, "everything");
+    const pos = { lesson: L, step: 3 };
+    expect(tutorialAllows(pos, { type: "pull", item: T("milk") }, s0)).toBe(false);
+    expect(tutorialAllows(pos, { type: "pull", item: T("flour") }, s0)).toBe(true);
+  });
+
+  it("history: open History, then Helpers → Pull, pick flour → pasta", () => {
     const s = finishes(idx("history"), [
       { signal: "history-open" },
-      { signal: "card-open", item: T("flour") },
+      { signal: "helpers-open" },
+      { signal: "pull-open" },
       { type: "pull", item: T("flour") },
       { type: "place", slot: 0, cell: 15, source: "hold" },
       { next: true },

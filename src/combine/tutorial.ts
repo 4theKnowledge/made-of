@@ -11,7 +11,7 @@
  * A step finishes in one of three ways:
  *  - `done(state)`: a state test, checked after every accepted action;
  *  - `signal`: a UI event the board reports (helpers menu opened, Move
- *    mode armed, history opened, a recipe chip tapped);
+ *    mode armed, history opened, Pull's pick opened, a recipe chip tapped);
  *  - `next`: an info step the player reads and dismisses with a button.
  *
  * The run is purely local: it never persists to a save slot, never talks
@@ -30,12 +30,13 @@ import type { ThemeKey } from "@made-of/core/combine/types";
 export type TourZone =
   | "tray"
   | "board"
+  /** The hold tray under the board (T-0596). */
   | "hold"
-  | "shelf"
+  /** The History button under the board (T-0596; was the history strip, "shelf"). */
+  | "history"
   | "score"
   | "helpers"
   | "recipes"
-  | "pull"
   | "discovery"
   | "more"
   | "book"
@@ -48,6 +49,8 @@ export type TutorialSignal =
   | "move-mode"
   | "shore-mode"
   | "history-open"
+  /** History opened in pick mode from the Pull helper (T-0596). */
+  | "pull-open"
   | "recipe-chip"
   | "more-open"
   /** The discovery card (recipe preview) was closed. */
@@ -212,8 +215,8 @@ export const LESSONS: readonly Lesson[] = [
         next: "Next",
       },
       {
-        tip: "Finished tiles leave the board, but everything you make or use is kept in your history, up here.",
-        spot: "shelf",
+        tip: "Finished tiles leave the board, but History keeps everything you make or use.",
+        spot: "history",
         next: "Next lesson",
       },
     ],
@@ -464,7 +467,7 @@ export const LESSONS: readonly Lesson[] = [
         done: found("cheese"),
       },
       {
-        tip: "You don't need the sugar yet. Drag it into the hold to keep it for later.",
+        tip: "You don't need the sugar yet. Drag it into your hold, the row just above your tiles, to keep it for later.",
         spot: "hold",
         hl: (s) => ({ tray: traySlot(s, "sugar") }),
         allow: (a, s) => a.type === "hold" && tileOf(a, s) === T("sugar"),
@@ -499,19 +502,27 @@ export const LESSONS: readonly Lesson[] = [
     },
     steps: [
       {
-        tip: "No flour in sight? Your history remembers everything you've had this run. Tap it.",
-        spot: "shelf",
+        tip: "No flour in sight? Your history keeps everything you've had this run. Tap History to look.",
+        spot: "history",
         signal: "history-open",
       },
       {
-        tip: "Here's the flour from earlier. Tap it.",
+        // T-0596: History is for looking; pulling is a helper.
+        tip: "There's the flour from earlier. History is just for looking: to bring a copy back, close it and open Helpers.",
+        spot: "helpers",
         hl: () => ({ history: [T("flour")] }),
-        signal: "card-open",
-        item: "flour",
+        signal: "helpers-open",
       },
       {
-        tip: "Tap Pull into hold to take a copy.",
-        spot: "pull",
+        tip: "Choose Pull. It opens your history so you can pick what to bring back.",
+        spot: "helpers",
+        menu: "pull",
+        signal: "pull-open",
+      },
+      {
+        tip: "Tap the flour to pull a copy into your hold.",
+        menu: "pull",
+        hl: () => ({ history: [T("flour")] }),
         allow: (a) => a.type === "pull" && a.item === T("flour"),
         done: (s) => s.hold.includes(T("flour")),
       },
@@ -530,7 +541,7 @@ export const LESSONS: readonly Lesson[] = [
   {
     id: "helpers",
     title: "More helpers",
-    // Board: an egg to hint at, an apple to clear, a lemon to pluck. The
+    // Board: an egg to hint at, an apple to clear, a lemon to stash. The
     // tray is all dead ends, so Swap has a reason; the script deals the
     // swapped tray (flour goes with the egg, for Hint).
     setup: {
@@ -582,7 +593,7 @@ export const LESSONS: readonly Lesson[] = [
         done: (s) => cellOf(s, "apple") < 0,
       },
       {
-        tip: "Pluck lifts a tile into your hold without using a turn. Choose Pluck, then tap the lemon.",
+        tip: "Stash lifts a tile into your hold without using a turn. Choose Stash, then tap the lemon.",
         spot: "helpers",
         menu: "pluck",
         hl: (s) => ({ board: [cellOf(s, "lemon")] }),

@@ -65,7 +65,7 @@ The account is `screens-baseline@example.test`, emptied at the start and deleted
 ## How the tests find things
 
 - **Accessible names first.** Buttons and dialogs are found by role and label (`getByRole`), which also keeps the app honest for screen readers. React Native's `accessibilityLabel` renders as `aria-label` on web, so these carry over to the Expo app.
-- **`data-testid` where there's no stable name**: board cells (`combine-cell-N`), tray slots (`combine-tray-N`), the score (`combine-score`), the More menu (`combine-more`), the mode picker confirm (`combine-mode-confirm`) and Bowtie chips (`bowtie-chip-<code>`). React Native's `testID` renders as `data-testid` on web. Keep these ids when rebuilding a screen.
+- **`data-testid` where there's no stable name**: board cells (`combine-cell-N`), tray slots (`combine-tray-N`), held tiles in the hold tray (`combine-hold-N`), the score (`combine-score`), the More menu (`combine-more`), the mode picker confirm (`combine-mode-confirm`) and Bowtie chips (`bowtie-chip-<code>`). React Native's `testID` renders as `data-testid` on web. Keep these ids when rebuilding a screen.
 - **No app internals.** Combine moves are made the way a screen-reader user would: pick up a tray tile, find a cell labelled "Placing here makes …", drop it there. Link is solved with the in-game hint. The tests never see recipes or answers.
 
 ## Test accounts

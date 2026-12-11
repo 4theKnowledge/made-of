@@ -10,7 +10,6 @@ import { Chip, RecipeChip } from './chips';
 import { cap } from './format';
 import { ReactionButtons } from './reactions';
 import { CbButton, Sheet, SheetCoach } from './sheets';
-import { Spot } from './spot';
 import { TileFace } from './tile';
 
 /**
@@ -26,9 +25,6 @@ export function ItemDetailSheet({
   detail,
   items,
   colors,
-  canPull,
-  spotPull = false,
-  onPull,
   onItem,
   onExplore,
   onRetry,
@@ -41,11 +37,6 @@ export function ItemDetailSheet({
   detail: { id: string; data: ItemDetail | null; error: boolean } | null;
   items: ReadonlyMap<string, CatalogItem>;
   colors: Palette;
-  /** The run can take a move now (not over, nothing in flight). */
-  canPull: boolean;
-  /** The tutorial's spotlight on Pull. */
-  spotPull?: boolean;
-  onPull: (id: string) => void;
   /** Open another item's card (a recipe part or a "goes into" output). */
   onItem: (id: string) => void;
   /** Open the item page in this tab (D19). */
@@ -82,7 +73,7 @@ export function ItemDetailSheet({
   // The web's mastery: recipes made of those the player can see.
   const mastery = d && d.known && d.recipes.length ? { made: d.recipes.filter((r) => r.made).length, available: d.recipes.length, mastered: d.recipes.every((r) => r.made) } : null;
   // The web's DetailCard, same order: tile and kind, name, reactions, fact,
-  // how it's made, what it goes into, pull, then the way back.
+  // how it's made, what it goes into, then the way back.
   return (
     <Sheet open={open} onClose={onClose} colors={colors} label={label}>
       <View style={styles.center}>
@@ -210,19 +201,7 @@ export function ItemDetailSheet({
                 ) : null}
               </View>
             ) : null}
-            {d.pull ? (
-              <View style={{ gap: 6, alignSelf: 'stretch', marginTop: 12 }}>
-                <Spot on={spotPull} colors={colors} radius={6}>
-                  <CbButton
-                    label={`Pull into hold (${d.pull.left} left)`}
-                    onPress={() => onPull(d.item.id)}
-                    disabled={d.pull.blocked != null || !canPull}
-                    colors={colors}
-                  />
-                </Spot>
-                {d.pull.blocked ? <Text style={{ fontSize: 12, color: colors.muted }}>{d.pull.blocked}</Text> : null}
-              </View>
-            ) : null}
+            {/* No Pull here (T-0596): pulling is the Pull helper's pick in History. */}
             <View style={[styles.stack, { marginTop: 12 }]}>
               {d.code ? <CbButton label="Full story in Explore" onPress={() => onExplore(d.code!)} colors={colors} /> : null}
             </View>

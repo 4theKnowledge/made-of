@@ -7,13 +7,13 @@ import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
 
 import type { CatalogItem, CombineView } from './api';
 import { MISSIONS_PER_LEVEL, missionLabel, missionReward, START_LIVES, turnsLeft, URGENT_TURNS } from './format';
-import { TileFace } from './tile';
 import type { HelperMode } from './use-combine-run';
 
 /**
  * The board's heads-up rows, in the web's order (D12): the top bar (score
  * or turns, the mode button, More), the tip line, the level and missions
- * strip (or the daily's progress), then the run's history.
+ * strip (or the daily's progress). The run's history is a button under
+ * the board now (T-0596).
  */
 
 /** What a helper mode asks for: spoken to screen readers (the web's phone layout shows no tip). */
@@ -24,9 +24,7 @@ export function helperInstruction(mode: HelperMode | null, moveFrom: number | nu
     case 'shore':
       return 'Tap a crumbling tile to steady it.';
     case 'pluck':
-      return 'Tap a tile to pull it into hold.';
-    case 'pull':
-      return 'Tap something in your history to pull it into hold.';
+      return 'Tap a tile to stash it in your hold.';
     case 'move':
       return moveFrom == null ? 'Tap a tile to move. Moving isn’t a turn.' : 'Now tap where it should go.';
     default:
@@ -147,68 +145,7 @@ export function Lives({ lives, colors, size = 7 }: { lives: number; colors: Pale
   );
 }
 
-/** Everything this run has had, newest first; tap one to pull it in pull mode. */
-export function HistoryRow({
-  view,
-  items,
-  pulling,
-  colors,
-  onOpen,
-}: {
-  view: CombineView;
-  items: ReadonlyMap<string, CatalogItem>;
-  pulling: boolean;
-  colors: Palette;
-  /** The whole strip opens the history sheet, as on the web (T-0394). */
-  onOpen: () => void;
-}) {
-  // The web's Shelf in history mode: everything the run has had, newest first;
-  // dealt-but-not-made tiles muted.
-  const ids = view.history.slice().reverse().filter((id) => items.has(id));
-  const made = new Set(view.found);
-  const empty = ids.length === 0;
-  const pulls = `${view.pulls} pull${view.pulls === 1 ? '' : 's'}`;
-  return (
-    <Pressable
-      onPress={onOpen}
-      accessibilityRole="button"
-      accessibilityLabel={`History: ${ids.length} item${ids.length === 1 ? '' : 's'}, ${view.found.length} made, ${pulls} left. Open your history`}
-      // D23: the pull tally is gone; the row keeps its outline.
-      style={[
-        styles.shelf,
-        { borderColor: pulling ? colors.accent : colors.line, backgroundColor: empty ? colors.soft : 'transparent' },
-      ]}>
-      <View style={styles.shelfSlots}>
-        {ids.slice(0, 14).map((id) => {
-          const it = items.get(id)!;
-          const n = view.madeCounts[id] ?? 1;
-          const wasMade = made.has(id);
-          return (
-            <View key={id} style={!wasMade && styles.had}>
-              <TileFace item={it} size={30} label={false} />
-              {wasMade && n > 1 ? (
-                <View style={[styles.slotBadge, { boxShadow: `0 0 0 1.5px ${colors.bg}` }]}>
-                  <Text style={styles.slotBadgeText}>{n > 99 ? '99+' : `×${n}`}</Text>
-                </View>
-              ) : null}
-            </View>
-          );
-        })}
-        {empty
-          ? [0, 1, 2, 3].map((i) => <View key={i} style={[styles.slotPh, { borderColor: colors.line }]} />)
-          : <View style={[styles.slotPh, { borderColor: colors.line }]} />}
-      </View>
-    </Pressable>
-  );
-}
-
 const styles = StyleSheet.create({
-  shelf: { flexDirection: 'row', alignItems: 'center', minHeight: 40, paddingVertical: 4, paddingHorizontal: 6, borderWidth: 1.5, borderRadius: 4, overflow: 'hidden' },
-  shelfSlots: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 5, overflow: 'hidden', paddingVertical: 2 },
-  had: { opacity: 0.55 },
-  slotPh: { width: 30, height: 30, borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 3 },
-  slotBadge: { position: 'absolute', right: -6, bottom: -6, minWidth: 17, height: 17, paddingHorizontal: 4, borderRadius: 9, backgroundColor: TileInk, alignItems: 'center', justifyContent: 'center' },
-  slotBadgeText: { fontFamily: Fonts.monoMedium, fontSize: 10, lineHeight: 13, color: '#fff' },
   top: { flexDirection: 'row', alignItems: 'center', gap: 8, minHeight: 44 },
   score: { marginRight: 'auto' },
   scoreBlock: { minWidth: 52, justifyContent: 'center' },

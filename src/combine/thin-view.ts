@@ -20,6 +20,8 @@ import type { ThemeBundle } from "@/combine/types";
 import { catalogueByKind } from "@/combine/data";
 import { reachableNow } from "@/combine/progression";
 import { matchOn } from "@/combine/match";
+import { isFinishedThing } from "@/combine/missions";
+import { MISSION_EXAMPLES_SHOWN, knownNewestFirst, missionExamples } from "@made-of/core/combine/mission-examples";
 
 /** `?view=thin` on /runs/start and /runs/[id]/finish: answer with the
  *  client view instead of the full state (T-0557). Off by default, so the
@@ -51,6 +53,11 @@ export interface Affordances {
    *  the web's captureOver works it out with matchOn. Empty cells are
    *  always ✓. */
   onOk: Record<string, number[]>;
+  /** Kind and ship mission id → up to MISSION_EXAMPLES_SHOWN items the
+   *  player already knows that would count (the web's Journey sheet,
+   *  T-0594). Only this run's finds and the collection, never the rest of
+   *  the kind; missions with none are left out. */
+  missionExamples: Record<number, string[]>;
 }
 
 /** A stable token for a recipe the player may not have made: recipe ids
@@ -119,7 +126,20 @@ export function affordances(bundle: ThemeBundle, state: GameState): Affordances 
     };
     return { id: opaqueId(r.id), out: found.has(r.out) ? r.out : null, board: take(state.board), tray: take(state.tray), hold: take(state.hold) };
   });
-  return { targets, promote, promoteN, ready, onOk };
+  const examples: Record<number, string[]> = {};
+  if (state.missions?.some((m) => m.kind === "kind" || m.kind === "ship")) {
+    const knownIds = knownNewestFirst(state.found, known, (id) => bundle.items.has(id));
+    for (const m of state.missions) {
+      const ids = missionExamples(
+        m,
+        knownIds,
+        (id) => bundle.items.get(id)?.kind,
+        (id) => isFinishedThing(bundle, id),
+      ).slice(0, MISSION_EXAMPLES_SHOWN);
+      if (ids.length) examples[m.id] = ids;
+    }
+  }
+  return { targets, promote, promoteN, ready, onOk, missionExamples: examples };
 }
 
 /** What a thin client needs to draw an item: never recipes. */

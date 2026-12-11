@@ -183,6 +183,9 @@ export const ThinAffordances = z.strictObject({
   ),
   /** Per tray/hold tile, the occupied cells a drop would combine on: the drag ghost's verdict (T-0557). */
   onOk: z.record(z.string(), z.array(NonNegInt)),
+  /** Kind and ship mission id → up to five items the player already knows
+   *  that would count: this run's finds and their collection only (T-0594). */
+  missionExamples: z.record(z.string(), z.array(z.string())),
 });
 
 /** `?view=thin` (T-0557): the web's /runs/start and /runs/[id]/finish answer

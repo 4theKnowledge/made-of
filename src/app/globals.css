@@ -1149,21 +1149,35 @@ a.btn.primary{color:var(--bg)}
 .cbslot.cbheld .ic{width:22px;height:22px;flex:none}
 .cbslot.cbheld.sel{outline:2.5px solid var(--accent);outline-offset:2px;transform:translateY(-3px)}
 
-/* Hold row: wraps the scrolling shelf + the sticky Helpers trigger so the
- * button lives in thumb reach beside Hold rather than up in the TopBar. */
-.cbholdrow{position:relative;display:flex;align-items:stretch;gap:6px;min-width:0}
-/* Phone recipes button + floating chip strip (T-0397). The strip is
-   positioned against .cbholdrow so it spans the row, above it. */
-.cbrecipes{display:none;flex:0 0 auto;align-items:stretch}
-.cbholdrow .cbh.cbrecipes-btn{height:auto;align-self:stretch;min-height:28px;padding:0 8px;gap:5px}
+/* Under the board (T-0596): .cbholdarea stacks a row of History, Recipes
+ * and Helpers (.cbholdrow, equal buttons in thumb reach) over the hold tray
+ * (.cbhold, the old history strip's bordered box), just above the tray. */
+.cbholdarea{position:relative;display:flex;flex-direction:column;gap:6px;min-width:0}
+.cbholdrow{display:flex;align-items:stretch;gap:6px;min-width:0}
+.cbholdrow > .cbhistwrap,.cbholdrow > .cbhelpwrap{display:flex}
+.cbholdrow > .cbhistwrap,.cbholdrow > .cbrecipes,.cbholdrow > .cbhelpwrap{flex:1 1 0;min-width:0;align-items:stretch}
+.cbholdrow > .cbhistwrap > .cbh,.cbholdrow > .cbrecipes > .cbh,.cbholdrow > .cbhelpwrap > .cbh{flex:1 1 auto;min-width:0;justify-content:center;height:36px;padding:0 6px;gap:5px}
+.cbholdrow .cbh .lbl{display:inline;font-size:12px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cbhistbtn b{min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:var(--ink);color:var(--bg);font-size:11px;line-height:18px;text-align:center}
+.cbhistbtn.none b{background:color-mix(in srgb, var(--ink) 25%, transparent)}
+/* Slots size to fit the tray's width (--cbhs, set from Hold.tsx), so every
+   slot fits one row; the tray keeps one height so the recipes strip can
+   take its place exactly. */
+.cbholdarea > .cbhold{height:42px;box-sizing:border-box;flex:none}
+.cbhold .cbshelf-slots{gap:4px}
+.cbhold .cbslot,.cbhold .cbslot.cbheld{width:var(--cbhs,30px);height:var(--cbhs,30px)}
+.cbhold .cbslot .ic,.cbhold .cbslot.cbheld .ic{width:calc(var(--cbhs,30px) * .73);height:calc(var(--cbhs,30px) * .73)}
+/* Phone recipes button + chip strip (T-0397). The strip is positioned
+   against .cbholdarea, over the hold tray. Hidden above 600px, where the
+   recipes column sits beside the board. */
+.cbrecipes{display:none;align-items:stretch}
 .cbrecipes-btn b{min-width:18px;height:18px;padding:0 5px;box-sizing:border-box;border-radius:9px;background:var(--ink);color:var(--bg);font-size:11px;line-height:18px;text-align:center}
 .cbh.cbrecipes-btn.on b{background:var(--bg);color:var(--ink)}
 .cbrecipes-btn.none b{background:color-mix(in srgb, var(--ink) 25%, transparent)}
-/* Open: the chips take the hold zone's place in the row (no overlay on the
-   board, no layout shift). */
-.cbholdrow:has(.cbrecipes.open) > .cbhold{display:none}
-.cbrecipes.open{flex:1 1 auto;min-width:0;gap:6px}
-.cbholdrow .cbrecipes-pop{order:-1;flex:1 1 auto;min-width:0}
+/* Open: the chips take the hold tray's place under the row (no overlay on
+   the board, no layout shift). */
+.cbholdarea:has(.cbrecipes.open) > .cbhold{visibility:hidden}
+.cbholdarea .cbrecipes-pop{position:absolute;left:0;right:0;bottom:0;height:42px;box-sizing:border-box;z-index:2;background:var(--bg)}
 .cbrecipes-pop .cbreach-chip{width:30px;height:30px;box-sizing:border-box}
 /* Hold and recipes strips: the tiles keep their full width so extra ones
    overflow the strip and scroll out from under the label. When the tile
@@ -1174,29 +1188,17 @@ a.btn.primary{color:var(--bg)}
   .cbboardrow > .cbreach-col{display:none}
   /* Keep the whole game in view (T-0397): the board is square and sized by
      width, so on short screens cap it by the height left after the other
-     rows (~286px: top bar, chapter, strip, hold row, tray, gaps). */
+     rows (~302px: top bar, chapter, the History/Recipes/Helpers row, the
+     hold tray, tray, gaps; T-0596). */
   .cbboardrow{justify-content:center}
-  .cbboardrow > .cbboard{max-width:max(240px, calc(100dvh - 286px))}
+  .cbboardrow > .cbboard{max-width:max(240px, calc(100dvh - 302px))}
 }
 @media (max-width: 600px) and (max-height: 640px){
   /* Short phones: smaller tray tiles buy the board ~20px. */
   .cbtray .cbp.cbp{max-width:min(64px, var(--cbtile, 64px))}
-  .cbboardrow > .cbboard{max-width:max(240px, calc(100dvh - 266px))}
+  .cbboardrow > .cbboard{max-width:max(240px, calc(100dvh - 282px))}
 }
-.cbholdrow > .cbhold{flex:1 1 auto;min-width:0}
-.cbholdrow > .cbhelpwrap{flex:0 0 auto;display:flex;align-items:stretch}
-.cbholdrow > .cbmorewrap{flex:0 0 auto;display:flex;align-items:stretch;margin-left:auto}
-.cbholdrow .cbh.cbhelpbtn{height:auto;align-self:stretch;min-height:34px;padding:0 10px;gap:5px}
-.cbholdrow .cbh.cbhelpbtn .lbl{font-size:12px}
-.cbholdrow .cbmorewrap .cbsnd{height:auto;align-self:stretch;min-height:34px}
-@media (max-width: 600px){
-  .cbholdrow .cbh.cbhelpbtn{min-height:28px;padding:0 8px}
-  .cbholdrow .cbh.cbhelpbtn .lbl{display:inline}
-  .cbholdrow .cbmorewrap .cbsnd{min-height:28px}
-}
-@media (max-width: 440px){
-  .cbholdrow .cbh.cbhelpbtn .lbl{display:none}
-}
+
 
 /* The row uses align-items:stretch so the column matches the board's
  * aspect-ratio-driven height. The column itself is an empty sizing box
