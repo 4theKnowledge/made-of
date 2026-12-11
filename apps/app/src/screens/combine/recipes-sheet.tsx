@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Pressable, SectionList, StyleSheet, TextInput, useWindowDimensions, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
 
 import { Text } from '@/components/text';
 import { Fonts, type Palette } from '@/constants/theme';
@@ -24,23 +24,13 @@ interface Row {
   hay: string;
 }
 
-interface Section {
-  key: string;
-  /** The input this section indexes (null: the "make now" section). */
-  input: CatalogItem | null;
-  inputId: string | null;
-  count: number;
-  /** One item: the section's whole chip grid (virtualised by section). */
-  data: { rows: Row[]; under: string | null }[];
-}
-
 /**
  * D23 (T-0573): the recipes your tiles can make right now, as a dense sheet.
  * The same list as the web's recipe strip (the server's `ready` affordance:
  * every ingredient in hand) and the same rule: an output is named only once
  * it's been made this run, otherwise "?". On top, what's new to find now
- * (A + B → ?); below, an index by input ("what can I do with this?"), hubs
- * first, each a compact grid of "partner → result" chips. A search field
+ * (A + B → ?), as a compact grid; recipes whose result is already made
+ * are left out (T-0597: the by-ingredient index was noise). A search field
  * appears once the list is long. Tapping a chip closes the sheet and lights
  * the recipe's tiles on the board.
  */
@@ -76,26 +66,12 @@ export function RecipesSheet({
       }),
     [ready, view.board, view.tray, view.hold, items],
   );
-  const long = rows.length > SEARCH_FROM;
+  // Only what's new to find: recipes whose result isn't made yet (T-0597).
+  const fresh = useMemo(() => rows.filter((r) => !r.out), [rows]);
+  const long = fresh.length > SEARCH_FROM;
   const needle = long ? q.trim().toLowerCase() : '';
-  const sections = useMemo<Section[]>(() => {
-    const hit = needle ? rows.filter((r) => r.hay.includes(needle)) : rows;
-    const out: Section[] = [];
-    const fresh = hit.filter((r) => !r.out);
-    if (fresh.length) out.push({ key: 'new', input: null, inputId: null, count: fresh.length, data: [{ rows: fresh, under: null }] });
-    const by = new Map<string, Row[]>();
-    for (const r of hit) for (const x of new Set(r.parts)) by.set(x, [...(by.get(x) ?? []), r]);
-    const inputs = [...by.keys()].filter((x) => items.has(x));
-    inputs.sort((a, b) => by.get(b)!.length - by.get(a)!.length || items.get(a)!.name.localeCompare(items.get(b)!.name));
-    for (const x of inputs) {
-      const rs = by.get(x)!.slice().sort((a, b) => Number(!!a.out) - Number(!!b.out) || (a.out?.name ?? '').localeCompare(b.out?.name ?? ''));
-      out.push({ key: `in:${x}`, input: items.get(x)!, inputId: x, count: rs.length, data: [{ rows: rs, under: x }] });
-    }
-    return out;
-  }, [rows, needle, items]);
+  const shown = useMemo(() => (needle ? fresh.filter((r) => r.hay.includes(needle)) : fresh), [fresh, needle]);
 
-  // Four chips a row from 390pt screens, three below.
-  const cols = useWindowDimensions().width >= 390 ? 4 : 3;
   const chipW = (n: number) => (w > 0 ? Math.floor((w - (n - 1) * GAP) / n) : 0);
 
   const tile = (id: string, size: number, key: string) => {
@@ -108,18 +84,9 @@ export function RecipesSheet({
     </View>
   );
 
-  const chip = (r: Row, under: string | null, width: number) => {
-    // Under an input's header the chip shows only the other inputs.
-    let skipped = false;
-    const partners = r.parts.filter((x) => {
-      if (!skipped && x === under) {
-        skipped = true;
-        return false;
-      }
-      return true;
-    });
-    const n = partners.length;
-    const size = under == null ? (n > 2 ? 22 : T) : n === 1 ? T : n === 2 ? 20 : 16;
+  const chip = (r: Row, width: number) => {
+    const partners = r.parts;
+    const size = partners.length > 2 ? 22 : T;
     return (
       <Pressable
         key={r.id}
@@ -150,13 +117,13 @@ export function RecipesSheet({
   };
 
   return (
-    <Sheet open={open} onClose={onClose} colors={c} label="Recipes ready now" dense snapPoints={long ? ['half', 'full'] : undefined}>
-      <Text variant="kicker">{`Recipes · ${rows.length}`}</Text>
+    <Sheet open={open} onClose={onClose} colors={c} label="New recipes to find" dense snapPoints={long ? ['half', 'full'] : undefined}>
+      <Text variant="kicker">{`New to find · ${fresh.length}`}</Text>
       {long ? (
         <TextInput
           value={q}
           onChangeText={setQ}
-          placeholder="Find by tile or result…"
+          placeholder="Find by tile…"
           placeholderTextColor={c.muted}
           autoCorrect={false}
           autoCapitalize="none"
@@ -166,37 +133,20 @@ export function RecipesSheet({
           style={[styles.search, { borderColor: c.ink, color: c.ink, backgroundColor: c.surface }]}
         />
       ) : null}
-      {rows.length === 0 ? (
-        <Text style={[styles.empty, { color: c.muted }]}>Nothing combines with the tiles you have right now. New tiles bring new recipes.</Text>
+      {fresh.length === 0 ? (
+        <Text style={[styles.empty, { color: c.muted }]}>Nothing new to find with the tiles you have right now. New tiles bring new recipes.</Text>
       ) : (
-        <View onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))} style={long ? styles.fill : undefined}>
-          <SectionList
-            sections={sections}
-            keyExtractor={(_, i) => String(i)}
-            renderItem={({ item }) => {
-              const n = item.under == null ? 2 : cols;
-              const cw = chipW(n);
-              return <View style={styles.grid}>{cw > 0 ? item.rows.map((r) => chip(r, item.under, cw)) : null}</View>;
-            }}
-            renderSectionHeader={({ section }) => (
-              <View style={[styles.head, { backgroundColor: c.surface }]} accessibilityRole="header">
-                {section.inputId ? tile(section.inputId, 24, 'h') : null}
-                <Text numberOfLines={1} style={[styles.headName, { color: c.ink }]}>
-                  {section.input ? cap(section.input.name) : 'New to find now'}
-                </Text>
-                <Text style={[styles.headCount, { color: c.muted }]}>{section.input ? `· goes into ${section.count}` : `· ${section.count}`}</Text>
-              </View>
-            )}
-            SectionSeparatorComponent={() => <View style={styles.sep} />}
-            stickySectionHeadersEnabled
-            scrollEnabled={long}
-            style={long ? styles.fill : undefined}
-            keyboardShouldPersistTaps="handled"
-            initialNumToRender={8}
-            windowSize={7}
-            ListEmptyComponent={<Text style={[styles.empty, { color: c.muted }]}>No recipe uses “{q.trim()}”.</Text>}
-          />
-        </View>
+        <ScrollView
+          onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}
+          scrollEnabled={long}
+          style={long ? styles.fill : undefined}
+          keyboardShouldPersistTaps="handled">
+          {shown.length === 0 ? (
+            <Text style={[styles.empty, { color: c.muted }]}>No new recipe uses “{q.trim()}”.</Text>
+          ) : (
+            <View style={styles.grid}>{chipW(2) > 0 ? shown.map((r) => chip(r, chipW(2))) : null}</View>
+          )}
+        </ScrollView>
       )}
     </Sheet>
   );
@@ -205,10 +155,6 @@ export function RecipesSheet({
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   search: { height: 36, borderWidth: 1.5, borderRadius: 6, paddingHorizontal: 10, fontFamily: Fonts.body, fontSize: 14 },
-  head: { height: 32, flexDirection: 'row', alignItems: 'center', gap: 6 },
-  headName: { flexShrink: 1, fontFamily: Fonts.bold, fontSize: 13 },
-  headCount: { marginLeft: 'auto', fontFamily: Fonts.mono, fontSize: 11 },
-  sep: { height: 4 },
   grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
   chip: { paddingHorizontal: 5, paddingVertical: 4, borderWidth: 1, borderRadius: 6, alignItems: 'center', gap: 2 },
   chipRow: { flexDirection: 'row', alignItems: 'center', gap: 3 },
