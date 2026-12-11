@@ -498,7 +498,7 @@ function Game({
     ) : null;
 
   return (
-    <SheetCoach.Provider value={coach}>
+    <SheetCoach.Provider value={coach && step ? { node: coach, step } : null}>
     <View style={[styles.fill, { backgroundColor: c.bg }]}>
       {header}
       {/* A tab scene: the tray sits above the tab bar and home indicator, and the

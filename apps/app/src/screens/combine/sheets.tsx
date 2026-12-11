@@ -8,7 +8,7 @@ import { Text } from '@/components/text';
 import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
 import { useSetting, useSettings } from '@/lib/settings';
 
-import type { CatalogItem, CombineTheme, CombineView } from './api';
+import type { CatalogItem, CombineTheme, CombineView, TutorialStep } from './api';
 import { groupHistoryByLevel, MISSION_EXAMPLES_LEAD, MISSION_EXAMPLES_SHOWN, missionNote } from './core';
 import { cap, formatDuration, missionLabel, missionReward, pullBlocked, START_LIVES, turnsLeft, WIPE_UNLOCK_CHAPTER } from './format';
 import { Lives } from './hud';
@@ -64,10 +64,32 @@ export function CbButton({
   );
 }
 
-/** The tutorial's coach card (T-0557). The web stacks it above every
- *  sheet; a native sheet covers the screen, so each sheet shows it at its
- *  own top while the tutorial runs. Null outside the tutorial. */
-export const SheetCoach = createContext<ReactNode>(null);
+/** The tutorial's coach card (T-0557) and the step it shows. A native sheet
+ *  covers the screen, so a sheet shows the card at its own top, but only
+ *  when the step is about that sheet (T-0601): an info step stays on the
+ *  board, not in a menu the player opened on their own. Null outside the
+ *  tutorial. */
+export const SheetCoach = createContext<{ node: ReactNode; step: TutorialStep } | null>(null);
+
+/** Which tutorial steps a sheet hosts. */
+export type CoachMatch = (step: TutorialStep) => boolean;
+
+/** The coach card, when the running step is one this sheet hosts. */
+export function useSheetCoach(match?: CoachMatch): ReactNode {
+  const ctx = useContext(SheetCoach);
+  return ctx && match?.(ctx.step) ? ctx.node : null;
+}
+
+/** The steps each tutorial-facing sheet hosts. */
+export const COACH = {
+  helpers: (s) => s.menu != null || s.signal === 'pull-open',
+  more: (s) => s.signal === 'book-open' || s.spot === 'book',
+  history: (s) => s.hl.history.length > 0 || s.signal === 'card-open',
+  recipes: (s) => s.signal === 'recipe-chip' || s.spot === 'recipes',
+  choose: () => true,
+  detail: (s) => s.signal === 'discovery-closed' || s.signal === 'card-open' || s.spot === 'discovery',
+  book: () => true,
+} satisfies Record<string, CoachMatch>;
 
 export function Sheet({
   open,
@@ -76,8 +98,11 @@ export function Sheet({
   label,
   snapPoints,
   dense = false,
+  coach: coachFor,
   children,
 }: {
+  /** The tutorial steps this sheet shows the coach card for; none by default. */
+  coach?: CoachMatch;
   /** Tighter padding (12 across, 8 down) for dense lists. */
   dense?: boolean;
   open: boolean;
@@ -88,7 +113,7 @@ export function Sheet({
   snapPoints?: ('half' | 'full' | { fraction: number })[];
   children: ReactNode;
 }) {
-  const coach = useContext(SheetCoach);
+  const coach = useSheetCoach(coachFor);
   return (
     <BottomSheet isPresented={open} onDismiss={onClose} containerColor={colors.surface} snapPoints={snapPoints}>
       <RNHostView matchContents={snapPoints ? undefined : { vertical: true }}>
@@ -192,7 +217,7 @@ export function HelpersSheet({
     { k: 'undo', name: 'Undo', what: 'Take back your last tile. Can’t undo past a new discovery.', count: view.undos, off: !view.canUndo },
   ];
   return (
-    <Sheet open={open} onClose={onClose} colors={colors} label="Helpers">
+    <Sheet open={open} onClose={onClose} colors={colors} label="Helpers" coach={COACH.helpers}>
       <Text variant="kicker">Helpers</Text>
       {rows.map((r) => ({ ...r, off: r.off || (only != null && r.k !== only) })).map((r) => (
         <Pressable
@@ -353,7 +378,7 @@ export function MoreSheet({
     </Svg>
   );
   return (
-    <Sheet open={open} onClose={close} colors={colors} label="More">
+    <Sheet open={open} onClose={close} colors={colors} label="More" coach={COACH.more}>
       <Text style={[styles.menuK, { color: colors.ink }]}>More</Text>
       {confirm ? (
         <View style={{ gap: 10 }}>
@@ -391,8 +416,9 @@ export function MoreSheet({
           <View style={[styles.menuSep, { backgroundColor: colors.line }]} />
           <Spot on={spotBook} colors={colors} radius={6}>
             {row({ label: 'Collection', a11y: 'Open collection', testID: 'combine-more-book', onPress: onBook, icon: ic('M4 5c3-1 6-1 8 1v14c-2-2-5-2-8-1zM20 5c-3-1-6-1-8 1v14c2-2 5-2 8-1z') })}
-            {row({ label: 'Your scores', onPress: onScores, icon: ic('M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3') })}
           </Spot>
+          {/* Outside the spotlight, so it keeps the sheet's 10pt gap (T-0601). */}
+          {row({ label: 'Your scores', onPress: onScores, icon: ic('M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3') })}
           {inTutorial ? null : row({
             label: 'End run',
             a11y: 'End run and bank score',
@@ -575,7 +601,7 @@ export function HistorySheet({
     ...(levels ? ([['level', 'Level']] as const) : []),
   ];
   return (
-    <Sheet open={open} onClose={onClose} colors={colors} label="History" snapPoints={searchable ? [{ fraction: 0.72 }, 'full'] : undefined}>
+    <Sheet open={open} onClose={onClose} colors={colors} label="History" coach={COACH.history} snapPoints={searchable ? [{ fraction: 0.72 }, 'full'] : undefined}>
       <Text variant="mono" style={{ fontSize: 10.5, letterSpacing: 1, textTransform: 'uppercase', color: colors.accent }}>
         {pick ? 'Pull' : 'History'}
       </Text>
@@ -713,7 +739,7 @@ export function ChoiceSheet({
       </View>
     );
   return (
-    <Sheet open={open && c != null} onClose={onClose} colors={colors} label={c?.kind === 'ingredients' ? 'Pick which recipe to combine' : 'Pick what to make'}>
+    <Sheet open={open && c != null} onClose={onClose} colors={colors} label={c?.kind === 'ingredients' ? 'Pick which recipe to combine' : 'Pick what to make'} coach={COACH.choose}>
       {c ? (
         <>
           <Text style={[styles.chooseK, { color: colors.ink }]}>

@@ -7,7 +7,7 @@ import { haptic } from '@/lib/haptics';
 
 import type { CatalogItem, CombineView, ReadyRecipe } from './api';
 import { cap } from './format';
-import { Sheet } from './sheets';
+import { COACH, Sheet } from './sheets';
 import { TileFace } from './tile';
 
 /** Past this many, the list gets a search field and the sheet opens at half height. */
@@ -117,7 +117,7 @@ export function RecipesSheet({
   };
 
   return (
-    <Sheet open={open} onClose={onClose} colors={c} label="New recipes to find" dense snapPoints={long ? ['half', 'full'] : undefined}>
+    <Sheet open={open} onClose={onClose} colors={c} label="New recipes to find" coach={COACH.recipes} dense snapPoints={long ? ['half', 'full'] : undefined}>
       <Text variant="kicker">{`New to find · ${fresh.length}`}</Text>
       {long ? (
         <TextInput

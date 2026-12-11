@@ -1,5 +1,5 @@
 import { BottomSheet, RNHostView } from '@expo/ui';
-import { useContext, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 
 import { Text } from '@/components/text';
@@ -9,7 +9,7 @@ import { combineRunApi, type Book, type CatalogItem, type ItemDetail } from './a
 import { Chip, RecipeChip } from './chips';
 import { cap } from './format';
 import { ReactionButtons } from './reactions';
-import { CbButton, Sheet, SheetCoach } from './sheets';
+import { CbButton, COACH, Sheet, useSheetCoach } from './sheets';
 import { TileFace } from './tile';
 
 /**
@@ -75,7 +75,7 @@ export function ItemDetailSheet({
   // The web's DetailCard, same order: tile and kind, name, reactions, fact,
   // how it's made, what it goes into, then the way back.
   return (
-    <Sheet open={open} onClose={onClose} colors={colors} label={label}>
+    <Sheet open={open} onClose={onClose} colors={colors} label={label} coach={COACH.detail}>
       <View style={styles.center}>
         {head ? (
           <>
@@ -252,7 +252,7 @@ export function CollectionSheet({
   }, [b, sort]);
   const pct = b ? Math.round((100 * b.got) / Math.max(1, b.total)) : 0;
   const mastered = b ? Object.values(b.mastery).filter((m) => m.mastered).length : 0;
-  const coach = useContext(SheetCoach);
+  const coach = useSheetCoach(COACH.book);
   return (
     <BottomSheet isPresented={open} onDismiss={onClose} containerColor={colors.surface} snapPoints={['full']}>
       <RNHostView matchContents={{ vertical: false }}>
