@@ -30,7 +30,7 @@ export function ModeGrid({
       title: "Combine",
       blurb:
         "Drag touching things together to make a third, and watch recipes chain. Endless and daily modes, with a lifetime collection as you go.",
-      cta: "Play today’s Combine",
+      cta: "Play in the app",
       primary: true,
       visual: combineVisual,
     },
@@ -43,7 +43,7 @@ export function ModeGrid({
             blurb:
               "Get from one thing to another by following what each is made of. One new puzzle a day, with a par to beat.",
             detail: link.detail,
-            cta: "Play today’s Link",
+            cta: "Play in the app",
             visual: link.visual,
           },
         ]
