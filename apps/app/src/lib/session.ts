@@ -116,6 +116,7 @@ export async function signOut(): Promise<void> {
   await authClient.signOut().catch(() => undefined);
   await forgetSessionCookies();
   set({ status: 'ready', user: null, guest: false });
+  bumpEpoch();
 }
 
 /** After the account is deleted the server has cleared the session; mirror that here. */
@@ -124,9 +125,32 @@ export function forgetSession() {
   set({ status: 'ready', user: null, guest: false });
 }
 
+/**
+ * Bumps when the account changes (sign in, sign out), so screens refetch
+ * what they loaded as someone else: data a signed-out device was refused
+ * (T-0595) loads as soon as the player signs in.
+ */
+let epoch = 0;
+const epochListeners = new Set<() => void>();
+function bumpEpoch() {
+  epoch += 1;
+  for (const l of epochListeners) l();
+}
+export function useAuthEpoch(): number {
+  return useSyncExternalStore(
+    (l) => {
+      epochListeners.add(l);
+      return () => epochListeners.delete(l);
+    },
+    () => epoch,
+    () => 0,
+  );
+}
+
 /** After signing in (lib/sign-in.ts): read the new account. */
 export async function signedIn(): Promise<void> {
   await refreshSession();
+  bumpEpoch();
 }
 
 function subscribe(l: () => void) {

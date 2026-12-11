@@ -23,6 +23,20 @@ export function openSignIn(reason?: string) {
   set({ open: true, reason: reason ?? null, seq: state.seq + 1 });
 }
 
+let lastRequired = 0;
+
+/**
+ * The server refused a request because this device isn't signed in (the
+ * private beta's stealth gate, T-0595). Opens the sheet once, not once per
+ * refused request; screens reload by themselves after sign-in (useAuthEpoch).
+ */
+export function signInRequired() {
+  const now = Date.now();
+  if (state.open || now - lastRequired < 15_000) return;
+  lastRequired = now;
+  openSignIn('Made Of is in private beta. Sign in with your email to play.');
+}
+
 export function closeSignIn() {
   set({ ...state, open: false });
 }

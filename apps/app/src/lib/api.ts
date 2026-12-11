@@ -35,6 +35,7 @@ import { Platform } from 'react-native';
 import type { z } from 'zod';
 
 import { apiFetch } from '@/lib/cookies';
+import { signInRequired } from '@/lib/sign-in';
 
 type Response<R extends { response: z.ZodType }> = z.infer<R['response']>;
 
@@ -175,6 +176,7 @@ function screenError(e: unknown): unknown {
   if (!(e instanceof ContractApiError)) return e;
   const err = new ApiError(e.status, e.url);
   err.serverMessage = e.serverMessage;
+  if (e.status === 401 && e.serverMessage === 'sign_in_required') signInRequired();
   return err;
 }
 

@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 
+import { useAuthEpoch } from '@/lib/session';
+
 interface Settled<T> {
   key: string;
   depsKey: string;
@@ -17,7 +19,8 @@ export function useFetch<T>(load: () => Promise<T>, deps: unknown[]) {
   const [tick, setTick] = useState(0);
   const retry = useCallback(() => setTick((t) => t + 1), []);
   const depsKey = JSON.stringify(deps);
-  const key = `${depsKey}#${tick}`;
+  // A sign-in or sign-out refetches, keeping the old result on screen meanwhile.
+  const key = `${depsKey}#${tick}#${useAuthEpoch()}`;
   const [settled, setSettled] = useState<Settled<T> | null>(null);
 
   useEffect(() => {
