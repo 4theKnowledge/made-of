@@ -12,6 +12,7 @@ import { resetAllLimiters } from "@/api/rate-limit";
 
 const sendVerificationOTP = vi.fn();
 const dbSelect = vi.fn();
+const gate = vi.hoisted(() => ({ invites: false }));
 
 vi.mock("@/db/client", () => ({
   getDb: () => ({
@@ -25,7 +26,7 @@ vi.mock("@/db/client", () => ({
 vi.mock("@/lib/auth", () => ({
   getAuth: () => ({ api: { sendVerificationOTP } }),
   devSignInCodes: new Map<string, string>(),
-  invitesRequired: () => false,
+  invitesRequired: () => gate.invites,
   stashPendingAnonMerge: vi.fn(),
   stashPendingInvite: vi.fn(),
 }));
@@ -50,6 +51,8 @@ beforeEach(() => {
   resetAllLimiters();
   sendVerificationOTP.mockReset();
   dbSelect.mockReset();
+  gate.invites = false;
+  vi.unstubAllEnvs();
 });
 
 describe("POST /api/sign-in/request, invites off", () => {
@@ -100,5 +103,24 @@ describe("POST /api/sign-in/request, invites off", () => {
     expect(res.status).toBe(500);
     expect(await res.json()).toEqual({ error: "Could not send a sign-in code." });
     log.mockRestore();
+  });
+});
+
+describe("POST /api/sign-in/request, the App Review login (T-0609)", () => {
+  it("with invites required, the review address is let in without one; others aren't", async () => {
+    gate.invites = true;
+    vi.stubEnv("REVIEW_LOGIN_EMAIL", "review@example.test");
+    vi.stubEnv("REVIEW_LOGIN_CODE", "123456");
+    sendVerificationOTP.mockResolvedValue({ success: true });
+    expect((await post({ email: "Review@Example.test" })).status).toBe(200);
+    expect(sendVerificationOTP.mock.calls[0][0].body).toEqual({ email: "review@example.test", type: "sign-in" });
+    expect((await post({ email: "player@example.test" })).status).toBe(400);
+    expect(sendVerificationOTP).toHaveBeenCalledTimes(1);
+  });
+
+  it("with the review login off, the review address needs an invite like anyone", async () => {
+    gate.invites = true;
+    expect((await post({ email: "review@example.test" })).status).toBe(400);
+    expect(sendVerificationOTP).not.toHaveBeenCalled();
   });
 });

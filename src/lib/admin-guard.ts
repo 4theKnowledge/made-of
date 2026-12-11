@@ -35,6 +35,7 @@ import { getDb, schema } from "@/db/client";
 import type { DbExecutor } from "@/graph/load";
 import { isAdminWrite, recordAdminWrite } from "./admin-audit";
 import { getSessionFor } from "./request-session";
+import { isReviewEmail } from "./review-login";
 
 /** How long a step-up covers app admin writes. The app re-asks a little sooner. */
 export const STEP_UP_WINDOW_MS = 5 * 60_000;
@@ -54,8 +55,10 @@ export type AdminRequest = { headers: Headers; method?: string; url?: string };
 
 type Session = NonNullable<Awaited<ReturnType<typeof getSessionFor>>>;
 
+// The App Review account (T-0609) is never staff, whatever its role says:
+// its code is shared with Apple, so the gate reads it as a player.
 const roleOf = (session: Session | null) =>
-  (session?.user as { role?: string } | undefined)?.role;
+  isReviewEmail(session?.user?.email) ? undefined : (session?.user as { role?: string } | undefined)?.role;
 
 /** True when the request comes from the native app. */
 export const fromApp = (headers: Headers) => headers.get(APP_CLIENT_HEADER) === "app";

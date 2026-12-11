@@ -20,6 +20,7 @@ import { AUTH_IP_ADDRESS_HEADERS } from "./auth-ip";
 import { suggestAvailableHandle } from "./handle";
 import { randomHandleCandidate } from "./handle-words";
 import { redeemInvite } from "./invites";
+import { isReviewEmail, reviewCodeFor } from "./review-login";
 import { isProduction } from "@/lib/runtime";
 
 // Construct the Better Auth instance lazily so that `next build` (which
@@ -279,13 +280,16 @@ function buildAuth() {
         expiresIn: SIGN_IN_CODE_TTL_SEC,
         allowedAttempts: SIGN_IN_CODE_ATTEMPTS,
         storeOTP: "hashed",
+        // The App Review login (T-0609): the review address gets its fixed
+        // code; everyone else a random one (undefined falls back to it).
+        generateOTP: ({ email, type }) => reviewCodeFor(email, type),
         sendVerificationOTP: async ({ email, otp, type }) => {
           // Only sign-in codes are used; the plugin's other kinds (email
           // verification, password reset, change email) send nothing.
           if (type !== "sign-in") return;
           // The invite gate, for callers that skip /api/sign-in/request: a
           // brand-new address needs the invite that route stashed.
-          if (invitesRequired() && !hasPendingInvite(email)) {
+          if (invitesRequired() && !hasPendingInvite(email) && !isReviewEmail(email)) {
             const [existing] = await getDb()
               .select({ id: schema.authUser.id })
               .from(schema.authUser)
@@ -305,6 +309,9 @@ function buildAuth() {
             console.log(`[auth] sign-in code for ${email}: ${otp}`);
             return;
           }
+          // The review address's code is fixed and known to App Review, so
+          // there's nothing to send (and its inbox may not exist).
+          if (isReviewEmail(email)) return;
           if (!process.env.RESEND_API_KEY) {
             // Fail closed, as the magic link does: never log a code in production.
             console.error("[auth] RESEND_API_KEY is not set; refusing to send a sign-in code");

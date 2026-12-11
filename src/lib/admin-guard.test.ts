@@ -77,6 +77,27 @@ describe("admin gate from request headers", () => {
   });
 });
 
+describe("the App Review account is never staff (T-0609)", () => {
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("403 even with the admin role, while the review login is on", async () => {
+    vi.stubEnv("REVIEW_LOGIN_EMAIL", "Review@Example.com");
+    vi.stubEnv("REVIEW_LOGIN_CODE", "123456");
+    vi.mocked(getSessionFor).mockResolvedValue({ user: { id: "u2", role: "admin", email: "review@example.com" }, session: {} } as never);
+    const res = (await requireAdminFor(req))!;
+    expect(res.status).toBe(403);
+    expect(await res.json()).toEqual({ error: "forbidden" });
+    expect(await isAdminFor(req.headers)).toBe(false);
+  });
+
+  it("other admins still pass while it's on", async () => {
+    vi.stubEnv("REVIEW_LOGIN_EMAIL", "review@example.com");
+    vi.stubEnv("REVIEW_LOGIN_CODE", "123456");
+    vi.mocked(getSessionFor).mockResolvedValue({ user: { id: "u1", role: "admin", email: "staff@example.com" }, session: {} } as never);
+    expect(await requireAdminFor(req)).toBeNull();
+  });
+});
+
 describe("admin writes: audit and step-up (T-0603)", () => {
   const admin = { user: { id: "u1", role: "admin" }, session: { id: "s1" } } as never;
   const write = (path: string, headers: Record<string, string> = {}, method = "POST") => ({

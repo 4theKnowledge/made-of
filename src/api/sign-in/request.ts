@@ -26,6 +26,7 @@ import {
 } from "@/lib/auth";
 import { devHooksAllowed } from "@/lib/dev-gate";
 import { checkInvite, normalizeCode } from "@/lib/invites";
+import { isReviewEmail } from "@/lib/review-login";
 
 // Same email rule Better Auth's magic-link endpoint applies (`z.email()`),
 // checked here first so a malformed or non-string email is a 400 whatever
@@ -85,7 +86,8 @@ export async function POST(req: Request): Promise<Response> {
     .limit(1);
   const isNewUser = !existing;
 
-  if (isNewUser && invitesRequired()) {
+  // The App Review account (T-0609) is created on its first sign-in, without an invite.
+  if (isNewUser && invitesRequired() && !isReviewEmail(email)) {
     const invite = body.invite ? normalizeCode(body.invite) : "";
     if (!invite) {
       return json({ error: "An invite code is required to sign up." }, 400);
