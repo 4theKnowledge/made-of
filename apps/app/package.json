@@ -1,7 +1,7 @@
 {
   "name": "made-of-app",
   "version": "1.0.0",
-  "main": "expo-router/entry",
+  "main": "index.js",
   "dependencies": {
     "@better-auth/expo": "1.7.14",
     "@expo-google-fonts/chivo": "^0.4.2",
