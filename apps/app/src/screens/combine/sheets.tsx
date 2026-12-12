@@ -149,8 +149,12 @@ export function Sheet({
   );
 }
 
-/** Room a sheet's top edge, grabber and top padding take above its content. */
-const SHEET_CHROME = 40;
+/** Room above a content-fit sheet's content: the gap iOS leaves above the
+ *  large detent, the grabber and the sheet's top edge. Generous on purpose
+ *  (T-0636): if the cap is taller than what iOS really shows, content in
+ *  between is clipped and can't scroll; a cap a little short only means the
+ *  sheet scrolls a little sooner. */
+const SHEET_CHROME = 72;
 
 /** The tallest a content-fit sheet's content can be and still show its end:
  *  the window less the status bar, the home indicator and the sheet's own
@@ -505,7 +509,7 @@ export function JourneySheet({
   onBook: () => void;
 }) {
   return (
-    <Sheet open={open} onClose={onClose} colors={colors} label="Journey">
+    <Sheet open={open} onClose={onClose} colors={colors} label="Journey" dense>
       {view.missions ? (
         <MissionJourney key={open ? 'open' : 'closed'} view={view} items={items} examples={examples} facts={facts} colors={colors} onItem={onItem} />
       ) : view.manifest ? (
@@ -601,9 +605,10 @@ function MissionJourney({
 
   return (
     <>
-      <Text style={[styles.jKicker, ink]}>This run</Text>
       <View style={styles.headRow}>
-        <Text style={[styles.jH3, ink]}>Level {level}</Text>
+        <Text style={[styles.jH3, styles.shrink, ink]}>
+          <Text style={styles.jKicker}>This run · </Text>Level {level}
+        </Text>
         {view.lives != null ? (
           <View style={styles.jLives} accessibilityLabel={`${view.lives} of ${START_LIVES} lives`}>
             <Lives lives={view.lives} colors={colors} size={9} />
@@ -643,8 +648,9 @@ function NavRow({ label, meta, disabled, colors, onPress }: { label: string; met
   );
 }
 
-/** Manifest tiles in mission cards (T-0616): names inside, one row. */
-const MISSION_TILE_W = 72;
+/** Manifest tiles in mission cards (T-0616): names inside, one row.
+ *  56pt keeps a card short enough that three fit with the nav rows (T-0636). */
+const MISSION_TILE_W = 56;
 /** The gap between the make mission's tile and its text. */
 const MISSION_TILE_GAP = 10;
 
@@ -706,7 +712,7 @@ function MissionCard({
           {cap(target.kind)}
         </Text>
         {fact ? (
-          <Text style={[styles.jFact, muted]} numberOfLines={3}>
+          <Text style={[styles.jFact, muted]} numberOfLines={2}>
             {fact}
           </Text>
         ) : null}
@@ -1245,13 +1251,13 @@ const styles = StyleSheet.create({
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   missionNote: { fontSize: 12.5, lineHeight: 17.5 },
   // The web's measured sizes at 390 (T-0610): .cbagesheet, .cbjmission, .cbjitem, .cbjchip, .cbjnav.
-  jKicker: { fontFamily: Fonts.body, fontSize: 15, lineHeight: 22.5 },
+  jKicker: { fontFamily: Fonts.body },
   jH3: { fontFamily: Fonts.bold, fontSize: 16, lineHeight: 24 },
   jP: { fontFamily: Fonts.body, fontSize: 13, lineHeight: 18.2 },
   jLives: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   jLivesText: { fontFamily: Fonts.mono, fontSize: 11, lineHeight: 16.5, letterSpacing: 0.44, textTransform: 'uppercase' },
-  jList: { gap: 6 },
-  jCard: { borderWidth: 1.5, borderRadius: 4, paddingVertical: 8, paddingHorizontal: 10, gap: 6 },
+  jList: { gap: 5 },
+  jCard: { borderWidth: 1.5, borderRadius: 4, paddingVertical: 6, paddingHorizontal: 10, gap: 4 },
   // Rows of text wrap instead of overflowing: the name grows from its own
   // width and shrinks to the line, so a long one takes a line of its own (T-0627).
   jTop: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 10 },
@@ -1268,7 +1274,7 @@ const styles = StyleSheet.create({
   jRow: { flexDirection: 'row', gap: 6, paddingRight: 2 },
   jChip: { width: 58, alignItems: 'center', gap: 3 },
   jChipName: { fontFamily: Fonts.body, fontSize: 10.5, lineHeight: 12, textAlign: 'center' },
-  jNav: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 10, padding: 10, borderWidth: 1.5, borderRadius: 4 },
+  jNav: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 10, paddingVertical: 8, paddingHorizontal: 10, borderWidth: 1.5, borderRadius: 4 },
   jNavLabel: { flexGrow: 1, flexShrink: 1, minWidth: 0, fontFamily: Fonts.bold, fontSize: 13 },
   jBack: { alignSelf: 'flex-start' },
   jBackText: { fontFamily: Fonts.bold, fontSize: 13 },

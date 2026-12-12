@@ -1,5 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import Animated, { Easing, interpolate, useAnimatedStyle, useReducedMotion, useSharedValue, withSequence, withTiming } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 
@@ -93,6 +93,7 @@ export function CoachCard({
   onExit: () => void;
 }) {
   const [listFor, setListFor] = useState<string | null>(null);
+  const { fontScale } = useWindowDimensions();
   const key = `${step.lesson}:${step.step}`;
   // The list closes whenever the step moves on, as on the web.
   const listOpen = listFor === key;
@@ -190,12 +191,10 @@ export function CoachCard({
           })}
         </View>
       ) : (
-        <View style={styles.main}>
+        <View style={[styles.main, { minHeight: 2 * TIP_LINE * Math.min(fontScale, TIP_MAX_SCALE) }]}>
           <Text
             accessibilityLiveRegion="polite"
-            numberOfLines={2}
-            adjustsFontSizeToFit
-            minimumFontScale={0.85}
+            maxFontSizeMultiplier={TIP_MAX_SCALE}
             style={[styles.tip, { color: c.ink }]}>
             {step.tip}
           </Text>
@@ -204,6 +203,10 @@ export function CoachCard({
     </Animated.View>
   );
 }
+
+/** The tip's line height, and how far it grows with the phone's text size. */
+const TIP_LINE = 19;
+const TIP_MAX_SCALE = 1.3;
 
 const styles = StyleSheet.create({
   nudgeSheetActions: { flexDirection: 'row', gap: 8 },
@@ -224,10 +227,12 @@ const styles = StyleSheet.create({
   lessonRow: { flexDirection: 'row', alignItems: 'center', gap: 10, minHeight: 36, paddingVertical: 4, paddingHorizontal: 6, borderRadius: 6 },
   n: { width: 22, height: 22, borderRadius: 11, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   restart: { fontFamily: Fonts.mono, fontSize: 10, letterSpacing: 0.6 },
-  // Two lines, always: the card never changes height between steps (T-0600).
-  main: { height: 2 * 19, justifyContent: 'center' },
+  // At least two lines at the phone's text size, so the card keeps its height
+  // between steps (T-0600). Never shrunk to fit: iOS ignored the old 85%
+  // floor and could make a tip tiny (T-0636); a rare third line grows it.
+  main: { justifyContent: 'center' },
   nextBtn: { minHeight: 30, height: 30, paddingHorizontal: 12 },
-  tip: { fontSize: 14, lineHeight: 19 },
+  tip: { fontSize: 14, lineHeight: TIP_LINE },
 });
 
 /** Fingertip position inside the 44px hand (the web's TIP, scaled). */
