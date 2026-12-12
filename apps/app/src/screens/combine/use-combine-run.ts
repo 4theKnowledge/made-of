@@ -67,6 +67,8 @@ import { NO_TOASTS, type Toasts } from './toasts';
 
 /** An armed board helper. Pluck is "Stash" to players (T-0596); Pull opens History instead. */
 export type HelperMode = 'clear' | 'move' | 'shore' | 'pluck';
+/** What a board tile's long-press card can do to it (T-0628). */
+export type CellActionKind = 'shore' | 'pluck' | 'clear' | 'move' | 'promote';
 export type Selected = { source: TileSource; slot: number } | null;
 export type CellFx = 'placed' | 'pop' | 'discover' | 'nope' | 'crumble' | 'fuse' | 'ship';
 
@@ -1072,6 +1074,33 @@ export function useCombineRun({
 
   /* ---------- detail card and collection (server-read, T-0557) ---------- */
 
+  /** A board tile's own action from its long-press card (T-0628): the same
+   *  move the armed helper sends, with the same checks as tapCell. Move
+   *  arms Move with this tile already picked up. */
+  const cellAction = (kind: CellActionKind, cell: number) => {
+    const v = shown.current;
+    if (!v || busy()) return;
+    const id = v.board[cell];
+    if (id == null) return;
+    setSelected(null);
+    setHelperMode(null);
+    setMoveFrom(null);
+    if (kind === 'clear') return v.clears > 0 ? submitIdle({ type: 'clear', cell }) : undefined;
+    if (kind === 'shore') {
+      const c = v.crumb[cell];
+      return v.shore > 0 && c && c.id === id && !v.shored[cell] ? submitIdle({ type: 'shore', cell }) : undefined;
+    }
+    if (kind === 'pluck') {
+      return v.pluck > 0 && v.hold.some((h) => h == null) ? submitIdle({ type: 'pluck-hold', cell }) : undefined;
+    }
+    if (kind === 'promote') return aff.promote.includes(cell) ? submitIdle({ type: 'promote', cell }) : undefined;
+    if (v.mv > 0) {
+      haptic('pickup');
+      setHelperMode('move');
+      setMoveFrom(cell);
+    }
+  };
+
   const openItem = (id: string) => {
     const rid = runId.current;
     if (!rid) return;
@@ -1290,6 +1319,7 @@ export function useCombineRun({
     dismissBanner: () => setBanner(null),
     detail,
     openItem,
+    cellAction,
     closeItem: () => setDetail(null),
     book,
     openBook,

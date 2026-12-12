@@ -19,6 +19,14 @@ import { TileFace } from './tile';
  * (only what the player has found, D14); these only draw it.
  */
 
+export interface TileAction {
+  key: string;
+  label: string;
+  /** Uses left, or null for a free action (Promote). */
+  count: number | null;
+  onPress: () => void;
+}
+
 export function ItemDetailSheet({
   open,
   onClose,
@@ -31,6 +39,7 @@ export function ItemDetailSheet({
   signedIn,
   onReport,
   onSignIn,
+  actions,
 }: {
   open: boolean;
   onClose: () => void;
@@ -46,6 +55,9 @@ export function ItemDetailSheet({
   /** Open the feedback sheet with a report seeded, as the web does. */
   onReport: (payload: Record<string, unknown>) => void;
   onSignIn: () => void;
+  /** What the player can do to this tile, when the card was opened from a
+   *  board tile (T-0628). Each closes the card and plays the action. */
+  actions?: TileAction[];
 }) {
   const d = detail?.data ?? null;
   const head = d ? d.item : detail ? items.get(detail.id) : undefined;
@@ -98,6 +110,21 @@ export function ItemDetailSheet({
             </View>
             <Text style={[styles.name, { color: colors.ink }]}>{label}</Text>
           </>
+        ) : null}
+        {actions && actions.length ? (
+          <View style={styles.actions} accessibilityLabel="Do to this tile" testID="combine-detail-actions">
+            {actions.map((a) => (
+              <CbButton
+                key={a.key}
+                label={a.count != null ? `${a.label} · ${a.count}` : a.label}
+                a11y={a.count != null ? `${a.label}, ${a.count} left` : a.label}
+                primary={a.key === 'promote'}
+                onPress={a.onPress}
+                colors={colors}
+                testID={`combine-detail-${a.key}`}
+              />
+            ))}
+          </View>
         ) : null}
         {d && !d.item.id.startsWith('tut-') ? (
           <ReactionButtons
@@ -447,6 +474,7 @@ function relativeTime(foundAt: number): string {
 }
 
 const styles = StyleSheet.create({
+  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, alignSelf: 'stretch', marginTop: 4 },
   bk: { width: '18.4%', alignItems: 'center', gap: 2, paddingVertical: 4, paddingHorizontal: 2, borderWidth: 1.5, borderRadius: 3 },
   unk: { borderStyle: 'dashed', backgroundColor: 'transparent' },
   unkPic: { borderWidth: 0, boxShadow: 'none', backgroundColor: 'transparent', opacity: 0.22 },

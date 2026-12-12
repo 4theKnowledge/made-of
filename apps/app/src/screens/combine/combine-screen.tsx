@@ -18,7 +18,7 @@ import { useFetch } from '@/lib/use-fetch';
 import { clog, combineRunApi, type RunMode, type TileSource } from './api';
 import { Board } from './board';
 import { DailyIntroCard } from './daily-intro';
-import { CollectionSheet, ItemDetailSheet } from './detail';
+import { CollectionSheet, ItemDetailSheet, type TileAction } from './detail';
 import { cellCentre, cellSize, type DragShared } from './drag';
 import { AlertToast, ToastStack } from './toasts';
 import { HeaderRight, ModeTitle } from './header';
@@ -42,7 +42,7 @@ import {
   ResultSheet,
   SheetCoach,
 } from './sheets';
-import { useCombineRun, type CombineRun } from './use-combine-run';
+import { useCombineRun, type CellActionKind, type CombineRun } from './use-combine-run';
 
 /**
  * Combine on the phone (T-0547): a thin view over a server-run game (D14),
@@ -266,6 +266,31 @@ function Game({
   const drag: DragShared = { hover, boardRef, holdRef, n: v?.n ?? 6 };
   const active = dragSource ?? g.selected;
   const preview = active ? (g.aff.targets[`${active.source}:${active.slot}`] ?? null) : null;
+  // The board tile a long-press opened the card from (T-0628); null when
+  // it came from the collection or a recipe chip.
+  const [detailCell, setDetailCell] = useState<number | null>(null);
+  // The long-press card's actions for the tile it was opened from (T-0628),
+  // only while that tile is still there and the run is live. Same checks as
+  // the helpers; the tutorial keeps its scripted helper steps.
+  const tileActions = ((): TileAction[] | undefined => {
+    const cell = detailCell;
+    if (cell == null || !v || v.over || tut || !g.detail || v.board[cell] !== g.detail.id) return undefined;
+    const id = v.board[cell];
+    const crumb = v.crumb[cell];
+    const act = (kind: CellActionKind) => () => {
+      sheets.close('detail');
+      setDetailCell(null);
+      g.closeItem();
+      g.cellAction(kind, cell);
+    };
+    const out: TileAction[] = [];
+    if (g.aff.promote.includes(cell)) out.push({ key: 'promote', label: 'Promote', count: null, onPress: act('promote') });
+    if (v.shore > 0 && crumb && crumb.id === id && !v.shored[cell]) out.push({ key: 'shore', label: 'Shore', count: v.shore, onPress: act('shore') });
+    if (v.pluck > 0 && v.hold.some((h) => h == null)) out.push({ key: 'pluck', label: 'Stash', count: v.pluck, onPress: act('pluck') });
+    if (v.mv > 0) out.push({ key: 'move', label: 'Move', count: v.mv, onPress: act('move') });
+    if (v.clears > 0) out.push({ key: 'clear', label: 'Clear', count: v.clears, onPress: act('clear') });
+    return out;
+  })();
   const pickMode = (m: RunMode, t: string) => {
     if (tut) tut.exit();
     router.setParams({ mode: m, theme: t });
@@ -543,7 +568,10 @@ function Game({
                     onGrab={setGrabbing}
                     onCellInfo={(cell) => {
                       const id = v.board[cell];
-                      if (id) openItem(id);
+                      if (id) {
+                        setDetailCell(cell);
+                        openItem(id);
+                      }
                     }}
                   />
                 ) : null}
@@ -775,8 +803,10 @@ function Game({
         open={sheets.sheet === 'detail'}
         onClose={() => {
           sheets.close('detail');
+          setDetailCell(null);
           g.closeItem();
         }}
+        actions={tileActions}
         detail={g.detail}
         items={g.items}
         colors={c}
