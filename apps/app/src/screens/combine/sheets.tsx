@@ -962,14 +962,13 @@ export function ChoiceSheet({
   onCancel: () => void;
 }) {
   const c = view.choosing;
-  // Output cards: four to a row. Sized from the screen before the first
-  // draw (the sheet's 20pt sides, the grid's 2pt), then from the measured
-  // width only if that differs (a wider sheet), so the cards never jump
-  // on a phone (T-0648).
+  // Output cards: a fixed size, four to a row on a phone (the sheet's 20pt
+  // sides, the grid's 2pt), capped at 88pt on a wider screen. Never
+  // measured, so they can't jump or flash while the sheet opens (T-0648,
+  // T-0662).
   const { width: screenW } = useWindowDimensions();
-  const [gridW, setGridW] = useState(0);
   const GAP = 10;
-  const cardW = Math.floor(((gridW || screenW - 44) - 3 * GAP) / 4);
+  const cardW = Math.min(88, Math.floor((screenW - 44 - 3 * GAP) / 4));
   // A picker taller than the screen (a promote can offer dozens) opens at
   // full height and scrolls, rather than the sheet measuring all of it to
   // fit (T-0648; the spec's sheet sizing, §2).
@@ -1011,13 +1010,6 @@ export function ChoiceSheet({
           </Text>
           {scroll(
           <View
-            onLayout={(e) => {
-              // A layout pass while the native sheet opens can report a width
-              // wider than the screen: never size cards from that (T-0662).
-              const w = Math.round(e.nativeEvent.layout.width) - 4;
-              if (w <= 0 || w > screenW - 40) return;
-              setGridW(w === screenW - 44 ? 0 : w);
-            }}
             style={[
               styles.opts,
               c.kind !== 'ingredients' && { gap: GAP, justifyContent: c.options.length > 4 ? 'flex-start' : 'center' },
