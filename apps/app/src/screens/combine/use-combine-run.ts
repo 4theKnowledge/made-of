@@ -1175,7 +1175,8 @@ export function useCombineRun({
   const moveDrop = (from: number, to: number) => {
     const v = shown.current;
     if (!v || helperMode !== 'move' || busy()) return;
-    if (from === to || v.board[from] == null || v.board[to] != null) return;
+    // Onto a tile too: the engine tries it as a drop on top, as tap-to-move does (T-0663).
+    if (from === to || v.board[from] == null) return;
     setHelperMode(null);
     setMoveFrom(null);
     haptic('drop');
