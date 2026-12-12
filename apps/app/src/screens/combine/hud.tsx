@@ -1,5 +1,5 @@
 import { useEffect } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { Text } from '@/components/text';
@@ -7,6 +7,7 @@ import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
 
 import type { CatalogItem, CombineView } from './api';
 import { MISSIONS_PER_LEVEL, missionLabel, missionReward, START_LIVES, turnsLeft, URGENT_TURNS } from './format';
+import { TileFace } from './tile';
 import type { HelperMode } from './use-combine-run';
 
 /**
@@ -66,11 +67,14 @@ export function Progress({
   items,
   colors,
   onOpen,
+  onItem,
 }: {
   view: CombineView;
   items: ReadonlyMap<string, CatalogItem>;
   colors: Palette;
   onOpen: () => void;
+  /** Tap a daily target tile: its item card (T-0643). */
+  onItem?: (id: string) => void;
 }) {
   if (view.missions) {
     const level = view.chapter + 1;
@@ -119,25 +123,98 @@ export function Progress({
     );
   }
   const manifest = view.mode === 'daily' && view.manifest && view.manifest.length > 0 ? view.manifest : null;
-  const total = manifest?.length ?? 0;
-  const found = view.manifestFound.length;
-  const pct = manifest ? Math.min(1, found / Math.max(1, total)) : 0;
-  const done = manifest != null && found >= total;
-  const bonus = view.bonus?.length ?? 0;
+  if (manifest) return <DailyStrip view={view} manifest={manifest} items={items} colors={colors} onOpen={onOpen} onItem={onItem} />;
   return (
     <Pressable
       onPress={onOpen}
       accessibilityRole="button"
-      accessibilityLabel={manifest ? (done ? `Daily complete, all ${total} found.` : `Daily, ${found} of ${total} items found.`) : `Chapter ${view.chapter + 1}`}
+      accessibilityLabel={`Chapter ${view.chapter + 1}`}
       style={[styles.bar, { borderColor: colors.ink, backgroundColor: colors.surface }]}>
-      <View style={[styles.barFill, { width: `${Math.round(pct * 100)}%`, backgroundColor: TierFill.N }]} />
       <Text maxFontSizeMultiplier={PILL_MAX_SCALE} style={[styles.barLabel, { color: colors.ink }]}>
-        {manifest ? 'Daily' : `Ch ${view.chapter + 1}`}
+        Ch {view.chapter + 1}
       </Text>
       <Text variant="mono" numberOfLines={1} maxFontSizeMultiplier={PILL_MAX_SCALE} style={[styles.barNext, { color: colors.ink }]}>
-        {manifest ? (done ? (bonus > 0 ? `Complete · bonus ${view.bonusFound.length}/${bonus}` : 'Complete') : `${found}/${total} items found`) : `${view.found.length} found`} ›
+        {view.found.length} found ›
       </Text>
     </Pressable>
+  );
+}
+
+/** A daily target tile's side in the strip. */
+const TARGET = 32;
+
+/**
+ * The daily's strip (T-0643): today's core items as small tiles, so the
+ * player sees what they're after without opening the list. Found ones dim
+ * and tick; a tap opens the item's card (its name). The chip at the end
+ * opens the full list: "★ 1/3" with a bonus row, else the core count.
+ */
+function DailyStrip({
+  view,
+  manifest,
+  items,
+  colors,
+  onOpen,
+  onItem,
+}: {
+  view: CombineView;
+  manifest: string[];
+  items: ReadonlyMap<string, CatalogItem>;
+  colors: Palette;
+  onOpen: () => void;
+  onItem?: (id: string) => void;
+}) {
+  const got = new Set(view.manifestFound);
+  const found = manifest.filter((id) => got.has(id)).length;
+  const total = manifest.length;
+  const bonus = view.bonus?.length ?? 0;
+  const chip = bonus > 0 ? `★ ${view.bonusFound.length}/${bonus}` : `${found}/${total}`;
+  return (
+    <View style={[styles.daily, { borderColor: colors.ink, backgroundColor: colors.surface }]}>
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.dailyScroll}
+        contentContainerStyle={styles.dailyTiles}
+        accessibilityRole="list"
+        accessibilityLabel={`Today’s list, ${found} of ${total} found`}>
+        {manifest.map((id) => {
+          const it = items.get(id);
+          if (!it) return null;
+          const f = got.has(id);
+          return (
+            <Pressable
+              key={id}
+              onPress={onItem ? () => onItem(id) : onOpen}
+              accessibilityRole="button"
+              accessibilityLabel={`${it.name.charAt(0).toUpperCase()}${it.name.slice(1)}, ${f ? 'found' : 'to find'}`}
+              hitSlop={{ top: 4, bottom: 4 }}
+              style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
+              <View style={f ? styles.foundTile : null}>
+                <TileFace item={it} size={TARGET} label={false} />
+              </View>
+              {f ? (
+                <View style={[styles.tick, { backgroundColor: colors.good, borderColor: colors.surface }]}>
+                  <Text maxFontSizeMultiplier={1} style={[styles.tickText, { color: colors.bg }]}>
+                    ✓
+                  </Text>
+                </View>
+              ) : null}
+            </Pressable>
+          );
+        })}
+      </ScrollView>
+      <Pressable
+        onPress={onOpen}
+        accessibilityRole="button"
+        accessibilityLabel={`Today’s list. ${found} of ${total} found${bonus > 0 ? `, bonus ${view.bonusFound.length} of ${bonus}` : ''}`}
+        hitSlop={6}
+        style={({ pressed }) => [styles.dailyChip, { borderLeftColor: colors.line, opacity: pressed ? 0.6 : 1 }]}>
+        <Text variant="mono" numberOfLines={1} maxFontSizeMultiplier={PILL_MAX_SCALE} style={[styles.dailyChipText, { color: colors.ink }]}>
+          {chip} ›
+        </Text>
+      </Pressable>
+    </View>
   );
 }
 
@@ -210,7 +287,14 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     paddingHorizontal: 10,
   },
-  barFill: { position: 'absolute', left: 0, top: 0, bottom: 0 },
+  daily: { height: 40, borderWidth: 1.5, borderRadius: 5, flexDirection: 'row', alignItems: 'center', overflow: 'hidden' },
+  dailyScroll: { flex: 1, minWidth: 0 },
+  dailyTiles: { alignItems: 'center', gap: 5, paddingHorizontal: 4 },
+  foundTile: { opacity: 0.4 },
+  tick: { position: 'absolute', right: -3, top: -3, width: 14, height: 14, borderRadius: 7, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  tickText: { fontSize: 8, lineHeight: 10, fontFamily: Fonts.bold },
+  dailyChip: { alignSelf: 'stretch', justifyContent: 'center', paddingHorizontal: 10, borderLeftWidth: 1 },
+  dailyChipText: { fontSize: 11 },
   barLabel: { fontFamily: Fonts.bold, fontSize: 13 },
   barNext: { fontSize: 11, flexShrink: 1, minWidth: 0, marginLeft: 8 },
 });

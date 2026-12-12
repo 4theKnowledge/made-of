@@ -544,7 +544,7 @@ function Game({
                   the missions lesson shows it, since it teaches the strip. */}
               {tut == null || v.missions ? (
                 <Spot on={spot === 'chapter'} colors={c} radius={6}>
-                  <Progress view={v} items={g.items} colors={c} onOpen={() => sheets.open('journey')} />
+                  <Progress view={v} items={g.items} colors={c} onOpen={() => sheets.open('journey')} onItem={openItem} />
                 </Spot>
               ) : null}
               <View style={styles.boardArea} onLayout={(e) => setArea({ x: e.nativeEvent.layout.x, y: e.nativeEvent.layout.y, w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
