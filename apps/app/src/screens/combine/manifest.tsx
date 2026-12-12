@@ -27,11 +27,17 @@ export function ManifestTiles({
   label?: string;
 }) {
   const [w, setW] = useState(0);
-  const { gap } = manifestSizes(useWindowDimensions().width);
+  const windowW = useWindowDimensions().width;
+  const { gap } = manifestSizes(windowW);
   const tileW = w > 0 ? Math.floor((w - gap * 3) / 4) : 0;
   return (
     <View
-      onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}
+      onLayout={(e) => {
+        // In a sheet, a layout pass while it opens can report a width wider
+        // than the screen: never size tiles from that (T-0662).
+        const m = Math.floor(e.nativeEvent.layout.width);
+        if (m > 0 && m <= windowW) setW(m);
+      }}
       style={[styles.grid, { gap }]}
       accessibilityRole="list"
       accessibilityLabel={label}>

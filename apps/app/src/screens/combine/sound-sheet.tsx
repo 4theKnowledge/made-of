@@ -105,7 +105,8 @@ function SoundSheet({ open, onClose, colors }: { open: boolean; onClose: () => v
           style={styles.sheet}
           onLayout={(e) => {
             const w = Math.floor(e.nativeEvent.layout.width) - SHEET_PAD * 2;
-            if (w > 0 && w !== measuredW) setMeasuredW(w);
+            // Never a width wider than the screen, as a pass while the sheet opens can report (T-0662).
+            if (w > 0 && w <= windowW - SHEET_PAD * 2 && w !== measuredW) setMeasuredW(w);
           }}
           accessibilityLabel="Music and sound" accessibilityViewIsModal onAccessibilityEscape={onClose}>
           {choices.on ? null : (

@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, TextInput, View, useWindowDimensions } from 'react-native';
 
 import { Text } from '@/components/text';
 import { Fonts, type Palette } from '@/constants/theme';
@@ -53,6 +53,7 @@ export function RecipesSheet({
 }) {
   const [q, setQ] = useState('');
   const [w, setW] = useState(0);
+  const windowW = useWindowDimensions().width;
   const rows = useMemo<Row[]>(
     () =>
       ready.map((r) => {
@@ -137,7 +138,12 @@ export function RecipesSheet({
         <Text style={[styles.empty, { color: c.muted }]}>Nothing new to find with the tiles you have right now. New tiles bring new recipes.</Text>
       ) : (
         <ScrollView
-          onLayout={(e) => setW(Math.floor(e.nativeEvent.layout.width))}
+          onLayout={(e) => {
+            // A layout pass while the native sheet opens can report a width
+            // wider than the screen: never size chips from that (T-0662).
+            const m = Math.floor(e.nativeEvent.layout.width);
+            if (m > 0 && m <= windowW) setW(m);
+          }}
           scrollEnabled={long}
           style={long ? styles.fill : undefined}
           keyboardShouldPersistTaps="handled">
