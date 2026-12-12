@@ -113,17 +113,28 @@ export function ItemDetailSheet({
         ) : null}
         {actions && actions.length ? (
           <View style={styles.actions} accessibilityLabel="Do to this tile" testID="combine-detail-actions">
-            {actions.map((a) => (
-              <CbButton
-                key={a.key}
-                label={a.count != null ? `${a.label} · ${a.count}` : a.label}
-                a11y={a.count != null ? `${a.label}, ${a.count} left` : a.label}
-                primary={a.key === 'promote'}
-                onPress={a.onPress}
-                colors={colors}
-                testID={`combine-detail-${a.key}`}
-              />
-            ))}
+            {actions.map((a) => {
+              // One row of equal, compact buttons (T-0661); Promote is the filled one.
+              const primary = a.key === 'promote';
+              const ink = primary ? colors.bg : colors.ink;
+              return (
+                <Pressable
+                  key={a.key}
+                  onPress={a.onPress}
+                  testID={`combine-detail-${a.key}`}
+                  accessibilityRole="button"
+                  accessibilityLabel={a.count != null ? `${a.label}, ${a.count} left` : a.label}
+                  style={({ pressed }) => [
+                    styles.action,
+                    { borderColor: colors.ink, backgroundColor: primary ? colors.ink : pressed ? colors.soft : colors.surface },
+                  ]}>
+                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.actionText, { color: ink }]}>
+                    {a.label}
+                    {a.count != null ? <Text style={[styles.actionCount, { color: primary ? colors.bg : colors.muted }]}>{` ${a.count}`}</Text> : null}
+                  </Text>
+                </Pressable>
+              );
+            })}
           </View>
         ) : null}
         {d && !d.item.id.startsWith('tut-') ? (
@@ -474,7 +485,10 @@ function relativeTime(foundAt: number): string {
 }
 
 const styles = StyleSheet.create({
-  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, alignSelf: 'stretch', marginTop: 4 },
+  actions: { flexDirection: 'row', gap: 6, alignSelf: 'stretch', marginTop: 4 },
+  action: { flex: 1, minWidth: 0, height: 40, borderWidth: 1.5, borderRadius: 4, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
+  actionText: { fontFamily: Fonts.bold, fontSize: 13 },
+  actionCount: { fontFamily: Fonts.mono, fontSize: 12 },
   bk: { width: '18.4%', alignItems: 'center', gap: 2, paddingVertical: 4, paddingHorizontal: 2, borderWidth: 1.5, borderRadius: 3 },
   unk: { borderStyle: 'dashed', backgroundColor: 'transparent' },
   unkPic: { borderWidth: 0, boxShadow: 'none', backgroundColor: 'transparent', opacity: 0.22 },
