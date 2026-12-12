@@ -10,6 +10,7 @@ import { Text } from '@/components/text';
 import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
 import { useSetting, useSettings } from '@/lib/settings';
 
+import { optionKeys, pickerId } from './choice-keys';
 import type { CatalogItem, CombineTheme, CombineView, Mission, TutorialStep } from './api';
 import { groupHistoryByLevel, MISSION_EXAMPLES_LEAD, MISSION_EXAMPLES_SHOWN, missionNote } from './core';
 import { cap, formatDuration, MISSIONS_PER_LEVEL, missionLabel, missionReward, pullBlocked, START_LIVES, turnsLeft, URGENT_TURNS, WIPE_UNLOCK_CHAPTER } from './format';
@@ -962,6 +963,22 @@ export function ChoiceSheet({
   onCancel: () => void;
 }) {
   const c = view.choosing;
+  // The cards keep the order they opened in (T-0664): the server's answer
+  // can reorder the hidden options the phone guessed, and cards jumping
+  // under a finger pick the wrong one. Later lists are laid out in the first
+  // order; each card still passes its live index.
+  const [first, setFirst] = useState<{ id: string; keys: string[] } | null>(null);
+  const keys = c ? optionKeys(c.options) : [];
+  const id = c ? pickerId(c) : '';
+  // A new picker: remember its order (set during render, React's pattern
+  // for state that follows a prop).
+  if (c && first?.id !== id) setFirst({ id, keys });
+  else if (!c && first) setFirst(null);
+  const rank = new Map((first?.id === id ? first.keys : keys).map((k, i) => [k, i]));
+  const order = keys
+    .map((k, i) => ({ k, i }))
+    .sort((a, b) => (rank.get(a.k) ?? 1e6 + a.i) - (rank.get(b.k) ?? 1e6 + b.i))
+    .map((x) => x.i);
   // Output cards: a fixed size, four to a row on a phone (the sheet's 20pt
   // sides, the grid's 2pt), capped at 88pt on a wider screen. Never
   // measured, so they can't jump or flash while the sheet opens (T-0648,
@@ -1015,7 +1032,8 @@ export function ChoiceSheet({
               c.kind !== 'ingredients' && { gap: GAP, justifyContent: c.options.length > 4 ? 'flex-start' : 'center' },
               c.kind === 'ingredients' && styles.optRows,
             ]}>
-            {c.options.map((o, i) => {
+            {order.map((i) => {
+              const o = c.options[i];
               const out = o.out ? items.get(o.out) : undefined;
               if (c.kind === 'ingredients') {
                 const names = o.all.map((x) => cap(items.get(x)?.name ?? '?')).join(' + ');

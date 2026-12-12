@@ -36,6 +36,7 @@ import {
   type DailyIntroRecord,
   type DailyShareSummary,
 } from './core';
+import { optionKeys, pickerId } from './choice-keys';
 import { bestKey, cap, dailyKeyFor, missionLabel, missionReward } from './format';
 import { Predictor } from './predictor';
 import { sfx } from './sound';
@@ -1297,7 +1298,21 @@ export function useCombineRun({
   };
 
 
-  const choose = (i: number) => submitIdle({ type: 'choose', outputIndex: i });
+  // A pick names the option, not its place (T-0664): before the server has
+  // answered, the picker shows the phone's order, so wait for the server's
+  // and send the same option's index in it.
+  const choose = (i: number) => {
+    const c = shown.current?.choosing;
+    if (!c || isSettled()) return submitIdle({ type: 'choose', outputIndex: i });
+    const key = optionKeys(c.options)[i];
+    const id = pickerId(c);
+    void settled().then(() => {
+      const now = shown.current?.choosing;
+      if (!alive.current || !now || pickerId(now) !== id) return;
+      const at = optionKeys(now.options).indexOf(key);
+      if (at >= 0) submitIdle({ type: 'choose', outputIndex: at });
+    });
+  };
   const cancelChoice = () => submitIdle({ type: 'cancel-choice' });
 
   const startDaily = async () => {
