@@ -197,7 +197,8 @@ automatically. Writes pass through `adminSessionFor`
 writes apart (needs a column; section 9). Do not send `app`: that header
 triggers the app's step-up rule.
 
-**Phase 4: production and remote.** There is no admin token today: admin
+**Phase 4: production and remote.** How the local stdio server reaches
+production (sign-in, server changes, guardrails) is section 4.4. There is no admin token today: admin
 auth is a Better Auth session cookie, with step-up only for the native
 app. Do not paste a browser cookie into the MCP: it carries every admin
 power for the life of the session. Instead add **scoped admin tokens**:
@@ -217,7 +218,115 @@ A remote MCP (Streamable HTTP) can then be a thin route group on
 `apps/server` that takes the same bearer token. This changes who can write
 to production, so it is an owner decision (section 12).
 
-### 4.4 What it may read
+### 4.4 Local stdio against production
+
+The plan is that the MCP keeps running **on your machine as a stdio process**
+(Claude Code or Claude Desktop starts it) and talks to **production over
+HTTPS** at `https://madeof.app/api/admin/*`. There is no server to host, and
+nothing new is exposed except a token-authenticated path into routes that
+already exist. Remote MCP (Streamable HTTP) stays optional, later.
+
+```
+Claude Code ──stdio──> kb-mcp (your laptop) ──HTTPS + Bearer token──> madeof.app (Railway, sin1)
+                                                                       └─ /api/admin/* → same validators, audit, reload
+```
+
+#### What production does to such a client today (checked 12 Dec 2026)
+
+| Layer | Behaviour today | Consequence for the MCP |
+| --- | --- | --- |
+| Edge | Cloudflare proxy is off (`EDGE=railway`, T-0625): requests go straight to Railway's edge, no origin lock | An HTTPS client reaches the app like a browser does. If the proxy is ever turned back on, Cloudflare adds the origin-lock header itself, but **Bot Fight Mode can challenge non-browser clients**: add a WAF skip rule for `/api/admin/*` with a bearer token, or keep BFM off |
+| Stealth mode | `src/middleware.ts` returns 401 `sign_in_required` for any `/api/` request without a session cookie | **Blocks a token client before any route runs.** The middleware (and `apps/server/src/gates.ts`) must let `Authorization: Bearer mo_kb_…` through on `/api/admin/` paths, leaving the real check to the route |
+| CSRF check | `isCrossOriginWrite` (`src/lib/request-rules.ts`) passes requests with no `Origin` | Fine: a Node client sends none |
+| Admin auth | `adminSessionFor` (`src/lib/admin-guard.ts`) accepts a Better Auth session cookie with `role=admin` only; native-app writes also need a step-up | **No way in for a token yet**: needs the token path below |
+| Rate limits | `visitorKey` keys on the client IP (`X-Real-IP` now) | Add a per-token limiter so one runaway agent can't flood admin writes |
+| Dev login | `/api/dev/login` is 404 in production (four gates) | Never usable against production, by design |
+
+#### Signing in: the human logs in, the agent never sees the secret
+
+1. **Mint**: on a new `/admin/tokens` page, an admin creates a token: label,
+   scopes (default `kb:read` + `kb:audit`), expiry (default 7 days, at most
+   30). The page shows the secret once.
+2. **Store**: in a terminal, *you* run `npx kb-mcp login --prod` and paste
+   it at a hidden prompt. It is saved outside the repo: the OS keychain
+   where there is one (macOS Keychain, libsecret), else
+   `~/.config/made-of/kb-mcp/prod.token` with mode 600 (WSL has no
+   keychain). Never in `.mcp.json`, never in an environment variable set in
+   a committed file, never typed into the agent's chat.
+3. **Use**: the stdio server reads the stored token at start and adds
+   `Authorization: Bearer mo_kb_…` and `x-made-of-client: kb-mcp` to each
+   request. Tool results never echo headers, tokens or cookies.
+4. **Later, optional**: replace steps 1–2 with a device-code flow
+   (`kb-mcp login --prod` shows a code, you approve it at
+   `/admin/mcp/connect` while signed in, the CLI collects the token).
+   Same token underneath, no copy and paste.
+
+Revoke from `/admin/tokens`; expiry does the rest. `kb-mcp logout --prod`
+deletes the local copy.
+
+#### Server changes (all small, all needed before any production use)
+
+- `admin_tokens` table: id, owner user id (must be an admin), `label`,
+  `secret_hash` (SHA-256 of a 32-byte random secret, prefix `mo_kb_`),
+  `scopes[]`, `expires_at`, `last_used_at`, `last_used_ip`, `revoked_at`.
+- `adminSessionFor` accepts the bearer: looks up the hash (timing-safe),
+  checks expiry, revocation and that the owner is still an admin, then
+  checks the route against a **scope allowlist** kept beside the routes
+  (default deny: a route not listed refuses every token). Tokens never need
+  step-up (that rule is for the app's short sessions), so the token path
+  must be explicit and not reuse the app header.
+- Middleware and `apps/server` gates: a request carrying a `mo_kb_` bearer
+  on `/api/admin/` skips the stealth cookie check (cheap prefix test only;
+  the route does the real check).
+- Per-token rate limiter (`src/api/rate-limit.ts`), keyed `token:<id>`.
+- `admin_audit` gains `client` and `token_id` (gap G6), so every
+  production MCP write shows who, with what, from where.
+- What a token can never reach, whatever its scopes: accounts, sign-in
+  codes, banners, feedback, email tests, Combine runs and dailies,
+  step-up, exports of player data, and every DELETE.
+
+#### Client guardrails in the MCP
+
+- **Two fixed targets, no free-form URL.** `local` (`http://localhost:3000`,
+  dev login) and `prod` (`https://madeof.app`, token). A token is only ever
+  sent to the origin it was stored for, so a mistyped or injected URL can't
+  leak it.
+- **Production is chosen per session, not per call**: the server starts
+  with `--target prod` (a second `.mcp.json` entry, `made-of-kb-prod`), and
+  every tool result starts with `Target: production (madeof.app)`.
+- **Read-only unless the token says otherwise.** The prod server only
+  registers the tools its token's scopes allow, so an agent can't even see
+  a write tool it can't use.
+- **Writes ask you.** Don't add the prod write tools to Claude Code's
+  allowed tools: each one then needs your approval in the permission
+  prompt. Class L and C changes in production are proposals only
+  (section 5.2): an admin applies them in `/admin/kb/changesets`.
+- **Dry-run first, always.** Every prod write tool takes `dryRun`
+  (default true) and returns the diff and impact report; a second call
+  with `dryRun: false` and the report's `planId` applies exactly that plan.
+
+#### Never
+
+- **A public Postgres proxy for the MCP.** The TCP proxy opened on
+  11 Dec 2026 for the run recovery was closed the same day; a KB tool on a
+  database connection skips every validator, the audit log and the
+  snapshot reload.
+- **`railway ssh` scripts for KB edits.** That was right for a one-off
+  data repair (T-0624); for the KB it bypasses the same safeguards.
+  Emergencies only, with a task.
+- **Pasting a browser session cookie** into the MCP or its config.
+
+#### Testing before production
+
+Railway has one environment today. Before Phase 4, either add a
+`staging` environment (a Railway environment fork with a copy of the
+production database, its own domain, `EDGE=railway`, stealth on), or
+rehearse against a local database restored from a production dump. The
+exit check is the same: a `kb:read` token can search and audit but every
+write tool is absent; a `kb:neutral` token can add evidence and nothing
+else; a revoked token gets 401 within one request.
+
+### 4.5 What it may read
 
 The hard rule "never send the whole graph to the browser" is about
 players. Admins can already export everything (`/api/admin/export`,
@@ -598,6 +707,10 @@ its own pm task.
 
 ### Phase 4: production
 
+- Section 4.4 in full: `admin_tokens`, `/admin/tokens`, the bearer path in
+  `adminSessionFor`, the stealth bypass in middleware and `apps/server`
+  gates, the per-token limiter, `kb-mcp login --prod` with keychain or
+  mode-600 storage, and a staging rehearsal.
 - Scoped admin tokens and `/admin/tokens`; `kb_changesets` table and
   `/admin/kb/changesets` review page with apply; optionally a Streamable
   HTTP endpoint on `apps/server`.
@@ -642,6 +755,11 @@ production baseline in the task.
    per theme), and are evolution (`e`) promotes exempt?
 6. **Apply window.** Is "low active-run count, not near midnight, one C
    changeset a day" right, or should there be a fixed weekly slot?
-7. **Unpublishing found items.** Archiving an item that players have
+7. **A staging environment.** Add a Railway `staging` environment
+   (a forked copy of production, paid by usage) to rehearse Phase 4, or
+   rehearse on a local restore of a production dump?
+8. **Token lifetime.** Default 7 days and at most 30, or shorter for
+   tokens with write scopes?
+9. **Unpublishing found items.** Archiving an item that players have
    discovered drops it from the live snapshot, so it can vanish from their collection views (their discovery rows stay). Allowed with confirmation, or
    never for items with discoveries (use `isCombineExcluded` instead)?
