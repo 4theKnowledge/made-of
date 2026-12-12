@@ -28,7 +28,7 @@ const REL_EXAMPLE: Record<LinkType, string> = {
   e: "Birds evolved from dinosaurs.",
   f: "Wool is made from sheep.",
   w: "Fabric is made with a loom.",
-  n: "A tree needs sunlight.",
+  n: "A tree depends on sunlight.",
   s: "Coal comes from a mine.",
 };
 

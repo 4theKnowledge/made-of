@@ -24,11 +24,12 @@ export const REL: Record<
     desc: "A tool or process that's needed but doesn't end up in the thing.",
   },
   n: {
-    up: "Needs",
-    down: "Needed by",
+    // Not "Needs" (T-0669): read beside a recipe, it sounded like a missing ingredient.
+    up: "Depends on",
+    down: "Makes possible",
     dash: "1.5 4.5",
-    group: "Needs",
-    desc: "Something required, like energy, food or the right conditions, that isn't an ingredient.",
+    group: "Depends on",
+    desc: "Something it couldn't exist without, like energy, food or the right conditions, that isn't an ingredient.",
   },
   s: {
     up: "Comes from",

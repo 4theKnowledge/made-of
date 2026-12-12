@@ -87,7 +87,7 @@ Link types in the current data (counts correct at seed, drift as admins edit):
 | --- | --- |
 | `f` | Made from / Goes into |
 | `w` | Made with / Used to make |
-| `n` | Needs / Needed by |
+| `n` | Depends on / Makes possible (was Needs / Needed by, T-0669) |
 | `s` | Comes from / Source of |
 | `e` | Evolved from / Evolved into |
 

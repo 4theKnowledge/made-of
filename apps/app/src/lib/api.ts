@@ -128,7 +128,7 @@ export interface SessionUser {
 export const LinkLabel: Record<LinkType, { up: string; down: string }> = {
   f: { up: 'Made from', down: 'Goes into' },
   w: { up: 'Made with', down: 'Used to make' },
-  n: { up: 'Needs', down: 'Needed by' },
+  n: { up: 'Depends on', down: 'Makes possible' },
   s: { up: 'Comes from', down: 'Source of' },
   e: { up: 'Evolved from', down: 'Evolved into' },
 };

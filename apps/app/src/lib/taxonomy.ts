@@ -20,10 +20,10 @@ export const REL: Record<LinkType, { up: string; down: string; group: string; de
     dash: '6 5',
   },
   n: {
-    up: 'Needs',
-    down: 'Needed by',
-    group: 'Needs',
-    desc: "Something required, like energy, food or the right conditions, that isn't an ingredient.",
+    up: 'Depends on',
+    down: 'Makes possible',
+    group: 'Depends on',
+    desc: "Something it couldn't exist without, like energy, food or the right conditions, that isn't an ingredient.",
     dash: '1.5 4.5',
   },
   s: {
