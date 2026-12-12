@@ -437,6 +437,8 @@ export function ActionRow({
 const HOLD_PAD = 6;
 const HOLD_GAP = 4;
 const HOLD_MIN = 16;
+/** Room kept at the right for the tally ("6/16", "Hold 0/16"). */
+const HOLD_TALLY = 60;
 
 /**
  * The hold tray (T-0596): the old history strip's bordered box, under the
@@ -462,11 +464,13 @@ export function HoldTray({
   const held = view.hold.filter((h) => h != null).length;
   const full = held >= capacity;
   const inner = Math.max(0, w - 2 * HOLD_PAD - 3);
-  const size = capacity
-    ? Math.max(HOLD_MIN, Math.min(HOLD_TILE, Math.floor((inner - (capacity - 1) * HOLD_GAP) / capacity)))
-    : HOLD_TILE;
-  // The "Hold" label shows only where the slots leave room for it.
-  const showLabel = w > 0 && inner - (capacity * size + (capacity - 1) * HOLD_GAP) >= 76;
+  // Only the held tiles take room, plus one drop slot while there's space;
+  // the rest of the capacity is the tally's count (T-0654: a slot for each
+  // of 16 spaces left tiles at about 17pt in a 37pt row).
+  const slots = held + (full ? 0 : 1);
+  const fit = (room: number) => Math.floor((room - (slots - 1) * HOLD_GAP) / Math.max(1, slots));
+  const showLabel = w > 0 && fit(inner - HOLD_TALLY) >= HOLD_MIN;
+  const size = w > 0 ? Math.max(HOLD_MIN, Math.min(HOLD_TILE, fit(showLabel ? inner - HOLD_TALLY : inner))) : HOLD_TILE;
   const tapReady = selected?.source === 'tray' && view.tray[selected.slot] != null && !full;
   // -1 idle; any other value means a tile is being dragged (-2: over the hold).
   const zone = useAnimatedStyle(() => {
@@ -496,9 +500,7 @@ export function HoldTray({
         <View style={styles.holdSlots} pointerEvents="box-none">
           {view.hold.map((id, slot) => {
             const it = id ? items.get(id) : undefined;
-            if (!id || !it) {
-              return <View key={`e${slot}`} style={[styles.holdEmpty, { width: size, height: size, borderColor: colors.line }]} />;
-            }
+            if (!id || !it) return null;
             const sel = selected?.source === 'hold' && selected.slot === slot;
             return (
               <DragTile
@@ -521,10 +523,11 @@ export function HoldTray({
               />
             );
           })}
+          {full ? null : <View style={[styles.holdEmpty, { width: size, height: size, borderColor: colors.line }]} />}
           {showLabel ? (
             <View style={styles.holdLabel} pointerEvents="none">
               <Icon d={HOLD_ICON} color={colors.muted} size={13} />
-              <Text style={[styles.tallyText, { color: colors.muted }]}>{held ? `${held} held` : 'Hold'}</Text>
+              <Text style={[styles.tallyText, { color: colors.muted }]}>{held ? `${held}/${capacity}` : `Hold 0/${capacity}`}</Text>
             </View>
           ) : null}
         </View>
