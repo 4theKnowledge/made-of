@@ -24,6 +24,8 @@ export const Home = {
     linkResult: LinkResult.nullable(),
     /** Consecutive solved Link days; null signed out. */
     linkStreak: z.strictObject({ current: NonNegInt, best: NonNegInt }).nullable(),
+    /** Consecutive days with the Combine daily's core list complete (T-0641); null signed out. */
+    combineStreak: z.strictObject({ current: NonNegInt, best: NonNegInt }).nullable(),
     combine: z.strictObject({
       /** The daily's host theme, to start the run on. */
       theme: z.string().min(1),

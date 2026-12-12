@@ -71,7 +71,7 @@ describe("GET /api/home", () => {
     expect(res.headers.getSetCookie()).toEqual([]);
     expect(home.day).toBe(today);
     expect(home.link).not.toBeNull();
-    expect(home).toMatchObject({ linkResult: null, linkStreak: null, runs: [] });
+    expect(home).toMatchObject({ linkResult: null, linkStreak: null, combineStreak: null, runs: [] });
     expect(home.combine.finished).toBeNull();
     expect(home.themes.length).toBeGreaterThan(0);
     expect(home.starters.length).toBeGreaterThan(0);
@@ -111,6 +111,7 @@ describe("GET /api/home", () => {
     expect(home.linkResult).toMatchObject({ day: today, moves: 4, gaveUp: false });
     expect(home.linkStreak?.current).toBeGreaterThanOrEqual(1);
     expect(home.combine.finished).toBe(false);
+    expect(home.combineStreak).toEqual({ current: 0, best: 0 });
   });
 });
 

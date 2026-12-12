@@ -8,7 +8,8 @@
  * Shares its loaders with the web: the Link puzzle with the home page's
  * Link card (src/graph/link-days.ts), the themes with /api/combine/themes,
  * the run summaries with /api/combine/runs/active?view=thin, the streak
- * with /account's stats (src/lib/stats/link.ts).
+ * with /account's stats (src/lib/stats/link.ts), the Combine daily streak
+ * with the daily intro's (src/lib/stats/combine-daily.ts).
  *
  * Hard rules: the Link path and the Combine daily's items stay on the
  * server (a puzzle's ends and par, a list's size), and runs ship as
@@ -32,6 +33,7 @@ import { getDb, schema } from "@/db/client";
 import { linkDayPuzzles } from "@/graph/link-days";
 import { linkResult } from "@/graph/link-runs";
 import { getLiveSnapshot } from "@/graph/live";
+import { computeCombineDailyRecord, type CombineDailyRow } from "@/lib/stats/combine-daily";
 import { computeLinkStats, type LinkRow } from "@/lib/stats/link";
 
 /** Items Play offers to open straight away, by slug; missing ones are left out. */
@@ -56,7 +58,7 @@ async function home(req: Request): Promise<Response> {
   const db = getDb();
   const p = schema.progress;
 
-  const [puzzles, result, linkRows, finished, target, themes, runs] = await Promise.all([
+  const [puzzles, result, linkRows, combineRows, target, themes, runs] = await Promise.all([
     linkDayPuzzles(live, [day]),
     uid ? linkResult(uid, day) : null,
     uid
@@ -65,13 +67,13 @@ async function home(req: Request): Promise<Response> {
           .from(p)
           .where(and(eq(p.userId, uid), eq(p.kind, "link")))
       : null,
+    // Every Combine daily the player has finished, one small row per day:
+    // today's "finished" and the streak (T-0641), as /api/combine/daily/status.
     uid
-      ? db
-          .select({ one: sql<number>`1` })
+      ? (db
+          .select({ result: p.result })
           .from(p)
-          .where(and(eq(p.userId, uid), eq(p.kind, "combine"), sql`${p.result}->>'daily' = ${day}`))
-          .limit(1)
-          .then((r) => r.length > 0)
+          .where(and(eq(p.userId, uid), eq(p.kind, "combine"), sql`${p.result}->>'daily' is not null`)) as Promise<CombineDailyRow[]>)
       : null,
     getDailyPayload(theme, day).then(
       (payload) => payload?.manifest?.length || null,
@@ -83,6 +85,8 @@ async function home(req: Request): Promise<Response> {
 
   const puzzle = puzzles[0];
   const stats = linkRows ? computeLinkStats(linkRows as LinkRow[], day) : null;
+  const finished = combineRows ? combineRows.some((r) => r.result.daily === day) : null;
+  const combineStreak = combineRows ? computeCombineDailyRecord(combineRows, day).streak : null;
   const starters = HOME_STARTERS.flatMap((slug) => {
     const node = live.snapshot.bySlug.get(slug);
     return node ? [card(live, node)] : [];
@@ -105,6 +109,7 @@ async function home(req: Request): Promise<Response> {
         durationMs: result.durationMs ?? 0,
       },
       linkStreak: stats ? { current: stats.currentStreak, best: stats.bestStreak } : null,
+      combineStreak,
       combine: { theme, finished, target },
       themes,
       starters,

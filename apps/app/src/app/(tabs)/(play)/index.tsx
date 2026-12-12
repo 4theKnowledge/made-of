@@ -36,6 +36,11 @@ function readLinkDone(day: string): 'solved' | 'gave-up' | null {
   }
 }
 
+/** " · 3-day streak" from 2 days on, else nothing: a 1-day streak is noise. */
+function streakText(days: number | undefined): string {
+  return days != null && days >= 2 ? ` · ${days}-day streak` : '';
+}
+
 /**
  * Play, the app's home (D15): a three-line header (date, name, tagline),
  * the search field (with a few starter items), then today's dailies, then the games. Compact grouped rows; the welcome cards carry the pitch.
@@ -74,6 +79,9 @@ export default function PlayScreen() {
   // A signed-in player's result from any device, else this device's.
   const linkBadge = linkDone ?? (h?.linkResult ? (h.linkResult.gaveUp ? 'gave-up' : 'solved') : null);
   const coreSize = h?.combine.target ?? null;
+  // The streak on each daily's line, from 2 days (T-0641); signed out, none.
+  const linkStreak = streakText(h?.linkStreak?.current);
+  const combineStreak = streakText(h?.combineStreak?.current);
 
   return (
     <Screen onRefresh={refresh} refreshing={home.refreshing}>
@@ -95,7 +103,7 @@ export default function PlayScreen() {
           title={l ? `Daily Link #${l.number}` : 'Daily Link'}
           badge={linkBadge === 'solved' ? 'Solved' : linkBadge === 'gave-up' ? 'Played' : undefined}
           detail={
-            l ? `${cap(l.start.name)} → ${l.goal.name} · par ${l.par}` : home.error ? 'Couldn’t load today’s puzzle. Pull to retry.' : 'Loading today’s puzzle…'
+            l ? `${cap(l.start.name)} → ${l.goal.name} · par ${l.par}${linkStreak}` : home.error ? 'Couldn’t load today’s puzzle. Pull to retry.' : 'Loading today’s puzzle…'
           }
           leading={
             l ? (
@@ -114,7 +122,7 @@ export default function PlayScreen() {
         <Row
           title="Daily Combine"
           badge={h?.combine.finished === true || readDailyRecord(day) ? 'Done' : undefined}
-          detail={coreSize ? `Everything · find ${coreSize} things` : 'Everything theme'}
+          detail={`${coreSize ? `Everything · find ${coreSize} things` : 'Everything theme'}${combineStreak}`}
           leading={<GlyphTile kind="combine" />}
           onPress={() => router.push({ pathname: '/combine', params: { mode: 'daily' } })}
         />
