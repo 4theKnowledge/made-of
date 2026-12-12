@@ -19,9 +19,14 @@ export const BOARD_BORDER = 2;
 export const BOARD_PAD = 6;
 export const BOARD_GAP = 4;
 
+/** A board cell's side, in whole points. The board lays its cells out as a
+ *  wrapping row, so a fractional side could round past the row's width and
+ *  wrap the last cell onto the next line, drawing every tile in the wrong
+ *  cell (T-0638). Floored, a row has a few points of slack instead. Board,
+ *  hit-testing and the demo hand all size cells through here. */
 export function cellSize(board: number, n: number): number {
   'worklet';
-  return (board - 2 * BOARD_BORDER - 2 * BOARD_PAD - (n - 1) * BOARD_GAP) / n;
+  return Math.max(0, Math.floor((board - 2 * BOARD_BORDER - 2 * BOARD_PAD - (n - 1) * BOARD_GAP) / n));
 }
 
 /** Cell index under a page point, or -1. */
