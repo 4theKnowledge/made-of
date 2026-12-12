@@ -419,6 +419,19 @@ export const RunStartDaily = {
   response: z.strictObject({ runId: RunId, startedAt: IsoTime.nullable() }),
 };
 
+/** Device prediction (T-0647): a run's state as the app gets it. The rng
+ *  is always blinded; the seed never leaves the server. */
+const BlindRng = z.strictObject({ rs: z.literal(0), blind: z.literal(true) });
+const PredictState = z.looseObject({ rng: BlindRng, lastSnapshot: z.looseObject({ rng: BlindRng }).nullable() });
+/** The recipes within reach of the tiles in play, a few chain steps out,
+ *  and the items they name; `ix` is the recipe's place in the theme's order. */
+const PredictKit = z.strictObject({
+  recipes: z.array(z.looseObject({ id: z.string(), out: z.string(), all: z.array(z.string()), ix: NonNegInt })),
+  items: z.array(z.looseObject({ id: z.string() })),
+  tools: z.array(z.string()),
+  terminal: z.array(z.string()),
+});
+
 /**
  * One move applied on the server (T-0528): the app's thin-client board
  * (T-0547), open to players since T-0586 (owner-checked, rate-limited).
@@ -431,6 +444,8 @@ export const RunMove = {
     action: RunAction,
     /** Whole client view instead of a diff. */
     full: z.boolean().optional(),
+    /** Device prediction (T-0647): add pdiff and kit to the answer. */
+    predict: z.boolean().optional(),
   }),
   response: z.looseObject({
     seq: NonNegInt,
@@ -443,12 +458,19 @@ export const RunMove = {
       .record(z.string(), z.strictObject({ firstLifetime: z.boolean(), fact: z.string().nullable() }))
       .optional(),
     timings: z.record(z.string(), z.number()),
+    /** predict: true (T-0647): the change to the blinded state; an undo
+     *  snapshot that is just the state before reads "prev". */
+    pdiff: z.strictObject({ set: z.record(z.string(), z.unknown()), unset: z.array(z.string()) }).optional(),
+    /** predict: true: the kit's new recipes and items. */
+    kit: PredictKit.optional(),
   }),
 };
 
 /** Open since T-0586 (was dev only, T-0547): the run's current client view, for a thin client to
- *  draw after /runs/start. Never the rng, seed or recipes. */
+ *  draw after /runs/start. Never the rng, seed or recipes, except the
+ *  prediction kit with ?predict=1 (T-0647). */
 export const RunMoveView = {
+  query: z.strictObject({ predict: z.literal("1").optional() }),
   response: z.strictObject({
     seq: NonNegInt,
     /** The client view: the run state minus rng, seed, the undo snapshot
@@ -460,31 +482,20 @@ export const RunMoveView = {
     startedAt: IsoTime.nullable(),
     /** Endless score season (T-0459), for the device best's key. */
     scoreSeason: z.number().int().positive(),
+    /** ?predict=1 (T-0647): the run's state, rng blinded. */
+    pstate: PredictState.optional(),
+    /** ?predict=1: the whole kit for the board. */
+    kit: PredictKit.optional(),
+    /** ?predict=1: the player's collection in the run's scope (for "first-ever"). */
+    scopeKnown: z.array(z.string()).optional(),
+    /** ?predict=1: the theme's meta, for the app's kit bundle. */
+    theme: z.looseObject({ k: z.string() }).optional(),
   }),
 };
 
-/** T-0645: a run for a client that plays it on the device. The whole
- *  engine state (seed and rng included) and the theme bundle (recipes
- *  included), which the client runs the shared reducer over. */
-export const RunLocal = {
-  query: z.strictObject({ have: z.string().optional() }),
-  response: z.strictObject({
-    seq: NonNegInt,
-    /** The server's ENGINE_VERSION; a client on another one plays thin. */
-    engineVersion: z.number().int().positive(),
-    state: RunState,
-    /** The player's collection in the run's scope (the daily's, for a daily). */
-    scopeKnown: z.array(z.string()),
-    /** The bundle's fingerprint; pass it as ?have= to skip the bundle. */
-    bundleKey: z.string(),
-    /** The serialised theme bundle; left out when ?have= matches. */
-    bundle: z.looseObject({ recipes: z.array(z.unknown()), items: z.array(z.unknown()) }).optional(),
-    startedAt: IsoTime.nullable(),
-    scoreSeason: z.number().int().positive(),
-  }),
-};
-
-/** T-0645: moves a client already played, replayed by the server. */
+/** T-0645, deprecated by T-0647: moves an app on the T-0645 update
+ *  already played, replayed by the server. Kept so those runs can still
+ *  bank; nothing current sends it. */
 export const RunMoves = {
   body: z.strictObject({
     /** The stored seq the batch starts from. */
@@ -634,27 +645,21 @@ export const combineRunRoutes = {
     auth: "player",
     ...RunMoveView,
     notes:
-      "The app's board (T-0547; open since T-0586). 404 for someone else's run. The run's client view (no rng, seed or recipes), seq, affordances and items. 409 on an ended run or stale engine.",
+      "The app's board (T-0547; open since T-0586). ?predict=1 (T-0647) adds pstate (rng blinded), the whole kit, scopeKnown and the theme meta. 404 for someone else's run. The run's client view (no rng, seed or recipes), seq, affordances and items. 409 on an ended run or stale engine.",
   },
   "POST /api/combine/runs/[id]/move": {
     auth: "player",
     ...RunMove,
     limiter: "combineMove",
     notes:
-      "The app's board (T-0528; open since T-0586). 404 for someone else's run; 429 with Retry-After past 20 moves a second or 300 a minute per owner + IP. Applies one action server-side; Server-Timing header. 409 on a seq that isn't next (same seq + same action as the last move replays its answer).",
-  },
-  "GET /api/combine/runs/[id]/local": {
-    auth: "player",
-    ...RunLocal,
-    notes:
-      "T-0645: the app plays on the device (supersedes D14 for the app). The run's whole engine state and its theme bundle (recipes, seed and rng included); ?have=<bundleKey> leaves the bundle out. 404 for someone else's run; 409 on an ended run or stale engine.",
+      "The app's board (T-0528; open since T-0586). predict: true (T-0647) adds pdiff (the blinded state's change) and kit (new recipes within reach of the tiles in play) for the app's device prediction. 404 for someone else's run; 429 with Retry-After past 20 moves a second or 300 a minute per owner + IP. Applies one action server-side; Server-Timing header. 409 on a seq that isn't next (same seq + same action as the last move replays its answer).",
   },
   "POST /api/combine/runs/[id]/moves": {
     auth: "player",
     ...RunMoves,
     limiter: "combineMove",
     notes:
-      "T-0645: up to 64 moves the app already played, replayed from the server's stored state and saved once; refused moves are skipped as /move skips them. The server's state stays the record: a client hash that differs gets diverged: true and the server's state. A retried batch (same from and actions) gets the first answer; any other from than the stored seq is a 409 with expected. 429 past combineMoveBurst/combineMove per owner + IP.",
+      "Deprecated (T-0647): only the T-0645 app update sends it. Up to 64 moves the app already played, replayed from the server's stored state and saved once; refused moves are skipped as /move skips them. The server's state stays the record: a client hash that differs gets diverged: true and the server's state. A retried batch (same from and actions) gets the first answer; any other from than the stored seq is a 409 with expected. 429 past combineMoveBurst/combineMove per owner + IP.",
   },
   "GET /api/combine/runs/[id]/item": {
     auth: "player",

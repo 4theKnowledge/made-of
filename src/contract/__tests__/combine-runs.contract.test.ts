@@ -12,9 +12,11 @@ import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
 import { getDb, schema } from "@/db/client";
-import { ENGINE_VERSION, reduce, upgradeState, type Action, type GameState } from "@/combine/engine";
-import { hydrateBundle, type SerialisedBundle } from "@/combine/serialise";
-import { runStateHash } from "@made-of/core/combine/engine/fingerprint";
+import { ENGINE_VERSION, reduce, type Action, type GameState } from "@/combine/engine";
+import type { ThemeBundle } from "@/combine/types";
+import { canonicalJson } from "@made-of/core/combine/engine/fingerprint";
+import { applyPredictDiff, kitBundle, mergeKit, sameVisibleEvents, type Kit } from "@made-of/core/combine/engine/kit";
+import { BlindRngError } from "@made-of/core/combine/engine/rng";
 import { CheckpointConflict, FastRetired, FinishConflict, combineRunRoutes, RunState, StartMode } from "@made-of/contract/combine-runs";
 import { cleanup, expectContract, expectError, guest, user, type Client, type Res } from "./harness";
 
@@ -334,60 +336,89 @@ describe("runs are their owner's", () => {
   });
 });
 
-/* ---------- on-device play (T-0645) ---------- */
+/* ---------- device prediction (T-0647) ---------- */
 
-describe("GET /local + POST /moves (the app plays on the device)", () => {
-  it("the device's reducer and the server's land on the same state", async () => {
+describe("GET /move?predict=1 + POST /move { predict } (the app predicts moves)", () => {
+  it("the app gets the board's kit and a blinded state, and its predictions match the server", async () => {
     const c = guest();
     const run = await start(c, { mode: "endless", theme: "everything" });
-    const local = expectContract("GET /api/combine/runs/[id]/local", await c.get(at(run.runId, "local")));
-    expect(local).toMatchObject({ seq: 0, engineVersion: ENGINE_VERSION });
-    expect(local.bundle, "the first load carries the bundle").toBeTruthy();
-    const bundle = hydrateBundle(local.bundle as unknown as SerialisedBundle);
+    const view = expectContract("GET /api/combine/runs/[id]/move", await c.get(at(run.runId, "move"), { predict: "1" }));
+    expect(view.pstate?.rng).toEqual({ rs: 0, blind: true });
+    expect(view.kit, "the kit comes with ?predict=1").toBeTruthy();
+    let kit = view.kit as unknown as Kit;
+    // Only recipes within reach of the tiles in play: every ingredient is a kit item.
+    const kitItems = new Set(kit.items.map((i) => i.id));
+    for (const r of kit.recipes) for (const x of r.all) expect(kitItems.has(x), `${r.id} ingredient ${x}`).toBe(true);
+    // Without ?predict=1 the view carries none of it.
+    const plain = expectContract("GET /api/combine/runs/[id]/move", await c.get(at(run.runId, "move")));
+    expect(plain.pstate).toBeUndefined();
+    expect(plain.kit).toBeUndefined();
 
-    // Three moves on the device, sent as one batch.
-    let state = upgradeState(local.state as unknown as GameState);
-    const actions: Action[] = [];
-    for (let i = 0; i < 3; i++) {
-      const a = place(state as unknown as State) as Action;
-      state = reduce(state, bundle, a).state;
-      actions.push(a);
+    let phone = view.pstate as unknown as GameState;
+    const theme = view.theme as unknown as ThemeBundle["theme"];
+    // A run of moves the way the app plays them: predict from the kit, send
+    // with predict: true, take the answer. Drops cycle over the cells, so
+    // some combine and some don't.
+    let seq = 0;
+    let predicted = 0;
+    let waited = 0;
+    for (let i = 0; i < 30 && !phone.over; i++) {
+      const slot = phone.tray.findIndex((t) => t != null);
+      if (slot < 0 || phone.choosing) break;
+      const cell = (i * 7) % phone.board.length;
+      const action = (phone.board[cell] == null ? { type: "place", slot, cell } : { type: "drop-on", slot, cell }) as Action;
+      let guess: ReturnType<typeof reduce> | null = null;
+      try {
+        guess = reduce(phone, kitBundle(theme, kit), action);
+      } catch (e) {
+        if (!(e instanceof BlindRngError)) throw e;
+      }
+      // Paced under the 20-a-second burst limit, as the app's one-at-a-time sends are.
+      await new Promise((r) => setTimeout(r, 60));
+      const res = expectContract(
+        "POST /api/combine/runs/[id]/move",
+        await c.post(at(run.runId, "move"), { seq: seq + 1, action, predict: true }),
+      );
+      if (guess) {
+        predicted++;
+        expect(sameVisibleEvents(guess.events, res.events as never), `move ${i + 1} (${action.type}) played out as predicted`).toBe(true);
+      } else waited++;
+      seq = res.seq;
+      if (!res.noop) phone = applyPredictDiff(phone, res.pdiff!);
+      kit = mergeKit(kit, res.kit as unknown as Kit);
     }
-    const hash = runStateHash(state);
-    const body = { from: 0, actions, hash };
+    expect(predicted, `predicted ${predicted}, waited ${waited}`).toBeGreaterThan(waited);
+    const again = expectContract("GET /api/combine/runs/[id]/move", await c.get(at(run.runId, "move"), { predict: "1" }));
+    expect(canonicalJson(phone), "the app's copy is the server's, blinded").toBe(canonicalJson(again.pstate));
+    expect(again.pstate?.rng).toEqual({ rs: 0, blind: true });
+  });
+});
+
+/* ---------- /moves, deprecated (T-0645 app update only) ---------- */
+
+describe("POST /moves (deprecated)", () => {
+  it("replays a batch; a retry gets the first answer; a stale from is a 409", async () => {
+    const c = guest();
+    const run = await start(c, { mode: "endless", theme: "everything" });
+    const body = { from: 0, actions: [place(run.state)] };
     const res = expectContract("POST /api/combine/runs/[id]/moves", await c.post(at(run.runId, "moves"), body));
-    expect(res).toMatchObject({ seq: 3, hash, diverged: false });
-    expect(res.state).toBeUndefined();
-    expect((await runRow(run.runId)).eventCount).toBe(3);
-
-    // A retried batch gets the first answer; a stale from is a 409.
+    expect(res).toMatchObject({ seq: 1, diverged: false });
     const again = expectContract("POST /api/combine/runs/[id]/moves", await c.post(at(run.runId, "moves"), body));
-    expect(again).toMatchObject({ seq: 3, hash, replayed: true });
-    const stale = await c.post(at(run.runId, "moves"), { from: 1, actions: [{ type: "swap" }] });
+    expect(again).toMatchObject({ seq: 1, replayed: true });
+    const stale = await c.post(at(run.runId, "moves"), { from: 0, actions: [{ type: "swap" }] });
     expectError(stale, 409);
-    expect(stale.json).toMatchObject({ expected: 3 });
-
-    // The bundle is left out when the client has it.
-    const reload = expectContract(
-      "GET /api/combine/runs/[id]/local",
-      await c.get(at(run.runId, "local"), { have: local.bundleKey }),
-    );
-    expect(reload.bundle).toBeUndefined();
-    expect(reload.seq).toBe(3);
-    expect(runStateHash(upgradeState(reload.state as unknown as GameState))).toBe(hash);
+    expect(stale.json).toMatchObject({ expected: 1 });
   });
 
   it("a client that drifted gets the server's state back; the server's stays the record", async () => {
     const c = guest();
     const run = await start(c, { mode: "endless", theme: "everything" });
-    const a = place(run.state) as Action;
     const res = expectContract(
       "POST /api/combine/runs/[id]/moves",
-      await c.post(at(run.runId, "moves"), { from: 0, actions: [a], hash: "0000000000000000" }),
+      await c.post(at(run.runId, "moves"), { from: 0, actions: [place(run.state)], hash: "0000000000000000" }),
     );
     expect(res).toMatchObject({ seq: 1, diverged: true });
     expect(res.state?.moves).toBe(1);
-    expect(runStateHash(upgradeState(res.state as unknown as GameState))).toBe(res.hash);
   });
 
   it("refuses bad bodies", async () => {

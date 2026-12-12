@@ -17,6 +17,7 @@ import { reduce, upgradeState, type Action, type Event, type GameState } from "@
 import { diffViews } from "@made-of/core/combine/move-view";
 import { findHint, type HintResult } from "@/combine/hint";
 import type { ThemeBundle } from "@/combine/types";
+import { predictDiff, predictKit, redactState } from "@made-of/core/combine/engine/kit";
 
 /**
  * One Combine move, applied on the server (T-0528; the app's board since
@@ -52,6 +53,14 @@ import type { ThemeBundle } from "@/combine/types";
  * without the theme bundle. `GET` returns the run's current view, seq,
  * affordances and the items for everything in it: what a thin client
  * loads after /runs/start (whose state still carries rng and seed).
+ *
+ * T-0647, device prediction (opt-in, `?predict=1` on GET, `predict: true`
+ * in the POST body): the answer also carries the run's state with the rng
+ * blinded (`pstate` on GET, `pdiff` against the last one on POST) and the
+ * "kit": the recipes within reach of the tiles in play and the items they
+ * name (whole on GET, what's new on POST). The app predicts moves from
+ * those and adopts each answer; the seed, the deals and every random
+ * choice stay here. See packages/core/src/combine/engine/kit.ts.
  */
 
 /** Last answered move per run, so a retried request gets the same answer
@@ -105,11 +114,13 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
   }
   const state = upgradeState(run.stateJson as unknown as GameState);
   const scopeKnown = await scopeKnownFor(owner.kind === "user" ? owner.id : null, run.dailyKey || null).catch(() => []);
+  const predict = new URL(req.url).searchParams.get("predict") === "1";
   return Response.json({
     seq: run.eventCount,
     ...thinView(bundle, state, scopeKnown),
     startedAt: run.startedAt?.toISOString() ?? null,
     scoreSeason: SCORE_SEASON,
+    ...(predict ? { pstate: redactState(state), kit: predictKit(bundle, state), scopeKnown, theme: bundle.theme } : {}),
   });
 }
 
@@ -130,7 +141,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   lap("auth");
 
   const { id } = await params;
-  let body: { seq?: unknown; action?: unknown; full?: unknown };
+  let body: { seq?: unknown; action?: unknown; full?: unknown; predict?: unknown };
   try {
     body = await req.json();
   } catch {
@@ -261,6 +272,12 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
     items,
     ...(sentHint ? { hint: sentHint } : {}),
     ...(found.length ? { discoveries } : {}),
+    ...(body.predict === true
+      ? {
+          pdiff: noop ? { set: {}, unset: [] } : predictDiff(prev, result.state),
+          kit: noop ? { recipes: [], items: [], tools: [], terminal: [] } : predictKit(bundle, result.state, prev),
+        }
+      : {}),
     bytes,
     timings,
   };

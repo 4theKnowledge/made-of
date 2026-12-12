@@ -29,7 +29,6 @@ import * as runFinalizeLegacy from "@/api/combine/runs/[id]/finalize-legacy";
 import * as runFinalizeStale from "@/api/combine/runs/[id]/finalize-stale";
 import * as runFinish from "@/api/combine/runs/[id]/finish";
 import * as runItem from "@/api/combine/runs/[id]/item";
-import * as runLocal from "@/api/combine/runs/[id]/local";
 import * as runMove from "@/api/combine/runs/[id]/move";
 import * as runMoves from "@/api/combine/runs/[id]/moves";
 import * as runStartDaily from "@/api/combine/runs/[id]/start-daily";
@@ -51,9 +50,8 @@ export const COMBINE_ROUTES: RouteTable = [
   ["/api/combine/runs/:id/finalize-stale", runFinalizeStale], // POST
   ["/api/combine/runs/:id/finish", runFinish], // POST
   ["/api/combine/runs/:id/item", runItem], // GET, dev-gated
-  ["/api/combine/runs/:id/local", runLocal], // GET (T-0645)
   ["/api/combine/runs/:id/move", runMove], // GET, POST, dev-gated
-  ["/api/combine/runs/:id/moves", runMoves], // POST (T-0645)
+  ["/api/combine/runs/:id/moves", runMoves], // POST (T-0645; deprecated by T-0647)
   ["/api/combine/runs/:id/start-daily", runStartDaily], // POST
   ["/api/combine/themes", themes], // GET
   ["/api/combine/tutorial", tutorial], // POST, dev-gated

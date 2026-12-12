@@ -224,7 +224,7 @@ export interface RunStartResponse {
   scoreSeason: number;
 }
 
-export interface MoveViewResponse {
+export interface MoveViewResponse extends PredictFields {
   seq: number;
   state: CombineView;
   affordances: Affordances;
@@ -233,7 +233,7 @@ export interface MoveViewResponse {
   scoreSeason: number;
 }
 
-export interface MoveResponse {
+export interface MoveResponse extends PredictFields {
   seq: number;
   noop: boolean;
   replayed?: boolean;
@@ -246,27 +246,14 @@ export interface MoveResponse {
   discoveries?: Record<string, { firstLifetime: boolean; fact: string | null }>;
 }
 
-/** GET /runs/[id]/local (T-0645): the run's whole engine state and its
- *  theme bundle, for playing it on the device. */
-export interface LocalRunResponse {
-  seq: number;
-  engineVersion: number;
-  state: unknown;
-  scopeKnown: string[];
-  bundleKey: string;
-  bundle?: unknown;
-  startedAt: string | null;
-  scoreSeason: number;
-}
-
-/** POST /runs/[id]/moves (T-0645): a batch the device already played. */
-export interface MovesResponse {
-  seq: number;
-  hash: string;
-  diverged: boolean;
-  over: boolean;
-  state?: unknown;
-  replayed?: true;
+/** Device prediction (T-0647): `?predict=1` on the view and `predict: true`
+ *  on a move add these. Opaque here; predictor.ts reads them. */
+export interface PredictFields {
+  pstate?: unknown;
+  kit?: unknown;
+  scopeKnown?: string[];
+  theme?: unknown;
+  pdiff?: ViewDiff;
 }
 
 /* ---------- the guided tutorial (POST /api/combine/tutorial) ---------- */
@@ -463,14 +450,10 @@ export const combineRunApi = {
       ...(mode === 'daily' && dailyKey ? { dailyKey } : {}),
       ...(restart ? { restart: true } : {}),
     }),
-  view: (runId: string) => call<MoveViewResponse>('GET', run(runId, 'move')),
-  move: (runId: string, seq: number, action: Action) => call<MoveResponse>('POST', run(runId, 'move'), { seq, action }),
-  /** The run to play on the device; `have` skips a bundle the app holds (T-0645). */
-  local: (runId: string, have: string | null) =>
-    call<LocalRunResponse>('GET', `${run(runId, 'local')}${have ? `?have=${encodeURIComponent(have)}` : ''}`),
-  /** Moves played on the device, for the server to replay (T-0645). */
-  moves: (runId: string, from: number, actions: Action[], hash: string) =>
-    call<MovesResponse>('POST', run(runId, 'moves'), { from, actions, hash }),
+  /** The run's view; `predict` adds what the app predicts moves from (T-0647). */
+  view: (runId: string, predict = false) => call<MoveViewResponse>('GET', `${run(runId, 'move')}${predict ? '?predict=1' : ''}`),
+  move: (runId: string, seq: number, action: Action, predict = false) =>
+    call<MoveResponse>('POST', run(runId, 'move'), { seq, action, ...(predict ? { predict: true } : {}) }),
   /** Bank the run. `actions` is `[{type:'finish'}]` to end it early. */
   finish: (runId: string, baseEventCount: number, actions: Action[]) =>
     call<FinishResponse>('POST', `${run(runId, 'finish')}?view=thin`, { baseEventCount, actions }),

@@ -9,8 +9,11 @@ import { runStateHash } from "@made-of/core/combine/engine/fingerprint";
 import type { ThemeBundle } from "@/combine/types";
 
 /**
- * A batch of moves a client already played on the device (T-0645, with
- * `/runs/[id]/local`). The server replays them with its own reducer from
+ * Deprecated (T-0647): only phones still on the T-0645 app update send
+ * this; current apps predict with `/move { predict: true }` (see
+ * docs/runbooks/12_12_2026-COMBINE-PREDICTION.md). Remove once none do.
+ *
+ * A batch of moves a client already played on the device (T-0645). The server replays them with its own reducer from
  * its own stored state, saves once, and answers with the new seq and its
  * state's fingerprint. The client's claimed `hash` is only compared: if it
  * differs (a bundle reloaded between load and move, a client on another

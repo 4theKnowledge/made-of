@@ -33,7 +33,7 @@ import {
   type MatchResult,
 } from "./match";
 import { applyDealerWeightHook, dealTray, type NoveltyClock } from "./deal";
-import { dailySeed, freshEndlessSeed, makeRng, pick, rand, pickWeighted, shuffle, type RngState } from "./rng";
+import { BlindRngError, dailySeed, freshEndlessSeed, makeRng, pick, rand, pickWeighted, shuffle, type RngState } from "./rng";
 import { isClassic } from "../types";
 import {
   MISSION_SLOTS,
@@ -170,6 +170,9 @@ export interface ChoosingState {
    *  have already consumed the tray tile or moved the board tile, so
    *  cancelling cleanly is non-trivial and the player must commit. */
   cancellable?: boolean;
+  /** Device prediction only (T-0647): the "?" options aren't in the
+   *  server's (shuffled) order yet. Never set on a server run. */
+  blindOrder?: true;
   /** T-0270. Shape of the picker.
    *  - 'outputs' (default): classic picker. One ingredient set, multiple
    *    output alternatives. `cells` is the shared ingredient group.
@@ -527,6 +530,7 @@ function cloneState(prev: GameState): GameState {
           optionCells: s.choosing.optionCells
             ? s.choosing.optionCells.map((c) => [...c])
             : undefined,
+          ...(s.choosing.blindOrder ? { blindOrder: true as const } : {}),
         }
       : null,
     // Snapshots are frozen captures — pass the reference through. We
@@ -728,12 +732,15 @@ function alternatives(bundle: ThemeBundle, r: CombineRecipe): CombineRecipe[] {
 function orderChoosingOptions(
   state: GameState,
   options: readonly CombineRecipe[],
-): CombineRecipe[] {
+): { options: CombineRecipe[]; blindOrder?: true } {
   const foundSet = new Set(state.found);
   const found: CombineRecipe[] = [];
   const unknown: CombineRecipe[] = [];
   for (const r of options) (foundSet.has(r.out) ? found : unknown).push(r);
-  return [...found, ...shuffle(state.rng, unknown)];
+  // Predicted on the device (T-0647): the picker opens at once; the "?"
+  // options look alike, so only picking one waits for the server's order.
+  if (state.rng.blind && unknown.length > 1) return { options: [...found, ...unknown], blindOrder: true };
+  return { options: [...found, ...shuffle(state.rng, unknown)] };
 }
 
 /* ========================================================================
@@ -783,7 +790,7 @@ function openIngredientsChoice(
   mult: number,
 ): void {
   const options = matches.map((m) => m.recipe);
-  const ordered = orderChoosingOptions(state, options);
+  const { options: ordered, blindOrder } = orderChoosingOptions(state, options);
   const cellsByRecipe = new Map<CombineRecipe, number[]>();
   for (const m of matches) cellsByRecipe.set(m.recipe, m.cells);
   const optionCells = ordered.map((r) => cellsByRecipe.get(r) ?? [seedCell]);
@@ -793,6 +800,7 @@ function openIngredientsChoice(
     mult,
     kind: "ingredients",
     optionCells,
+    ...(blindOrder ? { blindOrder } : {}),
   };
 }
 
@@ -964,6 +972,8 @@ function finishResolve(
 
 /** Deal a mission into the run (T-0458). */
 function dealMission(state: GameState, bundle: ThemeBundle): Mission | null {
+  // Predicted on the device (T-0647): the next mission is the server's to draw.
+  if (state.rng.blind) return null;
   const m = drawMission({
     bundle,
     rng: state.rng,
@@ -1198,6 +1208,10 @@ function afterMove(
   if (holdGone.length) {
     events.push({ type: "hold-crumble", slots: holdGone, tiles: holdGoneTiles });
   }
+
+  // Predicted on the device (T-0647): the deal and the game-over check
+  // (which depends on the deal) are the server's; its answer brings both.
+  if (state.rng.blind) return;
 
   // 3. Deal if the tray is empty.
   if (state.tray.every((t) => t == null)) {
@@ -1625,6 +1639,8 @@ function reduceInner(
       if (!state.choosing) return { state: prev, events: [] };
       const choice = state.choosing.options[action.outputIndex];
       if (!choice) return { state: prev, events: [] };
+      // A "?" picked before the server's order arrived (T-0647).
+      if (state.choosing.blindOrder && !state.found.includes(choice.out)) throw new BlindRngError();
       const mult = state.choosing.mult;
       // Ingredients-dialog branch (T-0270): the player picked which
       // ingredient set to consume. If that recipe has output alternatives,
@@ -1636,7 +1652,7 @@ function reduceInner(
         state.choosing = null;
         if (alts.length > 1) {
           state.choosing = {
-            options: orderChoosingOptions(state, alts),
+            ...orderChoosingOptions(state, alts),
             cells,
             mult,
             kind: "outputs",
@@ -1706,7 +1722,7 @@ function reduceInner(
         );
         if (r.needsChoice) {
           state.choosing = {
-            options: orderChoosingOptions(state, alternatives(bundle, m.recipe)),
+            ...orderChoosingOptions(state, alternatives(bundle, m.recipe)),
             cells,
             mult: 1,
             kind: "outputs",
@@ -1750,7 +1766,7 @@ function reduceInner(
       );
       if (r.needsChoice) {
         state.choosing = {
-          options: orderChoosingOptions(state, alternatives(bundle, m.recipe)),
+          ...orderChoosingOptions(state, alternatives(bundle, m.recipe)),
           cells,
           mult: 1,
           kind: "outputs",
@@ -1828,7 +1844,7 @@ function reduceInner(
           );
           if (r.needsChoice) {
             state.choosing = {
-              options: orderChoosingOptions(state, alternatives(bundle, m.recipe)),
+              ...orderChoosingOptions(state, alternatives(bundle, m.recipe)),
               cells,
               mult: 1,
               kind: "outputs",
@@ -1864,7 +1880,7 @@ function reduceInner(
       );
       if (r.needsChoice) {
         state.choosing = {
-          options: orderChoosingOptions(state, alternatives(bundle, m.recipe)),
+          ...orderChoosingOptions(state, alternatives(bundle, m.recipe)),
           cells,
           mult: 1,
           kind: "outputs",
@@ -1906,7 +1922,7 @@ function reduceInner(
         finishResolve(state, bundle, seedRecipe, cells, 1, events);
       } else {
         state.choosing = {
-          options: orderChoosingOptions(state, rs),
+          ...orderChoosingOptions(state, rs),
           cells,
           mult: 1,
           cancellable: true,

@@ -12,7 +12,25 @@
  */
 
 /** An opaque 32-bit integer that evolves as the RNG is called. */
-export type RngState = { rs: number };
+export type RngState = {
+  rs: number;
+  /** A run predicted on the device (T-0647) has no seed: any random draw
+   *  (a deal, a new mission, an auto-picked alternative, the picker's
+   *  order) throws BlindRngError, and the move waits for the server.
+   *  Never set on a server run, so server play is unchanged. */
+  blind?: true;
+};
+
+/** A random draw on a blind (device-predicted) run: only the server can make it. */
+export class BlindRngError extends Error {
+  constructor() {
+    super("blind rng: this move needs the server");
+    this.name = "BlindRngError";
+  }
+}
+
+/** The rng a device-predicted run carries: no seed, no draws. */
+export const BLIND_RNG: RngState = { rs: 0, blind: true };
 
 export function makeRng(seed: number): RngState {
   return { rs: seed | 0 };
@@ -20,6 +38,7 @@ export function makeRng(seed: number): RngState {
 
 /** Mulberry32 — small, fast, decent distribution for games. */
 export function rand(state: RngState): number {
+  if (state.blind) throw new BlindRngError();
   let t = (state.rs = (state.rs + 0x6d2b79f5) | 0);
   t = Math.imul(t ^ (t >>> 15), t | 1);
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61);

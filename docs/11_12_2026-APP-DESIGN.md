@@ -17,7 +17,7 @@ How this relates to other docs:
 2. **Combine is as close to identical to the web as possible** (D12, C7): same copy, look, motion, feedback, sounds and flow. Deviate only where a phone needs it, or where a native surface is clearly better while the general UI/UX holds.
 3. **Native surfaces over web ones** (D21). The app should feel like an iPhone or Android app, not a website in a frame.
 4. **Phones only** (D18). No tablet, desktop, mouse, hover or keyboard work (D17). The Expo web build is a test harness, never a product.
-5. **Combine plays on the device; the server keeps the record** (C93, T-0645; was D14). A move answers at once with the server's own reducer, so the fuse, arcs, pop and ship start on the drop; never make a move wait on the network. The server replays every move and owns scores, discoveries and leaderboards. Names of things the player hasn't found still never show (the app holds them now, so that's the UI's job). The waiting shimmer on a dropped tile is for the thin fallback only (an app on another engine version).
+5. **Combine moves show at once; the server deals and keeps the record** (C94, T-0647; was D14, then C93). The app predicts a move from the board's recipes and shows it on the drop: the fuse, arcs, pop and ship never wait on the network. Only what the server alone decides arrives with its answer: the dealt tray, a new mission, game over, a level-up's helpers, and what a "?" in the picker turns into. A move the app can't predict waits as before, with the shimmer on the dropped tile. Names of things the player hasn't found still never show (the app holds some in its kit, so that's the UI's job). Architecture: `docs/runbooks/12_12_2026-COMBINE-PREDICTION.md`.
 
 ## 2. Surfaces
 
