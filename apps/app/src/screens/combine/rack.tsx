@@ -231,8 +231,6 @@ function DragTile({
   // A picked-up tile (and the tutorial's guided one) glows (T-0649): no
   // ring thickens, so nothing shifts; Reduce Motion holds the glow still.
   const pulse = selected || guide;
-  const okBadge = useAnimatedStyle(() => ({ opacity: verdict.get() === 1 ? 1 : 0, transform: [{ rotate: '5deg' }, { scale: vpop.get() }] }));
-  const badBadge = useAnimatedStyle(() => ({ opacity: verdict.get() === 2 ? 1 : 0, transform: [{ rotate: '5deg' }, { scale: vpop.get() }] }));
 
   return (
     <GestureDetector gesture={pan}>
@@ -282,14 +280,8 @@ function DragTile({
             ) : null}
           </TileFace>
         </Pressable>
-        <Animated.View pointerEvents="none" style={[styles.verdict, { backgroundColor: '#1B8A3A' }, okBadge]}>
-          <Text style={styles.verdictText}>✓</Text>
         </Animated.View>
-        <Animated.View pointerEvents="none" style={[styles.verdict, { backgroundColor: colors.bad }, badBadge]}>
-          <Text style={styles.verdictText}>✕</Text>
-        </Animated.View>
-        </Animated.View>
-        <DragName name={item.name} style={nameTag} />
+        <DragName name={item.name} style={nameTag} verdict={verdict} pop={vpop} bad={colors.bad} />
       </Animated.View>
     </GestureDetector>
   );
