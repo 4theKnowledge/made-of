@@ -970,10 +970,20 @@ export function ChoiceSheet({
   const [gridW, setGridW] = useState(0);
   const GAP = 10;
   const cardW = Math.floor(((gridW || screenW - 44) - 3 * GAP) / 4);
-  // The "?" options are alike (the server shuffles them), so they show as
-  // one card that picks the first of them, with how many there are (T-0648).
-  const unknownAt = c && c.kind !== 'ingredients' ? c.options.flatMap((o, i) => (o.out ? [] : [i])) : [];
-  const shown = c ? c.options.map((o, i) => ({ o, i })).filter(({ i }) => unknownAt.length < 2 || i === unknownAt[0] || !unknownAt.includes(i)) : [];
+  // A picker taller than the screen (a promote can offer dozens) opens at
+  // full height and scrolls, rather than the sheet measuring all of it to
+  // fit (T-0648; the spec's sheet sizing, §2).
+  const fitMax = useFitSheetMaxHeight();
+  const rows = c ? (c.kind === 'ingredients' ? c.options.length : Math.ceil(c.options.length / 4)) : 0;
+  const long = c != null && rows * ((c.kind === 'ingredients' ? 52 : cardW) + GAP) + 120 > fitMax;
+  const scroll = (grid: ReactNode) =>
+    long ? (
+      <ScrollView style={styles.fill} contentContainerStyle={styles.chooseScroll} showsVerticalScrollIndicator>
+        {grid}
+      </ScrollView>
+    ) : (
+      grid
+    );
   const unk = { borderStyle: 'dashed' as const, borderColor: colors.accent, backgroundColor: `${colors.accent}1F` };
   const chip = (it: CatalogItem | undefined, key: string) =>
     it ? (
@@ -987,12 +997,19 @@ export function ChoiceSheet({
       </View>
     );
   return (
-    <Sheet open={open && c != null} onClose={onClose} colors={colors} label={c?.kind === 'ingredients' ? 'Pick which recipe to combine' : 'Pick what to make'} coach={COACH.choose}>
+    <Sheet
+      open={open && c != null}
+      onClose={onClose}
+      colors={colors}
+      label={c?.kind === 'ingredients' ? 'Pick which recipe to combine' : 'Pick what to make'}
+      coach={COACH.choose}
+      snapPoints={long ? ['full'] : undefined}>
       {c ? (
         <>
           <Text style={[styles.chooseK, { color: colors.ink }]}>
             {c.kind === 'ingredients' ? 'These tiles could combine more than one way. Pick which recipe.' : 'These make more than one thing. Pick one.'}
           </Text>
+          {scroll(
           <View
             onLayout={(e) => {
               const w = Math.round(e.nativeEvent.layout.width) - 4;
@@ -1000,12 +1017,11 @@ export function ChoiceSheet({
             }}
             style={[
               styles.opts,
-              c.kind !== 'ingredients' && { gap: GAP, justifyContent: shown.length > 4 ? 'flex-start' : 'center' },
+              c.kind !== 'ingredients' && { gap: GAP, justifyContent: c.options.length > 4 ? 'flex-start' : 'center' },
               c.kind === 'ingredients' && styles.optRows,
             ]}>
-            {shown.map(({ o, i }) => {
+            {c.options.map((o, i) => {
               const out = o.out ? items.get(o.out) : undefined;
-              const many = !o.out && unknownAt.length > 1 ? unknownAt.length : 0;
               if (c.kind === 'ingredients') {
                 const names = o.all.map((x) => cap(items.get(x)?.name ?? '?')).join(' + ');
                 return (
@@ -1032,9 +1048,7 @@ export function ChoiceSheet({
                   key={i}
                   onPress={() => onChoose(i)}
                   accessibilityRole="button"
-                  accessibilityLabel={
-                    out ? `${cap(out.name)}${made > 0 ? `, made ${made} time${made === 1 ? '' : 's'} this run` : ''}` : many ? `Unknown item, one of ${many}` : 'Unknown item'
-                  }
+                  accessibilityLabel={out ? `${cap(out.name)}${made > 0 ? `, made ${made} time${made === 1 ? '' : 's'} this run` : ''}` : 'Unknown item'}
                   style={({ pressed }) => [
                     styles.opt,
                     { width: cardW, minHeight: cardW },
@@ -1052,11 +1066,6 @@ export function ChoiceSheet({
                   ) : (
                     <Text style={[styles.unkBig, { color: colors.accent }]}>?</Text>
                   )}
-                  {many ? (
-                    <View style={[styles.madeBadge, { backgroundColor: colors.accent, opacity: 1 }]}>
-                      <Text style={[styles.madeText, { color: colors.bg }]}>×{many}</Text>
-                    </View>
-                  ) : null}
                   {made > 0 ? (
                     <View style={[styles.madeBadge, { backgroundColor: colors.ink }]}>
                       <Text style={[styles.madeText, { color: colors.bg }]}>×{made}</Text>
@@ -1065,7 +1074,8 @@ export function ChoiceSheet({
                 </Pressable>
               );
             })}
-          </View>
+          </View>,
+          )}
           {/* C46: no Cancel button; swiping the sheet away cancels (onClose). */}
         </>
       ) : null}
@@ -1246,6 +1256,7 @@ export function ResultSheet({
 const styles = StyleSheet.create({
   sheet: { padding: 20, paddingBottom: 32, gap: 10 },
   fill: { flex: 1 },
+  chooseScroll: { paddingBottom: 12 },
   sheetDense: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 16, gap: 6 },
   button: {
     minHeight: 44,

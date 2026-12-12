@@ -514,7 +514,7 @@ const Cell = memo(function Cell({
         ]}>
         {moving ? <Glow color={accent} radius={5} ring={3} style={styles.pulseRing} /> : null}
         {empty && canDrop ? <Glow color={accent} radius={3} /> : null}
-        {tut > 0 ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.tutRing, { borderColor: accent }]} /> : null}
+        {tut > 0 ? <Glow color={accent} radius={3} style={styles.tutRing} /> : null}
         <Animated.View style={[StyleSheet.absoluteFill, styles.center, content]}>
           {item && !empty ? (
             <TileFace
@@ -585,7 +585,7 @@ const tierWord = (t: keyof typeof TIER_WORD) => TIER_WORD[t];
 const styles = StyleSheet.create({
   /** The picked-up tile's glow sits round its lifted face. */
   pulseRing: { top: -6, left: -3, right: -3, bottom: 0, zIndex: 2 },
-  tutRing: { borderWidth: 2, borderRadius: 3, zIndex: 1 },
+  tutRing: { zIndex: 1 },
   board: {
     flexDirection: 'row',
     flexWrap: 'wrap',
