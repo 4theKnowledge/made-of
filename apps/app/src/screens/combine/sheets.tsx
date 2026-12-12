@@ -979,10 +979,10 @@ export function ChoiceSheet({
     .map((k, i) => ({ k, i }))
     .sort((a, b) => (rank.get(a.k) ?? 1e6 + a.i) - (rank.get(b.k) ?? 1e6 + b.i))
     .map((x) => x.i);
-  // Output cards: a fixed size, four to a row on a phone (the sheet's 20pt
-  // sides, the grid's 2pt), capped at 88pt on a wider screen. Never
-  // measured, so they can't jump or flash while the sheet opens (T-0648,
-  // T-0662).
+  // Output cards are quarters of the sheet's row (T-0668), so four always
+  // fit whatever the sheet's inset; never measured, so they can't jump or
+  // flash while it opens (T-0662). cardW is only an estimate, for the icon
+  // and for whether the picker scrolls.
   const { width: screenW } = useWindowDimensions();
   const GAP = 10;
   const cardW = Math.min(88, Math.floor((screenW - 44 - 3 * GAP) / 4));
@@ -1029,7 +1029,9 @@ export function ChoiceSheet({
           <View
             style={[
               styles.opts,
-              c.kind !== 'ingredients' && { gap: GAP, justifyContent: c.options.length > 4 ? 'flex-start' : 'center' },
+              // Quarters of the sheet's own width (T-0668): exactly four to a
+              // row whatever its padding, with nothing measured.
+              c.kind !== 'ingredients' && { gap: 0, marginHorizontal: -GAP / 2, justifyContent: c.options.length > 4 ? 'flex-start' : 'center' },
               c.kind === 'ingredients' && styles.optRows,
             ]}>
             {order.map((i) => {
@@ -1057,14 +1059,14 @@ export function ChoiceSheet({
               }
               const made = o.out ? (view.madeCounts?.[o.out] ?? 0) : 0;
               return (
+                <View key={i} style={[styles.optCell, { padding: GAP / 2 }]}>
                 <Pressable
-                  key={i}
                   onPress={() => onChoose(i)}
                   accessibilityRole="button"
                   accessibilityLabel={out ? `${cap(out.name)}${made > 0 ? `, made ${made} time${made === 1 ? '' : 's'} this run` : ''}` : 'Unknown item'}
                   style={({ pressed }) => [
                     styles.opt,
-                    { width: cardW, minHeight: cardW },
+                    styles.optSquare,
                     out ? { backgroundColor: TierFill[out.tier] } : [unk, styles.flat],
                     made > 0 && { opacity: 0.72 },
                     pressed && styles.pressed,
@@ -1085,6 +1087,7 @@ export function ChoiceSheet({
                     </View>
                   ) : null}
                 </Pressable>
+                </View>
               );
             })}
           </View>,
@@ -1375,6 +1378,9 @@ const styles = StyleSheet.create({
     boxShadow: `2px 2px 0 ${TileInk}`,
   },
   flat: { boxShadow: 'none' },
+  /** A quarter of the picker's row (T-0668); its padding is half the gap. */
+  optCell: { width: '25%' },
+  optSquare: { width: '100%', aspectRatio: 1 },
   pressed: { transform: [{ translateY: 1 }] },
   optName: { fontFamily: Fonts.bold, fontSize: 11.5, lineHeight: 13, textAlign: 'center', color: TileInk },
   unkBig: { fontFamily: Fonts.monoMedium, fontSize: 26, lineHeight: 34, fontWeight: '700' },
