@@ -200,13 +200,15 @@ export async function saveRunMove(
   runId: string,
   state: GameState,
   fromEventCount: number,
+  /** Moves this save covers: 1 per move, more for a batch (T-0645). */
+  steps = 1,
 ): Promise<{ eventCount: number; epoch: number } | null> {
   const db = getDb();
   const [row] = await db
     .update(schema.combineRuns)
     .set({
       stateJson: state as unknown as object,
-      eventCount: fromEventCount + 1,
+      eventCount: fromEventCount + steps,
       updatedAt: new Date(),
     })
     .where(

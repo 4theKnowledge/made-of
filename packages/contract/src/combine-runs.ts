@@ -463,6 +463,49 @@ export const RunMoveView = {
   }),
 };
 
+/** T-0645: a run for a client that plays it on the device. The whole
+ *  engine state (seed and rng included) and the theme bundle (recipes
+ *  included), which the client runs the shared reducer over. */
+export const RunLocal = {
+  query: z.strictObject({ have: z.string().optional() }),
+  response: z.strictObject({
+    seq: NonNegInt,
+    /** The server's ENGINE_VERSION; a client on another one plays thin. */
+    engineVersion: z.number().int().positive(),
+    state: RunState,
+    /** The player's collection in the run's scope (the daily's, for a daily). */
+    scopeKnown: z.array(z.string()),
+    /** The bundle's fingerprint; pass it as ?have= to skip the bundle. */
+    bundleKey: z.string(),
+    /** The serialised theme bundle; left out when ?have= matches. */
+    bundle: z.looseObject({ recipes: z.array(z.unknown()), items: z.array(z.unknown()) }).optional(),
+    startedAt: IsoTime.nullable(),
+    scoreSeason: z.number().int().positive(),
+  }),
+};
+
+/** T-0645: moves a client already played, replayed by the server. */
+export const RunMoves = {
+  body: z.strictObject({
+    /** The stored seq the batch starts from. */
+    from: NonNegInt,
+    actions: z.array(RunAction).min(1).max(64),
+    /** The client's state fingerprint after the batch. */
+    hash: z.string().optional(),
+  }),
+  response: z.strictObject({
+    seq: NonNegInt,
+    /** The server's state fingerprint after the batch. */
+    hash: z.string(),
+    /** The client's hash differed: `state` is the server's, to adopt. */
+    diverged: z.boolean(),
+    over: z.boolean(),
+    state: RunState.optional(),
+    /** A retried batch answered from the first one. */
+    replayed: z.literal(true).optional(),
+  }),
+};
+
 /** Open since T-0586 (was dev only, T-0557): the detail card for one item in a run, revealing
  *  only what the player has earned (the web card's rules). */
 export const RunItemDetail = {
@@ -599,6 +642,19 @@ export const combineRunRoutes = {
     limiter: "combineMove",
     notes:
       "The app's board (T-0528; open since T-0586). 404 for someone else's run; 429 with Retry-After past 20 moves a second or 300 a minute per owner + IP. Applies one action server-side; Server-Timing header. 409 on a seq that isn't next (same seq + same action as the last move replays its answer).",
+  },
+  "GET /api/combine/runs/[id]/local": {
+    auth: "player",
+    ...RunLocal,
+    notes:
+      "T-0645: the app plays on the device (supersedes D14 for the app). The run's whole engine state and its theme bundle (recipes, seed and rng included); ?have=<bundleKey> leaves the bundle out. 404 for someone else's run; 409 on an ended run or stale engine.",
+  },
+  "POST /api/combine/runs/[id]/moves": {
+    auth: "player",
+    ...RunMoves,
+    limiter: "combineMove",
+    notes:
+      "T-0645: up to 64 moves the app already played, replayed from the server's stored state and saved once; refused moves are skipped as /move skips them. The server's state stays the record: a client hash that differs gets diverged: true and the server's state. A retried batch (same from and actions) gets the first answer; any other from than the stored seq is a 409 with expected. 429 past combineMoveBurst/combineMove per owner + IP.",
   },
   "GET /api/combine/runs/[id]/item": {
     auth: "player",

@@ -12,7 +12,9 @@ import { eq, inArray } from "drizzle-orm";
 import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import type { z } from "zod";
 import { getDb, schema } from "@/db/client";
-import { ENGINE_VERSION } from "@/combine/engine";
+import { ENGINE_VERSION, reduce, upgradeState, type Action, type GameState } from "@/combine/engine";
+import { hydrateBundle, type SerialisedBundle } from "@/combine/serialise";
+import { runStateHash } from "@made-of/core/combine/engine/fingerprint";
 import { CheckpointConflict, FastRetired, FinishConflict, combineRunRoutes, RunState, StartMode } from "@made-of/contract/combine-runs";
 import { cleanup, expectContract, expectError, guest, user, type Client, type Res } from "./harness";
 
@@ -135,6 +137,7 @@ const idRoutes = (id: string): Array<[string, unknown]> => [
   [at(id, "start-daily"), {}],
   [at(id, "finalize-legacy"), { state: { score: 0, made: 0, moves: 0, chapter: 0, found: [] } }],
   [at(id, "finalize-stale"), { action: "discard" }],
+  [at(id, "moves"), { from: 0, actions: [{ type: "swap" }] }],
 ];
 
 afterAll(async () => {
@@ -328,6 +331,73 @@ describe("runs are their owner's", () => {
   // 500 with an empty body. It should be the same 404 as an unknown id.
   it.fails("T-0516: a malformed run id is a 404, not a 500", async () => {
     for (const [path, body] of idRoutes("not-a-uuid")) expectError(await owner.post(path, body), 404);
+  });
+});
+
+/* ---------- on-device play (T-0645) ---------- */
+
+describe("GET /local + POST /moves (the app plays on the device)", () => {
+  it("the device's reducer and the server's land on the same state", async () => {
+    const c = guest();
+    const run = await start(c, { mode: "endless", theme: "everything" });
+    const local = expectContract("GET /api/combine/runs/[id]/local", await c.get(at(run.runId, "local")));
+    expect(local).toMatchObject({ seq: 0, engineVersion: ENGINE_VERSION });
+    expect(local.bundle, "the first load carries the bundle").toBeTruthy();
+    const bundle = hydrateBundle(local.bundle as unknown as SerialisedBundle);
+
+    // Three moves on the device, sent as one batch.
+    let state = upgradeState(local.state as unknown as GameState);
+    const actions: Action[] = [];
+    for (let i = 0; i < 3; i++) {
+      const a = place(state as unknown as State) as Action;
+      state = reduce(state, bundle, a).state;
+      actions.push(a);
+    }
+    const hash = runStateHash(state);
+    const body = { from: 0, actions, hash };
+    const res = expectContract("POST /api/combine/runs/[id]/moves", await c.post(at(run.runId, "moves"), body));
+    expect(res).toMatchObject({ seq: 3, hash, diverged: false });
+    expect(res.state).toBeUndefined();
+    expect((await runRow(run.runId)).eventCount).toBe(3);
+
+    // A retried batch gets the first answer; a stale from is a 409.
+    const again = expectContract("POST /api/combine/runs/[id]/moves", await c.post(at(run.runId, "moves"), body));
+    expect(again).toMatchObject({ seq: 3, hash, replayed: true });
+    const stale = await c.post(at(run.runId, "moves"), { from: 1, actions: [{ type: "swap" }] });
+    expectError(stale, 409);
+    expect(stale.json).toMatchObject({ expected: 3 });
+
+    // The bundle is left out when the client has it.
+    const reload = expectContract(
+      "GET /api/combine/runs/[id]/local",
+      await c.get(at(run.runId, "local"), { have: local.bundleKey }),
+    );
+    expect(reload.bundle).toBeUndefined();
+    expect(reload.seq).toBe(3);
+    expect(runStateHash(upgradeState(reload.state as unknown as GameState))).toBe(hash);
+  });
+
+  it("a client that drifted gets the server's state back; the server's stays the record", async () => {
+    const c = guest();
+    const run = await start(c, { mode: "endless", theme: "everything" });
+    const a = place(run.state) as Action;
+    const res = expectContract(
+      "POST /api/combine/runs/[id]/moves",
+      await c.post(at(run.runId, "moves"), { from: 0, actions: [a], hash: "0000000000000000" }),
+    );
+    expect(res).toMatchObject({ seq: 1, diverged: true });
+    expect(res.state?.moves).toBe(1);
+    expect(runStateHash(upgradeState(res.state as unknown as GameState))).toBe(res.hash);
+  });
+
+  it("refuses bad bodies", async () => {
+    const c = guest();
+    const run = await start(c, { mode: "endless", theme: "everything" });
+    for (const body of [{}, { from: 0, actions: [] }, { from: -1, actions: [{ type: "swap" }] }, { from: 0, actions: [{ type: "nope" }] }]) {
+      expectError(await c.post(at(run.runId, "moves"), body), 400);
+    }
+    expectError(await c.post(at(run.runId, "moves"), { from: 0, actions: Array(65).fill({ type: "swap" }) }), 400);
+    expectError(await c.post(at(run.runId, "moves"), { from: 0, actions: [{ type: "debug-toggle" }] }), 422);
   });
 });
 

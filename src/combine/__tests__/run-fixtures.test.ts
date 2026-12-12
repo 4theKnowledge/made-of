@@ -17,6 +17,7 @@
 import { describe, expect, it } from "vitest";
 import { ENGINE_VERSION, newGame, reduce, upgradeState, type Event, type GameState } from "../engine";
 import { replayActions } from "../server-engine";
+import { hydrateBundle, serialiseBundle } from "../serialise";
 import { eventsHash, stateHash, summarise } from "./run-fixtures/fingerprint";
 import { loadBundle, loadFixtures, type RunFixture } from "./run-fixtures/format";
 
@@ -79,6 +80,18 @@ describe("recorded run fixtures", () => {
       const first = replayActions(start(f).state, bundleOf(f), f.actions.slice(0, half));
       const rest = replayActions(roundTrip(first.state), bundleOf(f), f.actions.slice(half));
       expect(stateHash(rest.state)).toBe(f.expect.finalStateHash);
+    });
+
+    // T-0645: the app gets the bundle as JSON and the run's state from
+    // /local, plays on the device and sends batches; the server replays
+    // them on its own bundle. Both have to land on the same state.
+    it("replays the same on a bundle sent over the wire and a state loaded half way", () => {
+      const wire = hydrateBundle(JSON.parse(JSON.stringify(serialiseBundle(bundleOf(f)))));
+      const half = Math.floor(f.actions.length / 2);
+      const first = replayActions(start(f).state, bundleOf(f), f.actions.slice(0, half));
+      let state = roundTrip(first.state);
+      for (const action of f.actions.slice(half)) state = reduce(state, wire, action).state;
+      expect(stateHash(state)).toBe(f.expect.finalStateHash);
     });
   });
 });

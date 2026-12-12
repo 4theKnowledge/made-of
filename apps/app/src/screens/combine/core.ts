@@ -33,3 +33,20 @@ export {
   MISSION_EXAMPLES_SHOWN,
   missionNote,
 } from '../../../../../packages/core/src/combine/mission-examples';
+
+// The engine itself (T-0645): the app plays runs on the device with the
+// server's own reducer, and the server replays the moves in batches.
+export {
+  ENGINE_VERSION,
+  reduce,
+  upgradeState,
+  type Action as EngineAction,
+  type Event as EngineEvent,
+  type GameState,
+} from '../../../../../packages/core/src/combine/engine/engine';
+export { hydrateBundle, type SerialisedBundle } from '../../../../../packages/core/src/combine/engine/serialise';
+export type { ThemeBundle } from '../../../../../packages/core/src/combine/engine/bundle';
+export { findHint } from '../../../../../packages/core/src/combine/engine/hint';
+export { affordances, catalog, itemIds, thinClientView } from '../../../../../packages/core/src/combine/engine/thin';
+export { runStateHash } from '../../../../../packages/core/src/combine/engine/fingerprint';
+export { diffViews } from '../../../../../packages/core/src/combine/move-view';

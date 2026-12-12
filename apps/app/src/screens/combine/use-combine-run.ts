@@ -35,11 +35,17 @@ import {
   type DailyShareSummary,
 } from './core';
 import { bestKey, cap, dailyKeyFor, missionLabel, missionReward } from './format';
+import { LocalRun, type LocalView } from './local-run';
 import { sfx } from './sound';
 import { NO_TOASTS, type Toasts } from './toasts';
 
 /**
- * The thin controller for a server-run Combine game (D14, T-0547). It holds
+ * The controller for a Combine game. Since T-0645 the run is played on
+ * the device (`LocalRun`: the server's own reducer, the moves replayed on
+ * the server in batches), so a move answers at once; the thin path below
+ * (one request per move, D14, T-0547) is the fallback when the run can't
+ * be played here (an engine that differs from this build's, or /local
+ * unreachable at load). As the thin controller it holds
  * view state only: the last view the server confirmed, what's on screen
  * (that view plus at most one optimistic placement), selection and helper
  * modes, and the effects queue. Every rule decision comes back from
@@ -225,6 +231,10 @@ export function useCombineRun({
   const alive = useRef(true);
   /** This run's natural end has been sent to /finish (or is being). */
   const banked = useRef(false);
+  /** The run, played on the device (T-0645); null plays thin. */
+  const local = useRef<LocalRun | null>(null);
+  /** Every move the device played is stored on the server (true when thin). */
+  const synced = () => (local.current ? local.current.drain() : Promise.resolve(true));
 
   useEffect(() => {
     alive.current = true;
@@ -232,6 +242,8 @@ export function useCombineRun({
     return () => {
       alive.current = false;
       pending.forEach(clearTimeout);
+      // The board closed: send what the device played; the run carries on.
+      void local.current?.flush();
     };
   }, []);
 
@@ -285,6 +297,23 @@ export function useCombineRun({
     setAff(r.affordances);
     setStartedAt(r.startedAt);
     show(r.state);
+  };
+
+  /** Take a device-played run: the server's state replaces ours when it
+   *  differs, and a run the server can't take goes through onConflict. */
+  const wireLocal = (lr: LocalRun) => {
+    local.current = lr;
+    lr.onReset = (v: LocalView) => {
+      if (local.current !== lr || !alive.current || finishingRef.current) return;
+      queued.current = null;
+      setSelected(null);
+      adopt(v);
+    };
+    lr.onConflict = (e) => {
+      if (local.current !== lr || !alive.current) return;
+      local.current = null;
+      void onConflict(e);
+    };
   };
 
   /** The device best for this theme and season, raised to the account's
@@ -357,12 +386,24 @@ export function useCombineRun({
       );
       const started = await combineRunApi.start(mode, t, mode === 'daily' ? day : null, restart);
       if (!alive.current) return;
+      // Another run's moves still go to the server; this one starts fresh.
+      if (local.current && local.current.runId !== started.runId) void local.current.flush();
+      local.current = null;
       runId.current = started.runId;
       season.current = started.scoreSeason;
       setSeasonNo(started.scoreSeason);
       banked.current = false;
       clog('run', started.runId, started.resumed ? 'resumed' : 'new', 'seq', started.eventCount);
       adopt({ ...started, seq: started.eventCount });
+      const lr = await LocalRun.load(started.runId).catch((e: unknown) => {
+        clog('local load failed, playing thin:', e instanceof CombineApiError ? e.status : String(e));
+        return null;
+      });
+      if (!alive.current) return;
+      if (lr && runId.current === started.runId) {
+        wireLocal(lr);
+        adopt(lr.current());
+      }
       loadBest(t);
       setPhase('ready');
     } catch (e) {
@@ -458,6 +499,17 @@ export function useCombineRun({
       return;
     }
     clog('resync', id, 'seq', seq.current);
+    const lr = local.current;
+    if (lr) {
+      // Send what the device played, then take the server's state (another
+      // device may have played since).
+      if (!(await lr.drain())) {
+        if (!quiet) warn('Couldn’t reach the server. Your moves are kept and will sync.');
+        return;
+      }
+      if (local.current === lr) await lr.reload();
+      return;
+    }
     try {
       const r = await combineRunApi.view(id);
       if (!alive.current || id !== runId.current || inFlight.current) return;
@@ -477,6 +529,12 @@ export function useCombineRun({
     const body = e.body ?? {};
     const id = runId.current;
     clog('409', body.error, 'seq', seq.current, 'expected', body.expected);
+    if (body.engineVersionMismatch === true || body.error === 'run not active') {
+      local.current?.close();
+      local.current = null;
+    } else if (local.current) {
+      return void local.current.reload();
+    }
     if (body.engineVersionMismatch === true && id) {
       // The game was updated under this run: bank what the server last
       // stored, then start fresh on the new rules (T-0313).
@@ -509,6 +567,7 @@ export function useCombineRun({
   useEffect(() => {
     let last = AppState.currentState;
     const sub = AppState.addEventListener('change', (next) => {
+      if (next !== 'active' && last === 'active') void local.current?.flush();
       if (next === 'active' && last !== 'active') {
         clog('foreground');
         void resync(true);
@@ -546,6 +605,13 @@ export function useCombineRun({
 
   const moveWithRetry = async (action: Action): Promise<MoveResponse> => {
     if (tutorial) return tutorialMove(action);
+    const lr = local.current;
+    if (lr) {
+      // Let the dropped tile draw first: a move that deals a new tray can
+      // take tens of ms to work out on a phone (T-0645).
+      await nextFrame();
+      return lr.apply(action);
+    }
     const next = seq.current + 1;
     for (let attempt = 0; ; attempt++) {
       try {
@@ -601,7 +667,8 @@ export function useCombineRun({
     clog('send seq', seq.current + 1, action.type);
     setToasts((x) => (x === NO_TOASTS ? x : NO_TOASTS));
     inFlight.current = true;
-    setPendingCell(opt ? opt.cell : null);
+    // The waiting shimmer: only a move that goes to the server waits.
+    if (!local.current) setPendingCell(opt ? opt.cell : null);
     if (opt && confirmed.current) show(optimistic(confirmed.current, opt));
     try {
       const r = await moveWithRetry(action);
@@ -1112,7 +1179,7 @@ export function useCombineRun({
           if (!r.detail) throw new Error('no detail');
           return { ...r.detail, items: { ...r.items, ...r.detail.items } };
         })
-      : combineRunApi.item(rid, id)
+      : synced().then(() => combineRunApi.item(rid, id))
     ).then(
       (d) => {
         if (!alive.current) return;
@@ -1133,7 +1200,7 @@ export function useCombineRun({
           if (!r.book) throw new Error('no book');
           return r.book;
         })
-      : combineRunApi.book(rid)
+      : synced().then(() => combineRunApi.book(rid))
     ).then(
       (b) => {
         if (!alive.current) return;
@@ -1189,8 +1256,13 @@ export function useCombineRun({
       clog('finish waits for the move in flight');
       await flight.current.catch(() => {});
     }
-    clog('finish', early ? 'early' : 'over', 'seq', seq.current);
     try {
+      if (local.current) {
+        // The server banks its own replay: every move has to be there first.
+        if (!(await local.current.drain())) throw new Error('moves not synced');
+        seq.current = local.current.acked;
+      }
+      clog('finish', early ? 'early' : 'over', 'seq', seq.current);
       let r;
       try {
         r = await combineRunApi.finish(id, seq.current, early ? [{ type: 'finish' }] : []);
@@ -1208,6 +1280,8 @@ export function useCombineRun({
         adopt(await combineRunApi.view(id));
         r = await combineRunApi.finish(id, seq.current, early ? [{ type: 'finish' }] : []);
       }
+      local.current?.close();
+      local.current = null;
       if (!alive.current) return;
       clog('finished', r.rescued ? `rescued (${r.rescued})` : r.alreadyEnded ? 'already ended' : 'banked', 'score', r.state.score);
       if (r.rescued === 'engine-version') notify('Your run was banked: the game got an update.');
@@ -1374,6 +1448,11 @@ export function useCombineRun({
 }
 
 export type CombineRun = ReturnType<typeof useCombineRun>;
+
+/** After the next frame has painted. */
+function nextFrame(): Promise<void> {
+  return new Promise((resolve) => requestAnimationFrame(() => setTimeout(resolve, 0)));
+}
 
 /** The view with one tile lifted from its slot and, for a place, set down. */
 function optimistic(v: CombineView, o: Optimistic): CombineView {
