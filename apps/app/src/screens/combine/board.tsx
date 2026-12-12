@@ -456,6 +456,13 @@ const Cell = memo(function Cell({
       { scale: scale.get() * (mx.get() !== 0 || my.get() !== 0 ? 1.1 : 1) },
     ],
   }));
+  // The whole cell rises while its tile is dragged (T-0658): a zIndex on
+  // the tile alone only orders it inside its own cell, so later cells drew
+  // over it.
+  const cellLift = useAnimatedStyle(() => {
+    const up = mx.get() !== 0 || my.get() !== 0;
+    return { zIndex: up ? 50 : 0, elevation: up ? 50 : 0 };
+  });
   const fuseRing = useAnimatedStyle(() => ({ opacity: ring.get() }));
   // Moved by drag: the name rides above the tile, clear of the finger (T-0650).
   const nameTag = useAnimatedStyle(() => ({ bottom: size + 8, opacity: mx.get() !== 0 || my.get() !== 0 ? 1 : 0 }));
@@ -500,6 +507,7 @@ const Cell = memo(function Cell({
 
   return (
     <GestureDetector gesture={movePan}>
+      <Animated.View style={cellLift}>
       <Pressable
         onPress={() => onTap(index)}
         onLongPress={item && !empty ? () => onInfo(index) : undefined}
@@ -580,6 +588,7 @@ const Cell = memo(function Cell({
           </Animated.View>
         ) : null}
       </Pressable>
+      </Animated.View>
     </GestureDetector>
   );
 });
