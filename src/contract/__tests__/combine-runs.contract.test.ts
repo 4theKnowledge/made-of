@@ -917,11 +917,17 @@ describe("thin view: ?view=thin on start and finish, item and book (T-0557)", ()
     expect(thin).toMatchObject({ resumed: false, eventCount: 0, scoreSeason: expect.any(Number) });
     const body = res.json as { state: State & { canUndo: boolean }; items: Record<string, unknown> };
     expect(body.state.canUndo).toBe(false);
-    // The drag ghost's verdicts: occupied cells only, keyed by tray/hold slot.
+    // The drag ghost's verdicts: occupied cells only, keyed by tray/hold
+    // slot, and by board cell for Move while one is left (T-0665), never
+    // the moving tile's own cell.
     const { onOk } = (res.json as { affordances: { onOk: Record<string, number[]> } }).affordances;
     for (const [k, cells] of Object.entries(onOk)) {
-      expect(k).toMatch(/^(tray|hold):\d+$/);
+      expect(k).toMatch(/^(tray|hold|board):\d+$/);
       for (const c of cells) expect(body.state.board[c], `cell ${c}`).toBeTruthy();
+      if (k.startsWith("board:")) {
+        expect(body.state.board[Number(k.slice(6))], k).toBeTruthy();
+        expect(cells).not.toContain(Number(k.slice(6)));
+      }
     }
     for (const id of [...body.state.board, ...body.state.tray, ...body.state.hold]) {
       if (id) expect(body.items[id], `item ${id}`).toBeTruthy();
