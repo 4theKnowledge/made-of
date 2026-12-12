@@ -49,9 +49,10 @@ How this relates to other docs:
 ## 3. Navigation
 
 - **Tabs everywhere** (D19): Play, Explore, Leaderboard, Account. Every page sits in a tab's stack; games open in Play's stack with the tab bar visible.
+- **The tab bar is ours, not the system's** (T-0639): a full-width strip on the page colour with a 1.5pt ink rule on top, our own 24-unit line icons (Combine's two tiles and a plus for Play, a magnifier, a podium, a person), Chivo labels (bold ink on the current tab, medium muted otherwise), and the current tab's icon on an ink pill, as the web header's nav. No glass, no SF Symbols. Tapping the current tab goes back to its first page; switching tabs plays the `pick` haptic. Android hides it while the keyboard is up.
 - **Explore is the Directory** (D22): every live item A to Z, one search field, pinned letter headers, a letter rail (C41). Exploring happens by moving between item pages.
-- **Now-playing bar** (D19): above the tab bar on every page except that game's own screen; iOS 26 uses the tab bar's bottom accessory. Tap resumes; swipe down minimises to a chip.
-- **Pages scroll under the tab bar and the now-playing bar on iOS** (T-0570): the strip around them is see-through; content is inset by the measured tab bar height. Android's bottom navigation stays opaque. Use the `Screen` frame; don't add your own bottom padding.
+- **Now-playing bar** (D19): on top of the tab bar on every page except that game's own screen (the tab bar reports its height; no system accessory since T-0639). Tap resumes; swipe down minimises to a chip.
+- **Content stops above the tab bar** (T-0639, replacing T-0570's scroll-under): the bar is opaque, so pages inside the tabs have no bottom safe area of their own and pad only for the now-playing bar. Use the `Screen` frame; don't add your own bottom padding.
 - **Tapping a tile opens its item page** everywhere (lists, bowtie, chain). Evidence and other secondary actions get their own clearly separate control (C44). No arrow buttons.
 - **Pull to refresh on every screen** (T-0558), games included: it reloads the server's view and never resets a game.
 

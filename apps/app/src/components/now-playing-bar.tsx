@@ -1,5 +1,5 @@
-import { router, useIsFocused, usePathname, useSegments, type Href } from 'expo-router';
-import { createContext, use, useEffect, useState, useSyncExternalStore, type ReactNode } from 'react';
+import { router, usePathname, useSegments, type Href } from 'expo-router';
+import { createContext, use, useSyncExternalStore, type ReactNode } from 'react';
 import { Platform, Pressable, StyleSheet, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
@@ -16,7 +16,6 @@ import Animated, {
   withSpring,
 } from 'react-native-reanimated';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
-import { SafeAreaView as ScreensSafeAreaView } from 'react-native-screens/experimental';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 
@@ -98,37 +97,20 @@ export function NowPlayingTabs({ children }: { children: ReactNode }) {
 }
 
 /**
- * Inside a tab screen (the `Screen` frame draws it): measures how much of
- * the bottom the native tab bar takes, so the root's bar can sit flush on
- * it. A react-native-screens SafeAreaView (bottom edge, system + interface
- * insets) pads by the platform's own safe area for this view: on iOS
- * UIKit's (tab bar, its iOS 26 accessory if any, home indicator), on
- * Android the tab bar plus the navigation bar. The padding (outer height
- * minus inner height) is the number. Pure layout sizes, no window
- * coordinates, and only reported while this screen is focused, so a push
- * transition or a covered tab never leaves a stale value behind.
- * Web (the test harness) has its tabs as a header: nothing at the bottom.
+ * The app's own tab bar (T-0639) reports its height here from its layout:
+ * how far it reaches up from the bottom of the screen, home indicator
+ * included (0 while Android hides it for the keyboard).
+ */
+export function reportTabBarHeight(v: number) {
+  setTabBarHeight(v);
+}
+
+/**
+ * Kept so screens needn't change: with the system tab bar gone (T-0639)
+ * there is nothing to probe, since the bar measures itself.
  */
 export function TabBarProbe() {
-  const inTabs = use(InTabs);
-  const focused = useIsFocused();
-  const [outer, setOuter] = useState(0);
-  const [inner, setInner] = useState(0);
-  const measured = Platform.OS === 'web' ? 0 : outer > 0 && inner > 0 ? outer - inner : null;
-  useEffect(() => {
-    if (inTabs && focused && measured != null && measured >= 0) setTabBarHeight(Math.round(measured));
-  }, [inTabs, focused, measured]);
-  if (!inTabs || Platform.OS === 'web') return null;
-  return (
-    <ScreensSafeAreaView
-      pointerEvents="none"
-      edges={{ bottom: true }}
-      insetType="all"
-      style={StyleSheet.absoluteFill}
-      onLayout={(e) => setOuter(e.nativeEvent.layout.height)}>
-      <View style={styles.fill} onLayout={(e) => setInner(e.nativeEvent.layout.height)} />
-    </ScreensSafeAreaView>
-  );
+  return null;
 }
 
 /* ---------- Placement ---------- */
@@ -139,7 +121,8 @@ export function TabBarProbe() {
  * places it on the tab bar and insets content for it. Elsewhere (Android,
  * older iOS) the root overlay draws it over the measured tab bar.
  */
-export const USES_TAB_ACCESSORY = Platform.OS === 'ios' && parseInt(String(Platform.Version), 10) >= 26;
+// Off since the app draws its own tab bar (T-0639): the bar sits on it everywhere.
+export const USES_TAB_ACCESSORY = false;
 
 /** What the bottom of the current screen shows: the entry, or nothing on a game screen. */
 export function useBottomEntry(): NowPlaying | null {
@@ -167,7 +150,8 @@ export function useNowPlayingInset(): number {
  * bottom edge off tabs). Android's bottom navigation is opaque, so content
  * stops above it as before.
  */
-export const SCROLL_UNDER_TAB_BAR = Platform.OS === 'ios';
+// Off since the app's own tab bar is opaque (T-0639): content stops above it.
+export const SCROLL_UNDER_TAB_BAR = false;
 export function useUnderTabBarInset(): number {
   const inTabs = use(InTabs);
   const measured = useTabBarHeight();
