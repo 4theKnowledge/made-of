@@ -30,8 +30,9 @@ import { defineConfig } from "vitest/config";
 /** Combine run engine: reducer, dealer, recipes, missions, progression,
  *  daily rules, manifest solver, replay, progress writer. The Combine
  *  modules that moved to packages/core (T-0539: share, share-card,
- *  daily-window, move-view, types) stay in this area. */
-const CORE = "{src,packages/core/src}/combine/*.ts";
+ *  daily-window, move-view, types) stay in this area, and so does the
+ *  engine itself (packages/core/src/combine/engine, T-0645). */
+const CORE = "{src,packages/core/src}/combine/{*,engine/*}.ts";
 /** Share text, links and card wording (Combine + Link). The web's share
  *  sheet stayed in src/combine/share.ts; the rest is in packages/core. */
 const SHARE =
