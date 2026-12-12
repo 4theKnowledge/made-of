@@ -54,16 +54,17 @@ import { useCombineRun, type CellActionKind, type CombineRun } from './use-combi
  * Touch only (D17, D18): drag or tap-to-select, never keys.
  *
  * Params: `mode` = daily | endless, `theme` = a Combine theme code (endless;
- * the daily's theme comes from the server).
+ * the daily's theme comes from the server), `tutorial=1` opens straight
+ * into the guided tutorial (Play's "How to play Combine" row, T-0637).
  */
 export function CombineScreen() {
-  const params = useLocalSearchParams<{ mode?: string; theme?: string }>();
+  const params = useLocalSearchParams<{ mode?: string; theme?: string; tutorial?: string }>();
   // `mode=fast` (an old link) opens endless: Fast is retired (T-0582).
   const mode: RunMode = params.mode === 'daily' ? 'daily' : 'endless';
   const theme = mode === 'daily' ? 'everything' : params.theme || 'everything';
   const signedIn = !!useSession().user;
   /** The guided tutorial replaces the board until it's finished or exited. */
-  const [tutorial, setTutorial] = useState(false);
+  const [tutorial, setTutorial] = useState(params.tutorial === '1');
   return (
     <>
       <Stack.Screen

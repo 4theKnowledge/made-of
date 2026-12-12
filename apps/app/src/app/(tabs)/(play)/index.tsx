@@ -12,8 +12,10 @@ import { Border, Fonts, Spacing, TierFill, TileInk } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, type ItemCard } from '@/lib/api';
 import { deviceStore } from '@/lib/device-store';
+import { useSession } from '@/lib/session';
 import { useFetch } from '@/lib/use-fetch';
 import { gameKey, localDayKey } from '@/screens/link/game';
+import { useTutorialSeen } from '@/screens/combine/tutorial';
 import { readDailyRecord } from '@/screens/combine/use-combine-run';
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
@@ -46,12 +48,19 @@ export default function PlayScreen() {
   // size, the themes and the starter items.
   const home = useFetch(() => api.home(day), [day]);
   const h = home.data;
+  // Until the Combine tutorial is seen (finished, exited or turned down in
+  // the game), Play offers it as a row (T-0637). Re-read on each focus, so
+  // coming back from the tutorial hides it.
+  const [tutorialSeen] = useTutorialSeen(!!useSession().user);
 
   // Re-read the local Link result each time Play comes back into view.
   const [linkDone, setLinkDone] = useState<ReturnType<typeof readLinkDone>>(null);
+  // A render per focus, so the tutorial row's device flag is read again.
+  const [, setFocusTick] = useState(0);
   useFocusEffect(
     useCallback(() => {
       setLinkDone(readLinkDone(day));
+      setFocusTick((n) => n + 1);
     }, [day]),
   );
 
@@ -124,6 +133,14 @@ export default function PlayScreen() {
           leading={<GlyphTile kind="combine" />}
           onPress={() => router.push({ pathname: '/combine', params: { mode: 'endless', theme: 'everything' } })}
         />
+        {tutorialSeen === false ? (
+          <Row
+            title="How to play Combine"
+            detail="A 2-minute guided tutorial"
+            leading={<GlyphTile kind="learn" />}
+            onPress={() => router.push({ pathname: '/combine', params: { mode: 'endless', theme: 'everything', tutorial: '1' } })}
+          />
+        ) : null}
       </Section>
     </Screen>
   );
@@ -204,7 +221,17 @@ function Row({
 }
 
 /** A tier-coloured tile with a small drawn mark, for game rows. */
-function GlyphTile({ kind }: { kind: 'link' | 'combine' }) {
+function GlyphTile({ kind }: { kind: 'link' | 'combine' | 'learn' }) {
+  if (kind === 'learn') {
+    // The hint helper's lightbulb (24-unit strokes).
+    return (
+      <View style={[styles.glyph, { backgroundColor: TierFill.N }]}>
+        <Svg width={24} height={24} viewBox="0 0 24 24" aria-hidden fill="none" stroke={TileInk} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+          <Path d="M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z" />
+        </Svg>
+      </View>
+    );
+  }
   return (
     <View style={[styles.glyph, { backgroundColor: kind === 'link' ? TierFill.C : TierFill.F }]}>
       <Svg width={26} height={26} viewBox="0 0 32 32" aria-hidden>
