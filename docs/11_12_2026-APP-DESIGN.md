@@ -103,7 +103,7 @@ How this relates to other docs:
 - One pattern for both games (Link's start card): the start card takes the whole game area (the board stays hidden until Start), centred body, then the main action in the bottom area as a large primary button with text buttons under it ("How to play", and Combine's "Tutorial" and "Not ready"). Combine's daily intro shows today's core tiles and the ★ bonus row under the scoring line, not tappable until Start (T-0640).
 - Body, in order: a kicker with the day's number and short date ("Daily Combine #46 · Fri 11 Dec", the same number as that day's Link, `packages/core/src/combine/daily-number.ts`); the goal as a 30pt heavy headline ("Find the 8 core items"); one muted 15pt line on how it's scored; then, signed in, three boxed stat cells (the web's `.cb3`: day streak, best streak, yesterday).
 - **Counts only.** A daily intro never shows, names or hints at the day's targets (Combine's core and bonus items); they appear on the board after Start.
-- Once today is done, the same card shows the result ("You've played today's daily", the result line and cells) with Play endless as the main action and Share under it, instead of Start.
+- Once today is done, the same card shows the result ("You've played today's daily", the result line and cells) with Play endless as the main action and Share under it, instead of Start. Play endless (here and on the result sheet), and the Combine screen opened with no theme, go to the endless theme last played on the device (T-0659), so the run in progress resumes; Everything only when there is none.
 - Copy comes from `packages/core/src/combine/daily-intro.ts`, which the web's start sheet reads too, so the two say the same thing.
 
 ## 5. Tiles

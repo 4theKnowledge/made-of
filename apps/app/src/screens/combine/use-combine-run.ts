@@ -4,6 +4,7 @@ import { AccessibilityInfo, Alert, AppState, Platform, Share } from 'react-nativ
 import type { Tier } from '@/constants/theme';
 import { deviceStore } from '@/lib/device-store';
 import { haptic } from '@/lib/haptics';
+import { setLastEndlessTheme } from '@/lib/last-endless';
 import { clearNowPlaying, setNowPlaying } from '@/lib/now-playing';
 
 import {
@@ -391,6 +392,8 @@ export function useCombineRun({
       season.current = started.scoreSeason;
       setSeasonNo(started.scoreSeason);
       banked.current = false;
+      // Play endless comes back to this theme's run (T-0659).
+      if (mode === 'endless' && !tutorial) setLastEndlessTheme(t);
       clog('run', started.runId, started.resumed ? 'resumed' : 'new', 'seq', started.eventCount);
       adopt({ ...started, seq: started.eventCount });
       const pv = await combineRunApi.view(started.runId, true).catch((e: unknown) => {

@@ -7,6 +7,7 @@ import type Animated from 'react-native-reanimated';
 
 import { FeedbackSheet, type FeedbackPrefill } from '@/components/feedback-sheet';
 import { NowPlayingHeaderChip, TabBarProbe } from '@/components/now-playing-bar';
+import { lastEndlessTheme } from '@/lib/last-endless';
 import { SafeArea } from '@/components/safe-area';
 import { MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
@@ -61,7 +62,8 @@ export function CombineScreen() {
   const params = useLocalSearchParams<{ mode?: string; theme?: string; tutorial?: string }>();
   // `mode=fast` (an old link) opens endless: Fast is retired (T-0582).
   const mode: RunMode = params.mode === 'daily' ? 'daily' : 'endless';
-  const theme = mode === 'daily' ? 'everything' : params.theme || 'everything';
+  // No theme given: the endless theme last played here (T-0659).
+  const theme = mode === 'daily' ? 'everything' : params.theme || lastEndlessTheme() || 'everything';
   const signedIn = !!useSession().user;
   /** The guided tutorial replaces the board until it's finished or exited. */
   const [tutorial, setTutorial] = useState(params.tutorial === '1');
@@ -423,7 +425,7 @@ function Game({
               bonus={v?.bonus ?? undefined}
               items={g.items}
               onShare={() => void g.share()}
-              onEndless={() => pickMode('endless', 'everything')}
+              onEndless={() => pickMode('endless', lastEndlessTheme() ?? 'everything')}
             />
             {alert}
           </View>
@@ -595,7 +597,7 @@ function Game({
                     colors={c}
                     testID="combine-results"
                   />
-                  <CbButton label={mode === 'daily' ? 'Play endless' : 'Play again'} onPress={mode === 'daily' ? () => pickMode('endless', 'everything') : g.playAgain} colors={c} />
+                  <CbButton label={mode === 'daily' ? 'Play endless' : 'Play again'} onPress={mode === 'daily' ? () => pickMode('endless', lastEndlessTheme() ?? 'everything') : g.playAgain} colors={c} />
                 </View>
               ) : (
                 <>
@@ -855,7 +857,7 @@ function Game({
         onShare={() => void g.share()}
         onPlayAgain={() => {
           sheets.closeAll();
-          if (mode === 'daily') pickMode('endless', 'everything');
+          if (mode === 'daily') pickMode('endless', lastEndlessTheme() ?? 'everything');
           else g.playAgain();
         }}
       />
