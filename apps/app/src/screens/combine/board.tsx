@@ -25,6 +25,7 @@ import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
 
 import type { CatalogItem, CombineView, Preview } from './api';
 import { BOARD_BORDER, BOARD_GAP, BOARD_PAD, cellAt, cellSize, type DragShared } from './drag';
+import { DragName } from './drag-name';
 import { cap } from './format';
 import { TileFace } from './tile';
 import type { CellFx, Fx, HelperMode, Trace } from './use-combine-run';
@@ -456,6 +457,8 @@ const Cell = memo(function Cell({
     ],
   }));
   const fuseRing = useAnimatedStyle(() => ({ opacity: ring.get() }));
+  // Moved by drag: the name rides above the tile, clear of the finger (T-0650).
+  const nameTag = useAnimatedStyle(() => ({ bottom: size + 8, opacity: mx.get() !== 0 || my.get() !== 0 ? 1 : 0 }));
   const haloA = useAnimatedStyle(() => {
     const h = halo.get();
     return { opacity: h === 0 ? 0 : interpolate(h, [0, 0.4, 1], [0.7, 0.55, 0]), transform: [{ scale: interpolate(h, [0, 0.4, 1], [1, 1.2, 1.55]) }] };
@@ -544,7 +547,9 @@ const Cell = memo(function Cell({
                 </View>
               ) : null}
             </TileFace>
-          ) : previewItem ? (
+          ) : null}
+          {movable && item ? <DragName name={item.name} style={nameTag} /> : null}
+          {item && !empty ? null : previewItem ? (
             <View style={styles.center}>
               <TileFace item={previewItem} size={size * 0.72} label={false} faded />
               {previewAlts > 1 ? <Text style={[styles.alts, { color: accent }]}>+{previewAlts - 1}</Text> : null}

@@ -20,7 +20,8 @@ import { Fonts, TileInk, type Palette } from '@/constants/theme';
 import { haptic } from '@/lib/haptics';
 
 import type { CatalogItem, CombineView, ReadyRecipe, TileSource } from './api';
-import { cellAt, cellCentre, type DragShared } from './drag';
+import { cellAt, cellCentre, cellSize, type DragShared } from './drag';
+import { DragName } from './drag-name';
 import { cap } from './format';
 import { Spot } from './spot';
 import { TileFace } from './tile';
@@ -97,6 +98,9 @@ function DragTile({
   const tx = useSharedValue(0);
   const ty = useSharedValue(0);
   const lift = useSharedValue(0);
+  /** Lifted, the tile grows to at least a board cell (a hold tile is
+   *  smaller), measured when the drag starts (T-0650). */
+  const grow = useSharedValue(1);
   /** The web's drag ghost verdict (cbghost-v): 0 none, 1 ✓, 2 ✕. */
   const verdict = useSharedValue(0);
   const vpop = useSharedValue(1);
@@ -144,6 +148,8 @@ function DragTile({
     },
     onActivate: () => {
       'worklet';
+      const b = measure(boardRef);
+      grow.set(b && size > 0 ? Math.max(1, cellSize(b.width, n) / size) : 1);
       lift.set(withSpring(1, SPRING));
       scheduleOnRN(picked);
     },
@@ -205,8 +211,15 @@ function DragTile({
 
   const style = useAnimatedStyle(() => ({
     zIndex: lift.get() > 0.01 ? 100 : 0,
-    transform: [{ translateX: tx.get() }, { translateY: ty.get() }, { scale: 1 + 0.12 * lift.get() }],
+    transform: [{ translateX: tx.get() }, { translateY: ty.get() }],
   }));
+  // The lift's scale: 1.12× of a board cell at least.
+  const scaled = useAnimatedStyle(() => ({ transform: [{ scale: 1 + (grow.get() * 1.12 - 1) * lift.get() }] }));
+  // The name rides above the scaled tile, clear of the finger.
+  const nameTag = useAnimatedStyle(() => {
+    const s = 1 + (grow.get() * 1.12 - 1) * lift.get();
+    return { bottom: (size * (1 + s)) / 2 + 8, opacity: lift.get() > 0.05 && (tx.get() !== 0 || ty.get() !== 0) ? Math.min(1, lift.get()) : 0 };
+  });
   // The lifted tile's deeper shadow: an ink plate behind it.
   const plate = useAnimatedStyle(() => ({
     opacity: lift.get() * 0.9,
@@ -228,6 +241,7 @@ function DragTile({
         pointerEvents={locked ? 'none' : 'auto'}
         style={[styles.dragTile, style, locked && styles.locked]}
         testID={`combine-${source}-${slot}`}>
+        <Animated.View style={scaled}>
         {pulse ? (
           <Glow color={colors.accent} radius={5} ring={selected ? 3 : 2} style={[styles.guideRing, selected && styles.selRing]} />
         ) : null}
@@ -274,6 +288,8 @@ function DragTile({
         <Animated.View pointerEvents="none" style={[styles.verdict, { backgroundColor: colors.bad }, badBadge]}>
           <Text style={styles.verdictText}>✕</Text>
         </Animated.View>
+        </Animated.View>
+        <DragName name={item.name} style={nameTag} />
       </Animated.View>
     </GestureDetector>
   );
