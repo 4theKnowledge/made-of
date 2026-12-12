@@ -280,6 +280,7 @@ function DragTile({
     );
   };
 
+  const tick = () => haptic('over');
   const grab = (on: boolean) => {
     // The ghost draws this tile from touch-down, so it's ready the moment
     // the drag starts and the tile in the row hides.
@@ -334,7 +335,10 @@ function DragTile({
         }
       }
       // -3: dragging over nothing (Hold lights up as a target during any drag).
-      hover.set(over === -1 ? -3 : over);
+      const next = over === -1 ? -3 : over;
+      // A tick each time the tile crosses onto a new square or the hold (T-0660).
+      if (next !== -3 && next !== hover.get()) scheduleOnRN(tick);
+      hover.set(next);
       // The web's captureOver: an empty cell is always fine, a tile only if a
       // recipe fires, the hold only from the tray with room.
       const v = over >= 0 ? (occupied[over] ? (okCells.includes(over) ? 1 : 2) : 1) : over === -2 ? (holdRoom ? 1 : 2) : 0;

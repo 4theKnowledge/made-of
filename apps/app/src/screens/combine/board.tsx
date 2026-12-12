@@ -1,4 +1,4 @@
-import { memo, useEffect } from 'react';
+import { memo, useEffect, useState } from 'react';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { scheduleOnRN } from 'react-native-worklets';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -13,6 +13,7 @@ import Animated, {
   useSharedValue,
   withRepeat,
   withSequence,
+  useDerivedValue,
   withTiming,
   type SharedValue,
 } from 'react-native-reanimated';
@@ -20,6 +21,7 @@ import Animated, {
 import Svg, { Circle, Path } from 'react-native-svg';
 
 import { Glow } from '@/components/glow';
+import { haptic } from '@/lib/haptics';
 import { Text } from '@/components/text';
 import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
 
@@ -90,6 +92,22 @@ export function Board({
 }) {
   const n = view.n;
   const cell = cellSize(size, n);
+  // Move by drag: the tile being dragged, for its landing preview (T-0660).
+  const [moveSrc, setMoveSrc] = useState<number | null>(null);
+  const moveItem = helperMode === 'move' && moveSrc != null && view.board[moveSrc] ? (items.get(view.board[moveSrc]!) ?? null) : null;
+  const open = view.board.map((c) => c == null);
+  const landing = useAnimatedStyle(() => {
+    const h = drag.hover.get();
+    const on = h >= 0 && h < open.length && open[h];
+    const at = on ? h : 0;
+    return {
+      opacity: on ? 0.5 : 0,
+      transform: [
+        { translateX: BOARD_PAD + (at % n) * (cell + BOARD_GAP) },
+        { translateY: BOARD_PAD + Math.floor(at / n) * (cell + BOARD_GAP) },
+      ],
+    };
+  });
   return (
     <Animated.View
       ref={boardRef}
@@ -124,6 +142,8 @@ export function Board({
             shored={view.shored[i] === true}
             mode={helperMode}
             moving={moveFrom === i}
+            movePicked={moveFrom != null}
+            onMoveSrc={setMoveSrc}
             hinted={hintCells?.includes(i) ?? false}
             tut={tutCells == null ? 0 : tutCells.includes(i) ? 1 : -1}
             hover={drag.hover}
@@ -137,6 +157,11 @@ export function Board({
           />
         );
       })}
+      {moveItem ? (
+        <Animated.View pointerEvents="none" style={[styles.landing, { width: cell, height: cell }, landing]}>
+          <TileFace item={moveItem} size={cell} label={false} faded />
+        </Animated.View>
+      ) : null}
       {fx.trace ? <ChainOverlay key={fx.trace.key} trace={fx.trace} n={n} cell={cell} reduceMotion={reduceMotion} /> : null}
     </Animated.View>
   );
@@ -255,6 +280,8 @@ const Cell = memo(function Cell({
   shored,
   mode,
   moving,
+  movePicked = false,
+  onMoveSrc,
   hinted,
   tut,
   hover,
@@ -290,6 +317,10 @@ const Cell = memo(function Cell({
   shored: boolean;
   mode: HelperMode | null;
   moving: boolean;
+  /** Move helper: a source tile is picked, so the empty squares are the targets. */
+  movePicked?: boolean;
+  /** Move by drag: this cell's tile is up (its index) or let go (null). */
+  onMoveSrc?: (cell: number | null) => void;
   hinted: boolean;
   /** Tutorial outline: 1 outlined, -1 dimmed, 0 neither. */
   tut: number;
@@ -417,8 +448,12 @@ const Cell = memo(function Cell({
   const mx = useSharedValue(0);
   const my = useSharedValue(0);
   const movable = mode === 'move' && item != null && !empty;
-  const grab = (on: boolean) => onGrab?.(on);
+  const grab = (on: boolean) => {
+    onMoveSrc?.(on ? index : null);
+    onGrab?.(on);
+  };
   const drop = (to: number) => onMoveDrop?.(index, to);
+  const tick = () => haptic('over');
   const movePan = usePanGesture({
     enabled: movable,
     minDistance: 4,
@@ -431,7 +466,10 @@ const Cell = memo(function Cell({
       mx.set(e.translationX);
       my.set(e.translationY);
       const b = measure(drag.boardRef);
-      drag.hover.set(b ? cellAt(e.absoluteX, e.absoluteY, b.pageX, b.pageY, b.width, drag.n) : -1);
+      const at = b ? cellAt(e.absoluteX, e.absoluteY, b.pageX, b.pageY, b.width, drag.n) : -1;
+      // A tick each time the finger crosses onto a new square (T-0660).
+      if (at >= 0 && at !== index && at !== drag.hover.get()) scheduleOnRN(tick);
+      drag.hover.set(at);
     },
     onDeactivate: () => {
       'worklet';
@@ -483,12 +521,14 @@ const Cell = memo(function Cell({
     return { opacity: a === 0 || a === 1 ? 0 : interpolate(a, [0, 0.25, 1], [0.3, 0.75, 0]) };
   });
   const accent = colors.accent;
+  // The square under a dragged tile (T-0660): tinted, ringed, glowing and a
+  // touch bigger, so it reads apart from the thin candidate outlines.
+  const hoverOn = useDerivedValue<number>(() =>
+    reduceMotion ? (hover.get() === index ? 1 : 0) : withTiming(hover.get() === index ? 1 : 0, { duration: 110 }),
+  );
   const hoverRing = useAnimatedStyle(() => {
-    const on = hover.get() === index;
-    return {
-      opacity: on ? 1 : 0,
-      transform: [{ scale: on ? 1.06 : 1 }],
-    };
+    const t = hoverOn.get();
+    return { opacity: t, transform: [{ scale: 1 + 0.06 * t }] };
   });
   const floatStyle = useAnimatedStyle(() => {
     const r = rise.get();
@@ -496,7 +536,15 @@ const Cell = memo(function Cell({
   });
 
   const targetable =
-    (mode === 'clear' || mode === 'pluck') ? !empty : mode === 'shore' ? crumbleLeft > 0 && !shored : mode === 'move' ? true : false;
+    (mode === 'clear' || mode === 'pluck') ? !empty : mode === 'shore' ? crumbleLeft > 0 && !shored : false;
+  // Candidates get a thin outline (T-0660). Move: tiles until a source is
+  // picked, then (and during any drag) only the empty squares it can land on.
+  const candIdle = mode === 'move' ? (movePicked ? empty : !empty) && !moving : canDrop || hinted || targetable;
+  const candDrag = mode === 'move' ? empty : canDrop || hinted || targetable;
+  const cand = useAnimatedStyle(() => {
+    const h = hover.get();
+    return { opacity: h === index ? 0 : (h === -1 ? candIdle : candDrag) ? 1 : 0 };
+  });
   const label = item && !empty
     ? `${cap(item.name)}, ${tierWord(item.tier)}${moving ? ', selected to move' : ''}${promote ? ', tap to transform' : ''}${
         shored ? ', shored' : crumbleLeft > 0 ? `, crumbling, gone in ${crumbleLeft} turns` : ''
@@ -520,11 +568,11 @@ const Cell = memo(function Cell({
           styles.cell,
           { width: size, height: size },
           empty && { borderColor: colors.line, borderStyle: 'dashed', backgroundColor: colors.surface },
-          empty && canDrop && { borderColor: accent, borderStyle: 'solid', backgroundColor: colors.bg },
+
           tut < 0 && { opacity: 0.35 },
         ]}>
         {moving ? <Glow color={accent} radius={5} ring={3} style={styles.pulseRing} /> : null}
-        {empty && canDrop ? <Glow color={accent} radius={3} /> : null}
+        <Glow color={accent} radius={5} ring={3} breathe={false} level={hoverOn} style={styles.hoverGlow} />
         {tut > 0 ? <Glow color={accent} radius={3} style={styles.tutRing} /> : null}
         <Animated.View style={[StyleSheet.absoluteFill, styles.center, content]}>
           {item && !empty ? (
@@ -533,7 +581,6 @@ const Cell = memo(function Cell({
               size={size}
               crumbling={crumbleLeft > 0 && !shored && !cellFx}
               style={[
-                (canDrop || hinted || targetable) && !moving && { boxShadow: `0 0 0 2.5px ${accent}, 2px 2px 0 ${TileInk}` },
                 moving && { boxShadow: `3px 5px 0 ${TileInk}`, transform: [{ translateY: -3 }] },
               ]}>
               {crumbleLeft > 0 && !shored ? (
@@ -564,7 +611,11 @@ const Cell = memo(function Cell({
             </View>
           ) : null}
         </Animated.View>
-        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.ring, { borderColor: accent }, hoverRing]} />
+        <Animated.View
+          pointerEvents="none"
+          style={[StyleSheet.absoluteFill, empty ? styles.candEmpty : styles.candTile, { borderColor: accent }, cand]}
+        />
+        <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.ring, { borderColor: accent, backgroundColor: `${accent}2E` }, hoverRing]} />
         <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.fuseRing, { borderColor: accent }, fuseRing]} />
         {member && !cellFx ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.aura, { borderColor: member, boxShadow: `0 0 12px ${member}` }, auraStyle]} /> : null}
         {cellFx === 'discover' ? (
@@ -612,6 +663,11 @@ const styles = StyleSheet.create({
   cell: { borderRadius: 3, borderWidth: 1.5, borderColor: 'transparent' },
   center: { alignItems: 'center', justifyContent: 'center' },
   ring: { borderWidth: 3, borderRadius: 5, margin: -3 },
+  hoverGlow: { margin: -3, zIndex: 3 },
+  /** Candidate outlines (T-0660): thin, over the empty square's own dashes or just outside a tile. */
+  candEmpty: { borderWidth: 1.5, borderRadius: 3, borderStyle: 'dashed' },
+  candTile: { borderWidth: 1.5, borderRadius: 4, margin: -2.5 },
+  landing: { position: 'absolute', top: 0, left: 0, zIndex: 10, alignItems: 'center', justifyContent: 'center' },
   badge: {
     position: 'absolute',
     minWidth: 15,
