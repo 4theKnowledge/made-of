@@ -56,7 +56,7 @@ export function DragName({
             </Animated.Text>
           </Animated.View>
         ) : null}
-        <Animated.Text numberOfLines={1} maxFontSizeMultiplier={1.2} style={styles.text}>
+        <Animated.Text numberOfLines={3} maxFontSizeMultiplier={1.2} style={[styles.text, styles.name]}>
           {cap(name)}
         </Animated.Text>
       </Animated.View>
@@ -67,8 +67,11 @@ export function DragName({
 const styles = StyleSheet.create({
   // Wide enough for a long name, centred over the tile.
   wrap: { position: 'absolute', left: -120, right: -120, alignItems: 'center', zIndex: 5 },
-  tag: { flexDirection: 'row', alignItems: 'center', maxWidth: 220, borderRadius: 4, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: TileInk },
+  // Long names wrap at spaces, up to three lines, growing upward (the tag
+  // is anchored at its bottom), rather than spreading over the board (T-0652).
+  tag: { flexDirection: 'row', alignItems: 'center', maxWidth: 160, borderRadius: 4, paddingHorizontal: 8, paddingVertical: 2, backgroundColor: TileInk },
   text: { fontFamily: Fonts.bold, fontSize: 13, lineHeight: 17, color: '#FFFFFF', flexShrink: 1 },
-  mark: { height: 17, overflow: 'hidden' },
+  name: { textAlign: 'center' },
+  mark: { height: 17, overflow: 'hidden', alignSelf: 'center' },
   markText: { position: 'absolute', left: 0, top: 0 },
 });
