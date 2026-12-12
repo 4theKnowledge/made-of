@@ -1,5 +1,5 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ReactNode } from 'react';
 import { AccessibilityInfo, ActivityIndicator, RefreshControl as NativeRefreshControl, StyleSheet, View } from 'react-native';
 import { GestureHandlerRootView, RefreshControl, ScrollView } from 'react-native-gesture-handler';
 import { useAnimatedRef, useReducedMotion, useSharedValue } from 'react-native-reanimated';
@@ -248,9 +248,10 @@ function Game({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [wantNudge, sheets.sheet]);
 
-  // A picker opens as a sheet while the run waits on a choice (D21).
+  // A picker opens as a sheet while the run waits on a choice (D21), in the
+  // same frame as the move that opened it (T-0648).
   const choosingKey = g.view?.choosing ? `${g.view.moves}:${g.view.choosing.kind}:${g.view.choosing.options.length}` : null;
-  useEffect(() => {
+  useLayoutEffect(() => {
     if (choosingKey) sheets.open('choose');
     else sheets.close('choose');
     // eslint-disable-next-line react-hooks/exhaustive-deps

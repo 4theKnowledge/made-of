@@ -19,6 +19,7 @@ import { BottomSheet, RNHostView } from '@expo/ui';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, View, type ScrollViewInstance } from 'react-native';
 
+import { Glow } from '@/components/glow';
 import { ItemTile } from '@/components/item-tile';
 import { Text } from '@/components/text';
 import { Border, Fonts, Spacing, TierFill, TileInk } from '@/constants/theme';
@@ -292,8 +293,9 @@ function Card({ e, g, puzzle, onMove, compact }: { e: ExploreEdge; onMove: (code
         styles.card,
         compact ? styles.compact : null,
         { borderColor: ring ?? c.line, backgroundColor: pressed ? c.soft : c.surface, opacity: m.closed ? 0.5 : 1 },
-        ring && { borderWidth: 2.5 },
       ]}>
+      {/* The goal or a hint glows (T-0649); the border keeps its width so nothing shifts. */}
+      {ring ? <Glow color={ring} radius={Border.radius} /> : null}
       <ItemTile name={e.item.name} tier={e.item.tier} symbol={e.item.symbol} kind={e.item.kind} size="sm" />
       <Text numberOfLines={compact ? 1 : 2} style={[styles.cardName, m.closed && { textDecorationLine: 'line-through' }]}>
         {cap(e.item.name)}

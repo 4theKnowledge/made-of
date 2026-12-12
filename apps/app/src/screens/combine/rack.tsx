@@ -6,15 +6,15 @@ import Animated, {
   measure,
   useAnimatedRef,
   useAnimatedStyle,
+  useDerivedValue,
   useSharedValue,
-  withRepeat,
-  withSequence,
   withSpring,
   withTiming,
 } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
 
+import { Glow } from '@/components/glow';
 import { Text } from '@/components/text';
 import { Fonts, TileInk, type Palette } from '@/constants/theme';
 import { haptic } from '@/lib/haptics';
@@ -215,15 +215,9 @@ function DragTile({
 
   const locked = lock && !highlight;
   const guide = lock && highlight && !selected;
-  // A picked-up tile (and the tutorial's guided one) pulses its accent ring,
-  // calm, 0.4↔1 over ~900ms; Reduce Motion keeps a static thick ring.
+  // A picked-up tile (and the tutorial's guided one) glows (T-0649): no
+  // ring thickens, so nothing shifts; Reduce Motion holds the glow still.
   const pulse = selected || guide;
-  const breathe = useSharedValue(1);
-  useEffect(() => {
-    if (!pulse || reduceMotion) return void breathe.set(1);
-    breathe.set(withRepeat(withSequence(withTiming(0.4, { duration: 900 }), withTiming(1, { duration: 900 })), -1, false));
-  }, [pulse, reduceMotion, breathe]);
-  const ring = useAnimatedStyle(() => ({ opacity: breathe.get() }));
   const okBadge = useAnimatedStyle(() => ({ opacity: verdict.get() === 1 ? 1 : 0, transform: [{ rotate: '5deg' }, { scale: vpop.get() }] }));
   const badBadge = useAnimatedStyle(() => ({ opacity: verdict.get() === 2 ? 1 : 0, transform: [{ rotate: '5deg' }, { scale: vpop.get() }] }));
 
@@ -235,10 +229,7 @@ function DragTile({
         style={[styles.dragTile, style, locked && styles.locked]}
         testID={`combine-${source}-${slot}`}>
         {pulse ? (
-          <Animated.View
-            pointerEvents="none"
-            style={[styles.guideRing, { borderColor: colors.accent, borderRadius: 5 }, selected && styles.selRing, reduceMotion && selected && styles.selRingStatic, ring]}
-          />
+          <Glow color={colors.accent} radius={5} ring={selected ? 3 : 2} style={[styles.guideRing, selected && styles.selRing]} />
         ) : null}
         <Animated.View pointerEvents="none" style={[styles.plate, { width: size, height: size }, plate]} />
         <Pressable
@@ -474,15 +465,17 @@ export function HoldTray({
     const dragging = h !== -1;
     return {
       borderColor: dragging ? (full ? colors.bad : colors.accent) : tapReady ? colors.accent : colors.line,
-      borderWidth: h === -2 ? 2.5 : 1.5,
       backgroundColor: h === -2 ? (full ? `${colors.bad}22` : colors.soft) : held === 0 ? colors.soft : 'transparent',
     };
   });
   const noRoom = useAnimatedStyle(() => ({ opacity: full && drag.hover.get() !== -1 ? 1 : 0 }));
+  // A tile dragged over the tray: it glows (T-0649) rather than thickening its border.
+  const over = useDerivedValue<number>(() => withTiming(drag.hover.get() === -2 ? 1 : 0, { duration: 140 }));
   const occupied = view.board.map((c) => c != null);
   return (
     <Spot on={spot === 'hold'} colors={colors} radius={6}>
       <Animated.View ref={holdRef} onLayout={(e) => setW(e.nativeEvent.layout.width)} style={[styles.holdTray, zone]}>
+        <Glow color={full ? colors.bad : colors.accent} radius={4} breathe={false} level={over} />
         {/* Behind the slots: a tap on the tray (not a tile) holds the selected
             tray tile. A sibling, not a wrapper, so tiles never nest in it. */}
         <Pressable
@@ -589,9 +582,8 @@ const styles = StyleSheet.create({
     zIndex: 3,
   },
   locked: { opacity: 0.35 },
-  selRing: { top: -7, left: -5, right: -5, bottom: -1, borderWidth: 3 },
-  selRingStatic: { borderWidth: 4 },
-  guideRing: { position: 'absolute', top: -4, left: -4, right: -4, bottom: -4, borderWidth: 2, zIndex: 2 },
+  selRing: { top: -7, left: -5, right: -5, bottom: -1 },
+  guideRing: { top: -2, left: -2, right: -2, bottom: -2, zIndex: 2 },
   verdictText: { fontFamily: Fonts.bold, fontSize: 12, lineHeight: 14, color: '#FFFFFF' },
   plate: { position: 'absolute', top: 0, left: 0, borderRadius: 3, backgroundColor: TileInk },
   tool: { position: 'absolute', top: -8, right: -8, borderRadius: 2, paddingHorizontal: 5, paddingVertical: 1 },

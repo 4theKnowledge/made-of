@@ -10,7 +10,6 @@ import Animated, {
   useAnimatedProps,
   withDelay,
   useAnimatedStyle,
-  useReducedMotion,
   useSharedValue,
   withRepeat,
   withSequence,
@@ -20,6 +19,7 @@ import Animated, {
 
 import Svg, { Circle, Path } from 'react-native-svg';
 
+import { Glow } from '@/components/glow';
 import { Text } from '@/components/text';
 import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
 
@@ -509,10 +509,11 @@ const Cell = memo(function Cell({
           styles.cell,
           { width: size, height: size },
           empty && { borderColor: colors.line, borderStyle: 'dashed', backgroundColor: colors.surface },
-          empty && canDrop && { borderColor: accent, borderStyle: 'solid', borderWidth: 2, backgroundColor: colors.bg },
+          empty && canDrop && { borderColor: accent, borderStyle: 'solid', backgroundColor: colors.bg },
           tut < 0 && { opacity: 0.35 },
         ]}>
-   {moving ? <PulseRing color={accent} /> : null}
+        {moving ? <Glow color={accent} radius={5} ring={3} style={styles.pulseRing} /> : null}
+        {empty && canDrop ? <Glow color={accent} radius={3} /> : null}
         {tut > 0 ? <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.tutRing, { borderColor: accent }]} /> : null}
         <Animated.View style={[StyleSheet.absoluteFill, styles.center, content]}>
           {item && !empty ? (
@@ -581,20 +582,9 @@ const Cell = memo(function Cell({
 const TIER_WORD = { F: 'fundamental', N: 'natural', M: 'material', C: 'component', P: 'product', S: 'system' } as const;
 const tierWord = (t: keyof typeof TIER_WORD) => TIER_WORD[t];
 
-/** The picked-up tile's ring: a calm 0.4↔1 pulse (~900ms); static and thicker with Reduce Motion. */
-function PulseRing({ color }: { color: string }) {
-  const reduce = useReducedMotion();
-  const o = useSharedValue(1);
-  useEffect(() => {
-    if (reduce) return;
-    o.set(withRepeat(withSequence(withTiming(0.4, { duration: 900 }), withTiming(1, { duration: 900 })), -1, false));
-  }, [o, reduce]);
-  const st = useAnimatedStyle(() => ({ opacity: o.get() }));
-  return <Animated.View pointerEvents="none" style={[styles.pulseRing, { borderColor: color, borderWidth: reduce ? 4 : 3 }, st]} />;
-}
-
 const styles = StyleSheet.create({
-  pulseRing: { position: 'absolute', top: -6, left: -3, right: -3, bottom: 0, borderRadius: 5, zIndex: 2 },
+  /** The picked-up tile's glow sits round its lifted face. */
+  pulseRing: { top: -6, left: -3, right: -3, bottom: 0, zIndex: 2 },
   tutRing: { borderWidth: 2, borderRadius: 3, zIndex: 1 },
   board: {
     flexDirection: 'row',

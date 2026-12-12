@@ -5,6 +5,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import Svg, { Circle, Path } from 'react-native-svg';
 
+import { Glow } from '@/components/glow';
 import { Text } from '@/components/text';
 import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
 import { useSetting, useSettings } from '@/lib/settings';
@@ -268,8 +269,9 @@ export function HelpersSheet({
           style={({ pressed }) => [
             styles.helperRow,
             { borderColor: pressed ? colors.ink : colors.line, opacity: r.off ? 0.4 : 1, backgroundColor: colors.soft },
-            only === r.k && { borderColor: colors.accent, borderWidth: 2 },
+            only === r.k && { borderColor: colors.accent },
           ]}>
+          {only === r.k ? <Glow color={colors.accent} radius={8} /> : null}
           <View style={[styles.helperIcon, { backgroundColor: colors.bg }]}>
             <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={colors.ink} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
               <Path d={HELPER_ICON[r.k]} />
@@ -960,10 +962,18 @@ export function ChoiceSheet({
   onCancel: () => void;
 }) {
   const c = view.choosing;
-  // Output cards: four to a row, sized from the sheet's measured width (equal side insets).
+  // Output cards: four to a row. Sized from the screen before the first
+  // draw (the sheet's 20pt sides, the grid's 2pt), then from the measured
+  // width only if that differs (a wider sheet), so the cards never jump
+  // on a phone (T-0648).
+  const { width: screenW } = useWindowDimensions();
   const [gridW, setGridW] = useState(0);
   const GAP = 10;
-  const cardW = gridW > 0 ? Math.floor((gridW - 3 * GAP) / 4) : 76;
+  const cardW = Math.floor(((gridW || screenW - 44) - 3 * GAP) / 4);
+  // The "?" options are alike (the server shuffles them), so they show as
+  // one card that picks the first of them, with how many there are (T-0648).
+  const unknownAt = c && c.kind !== 'ingredients' ? c.options.flatMap((o, i) => (o.out ? [] : [i])) : [];
+  const shown = c ? c.options.map((o, i) => ({ o, i })).filter(({ i }) => unknownAt.length < 2 || i === unknownAt[0] || !unknownAt.includes(i)) : [];
   const unk = { borderStyle: 'dashed' as const, borderColor: colors.accent, backgroundColor: `${colors.accent}1F` };
   const chip = (it: CatalogItem | undefined, key: string) =>
     it ? (
@@ -984,14 +994,18 @@ export function ChoiceSheet({
             {c.kind === 'ingredients' ? 'These tiles could combine more than one way. Pick which recipe.' : 'These make more than one thing. Pick one.'}
           </Text>
           <View
-            onLayout={(e) => setGridW(Math.round(e.nativeEvent.layout.width) - 4)}
+            onLayout={(e) => {
+              const w = Math.round(e.nativeEvent.layout.width) - 4;
+              if (w !== screenW - 44) setGridW(w);
+            }}
             style={[
               styles.opts,
-              c.kind !== 'ingredients' && { gap: GAP, justifyContent: c.options.length > 4 ? 'flex-start' : 'center' },
+              c.kind !== 'ingredients' && { gap: GAP, justifyContent: shown.length > 4 ? 'flex-start' : 'center' },
               c.kind === 'ingredients' && styles.optRows,
             ]}>
-            {c.options.map((o, i) => {
+            {shown.map(({ o, i }) => {
               const out = o.out ? items.get(o.out) : undefined;
+              const many = !o.out && unknownAt.length > 1 ? unknownAt.length : 0;
               if (c.kind === 'ingredients') {
                 const names = o.all.map((x) => cap(items.get(x)?.name ?? '?')).join(' + ');
                 return (
@@ -1018,7 +1032,9 @@ export function ChoiceSheet({
                   key={i}
                   onPress={() => onChoose(i)}
                   accessibilityRole="button"
-                  accessibilityLabel={out ? `${cap(out.name)}${made > 0 ? `, made ${made} time${made === 1 ? '' : 's'} this run` : ''}` : 'Unknown item'}
+                  accessibilityLabel={
+                    out ? `${cap(out.name)}${made > 0 ? `, made ${made} time${made === 1 ? '' : 's'} this run` : ''}` : many ? `Unknown item, one of ${many}` : 'Unknown item'
+                  }
                   style={({ pressed }) => [
                     styles.opt,
                     { width: cardW, minHeight: cardW },
@@ -1034,10 +1050,13 @@ export function ChoiceSheet({
                       </Text>
                     </>
                   ) : (
-                    <>
-                      <Text style={[styles.unkBig, { color: colors.accent }]}>?</Text>
-                    </>
+                    <Text style={[styles.unkBig, { color: colors.accent }]}>?</Text>
                   )}
+                  {many ? (
+                    <View style={[styles.madeBadge, { backgroundColor: colors.accent, opacity: 1 }]}>
+                      <Text style={[styles.madeText, { color: colors.bg }]}>×{many}</Text>
+                    </View>
+                  ) : null}
                   {made > 0 ? (
                     <View style={[styles.madeBadge, { backgroundColor: colors.ink }]}>
                       <Text style={[styles.madeText, { color: colors.bg }]}>×{made}</Text>
