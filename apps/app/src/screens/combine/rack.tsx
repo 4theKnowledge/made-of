@@ -4,6 +4,7 @@ import { GestureDetector, ScrollView, usePanGesture } from 'react-native-gesture
 import Animated, {
   Easing,
   measure,
+  useAnimatedReaction,
   useAnimatedRef,
   useAnimatedStyle,
   useDerivedValue,
@@ -679,6 +680,24 @@ export function HoldTray({
     scroller.current?.scrollTo({ x: Math.floor(at / perPage) * pageW, animated: true });
   }, [view.hold, scrolls, perPage, pageW]);
   const tapReady = selected?.source === 'tray' && view.tray[selected.slot] != null && !full;
+  // A drop goes into the first free space (T-0666): while a tile is over the
+  // hold, the hold turns to that space's page and the space lights up.
+  const freeAt = view.hold.findIndex((h) => h == null);
+  const showFree = () => {
+    if (!scrolls || freeAt < 0) return;
+    scroller.current?.scrollTo({ x: Math.floor(freeAt / perPage) * pageW, animated: true });
+  };
+  // Not for a hold tile dragged back over the hold: it isn't held again.
+  const fromHold = p.holdGhost?.active;
+  useAnimatedReaction(
+    () => drag.hover.get() === -2 && (fromHold ? fromHold.get() === 0 : true),
+    (on, was) => {
+      if (on && !was) scheduleOnRN(showFree);
+    },
+  );
+  const landing = useAnimatedStyle(() => ({
+    opacity: withTiming(drag.hover.get() === -2 && (fromHold ? fromHold.get() === 0 : true) ? 1 : 0, { duration: 120 }),
+  }));
   // -1 idle; any other value means a tile is being dragged (-2: over the hold).
   const zone = useAnimatedStyle(() => {
     const h = drag.hover.get();
@@ -728,8 +747,15 @@ export function HoldTray({
                   key={`e${slot}`}
                   onPress={tapReady ? onHoldTap : undefined}
                   accessible={false}
-                  style={[styles.holdEmpty, { width: size, height: size, borderColor: colors.line }]}
-                />
+                  style={[styles.holdEmpty, { width: size, height: size, borderColor: colors.line }]}>
+                  {slot === freeAt ? (
+                    // Where a dropped tile lands (T-0666): ringed and tinted, as the board's hovered square.
+                    <Animated.View
+                      pointerEvents="none"
+                      style={[styles.holdLanding, { borderColor: colors.accent, backgroundColor: `${colors.accent}2E` }, landing]}
+                    />
+                  ) : null}
+                </Pressable>
               );
             }
             const sel = selected?.source === 'hold' && selected.slot === slot;
@@ -855,6 +881,7 @@ const styles = StyleSheet.create({
   recipePart: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   recipeOp: { fontFamily: Fonts.monoMedium, fontSize: 14 },
   // 2pt, centred under the tray in the 8pt gap below it (T-0656).
+  holdLanding: { position: 'absolute', top: -1.5, left: -1.5, right: -1.5, bottom: -1.5, borderWidth: 2, borderRadius: 4 },
   barTrack: { position: 'absolute', left: '30%', right: '30%', bottom: -6.5, height: 2, borderRadius: 1, overflow: 'hidden' },
   barThumb: { position: 'absolute', top: 0, bottom: 0, borderRadius: 1 },
   chipQ: { width: HOLD_TILE, height: HOLD_TILE, borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
