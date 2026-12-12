@@ -29,7 +29,12 @@ import { Spot } from './spot';
 import { TileFace } from './tile';
 import type { Selected } from './use-combine-run';
 
-const SPRING = { damping: 18, stiffness: 260 };
+/** A tile gliding home: critically damped (damping = 2√stiffness), so it
+ *  settles without overshoot or wobble (T-0657; was damping 18, which
+ *  bounced, and read as a balloon once hold tiles grew to board size). */
+const SPRING = { damping: 33, stiffness: 260 };
+/** Picking a tile up: a quick ease-out swell, no bounce (T-0657). */
+const LIFT = { duration: 150, easing: Easing.out(Easing.cubic) };
 
 /**
  * A tray or hold tile that can be tapped (select, then tap a square) or
@@ -312,7 +317,7 @@ function DragTile({
         ghost.key.set(slot);
         ghost.active.set(1);
       }
-      lift.set(withSpring(1, SPRING));
+      lift.set(withTiming(1, LIFT));
       scheduleOnRN(picked);
     },
     onUpdate: (e) => {

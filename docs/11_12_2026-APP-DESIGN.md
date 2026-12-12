@@ -141,7 +141,7 @@ How this relates to other docs:
 
 ## 7. Feedback: motion, haptics, sound
 
-- **Motion** follows the web's timings (C31): fuse 300 ms, pop 420 ms with the web's overshoot, ship 380 ms, chain arcs, floats. Every animation runs on the UI thread (Reanimated) and has a Reduce Motion fallback.
+- **Motion** follows the web's timings (C31): fuse 300 ms, pop 420 ms with the web's overshoot, ship 380 ms, chain arcs, floats. Every animation runs on the UI thread (Reanimated) and has a Reduce Motion fallback. **Dragged tiles don't bounce** (T-0657): picking one up swells it with a 150 ms ease-out, and a tile going home glides on a critically damped spring (damping 33, stiffness 260), no overshoot.
 - **Haptics** come from one map, `apps/app/src/lib/haptics.ts` (`FEEL`): add an event there rather than calling the haptics API directly. Light ticks for scrubbing and drag verdicts; stronger for discoveries and losses.
 - **No app-wide sound or haptics switches** (C49): they're game settings (Combine's ⋮ More), and the phone's silent switch and system haptics setting cover the rest.
 - **Settings sheets** show each choice as tiles that apply at once (no Done button), and there's no volume control: loudness is the phone's buttons. The active music tile shows a playing indicator, held still under Reduce Motion (C47).
