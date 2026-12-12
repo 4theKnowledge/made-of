@@ -221,8 +221,11 @@ export function runInfo(
     rows.push({ text: `Chapter ${view.chapter + 1}`, to: 'journey', image: 'flag' });
   }
   if (view.lives != null) rows.push({ text: `Lives ${view.lives} of ${START_LIVES}`, to: 'howto', image: 'square.fill' });
+  // "longest chain", not "longest": the row opens History, whose ×N badges
+  // are how often each thing was made, so a bare "longest ×2" read as a
+  // per-item count (T-0629). Same words as the share text.
   rows.push({
-    text: `${n(made)} things made${view.longest > 1 ? ` · longest ×${view.longest}` : ''}`,
+    text: `${n(made)} things made${view.longest > 1 ? ` · longest chain ×${view.longest}` : ''}`,
     to: 'history',
     image: 'clock.arrow.circlepath',
   });

@@ -377,6 +377,32 @@ describe("scoring", () => {
     // The chain step runs at mult=2.
     expect(combines[1]).toMatchObject({ mult: 2, out: "e" });
   });
+
+  // T-0629: the app's "N things made · longest chain ×N" row reads
+  // `state.longest`, the longest chain, not how often one thing was made
+  // (History's ×N badge, `madeCounts`). Making gypsum 4 times leaves it at 1.
+  it("longest is the longest chain, not the most-made count", () => {
+    const bundle = fakeBundle({
+      recipes: [R("gypsum", ["a", "b"]), R("e", ["gypsum", "d"])],
+    });
+    let state = newGame("everything", bundle, { seed: 1, size: 3 }).state;
+    for (let i = 0; i < 4; i++) {
+      state.board = Array(9).fill(null);
+      state.board[1] = "b";
+      state.tray = ["a", null, null];
+      state = reduce(state, bundle, { type: "place", slot: 0, cell: 0 }).state;
+    }
+    expect(state.madeCounts.gypsum).toBe(4);
+    expect(state.longest).toBe(1);
+    // A real chain (gypsum lands next to d and combines again) raises it.
+    state.board = Array(9).fill(null);
+    state.board[1] = "b";
+    state.board[2] = "d";
+    state.tray = ["a", null, null];
+    state = reduce(state, bundle, { type: "place", slot: 0, cell: 0 }).state;
+    expect(state.madeCounts.gypsum).toBe(5);
+    expect(state.longest).toBe(2);
+  });
 });
 
 describe("terminal outputs ship to the shelf", () => {
