@@ -1012,8 +1012,11 @@ export function ChoiceSheet({
           {scroll(
           <View
             onLayout={(e) => {
+              // A layout pass while the native sheet opens can report a width
+              // wider than the screen: never size cards from that (T-0662).
               const w = Math.round(e.nativeEvent.layout.width) - 4;
-              if (w !== screenW - 44) setGridW(w);
+              if (w <= 0 || w > screenW - 40) return;
+              setGridW(w === screenW - 44 ? 0 : w);
             }}
             style={[
               styles.opts,
