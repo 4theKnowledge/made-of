@@ -22,14 +22,20 @@ function manifestSizes(screenW: number) {
 export function ManifestTiles({
   children,
   label,
+  cols = 4,
+  center = false,
 }: {
   children: (tileW: number) => ReactNode;
   label?: string;
+  /** Columns (T-0670): a short daily list takes three, so its tiles are bigger. */
+  cols?: number;
+  /** Centre the rows, so a short or uneven last row sits in the middle. */
+  center?: boolean;
 }) {
   const [w, setW] = useState(0);
   const windowW = useWindowDimensions().width;
   const { gap } = manifestSizes(windowW);
-  const tileW = w > 0 ? Math.floor((w - gap * 3) / 4) : 0;
+  const tileW = w > 0 ? Math.floor((w - gap * (cols - 1)) / cols) : 0;
   return (
     <View
       onLayout={(e) => {
@@ -38,7 +44,7 @@ export function ManifestTiles({
         const m = Math.floor(e.nativeEvent.layout.width);
         if (m > 0 && m <= windowW) setW(m);
       }}
-      style={[styles.grid, { gap }]}
+      style={[styles.grid, { gap }, center && { justifyContent: 'center' }]}
       accessibilityRole="list"
       accessibilityLabel={label}>
       {tileW > 0 ? children(tileW) : null}
@@ -80,7 +86,13 @@ export function ManifestTile({
   /** The tutorial's lock on the rest. */
   locked?: boolean;
 }) {
-  const z = manifestSizes(useWindowDimensions().width);
+  const base = manifestSizes(useWindowDimensions().width);
+  // A wide tile (a short daily list's three columns, T-0670) scales its
+  // pictogram, name and padding with its width; the dense grids keep theirs.
+  const z =
+    width >= 96
+      ? { pic: Math.min(48, Math.round(width * 0.34)), font: 13, pad: [12, 8, 10] }
+      : base;
   return (
     <Pressable
       disabled={!onPress || locked}
@@ -148,7 +160,7 @@ export function ManifestGrid({
 }) {
   const got = new Set(found);
   return (
-    <ManifestTiles label={bonus ? 'Today’s bonus items' : 'Today’s find list'}>
+    <ManifestTiles label={bonus ? 'Today’s bonus items' : 'Today’s find list'} cols={ids.length <= 3 ? 3 : 4} center>
       {(w) =>
         ids.map((id) => {
           const it = items.get(id);
