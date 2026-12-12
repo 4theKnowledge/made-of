@@ -7,6 +7,7 @@ import Animated, {
   useAnimatedRef,
   useAnimatedStyle,
   useDerivedValue,
+  useReducedMotion,
   useSharedValue,
   withSpring,
   withTiming,
@@ -635,9 +636,23 @@ export function HoldTray({
   // full size and the row scrolls when they don't fit (T-0655).
   const size = HOLD_TILE;
   const slots = held + (full ? 0 : 1);
-  const scrolls = w > 0 && slots * size + (slots - 1) * HOLD_GAP > inner - HOLD_TALLY;
-
-  // A newly held tile scrolls into view.
+  // Pages (T-0655): as many whole tiles as fit beside the tally, the next
+  // page's first tile peeking in at the edge. A swipe turns one page and
+  // snaps, with a tick; dots under the count say where you are.
+  const step = size + HOLD_GAP;
+  const view0 = inner - HOLD_TALLY;
+  const perPage = Math.max(1, Math.floor((view0 + HOLD_GAP - 12) / step));
+  const pageW = perPage * step;
+  const pages = w > 0 ? Math.max(1, Math.ceil(slots / perPage)) : 1;
+  const scrolls = pages > 1;
+  const [page, setPage] = useState(0);
+  const turned = (x: number) => {
+    const at = Math.max(0, Math.min(pages - 1, Math.round(x / pageW)));
+    if (at === page) return;
+    setPage(at);
+    haptic('page');
+  };
+  // A newly held tile brings its page into view.
   const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
   const before = useRef(view.hold);
   useEffect(() => {
@@ -647,9 +662,11 @@ export function HoldTray({
     const at = view.hold.findIndex((id, i) => id != null && prev[i] == null);
     if (at < 0) return;
     const shown = view.hold.slice(0, at).filter((id) => id != null).length;
-    const x = shown * (size + HOLD_GAP) - (inner - HOLD_TALLY - size) / 2;
-    scroller.current?.scrollTo({ x: Math.max(0, x), animated: true });
-  }, [view.hold, scrolls, size, inner]);
+    scroller.current?.scrollTo({ x: Math.floor(shown / perPage) * pageW, animated: true });
+  }, [view.hold, scrolls, perPage, pageW]);
+  // Fewer pages than the one showing (tiles left the hold): the scroller
+  // clamps itself; the dots follow.
+  const shownPage = Math.min(page, pages - 1);
   const tapReady = selected?.source === 'tray' && view.tray[selected.slot] != null && !full;
   // -1 idle; any other value means a tile is being dragged (-2: over the hold).
   const zone = useAnimatedStyle(() => {
@@ -682,8 +699,15 @@ export function HoldTray({
             horizontal
             scrollEnabled={scrolls}
             showsHorizontalScrollIndicator={false}
+            snapToInterval={scrolls ? pageW : undefined}
+            snapToAlignment="start"
+            decelerationRate="fast"
+            disableIntervalMomentum
+            scrollEventThrottle={32}
+            onScroll={scrolls ? (e) => turned(e.nativeEvent.contentOffset.x) : undefined}
             style={styles.holdScroll}
-            contentContainerStyle={styles.holdScrollRow}>
+            // The last page can reach the start too.
+            contentContainerStyle={[styles.holdScrollRow, scrolls && { minWidth: (pages - 1) * pageW + view0 + HOLD_PAD }]}>
           {view.hold.map((id, slot) => {
             const it = id ? items.get(id) : undefined;
             if (!id || !it) return null;
@@ -723,7 +747,16 @@ export function HoldTray({
           {w > 0 ? (
             <View style={styles.holdLabel} pointerEvents="none">
               <Icon d={HOLD_ICON} color={colors.muted} size={13} />
-              <Text style={[styles.tallyText, { color: colors.muted }]}>{held ? `${held}/${capacity}` : `Hold 0/${capacity}`}</Text>
+              <View style={styles.tallyStack}>
+                <Text style={[styles.tallyText, { color: colors.muted }]}>{held ? `${held}/${capacity}` : `Hold 0/${capacity}`}</Text>
+                {scrolls ? (
+                  <View style={styles.dots} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
+                    {Array.from({ length: pages }, (_, i) => (
+                      <PageDot key={i} on={i === shownPage} colors={colors} />
+                    ))}
+                  </View>
+                ) : null}
+              </View>
             </View>
           ) : null}
         </View>
@@ -733,6 +766,17 @@ export function HoldTray({
       </Animated.View>
     </Spot>
   );
+}
+
+/** One of the hold's page dots: the current page stretches into a pill. */
+function PageDot({ on, colors }: { on: boolean; colors: Palette }) {
+  const reduce = useReducedMotion();
+  const t = useSharedValue(on ? 1 : 0);
+  useEffect(() => {
+    t.set(reduce ? (on ? 1 : 0) : withSpring(on ? 1 : 0, { damping: 16, stiffness: 240 }));
+  }, [on, reduce, t]);
+  const dot = useAnimatedStyle(() => ({ width: 4 + 8 * t.get(), opacity: 0.45 + 0.55 * t.get() }));
+  return <Animated.View style={[styles.dot, { backgroundColor: on ? colors.accent : colors.muted }, dot]} />;
 }
 
 /** The three tiles to place (the web's `.cbtray`), in thumb reach. */
@@ -819,6 +863,9 @@ const styles = StyleSheet.create({
   recipePart: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   recipeOp: { fontFamily: Fonts.monoMedium, fontSize: 14 },
   tallyText: { fontFamily: Fonts.mono, fontSize: 12, letterSpacing: 0.5, textTransform: 'uppercase' },
+  tallyStack: { alignItems: 'center', gap: 3 },
+  dots: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 4 },
+  dot: { height: 4, borderRadius: 2 },
   chipQ: { width: HOLD_TILE, height: HOLD_TILE, borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
   chipQText: { fontFamily: Fonts.monoMedium, fontSize: 15 },
   badge: { minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },

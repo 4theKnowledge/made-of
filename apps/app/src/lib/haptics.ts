@@ -51,6 +51,8 @@ export const FEEL = {
   hint: { ios: 'select', android: [A.Segment_Tick, A.Clock_Tick] },
 
   // Combine (Phase 6, runbook section 8)
+  /** The hold turned a page (T-0655). */
+  page: { ios: 'select', android: [A.Segment_Tick, A.Clock_Tick], gapMs: 60 },
   /** Picked up a tile. */
   pickup: { ios: { impact: I.Soft }, android: [A.Drag_Start, A.Virtual_Key], gapMs: 40 },
   /** Dropped a tile on another one. */
