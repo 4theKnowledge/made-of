@@ -314,7 +314,7 @@ Checked 11 Dec 2026 on [expo.dev/pricing](https://expo.dev/pricing) and the [Exp
 ## Checklist
 
 - [ ] Step 0: Apple membership approved; B1 to B5 cleared; work committed
-- [ ] B4 decided: stealth off for the external beta, or a review account that can get in
+- [ ] B4 decided: stealth off for the external beta, or a review account that can get in (the full order for lifting stealth is in `docs/runbooks/12_12_2026-LIFT-STEALTH.md`)
 - [ ] B8 checked in the Cloudflare dashboard (Bot Fight Mode)
 - [ ] Step 1: `eas-cli` installed, `eas login`, `eas whoami` shows the project's owner
 - [ ] Step 2: `EXPO_PUBLIC_API_URL` set on Expo for `production` and `preview`
