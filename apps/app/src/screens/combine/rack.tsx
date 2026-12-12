@@ -311,7 +311,8 @@ interface RackProps {
 }
 
 /** The hold tray's largest tile: the old history strip's 30pt. */
-const HOLD_TILE = 30;
+/** Fills the hold's 37pt row with 1.5pt to spare each side (T-0653; was 30). */
+const HOLD_TILE = 34;
 /** The web's hold icon (a bookmark). */
 const HOLD_ICON = 'M6 3h12v18l-6-4-6 4z';
 const NONE: readonly number[] = [];
@@ -605,7 +606,7 @@ const styles = StyleSheet.create({
   btnVerdict: { top: -9, right: -9 },
   // The old history strip's box (T-0596): 1.5 border, radius 4, 40pt tall.
   holdTray: { minHeight: 40, paddingHorizontal: HOLD_PAD, borderWidth: 1.5, borderRadius: 4, justifyContent: 'center' },
-  holdSlots: { flexDirection: 'row', alignItems: 'center', gap: HOLD_GAP, minHeight: 37, paddingVertical: 3 },
+  holdSlots: { flexDirection: 'row', alignItems: 'center', gap: HOLD_GAP, minHeight: 37, paddingVertical: 1.5 },
   holdEmpty: { borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 3 },
   holdLabel: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 6 },
   recipeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, borderWidth: 1.5, borderRadius: 8, alignSelf: 'stretch' },
