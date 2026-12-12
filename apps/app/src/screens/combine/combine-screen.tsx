@@ -576,6 +576,7 @@ function Game({
                     reduceMotion={reduceMotion}
                     onCellTap={g.tapCell}
                     onMoveDrop={g.moveDrop}
+                    onOk={g.aff.onOk}
                     onGrab={setGrabbing}
                     onCellInfo={(cell) => {
                       const id = v.board[cell];

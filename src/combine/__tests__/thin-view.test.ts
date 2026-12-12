@@ -83,6 +83,26 @@ describe("thin view", () => {
     expect(thinView(bundle, state).affordances.onOk["tray:0"]).toBeUndefined();
   });
 
+  it("marks where a board tile would combine if moved, only while a Move is left (T-0665)", () => {
+    const two = bundle.recipes.find((r) => r.all.length === 2 && r.all[0] !== r.all[1])!;
+    const state = fresh();
+    state.board.fill(null);
+    state.tray = state.tray.map(() => null);
+    state.hold = state.hold.map(() => null);
+    state.board[3] = two.all[1];
+    state.board[7] = two.all[0];
+    state.board[20] = "__nothing__";
+    state.mv = 1;
+    const aff = thinView(bundle, state).affordances;
+    expect(aff.onOk["board:3"]).toContain(7);
+    expect(aff.onOk["board:3"]).not.toContain(20);
+    // Never its own cell: the tile is lifted from it.
+    expect(aff.onOk["board:3"]).not.toContain(3);
+    expect(aff.onOk["board:20"]).toBeUndefined();
+    state.mv = 0;
+    expect(Object.keys(thinView(bundle, state).affordances.onOk).some((k) => k.startsWith("board:"))).toBe(false);
+  });
+
   it("make missions carry their target's fact for the item card, and only theirs (T-0610)", () => {
     const state = fresh();
     const withFact = [...bundle.items].filter(([, it]) => it.fact).map(([id]) => id);

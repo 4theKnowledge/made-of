@@ -1,4 +1,4 @@
-import { memo, useEffect, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import { scheduleOnRN } from 'react-native-worklets';
 import { Pressable, StyleSheet, View } from 'react-native';
@@ -60,6 +60,7 @@ export function Board({
   reduceMotion,
   onCellTap,
   onMoveDrop,
+  onOk,
   onGrab,
   onCellInfo,
 }: {
@@ -85,6 +86,8 @@ export function Board({
   onCellTap: (cell: number) => void;
   /** Move helper: a tile dragged from one cell to another. */
   onMoveDrop?: (from: number, to: number) => void;
+  /** Where each tile would combine on a drop (`board:3` for Move, T-0665). */
+  onOk?: Record<string, number[]>;
   /** A finger is on a draggable tile (true) or let go (false): the screen stops scrolling meanwhile. */
   onGrab?: (on: boolean) => void;
   /** Long-press a tile: its detail card. */
@@ -95,7 +98,11 @@ export function Board({
   // Move by drag: the tile being dragged, for its landing preview (T-0660).
   const [moveSrc, setMoveSrc] = useState<number | null>(null);
   const moveItem = helperMode === 'move' && moveSrc != null && view.board[moveSrc] ? (items.get(view.board[moveSrc]!) ?? null) : null;
-  const open = view.board.map((c) => c == null);
+  const open = useMemo(() => view.board.map((c) => c == null), [view.board]);
+  // Move's real targets (T-0665): the tiles the picked or dragged tile
+  // combines with, besides the empty squares.
+  const moveSource = moveSrc ?? moveFrom;
+  const partners = helperMode === 'move' && moveSource != null ? (onOk?.[`board:${moveSource}`] ?? NO_CELLS) : NO_CELLS;
   const landing = useAnimatedStyle(() => {
     const h = drag.hover.get();
     const on = h >= 0 && h < open.length && open[h];
@@ -143,6 +150,9 @@ export function Board({
             mode={helperMode}
             moving={moveFrom === i}
             movePicked={moveFrom != null}
+            partner={partners.includes(i)}
+            moveOk={onOk?.[`board:${i}`] ?? NO_CELLS}
+            open={open}
             onMoveSrc={setMoveSrc}
             hinted={hintCells?.includes(i) ?? false}
             tut={tutCells == null ? 0 : tutCells.includes(i) ? 1 : -1}
@@ -281,6 +291,9 @@ const Cell = memo(function Cell({
   mode,
   moving,
   movePicked = false,
+  partner = false,
+  moveOk = NO_CELLS,
+  open = NO_OPEN,
   onMoveSrc,
   hinted,
   tut,
@@ -319,6 +332,12 @@ const Cell = memo(function Cell({
   moving: boolean;
   /** Move helper: a source tile is picked, so the empty squares are the targets. */
   movePicked?: boolean;
+  /** Move: this tile combines with the picked or dragged one (T-0665). */
+  partner?: boolean;
+  /** Move: the tiles this one would combine with if moved (its drag's ✓). */
+  moveOk?: readonly number[];
+  /** Which squares are empty, for the Move drag's verdict. */
+  open?: readonly boolean[];
   /** Move by drag: this cell's tile is up (its index) or let go (null). */
   onMoveSrc?: (cell: number | null) => void;
   hinted: boolean;
@@ -447,6 +466,9 @@ const Cell = memo(function Cell({
   // long press), and lands on the cell it's let go over.
   const mx = useSharedValue(0);
   const my = useSharedValue(0);
+  // The Move drag's verdict on its name tag (T-0665), as tray drags have.
+  const verdict = useSharedValue(0);
+  const vpop = useSharedValue(1);
   const movable = mode === 'move' && item != null && !empty;
   const grab = (on: boolean) => {
     onMoveSrc?.(on ? index : null);
@@ -470,11 +492,20 @@ const Cell = memo(function Cell({
       // A tick each time the finger crosses onto a new square (T-0660).
       if (at >= 0 && at !== index && at !== drag.hover.get()) scheduleOnRN(tick);
       drag.hover.set(at);
+      const v = at < 0 || at === index ? 0 : open[at] || moveOk.includes(at) ? 1 : 2;
+      if (v !== verdict.get()) {
+        verdict.set(v);
+        if (v) {
+          vpop.set(0.4);
+          vpop.set(withTiming(1, { duration: 180, easing: Easing.out(Easing.quad) }));
+        }
+      }
     },
     onDeactivate: () => {
       'worklet';
       const to = drag.hover.get();
       drag.hover.set(-1);
+      verdict.set(0);
       mx.set(withTiming(0, { duration: 120 }));
       my.set(withTiming(0, { duration: 120 }));
       if (to >= 0) scheduleOnRN(drop, to);
@@ -539,8 +570,8 @@ const Cell = memo(function Cell({
     (mode === 'clear' || mode === 'pluck') ? !empty : mode === 'shore' ? crumbleLeft > 0 && !shored : false;
   // Candidates get a thin outline (T-0660). Move: tiles until a source is
   // picked, then (and during any drag) only the empty squares it can land on.
-  const candIdle = mode === 'move' ? (movePicked ? empty : !empty) && !moving : canDrop || hinted || targetable;
-  const candDrag = mode === 'move' ? empty : canDrop || hinted || targetable;
+  const candIdle = mode === 'move' ? (movePicked ? empty || partner : !empty) && !moving : canDrop || hinted || targetable;
+  const candDrag = mode === 'move' ? empty || partner : canDrop || hinted || targetable;
   const cand = useAnimatedStyle(() => {
     const h = hover.get();
     return { opacity: h === index ? 0 : (h === -1 ? candIdle : candDrag) ? 1 : 0 };
@@ -603,7 +634,7 @@ const Cell = memo(function Cell({
               ) : null}
             </TileFace>
           ) : null}
-          {movable && item ? <DragName name={item.name} style={nameTag} /> : null}
+          {movable && item ? <DragName name={item.name} style={nameTag} verdict={verdict} pop={vpop} bad={colors.bad} /> : null}
           {item && !empty ? null : previewItem ? (
             <View style={styles.center}>
               <TileFace item={previewItem} size={size * 0.72} label={false} faded />
@@ -643,6 +674,9 @@ const Cell = memo(function Cell({
     </GestureDetector>
   );
 });
+
+const NO_CELLS: readonly number[] = [];
+const NO_OPEN: readonly boolean[] = [];
 
 const TIER_WORD = { F: 'fundamental', N: 'natural', M: 'material', C: 'component', P: 'product', S: 'system' } as const;
 const tierWord = (t: keyof typeof TIER_WORD) => TIER_WORD[t];

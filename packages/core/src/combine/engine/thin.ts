@@ -34,7 +34,8 @@ export interface Affordances {
   /** Per tray/hold tile (`tray:0`), the occupied cells where dropping it
    *  would combine (any recipe, found or not): the drag ghost's ✓ / ✕, as
    *  the web's captureOver works it out with matchOn. Empty cells are
-   *  always ✓. */
+   *  always ✓. While a Move is left, board tiles too (`board:3`, T-0665):
+   *  where moving that tile would combine. */
   onOk: Record<string, number[]>;
   /** Kind and ship mission id → up to MISSION_EXAMPLES_SHOWN items the
    *  player already knows that would count (the web's Journey sheet,
@@ -88,6 +89,21 @@ export function affordances(bundle: ThemeBundle, state: GameState, scopeKnown: r
   };
   verdicts("tray", state.tray);
   verdicts("hold", state.hold);
+  // Move (T-0665): the board tiles each board tile would combine on if
+  // moved there, read with the tile lifted from its own cell. Only while a
+  // Move is left to spend.
+  if (state.mv > 0) {
+    state.board.forEach((t, from) => {
+      if (t == null) return;
+      const lifted = state.board.slice();
+      lifted[from] = null;
+      const cells: number[] = [];
+      lifted.forEach((id, cell) => {
+        if (id != null && matchOn(bundle, lifted, cell, t, state.n)) cells.push(cell);
+      });
+      if (cells.length) onOk[`board:${from}`] = cells;
+    });
+  }
   const promote: number[] = [];
   const promoteN: Record<number, number> = {};
   state.board.forEach((id, cell) => {
