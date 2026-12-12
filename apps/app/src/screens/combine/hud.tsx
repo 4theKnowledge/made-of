@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
@@ -140,14 +140,20 @@ export function Progress({
   );
 }
 
-/** A daily target tile's side in the strip. */
+/** A daily target tile's side in the strip, and its pitch (side + gap). */
 const TARGET = 32;
+const TARGET_PITCH = TARGET + 5;
+/** The core/bonus divider with its margins and extra gap, and the strip's side padding. */
+const DIVIDER_W = 1 + 2 * 1 + 5;
+const STRIP_PAD = 2 * 4;
 
 /**
- * The daily's strip (T-0643): today's core items as small tiles, so the
- * player sees what they're after without opening the list. Found ones dim
- * and tick; a tap opens the item's card (its name). The chip at the end
- * opens the full list: "★ 1/3" with a bonus row, else the core count.
+ * The daily's strip (T-0643): today's items as small tiles, so the player
+ * sees what they're after without opening the list. Found ones dim and
+ * tick; a tap opens the item's card (its name). The ★ bonus tiles follow
+ * the core ones after a divider while they all fit the strip (T-0644);
+ * when they don't, the bonus drops to the end chip ("★ 1/3"), which
+ * otherwise shows the core count. The chip opens the full list.
  */
 function DailyStrip({
   view,
@@ -164,45 +170,56 @@ function DailyStrip({
   onOpen: () => void;
   onItem?: (id: string) => void;
 }) {
-  const got = new Set(view.manifestFound);
+  const [width, setWidth] = useState<number | null>(null);
+  const got = new Set([...view.manifestFound, ...view.bonusFound]);
   const found = manifest.filter((id) => got.has(id)).length;
   const total = manifest.length;
+  const bonusIds = (view.bonus ?? []).filter((id) => items.has(id));
   const bonus = view.bonus?.length ?? 0;
-  const chip = bonus > 0 ? `★ ${view.bonusFound.length}/${bonus}` : `${found}/${total}`;
+  const need = (manifest.length + bonusIds.length) * TARGET_PITCH + DIVIDER_W + STRIP_PAD;
+  // Before the first layout, assume they fit: a short list is the norm.
+  const inline = bonusIds.length > 0 && (width === null || need <= width);
+  const chip = bonus > 0 && !inline ? `★ ${view.bonusFound.length}/${bonus}` : `${found}/${total}`;
+  const tile = (id: string, isBonus: boolean) => {
+    const it = items.get(id);
+    if (!it) return null;
+    const f = got.has(id);
+    const name = `${it.name.charAt(0).toUpperCase()}${it.name.slice(1)}`;
+    const badge = f ? '✓' : isBonus ? '★' : null;
+    return (
+      <Pressable
+        key={id}
+        onPress={onItem ? () => onItem(id) : onOpen}
+        accessibilityRole="button"
+        accessibilityLabel={`${name}, ${f ? 'found' : isBonus ? 'bonus' : 'to find'}`}
+        hitSlop={{ top: 4, bottom: 4 }}
+        style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
+        <View style={f ? styles.foundTile : null}>
+          <TileFace item={it} size={TARGET} label={false} />
+        </View>
+        {badge ? (
+          <View style={[styles.tick, { backgroundColor: f ? colors.good : colors.ink, borderColor: colors.surface }]}>
+            <Text maxFontSizeMultiplier={1} style={[styles.tickText, { color: colors.bg }]}>
+              {badge}
+            </Text>
+          </View>
+        ) : null}
+      </Pressable>
+    );
+  };
   return (
     <View style={[styles.daily, { borderColor: colors.ink, backgroundColor: colors.surface }]}>
       <ScrollView
         horizontal
         showsHorizontalScrollIndicator={false}
+        onLayout={(e) => setWidth(e.nativeEvent.layout.width)}
         style={styles.dailyScroll}
         contentContainerStyle={styles.dailyTiles}
         accessibilityRole="list"
         accessibilityLabel={`Today’s list, ${found} of ${total} found`}>
-        {manifest.map((id) => {
-          const it = items.get(id);
-          if (!it) return null;
-          const f = got.has(id);
-          return (
-            <Pressable
-              key={id}
-              onPress={onItem ? () => onItem(id) : onOpen}
-              accessibilityRole="button"
-              accessibilityLabel={`${it.name.charAt(0).toUpperCase()}${it.name.slice(1)}, ${f ? 'found' : 'to find'}`}
-              hitSlop={{ top: 4, bottom: 4 }}
-              style={({ pressed }) => ({ opacity: pressed ? 0.7 : 1 })}>
-              <View style={f ? styles.foundTile : null}>
-                <TileFace item={it} size={TARGET} label={false} />
-              </View>
-              {f ? (
-                <View style={[styles.tick, { backgroundColor: colors.good, borderColor: colors.surface }]}>
-                  <Text maxFontSizeMultiplier={1} style={[styles.tickText, { color: colors.bg }]}>
-                    ✓
-                  </Text>
-                </View>
-              ) : null}
-            </Pressable>
-          );
-        })}
+        {manifest.map((id) => tile(id, false))}
+        {inline ? <View style={[styles.dailyDivider, { backgroundColor: colors.line }]} /> : null}
+        {inline ? bonusIds.map((id) => tile(id, true)) : null}
       </ScrollView>
       <Pressable
         onPress={onOpen}
@@ -290,6 +307,7 @@ const styles = StyleSheet.create({
   daily: { height: 40, borderWidth: 1.5, borderRadius: 5, flexDirection: 'row', alignItems: 'center', overflow: 'hidden' },
   dailyScroll: { flex: 1, minWidth: 0 },
   dailyTiles: { alignItems: 'center', gap: 5, paddingHorizontal: 4 },
+  dailyDivider: { width: 1, height: 22, marginHorizontal: 1 },
   foundTile: { opacity: 0.4 },
   tick: { position: 'absolute', right: -3, top: -3, width: 14, height: 14, borderRadius: 7, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   tickText: { fontSize: 8, lineHeight: 10, fontFamily: Fonts.bold },
