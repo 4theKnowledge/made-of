@@ -27,7 +27,7 @@ import { HowToSheet } from './howto';
 import { Spot } from './spot';
 import { CoachCard, GestureHand, markTutorialSeen, TutorialNudgeSheet, useTutorialSeen } from './tutorial';
 import { TileFace } from './tile';
-import { ActionRow, HoldTray, Tray } from './rack';
+import { ActionRow, HoldGhost, HoldTray, Tray, useDragGhost } from './rack';
 import { RecipesSheet } from './recipes-sheet';
 import { ScoresSheet } from './scores-sheet';
 import { SoundHost } from './sound-sheet';
@@ -266,6 +266,8 @@ function Game({
 
   const v = g.view;
   const drag: DragShared = { hover, boardRef, holdRef, n: v?.n ?? 6 };
+  // A tile lifted out of the scrolling hold is drawn over the game (T-0655).
+  const { ghost: holdGhost, layer: ghostLayer, tile: ghostTile } = useDragGhost();
   const active = dragSource ?? g.selected;
   const preview = active ? (g.aff.targets[`${active.source}:${active.slot}`] ?? null) : null;
   // The board tile a long-press opened the card from (T-0628); null when
@@ -476,6 +478,7 @@ function Game({
         : null);
   const tutLock = !!hl && (hl.board.length > 0 || hl.tray.length > 0 || hl.hold.length > 0);
   const rack = {
+    holdGhost,
     onGrab: setGrabbing,
     lock: tutLock,
     view: v,
@@ -637,6 +640,7 @@ function Game({
                 </>
               )}
               {hand}
+              <HoldGhost ghost={holdGhost} layer={ghostLayer} tile={ghostTile} colors={c} />
             </View>
           )}
         </PullFrame>

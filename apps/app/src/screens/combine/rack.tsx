@@ -1,6 +1,6 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState, type ComponentRef } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
-import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
+import { GestureDetector, ScrollView, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   Easing,
   measure,
@@ -10,6 +10,8 @@ import Animated, {
   useSharedValue,
   withSpring,
   withTiming,
+  type AnimatedRef,
+  type SharedValue,
 } from 'react-native-reanimated';
 import Svg, { Path } from 'react-native-svg';
 import { scheduleOnRN } from 'react-native-worklets';
@@ -36,6 +38,112 @@ const SPRING = { damping: 18, stiffness: 260 };
  * to that cell's centre before the move is sent, so placing feels instant
  * whatever the round trip. Released anywhere else, it springs home.
  */
+/** The lift's scale: 1.12× a board cell at least (T-0650). */
+function useLiftScale(lift: SharedValue<number>, grow: SharedValue<number>) {
+  return useAnimatedStyle(() => ({ transform: [{ scale: 1 + (grow.get() * 1.12 - 1) * lift.get() }] }));
+}
+/** The name rides above the scaled tile, clear of the finger, while it moves. */
+function useNameTag(lift: SharedValue<number>, grow: SharedValue<number>, tx: SharedValue<number>, ty: SharedValue<number>, size: number) {
+  return useAnimatedStyle(() => {
+    const s = 1 + (grow.get() * 1.12 - 1) * lift.get();
+    return { bottom: (size * (1 + s)) / 2 + 8, opacity: lift.get() > 0.05 && (tx.get() !== 0 || ty.get() !== 0) ? Math.min(1, lift.get()) : 0 };
+  });
+}
+/** The lifted tile's deeper shadow: an ink plate behind it. */
+function usePlate(lift: SharedValue<number>) {
+  return useAnimatedStyle(() => ({
+    opacity: lift.get() * 0.9,
+    transform: [{ translateX: 4 * lift.get() }, { translateY: 6 * lift.get() }],
+  }));
+}
+
+/**
+ * A hold tile being dragged out of the scrolling hold (T-0655). The
+ * scroller clips what leaves it, so the lifted tile is drawn by
+ * `HoldGhost`, a layer over the game area, from these values; the tile in
+ * the row hides until it lands or springs home.
+ */
+export interface DragGhost {
+  /** The layer the ghost is drawn in, for its coordinates. */
+  layer: AnimatedRef<Animated.View>;
+  /** 1 while the ghost carries a tile; the hold slot it carries. */
+  active: SharedValue<number>;
+  key: SharedValue<number>;
+  /** The tile's start: in the layer (x0, y0) and on the page (px, py). */
+  x0: SharedValue<number>;
+  y0: SharedValue<number>;
+  px: SharedValue<number>;
+  py: SharedValue<number>;
+  tx: SharedValue<number>;
+  ty: SharedValue<number>;
+  lift: SharedValue<number>;
+  grow: SharedValue<number>;
+  verdict: SharedValue<number>;
+  vpop: SharedValue<number>;
+  /** What the ghost draws (JS side). */
+  show: (item: CatalogItem, size: number) => void;
+}
+
+export function useDragGhost(): { ghost: DragGhost; layer: AnimatedRef<Animated.View>; tile: { item: CatalogItem; size: number } | null } {
+  const [tile, setTile] = useState<{ item: CatalogItem; size: number } | null>(null);
+  const layer = useAnimatedRef<Animated.View>();
+  const active = useSharedValue(0);
+  const key = useSharedValue(-1);
+  const x0 = useSharedValue(0);
+  const y0 = useSharedValue(0);
+  const px = useSharedValue(0);
+  const py = useSharedValue(0);
+  const tx = useSharedValue(0);
+  const ty = useSharedValue(0);
+  const lift = useSharedValue(0);
+  const grow = useSharedValue(1);
+  const verdict = useSharedValue(0);
+  const vpop = useSharedValue(1);
+  const ghost = useMemo<DragGhost>(
+    () => ({ layer, active, key, x0, y0, px, py, tx, ty, lift, grow, verdict, vpop, show: (item, size) => setTile({ item, size }) }),
+    [layer, active, key, x0, y0, px, py, tx, ty, lift, grow, verdict, vpop],
+  );
+  return { ghost, layer, tile };
+}
+
+/** Draws the ghost: put it over the whole game area, last, so it's on top. */
+export function HoldGhost({
+  ghost,
+  layer,
+  tile,
+  colors,
+}: {
+  ghost: DragGhost;
+  /** `ghost.layer`, passed on its own so the layer can take it as its ref. */
+  layer: AnimatedRef<Animated.View>;
+  tile: { item: CatalogItem; size: number } | null;
+  colors: Palette;
+}) {
+  const size = tile?.size ?? 0;
+  const pos = useAnimatedStyle(() => ({
+    opacity: ghost.active.get() === 1 ? 1 : 0,
+    left: ghost.x0.get(),
+    top: ghost.y0.get(),
+    transform: [{ translateX: ghost.tx.get() }, { translateY: ghost.ty.get() }],
+  }));
+  const scaled = useLiftScale(ghost.lift, ghost.grow);
+  const nameTag = useNameTag(ghost.lift, ghost.grow, ghost.tx, ghost.ty, size);
+  const plate = usePlate(ghost.lift);
+  return (
+    <Animated.View ref={layer} pointerEvents="none" style={styles.ghostLayer}>
+      {tile ? (
+        <Animated.View style={[styles.ghost, { width: size, height: size }, pos]}>
+          <Animated.View style={scaled}>
+            <Animated.View style={[styles.plate, { width: size, height: size }, plate]} />
+            <TileFace item={tile.item} size={size} label={false} />
+          </Animated.View>
+          <DragName name={tile.item.name} style={nameTag} verdict={ghost.verdict} pop={ghost.vpop} bad={colors.bad} />
+        </Animated.View>
+      ) : null}
+    </Animated.View>
+  );
+}
+
 function DragTile({
   item,
   source,
@@ -61,7 +169,15 @@ function DragTile({
   holdRoom,
   lock = false,
   onGrab,
+  ghost,
+  sideScroll = false,
 }: {
+  /** A hold tile (T-0655): the lifted tile is drawn by the ghost layer over
+   *  the screen, since the hold's scroller clips its content. */
+  ghost?: DragGhost;
+  /** The hold is scrolling: the drag starts only on vertical movement, so
+   *  sideways scrolls. */
+  sideScroll?: boolean;
   onGrab?: (on: boolean) => void;
   /** The tutorial's lock (the web's .cblock): only the outlined tile is live. */
   lock?: boolean;
@@ -95,15 +211,23 @@ function DragTile({
   badge?: string;
 }) {
   const ref = useAnimatedRef<Animated.View>();
-  const tx = useSharedValue(0);
-  const ty = useSharedValue(0);
-  const lift = useSharedValue(0);
+  // The tile's own drag values, drawn on the tile itself. With a ghost the
+  // gesture drives the ghost's instead and the tile stays put, hidden.
+  const ownTx = useSharedValue(0);
+  const ownTy = useSharedValue(0);
+  const ownLift = useSharedValue(0);
   /** Lifted, the tile grows to at least a board cell (a hold tile is
    *  smaller), measured when the drag starts (T-0650). */
-  const grow = useSharedValue(1);
+  const ownGrow = useSharedValue(1);
   /** The web's drag ghost verdict (cbghost-v): 0 none, 1 ✓, 2 ✕. */
-  const verdict = useSharedValue(0);
-  const vpop = useSharedValue(1);
+  const ownVerdict = useSharedValue(0);
+  const ownVpop = useSharedValue(1);
+  const tx = ghost ? ghost.tx : ownTx;
+  const ty = ghost ? ghost.ty : ownTy;
+  const lift = ghost ? ghost.lift : ownLift;
+  const grow = ghost ? ghost.grow : ownGrow;
+  const verdict = ghost ? ghost.verdict : ownVerdict;
+  const vpop = ghost ? ghost.vpop : ownVpop;
   /** A drag just ended: swallow the press that may follow it. */
   const dragged = useRef(false);
   const { hover, boardRef, holdRef, n } = drag;
@@ -111,10 +235,10 @@ function DragTile({
   // A different tile in this slot (or the same one back after a refused
   // move) starts at rest.
   useEffect(() => {
-    tx.set(0);
-    ty.set(0);
-    lift.set(0);
-  }, [item, tx, ty, lift]);
+    ownTx.set(0);
+    ownTy.set(0);
+    ownLift.set(0);
+  }, [item, ownTx, ownTy, ownLift]);
 
   const markDragged = () => {
     dragged.current = true;
@@ -128,16 +252,41 @@ function DragTile({
    *  one already queued, or the board busy) goes home instead of staying
    *  parked over the cell (T-0557: the "empty tray" stall). */
   const dropped = (s: TileSource, sl: number, cell: number) => {
-    if (onDrop(s, sl, cell)) return;
+    if (onDrop(s, sl, cell)) {
+      // Landed: the board draws it now, so the ghost goes at once.
+      if (ghost) {
+        ghost.active.set(0);
+        ghost.lift.set(0);
+        ghost.tx.set(0);
+        ghost.ty.set(0);
+      }
+      return;
+    }
+    goHome();
+  };
+  /** Spring back to the slot; a ghost hands back to the tile when it lands. */
+  const goHome = () => {
     tx.set(withSpring(0, SPRING));
     ty.set(withSpring(0, SPRING));
-    lift.set(withSpring(0, SPRING));
+    lift.set(
+      withSpring(0, SPRING, (done) => {
+        if (done && ghost) ghost.active.set(0);
+      }),
+    );
   };
 
-  const grab = (on: boolean) => onGrab?.(on);
+  const grab = (on: boolean) => {
+    // The ghost draws this tile from touch-down, so it's ready the moment
+    // the drag starts and the tile in the row hides.
+    if (on) ghost?.show(item, size);
+    onGrab?.(on);
+  };
   const pan = usePanGesture({
     enabled: canDrag,
-    minDistance: 6,
+    // A scrolling hold: up or down starts a drag, sideways scrolls (T-0655).
+    minDistance: sideScroll ? undefined : 6,
+    activeOffsetY: sideScroll ? [-8, 8] : undefined,
+    failOffsetX: sideScroll ? [-12, 12] : undefined,
     onBegin: () => {
       'worklet';
       scheduleOnRN(grab, true);
@@ -150,6 +299,19 @@ function DragTile({
       'worklet';
       const b = measure(boardRef);
       grow.set(b && size > 0 ? Math.max(1, cellSize(b.width, n) / size) : 1);
+      if (ghost) {
+        // Where the tile sits, in the ghost layer's coordinates.
+        const me = measure(ref);
+        const layer = measure(ghost.layer);
+        if (me && layer) {
+          ghost.x0.set(me.pageX - layer.pageX);
+          ghost.y0.set(me.pageY - layer.pageY);
+          ghost.px.set(me.pageX);
+          ghost.py.set(me.pageY);
+        }
+        ghost.key.set(slot);
+        ghost.active.set(1);
+      }
       lift.set(withSpring(1, SPRING));
       scheduleOnRN(picked);
     },
@@ -188,10 +350,13 @@ function DragTile({
       const me = measure(ref);
       const b = measure(boardRef);
       if (target >= 0 && me && b) {
-        // Snap onto the cell, then hand the move to JS.
+        // Snap onto the cell, then hand the move to JS. A ghost's tile
+        // never moved, so its start is where it was picked up.
         const c = cellCentre(target, b.pageX, b.pageY, b.width, n);
-        const dx = c.x - (me.pageX - tx.get() + me.width / 2);
-        const dy = c.y - (me.pageY - ty.get() + me.height / 2);
+        const x0 = ghost ? ghost.px.get() : me.pageX - tx.get();
+        const y0 = ghost ? ghost.py.get() : me.pageY - ty.get();
+        const dx = c.x - (x0 + me.width / 2);
+        const dy = c.y - (y0 + me.height / 2);
         const d = reduceMotion ? 0 : 90;
         ty.set(withTiming(dy, { duration: d }));
         tx.set(
@@ -205,26 +370,22 @@ function DragTile({
       else scheduleOnRN(onRelease);
       tx.set(withSpring(0, SPRING));
       ty.set(withSpring(0, SPRING));
-      lift.set(withSpring(0, SPRING));
+      lift.set(
+        withSpring(0, SPRING, (done) => {
+          if (done && ghost) ghost.active.set(0);
+        }),
+      );
     },
   });
 
   const style = useAnimatedStyle(() => ({
-    zIndex: lift.get() > 0.01 ? 100 : 0,
-    transform: [{ translateX: tx.get() }, { translateY: ty.get() }],
+    zIndex: ownLift.get() > 0.01 ? 100 : 0,
+    opacity: ghost && ghost.active.get() === 1 && ghost.key.get() === slot ? 0 : 1,
+    transform: [{ translateX: ownTx.get() }, { translateY: ownTy.get() }],
   }));
-  // The lift's scale: 1.12× of a board cell at least.
-  const scaled = useAnimatedStyle(() => ({ transform: [{ scale: 1 + (grow.get() * 1.12 - 1) * lift.get() }] }));
-  // The name rides above the scaled tile, clear of the finger.
-  const nameTag = useAnimatedStyle(() => {
-    const s = 1 + (grow.get() * 1.12 - 1) * lift.get();
-    return { bottom: (size * (1 + s)) / 2 + 8, opacity: lift.get() > 0.05 && (tx.get() !== 0 || ty.get() !== 0) ? Math.min(1, lift.get()) : 0 };
-  });
-  // The lifted tile's deeper shadow: an ink plate behind it.
-  const plate = useAnimatedStyle(() => ({
-    opacity: lift.get() * 0.9,
-    transform: [{ translateX: 4 * lift.get() }, { translateY: 6 * lift.get() }],
-  }));
+  const scaled = useLiftScale(ownLift, ownGrow);
+  const nameTag = useNameTag(ownLift, ownGrow, ownTx, ownTy, size);
+  const plate = usePlate(ownLift);
 
   const locked = lock && !highlight;
   const guide = lock && highlight && !selected;
@@ -281,13 +442,15 @@ function DragTile({
           </TileFace>
         </Pressable>
         </Animated.View>
-        <DragName name={item.name} style={nameTag} verdict={verdict} pop={vpop} bad={colors.bad} />
+        <DragName name={item.name} style={nameTag} verdict={ownVerdict} pop={ownVpop} bad={colors.bad} />
       </Animated.View>
     </GestureDetector>
   );
 }
 
 interface RackProps {
+  /** The hold's ghost layer (T-0655); only hold tiles in a scrolling row use it. */
+  holdGhost?: DragGhost;
   view: CombineView;
   items: ReadonlyMap<string, CatalogItem>;
   selected: Selected;
@@ -436,16 +599,19 @@ export function ActionRow({
 /** Hold tray padding and gap (pt): with the 1.5 border, 16 slots fit one row at 375. */
 const HOLD_PAD = 6;
 const HOLD_GAP = 4;
-const HOLD_MIN = 16;
 /** Room kept at the right for the tally ("6/16", "Hold 0/16"). */
 const HOLD_TALLY = 60;
+/** The scroller reaches this far past the row, so a held tile's glow and
+ *  shadow aren't clipped (the tray's own border is inside it). */
+const HOLD_BLEED = 8;
 
 /**
  * The hold tray (T-0596): the old history strip's bordered box, under the
  * board beside the tray. Held tiles drag onto the board, or tap one then a
  * square, like tray tiles; a tray tile dragged here (or selected, then the
- * tray tapped) is held. Empty slots are dashed, up to the capacity. Tiles
- * size to the measured width so every slot fits one row.
+ * tray tapped) is held. Held tiles keep their full size and the row
+ * scrolls sideways when they don't fit (T-0655); one dashed drop slot
+ * follows them, and a count of held against capacity sits at the right.
  */
 export function HoldTray({
   holdRef,
@@ -465,12 +631,25 @@ export function HoldTray({
   const full = held >= capacity;
   const inner = Math.max(0, w - 2 * HOLD_PAD - 3);
   // Only the held tiles take room, plus one drop slot while there's space;
-  // the rest of the capacity is the tally's count (T-0654: a slot for each
-  // of 16 spaces left tiles at about 17pt in a 37pt row).
+  // the rest of the capacity is the tally's count (T-0654). They stay at
+  // full size and the row scrolls when they don't fit (T-0655).
+  const size = HOLD_TILE;
   const slots = held + (full ? 0 : 1);
-  const fit = (room: number) => Math.floor((room - (slots - 1) * HOLD_GAP) / Math.max(1, slots));
-  const showLabel = w > 0 && fit(inner - HOLD_TALLY) >= HOLD_MIN;
-  const size = w > 0 ? Math.max(HOLD_MIN, Math.min(HOLD_TILE, fit(showLabel ? inner - HOLD_TALLY : inner))) : HOLD_TILE;
+  const scrolls = w > 0 && slots * size + (slots - 1) * HOLD_GAP > inner - HOLD_TALLY;
+
+  // A newly held tile scrolls into view.
+  const scroller = useRef<ComponentRef<typeof ScrollView>>(null);
+  const before = useRef(view.hold);
+  useEffect(() => {
+    const prev = before.current;
+    before.current = view.hold;
+    if (!scrolls) return;
+    const at = view.hold.findIndex((id, i) => id != null && prev[i] == null);
+    if (at < 0) return;
+    const shown = view.hold.slice(0, at).filter((id) => id != null).length;
+    const x = shown * (size + HOLD_GAP) - (inner - HOLD_TALLY - size) / 2;
+    scroller.current?.scrollTo({ x: Math.max(0, x), animated: true });
+  }, [view.hold, scrolls, size, inner]);
   const tapReady = selected?.source === 'tray' && view.tray[selected.slot] != null && !full;
   // -1 idle; any other value means a tile is being dragged (-2: over the hold).
   const zone = useAnimatedStyle(() => {
@@ -498,6 +677,13 @@ export function HoldTray({
           style={StyleSheet.absoluteFill}
         />
         <View style={styles.holdSlots} pointerEvents="box-none">
+          <ScrollView
+            ref={scroller}
+            horizontal
+            scrollEnabled={scrolls}
+            showsHorizontalScrollIndicator={false}
+            style={styles.holdScroll}
+            contentContainerStyle={styles.holdScrollRow}>
           {view.hold.map((id, slot) => {
             const it = id ? items.get(id) : undefined;
             if (!id || !it) return null;
@@ -520,11 +706,21 @@ export function HoldTray({
                 occupied={occupied}
                 holdRoom={false}
                 lock={p.lock}
+                ghost={p.holdGhost}
+                sideScroll={scrolls}
               />
             );
           })}
-          {full ? null : <View style={[styles.holdEmpty, { width: size, height: size, borderColor: colors.line }]} />}
-          {showLabel ? (
+          {full ? null : (
+            // The drop slot: tapping it holds a selected tray tile, as the tray does.
+            <Pressable
+              onPress={tapReady ? onHoldTap : undefined}
+              accessible={false}
+              style={[styles.holdEmpty, { width: size, height: size, borderColor: colors.line }]}
+            />
+          )}
+          </ScrollView>
+          {w > 0 ? (
             <View style={styles.holdLabel} pointerEvents="none">
               <Icon d={HOLD_ICON} color={colors.muted} size={13} />
               <Text style={[styles.tallyText, { color: colors.muted }]}>{held ? `${held}/${capacity}` : `Hold 0/${capacity}`}</Text>
@@ -598,6 +794,8 @@ const styles = StyleSheet.create({
   guideRing: { top: -2, left: -2, right: -2, bottom: -2, zIndex: 2 },
   verdictText: { fontFamily: Fonts.bold, fontSize: 12, lineHeight: 14, color: '#FFFFFF' },
   plate: { position: 'absolute', top: 0, left: 0, borderRadius: 3, backgroundColor: TileInk },
+  ghostLayer: { position: 'absolute', top: 0, left: 0, right: 0, bottom: 0, zIndex: 200, elevation: 200 },
+  ghost: { position: 'absolute' },
   tool: { position: 'absolute', top: -8, right: -8, borderRadius: 2, paddingHorizontal: 5, paddingVertical: 1 },
   toolText: { fontFamily: Fonts.mono, fontSize: 9, lineHeight: 12, letterSpacing: 0.5, textTransform: 'uppercase' },
   holdRow: { flexDirection: 'row', alignItems: 'stretch', gap: 6 },
@@ -611,6 +809,10 @@ const styles = StyleSheet.create({
   holdTray: { minHeight: 40, paddingHorizontal: HOLD_PAD, borderWidth: 1.5, borderRadius: 4, justifyContent: 'center' },
   holdSlots: { flexDirection: 'row', alignItems: 'center', gap: HOLD_GAP, minHeight: 37, paddingVertical: 1.5 },
   holdEmpty: { borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 3 },
+  // Bleeds past the row (and over the tray's side padding) so nothing on a
+  // visible tile is clipped; the content pads it back.
+  holdScroll: { flexGrow: 0, flexShrink: 1, marginVertical: -HOLD_BLEED, marginLeft: -HOLD_PAD },
+  holdScrollRow: { flexDirection: 'row', alignItems: 'center', gap: HOLD_GAP, paddingVertical: HOLD_BLEED, paddingLeft: HOLD_PAD, paddingRight: 4 },
   holdLabel: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 6 },
   recipeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, borderWidth: 1.5, borderRadius: 8, alignSelf: 'stretch' },
   recipeParts: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4 },
