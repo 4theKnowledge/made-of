@@ -61,7 +61,7 @@ It's a public URL, so plaintext is right (`EXPO_PUBLIC_*` values are in the bund
 
 1. App Store Connect → Apps → **+** → New App.
 2. Platform **iOS**. Name **Made Of** (App Store names are unique; if it's taken, try "Made Of: what things are made of" and keep the subtitle in section 4 short). Primary language **English (U.K.)** or **English (U.S.)**, your call (the site spells "tyre" and "colour"). Bundle ID **app.madeof** (it appears in the list once Step 4 has registered it; if you do Step 3 first, register the identifier under Certificates, Identifiers & Profiles → Identifiers, with no capabilities ticked). SKU: any private string, for example `madeof-ios`. User access: Full.
-3. Note the app's **Apple ID** (App Information → General Information). Optional: put it in `eas.json` as `submit.production.ios.ascAppId` in a later code change, so submits stop prompting.
+3. Note the app's **Apple ID** (App Information → General Information). It is recorded in `eas.json` as `submit.production.ios.ascAppId` (6845802416, T-0672), so submits run without prompting, and `eas build --auto-submit` works.
 
 ### Step 4: build
 
