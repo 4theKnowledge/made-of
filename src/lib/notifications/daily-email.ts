@@ -148,7 +148,7 @@ export function renderDailyReminder(c: DailyReminderContent): RenderedEmail {
             <tr>
               <td style="padding:0 4px 20px 4px;">
                 <div style="font-family:${display};font-weight:800;font-size:30px;letter-spacing:-0.02em;line-height:1;color:${ink};">Made Of</div>
-                <div style="font-family:${mono};font-size:12px;color:${muted};letter-spacing:0.04em;margin-top:6px;">Everything is made of something.</div>
+                <div style="font-family:${mono};font-size:12px;color:${muted};letter-spacing:0.04em;margin-top:6px;">Discover what the universe is made of.</div>
               </td>
             </tr>
             <tr>

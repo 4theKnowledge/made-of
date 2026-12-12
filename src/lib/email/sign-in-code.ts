@@ -25,7 +25,7 @@ export function renderSignInCode(code: string): RenderedEmail {
   return {
     subject: signInCodeSubject(code),
     text: [
-      "Made Of — Everything is made of something.",
+      "Made Of — Discover what the universe is made of.",
       "",
       `Your sign-in code is ${code}`,
       "",

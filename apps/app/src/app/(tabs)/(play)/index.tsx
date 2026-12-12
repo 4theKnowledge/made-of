@@ -88,7 +88,7 @@ export default function PlayScreen() {
       <View style={styles.header}>
         <Text variant="mono">{longDate(new Date())}</Text>
         <Text variant="title">Made Of</Text>
-        <Text variant="muted">Everything is made of something.</Text>
+        <Text variant="muted">Discover what the universe is made of.</Text>
       </View>
       <View style={{ gap: Spacing.three }}>
         <SearchField

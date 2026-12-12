@@ -25,7 +25,7 @@ export async function GET() {
   const header = [
     "# Made Of",
     "",
-    "> Everything is made of something. Made Of maps what things are made of, traced back to the big bang, with sourced evidence for every link.",
+    "> Discover what the universe is made of. Made Of maps what things are made of, traced back to the big bang, with sourced evidence for every link.",
     "",
     "This file lists all public item pages. See https://llmstxt.org/ for the format.",
     ...(LINK_PAUSED

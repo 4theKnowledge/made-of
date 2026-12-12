@@ -17,7 +17,7 @@
     "android": {
       "package": "app.madeof",
       "adaptiveIcon": {
-        "backgroundColor": "#C9B8F5",
+        "backgroundColor": "#F2F3EF",
         "foregroundImage": "./assets/images/android-icon-foreground.png",
         "backgroundImage": "./assets/images/android-icon-background.png",
         "monochromeImage": "./assets/images/android-icon-monochrome.png"
@@ -35,10 +35,10 @@
         {
           "backgroundColor": "#F2F3EF",
           "image": "./assets/images/splash-icon.png",
-          "imageWidth": 120,
+          "imageWidth": 260,
           "dark": {
             "backgroundColor": "#121416",
-            "image": "./assets/images/splash-icon.png"
+            "image": "./assets/images/splash-icon-dark.png"
           }
         }
       ],

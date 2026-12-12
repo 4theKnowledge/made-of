@@ -103,7 +103,7 @@ export default async function OgImage({
         >
           <div style={{ fontSize: 38, letterSpacing: "-0.02em" }}>Made Of</div>
           <div style={{ fontSize: 18, color: "#4A4F55", fontFamily: "mono" }}>
-            everything is made of something
+            discover what the universe is made of
           </div>
         </div>
 

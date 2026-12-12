@@ -101,7 +101,7 @@ export function Header({
         <Link href="/" style={{ textDecoration: "none", color: "inherit" }}>
           <h1>Made Of</h1>
         </Link>
-        {!compact && <span>Everything is made of something.</span>}
+        {!compact && <span>Discover what the universe is made of.</span>}
       </div>
       <nav className="tabs" aria-label="Modes">
         {groups.map((g, gi) => (

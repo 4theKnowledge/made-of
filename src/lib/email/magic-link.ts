@@ -11,7 +11,7 @@ export function renderMagicLink(url: string): RenderedEmail {
   return {
     subject: MAGIC_LINK_SUBJECT,
     text: [
-      "Made Of — Everything is made of something.",
+      "Made Of — Discover what the universe is made of.",
       "",
       "Here's your sign-in link. It expires in 15 minutes and can only be used once:",
       "",
@@ -133,7 +133,7 @@ export function signInEmailShell(parts: SignInEmailParts): string {
                     <td width="${tilePx}" height="${tilePx}" style="width:${tilePx}px;height:${tilePx}px;padding:0;vertical-align:middle;" valign="middle"><img src="${humansSrc}" width="${tilePx}" height="${tilePx}" alt="" style="display:block;width:${tilePx}px;height:${tilePx}px;border:0;outline:none;text-decoration:none;background:${tileFill};border-radius:4px;" /></td>
                     <td style="padding-left:14px;vertical-align:middle;" valign="middle">
                       <div style="font-family:${display};font-weight:800;font-size:30px;letter-spacing:-0.02em;line-height:1;color:${ink};">Made Of</div>
-                      <div style="font-family:${mono};font-size:12px;color:${muted};letter-spacing:0.04em;margin-top:6px;">Everything is made of something.</div>
+                      <div style="font-family:${mono};font-size:12px;color:${muted};letter-spacing:0.04em;margin-top:6px;">Discover what the universe is made of.</div>
                     </td>
                   </tr>
                 </table>
