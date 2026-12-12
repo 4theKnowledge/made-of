@@ -7,7 +7,6 @@ import Animated, {
   useAnimatedRef,
   useAnimatedStyle,
   useDerivedValue,
-  useReducedMotion,
   useSharedValue,
   withSpring,
   withTiming,
@@ -478,7 +477,6 @@ interface RackProps {
 /** Fills the hold's 37pt row with 1.5pt to spare each side (T-0653; was 30). */
 const HOLD_TILE = 34;
 /** The web's hold icon (a bookmark). */
-const HOLD_ICON = 'M6 3h12v18l-6-4-6 4z';
 const NONE: readonly number[] = [];
 /** Two tiles feeding into a third: "combine these" (the web's RECIPES_ICON). */
 const RECIPES_ICON = 'M3 3h6v6H3zM15 3h6v6h-6zM9 15h6v6H9zM6 9v3h12V9M12 12v3';
@@ -600,8 +598,6 @@ export function ActionRow({
 /** Hold tray padding and gap (pt): with the 1.5 border, 16 slots fit one row at 375. */
 const HOLD_PAD = 6;
 const HOLD_GAP = 4;
-/** Room kept at the right for the tally ("6/16", "Hold 0/16"). */
-const HOLD_TALLY = 60;
 /** The scroller reaches this far past the row, so a held tile's glow and
  *  shadow aren't clipped (the tray's own border is inside it). */
 const HOLD_BLEED = 8;
@@ -610,9 +606,9 @@ const HOLD_BLEED = 8;
  * The hold tray (T-0596): the old history strip's bordered box, under the
  * board beside the tray. Held tiles drag onto the board, or tap one then a
  * square, like tray tiles; a tray tile dragged here (or selected, then the
- * tray tapped) is held. Held tiles keep their full size and the row
- * scrolls sideways when they don't fit (T-0655); one dashed drop slot
- * follows them, and a count of held against capacity sits at the right.
+ * tray tapped) is held. Every space shows as a full-size slot, dashed
+ * while empty (T-0656), and the row pages sideways when they don't fit
+ * (T-0655), with a thin scroll bar in the gap under the tray.
  */
 export function HoldTray({
   holdRef,
@@ -631,22 +627,32 @@ export function HoldTray({
   const held = view.hold.filter((h) => h != null).length;
   const full = held >= capacity;
   const inner = Math.max(0, w - 2 * HOLD_PAD - 3);
-  // Only the held tiles take room, plus one drop slot while there's space;
-  // the rest of the capacity is the tally's count (T-0654). They stay at
-  // full size and the row scrolls when they don't fit (T-0655).
+  // Every space is a full-size slot (T-0656). Pages (T-0655): as many
+  // whole slots as fit, the next page's first peeking in at the edge. A
+  // swipe turns one page and snaps, with a tick; a thin bar under the tray
+  // says where you are.
   const size = HOLD_TILE;
-  const slots = held + (full ? 0 : 1);
-  // Pages (T-0655): as many whole tiles as fit beside the tally, the next
-  // page's first tile peeking in at the edge. A swipe turns one page and
-  // snaps, with a tick; dots under the count say where you are.
+  const slots = capacity;
   const step = size + HOLD_GAP;
-  const view0 = inner - HOLD_TALLY;
+  const view0 = inner;
   const perPage = Math.max(1, Math.floor((view0 + HOLD_GAP - 12) / step));
   const pageW = perPage * step;
   const pages = w > 0 ? Math.max(1, Math.ceil(slots / perPage)) : 1;
   const scrolls = pages > 1;
   const [page, setPage] = useState(0);
+  // The scroll bar follows the finger: offset, and the content's width.
+  const offset = useSharedValue(0);
+  const contentW = (pages - 1) * pageW + view0 + HOLD_PAD;
+  const viewW = view0 + HOLD_PAD;
+  const bar = useAnimatedStyle(() => {
+    const share = Math.min(1, viewW / Math.max(1, contentW));
+    return {
+      width: `${share * 100}%`,
+      left: `${Math.max(0, Math.min(1 - share, offset.get() / Math.max(1, contentW)) * 100)}%`,
+    };
+  });
   const turned = (x: number) => {
+    offset.set(x);
     const at = Math.max(0, Math.min(pages - 1, Math.round(x / pageW)));
     if (at === page) return;
     setPage(at);
@@ -661,12 +667,8 @@ export function HoldTray({
     if (!scrolls) return;
     const at = view.hold.findIndex((id, i) => id != null && prev[i] == null);
     if (at < 0) return;
-    const shown = view.hold.slice(0, at).filter((id) => id != null).length;
-    scroller.current?.scrollTo({ x: Math.floor(shown / perPage) * pageW, animated: true });
+    scroller.current?.scrollTo({ x: Math.floor(at / perPage) * pageW, animated: true });
   }, [view.hold, scrolls, perPage, pageW]);
-  // Fewer pages than the one showing (tiles left the hold): the scroller
-  // clamps itself; the dots follow.
-  const shownPage = Math.min(page, pages - 1);
   const tapReady = selected?.source === 'tray' && view.tray[selected.slot] != null && !full;
   // -1 idle; any other value means a tile is being dragged (-2: over the hold).
   const zone = useAnimatedStyle(() => {
@@ -703,14 +705,24 @@ export function HoldTray({
             snapToAlignment="start"
             decelerationRate="fast"
             disableIntervalMomentum
-            scrollEventThrottle={32}
+            scrollEventThrottle={16}
             onScroll={scrolls ? (e) => turned(e.nativeEvent.contentOffset.x) : undefined}
             style={styles.holdScroll}
             // The last page can reach the start too.
-            contentContainerStyle={[styles.holdScrollRow, scrolls && { minWidth: (pages - 1) * pageW + view0 + HOLD_PAD }]}>
+            contentContainerStyle={[styles.holdScrollRow, scrolls && { minWidth: contentW }]}>
           {view.hold.map((id, slot) => {
             const it = id ? items.get(id) : undefined;
-            if (!id || !it) return null;
+            if (!id || !it) {
+              // An empty space: tapping it holds a selected tray tile, as the tray does.
+              return (
+                <Pressable
+                  key={`e${slot}`}
+                  onPress={tapReady ? onHoldTap : undefined}
+                  accessible={false}
+                  style={[styles.holdEmpty, { width: size, height: size, borderColor: colors.line }]}
+                />
+              );
+            }
             const sel = selected?.source === 'hold' && selected.slot === slot;
             return (
               <DragTile
@@ -735,48 +747,20 @@ export function HoldTray({
               />
             );
           })}
-          {full ? null : (
-            // The drop slot: tapping it holds a selected tray tile, as the tray does.
-            <Pressable
-              onPress={tapReady ? onHoldTap : undefined}
-              accessible={false}
-              style={[styles.holdEmpty, { width: size, height: size, borderColor: colors.line }]}
-            />
-          )}
           </ScrollView>
-          {w > 0 ? (
-            <View style={styles.holdLabel} pointerEvents="none">
-              <Icon d={HOLD_ICON} color={colors.muted} size={13} />
-              <View style={styles.tallyStack}>
-                <Text style={[styles.tallyText, { color: colors.muted }]}>{held ? `${held}/${capacity}` : `Hold 0/${capacity}`}</Text>
-                {scrolls ? (
-                  <View style={styles.dots} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
-                    {Array.from({ length: pages }, (_, i) => (
-                      <PageDot key={i} on={i === shownPage} colors={colors} />
-                    ))}
-                  </View>
-                ) : null}
-              </View>
-            </View>
-          ) : null}
         </View>
+        {scrolls ? (
+          // The carousel bar, in the gap under the tray: nothing moves for it.
+          <View pointerEvents="none" style={[styles.barTrack, { backgroundColor: colors.line }]}>
+            <Animated.View style={[styles.barThumb, { backgroundColor: colors.muted }, bar]} />
+          </View>
+        ) : null}
         <Animated.View pointerEvents="none" style={[styles.verdict, styles.btnVerdict, { backgroundColor: colors.bad }, noRoom]}>
           <Text style={styles.verdictText}>✕</Text>
         </Animated.View>
       </Animated.View>
     </Spot>
   );
-}
-
-/** One of the hold's page dots: the current page stretches into a pill. */
-function PageDot({ on, colors }: { on: boolean; colors: Palette }) {
-  const reduce = useReducedMotion();
-  const t = useSharedValue(on ? 1 : 0);
-  useEffect(() => {
-    t.set(reduce ? (on ? 1 : 0) : withSpring(on ? 1 : 0, { damping: 16, stiffness: 240 }));
-  }, [on, reduce, t]);
-  const dot = useAnimatedStyle(() => ({ width: 4 + 8 * t.get(), opacity: 0.45 + 0.55 * t.get() }));
-  return <Animated.View style={[styles.dot, { backgroundColor: on ? colors.accent : colors.muted }, dot]} />;
 }
 
 /** The three tiles to place (the web's `.cbtray`), in thumb reach. */
@@ -857,15 +841,13 @@ const styles = StyleSheet.create({
   // visible tile is clipped; the content pads it back.
   holdScroll: { flexGrow: 0, flexShrink: 1, marginVertical: -HOLD_BLEED, marginLeft: -HOLD_PAD },
   holdScrollRow: { flexDirection: 'row', alignItems: 'center', gap: HOLD_GAP, paddingVertical: HOLD_BLEED, paddingLeft: HOLD_PAD, paddingRight: 4 },
-  holdLabel: { marginLeft: 'auto', flexDirection: 'row', alignItems: 'center', gap: 5, paddingLeft: 6 },
   recipeRow: { flexDirection: 'row', alignItems: 'center', gap: 8, padding: 8, borderWidth: 1.5, borderRadius: 8, alignSelf: 'stretch' },
   recipeParts: { flex: 1, flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 4 },
   recipePart: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   recipeOp: { fontFamily: Fonts.monoMedium, fontSize: 14 },
-  tallyText: { fontFamily: Fonts.mono, fontSize: 12, letterSpacing: 0.5, textTransform: 'uppercase' },
-  tallyStack: { alignItems: 'center', gap: 3 },
-  dots: { flexDirection: 'row', alignItems: 'center', gap: 3, height: 4 },
-  dot: { height: 4, borderRadius: 2 },
+  // 2pt, centred under the tray in the 8pt gap below it (T-0656).
+  barTrack: { position: 'absolute', left: '30%', right: '30%', bottom: -6.5, height: 2, borderRadius: 1, overflow: 'hidden' },
+  barThumb: { position: 'absolute', top: 0, bottom: 0, borderRadius: 1 },
   chipQ: { width: HOLD_TILE, height: HOLD_TILE, borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
   chipQText: { fontFamily: Fonts.monoMedium, fontSize: 15 },
   badge: { minWidth: 18, height: 18, paddingHorizontal: 5, borderRadius: 9, alignItems: 'center', justifyContent: 'center' },
