@@ -55,6 +55,11 @@ export function FxPill({ text, colors, centre }: { text: string; colors: Palette
   );
 }
 
+/** The mission pills and the daily's bar are a fixed height so the board
+ *  keeps its room (C63): their text grows with the phone's text size only
+ *  this far, which still fits two lines in a pill (T-0627). */
+const PILL_MAX_SCALE = 1.2;
+
 /** Level and lives, then the three mission cards (endless), or the daily's bar. */
 export function Progress({
   view,
@@ -86,13 +91,15 @@ export function Progress({
               accessibilityRole="button"
               accessibilityLabel={`Mission: ${label}. ${m.have} of ${m.need}.${left != null ? ` ${left} turns left.` : ''} Reward ${missionReward(m)}.`}
               style={[styles.mission, { borderColor: colors.ink, backgroundColor: colors.surface }]}>
-              <Text numberOfLines={2} style={[styles.missionText, { color: colors.ink }]}>
+              <Text numberOfLines={2} maxFontSizeMultiplier={PILL_MAX_SCALE} style={[styles.missionText, { color: colors.ink }]}>
                 {label}
                 {m.need > 1 ? <Text style={styles.missionCount}> {m.have}/{m.need}</Text> : null}
               </Text>
               {left != null ? (
                 <View style={[styles.turns, { backgroundColor: urgent ? colors.bad : colors.soft }]}>
-                  <Text style={[styles.turnsText, { color: urgent ? '#FFFFFF' : colors.ink }]}>{left}</Text>
+                  <Text maxFontSizeMultiplier={PILL_MAX_SCALE} style={[styles.turnsText, { color: urgent ? '#FFFFFF' : colors.ink }]}>
+                    {left}
+                  </Text>
                 </View>
               ) : null}
             </Pressable>
@@ -124,8 +131,10 @@ export function Progress({
       accessibilityLabel={manifest ? (done ? `Daily complete, all ${total} found.` : `Daily, ${found} of ${total} items found.`) : `Chapter ${view.chapter + 1}`}
       style={[styles.bar, { borderColor: colors.ink, backgroundColor: colors.surface }]}>
       <View style={[styles.barFill, { width: `${Math.round(pct * 100)}%`, backgroundColor: TierFill.N }]} />
-      <Text style={[styles.barLabel, { color: colors.ink }]}>{manifest ? 'Daily' : `Ch ${view.chapter + 1}`}</Text>
-      <Text variant="mono" style={[styles.barNext, { color: colors.ink }]}>
+      <Text maxFontSizeMultiplier={PILL_MAX_SCALE} style={[styles.barLabel, { color: colors.ink }]}>
+        {manifest ? 'Daily' : `Ch ${view.chapter + 1}`}
+      </Text>
+      <Text variant="mono" numberOfLines={1} maxFontSizeMultiplier={PILL_MAX_SCALE} style={[styles.barNext, { color: colors.ink }]}>
         {manifest ? (done ? (bonus > 0 ? `Complete · bonus ${view.bonusFound.length}/${bonus}` : 'Complete') : `${found}/${total} items found`) : `${view.found.length} found`} ›
       </Text>
     </Pressable>
@@ -187,7 +196,7 @@ const styles = StyleSheet.create({
     paddingLeft: 7,
     paddingRight: 4,
   },
-  missionText: { flex: 1, fontFamily: Fonts.bold, fontSize: 11, lineHeight: 13 },
+  missionText: { flex: 1, minWidth: 0, fontFamily: Fonts.bold, fontSize: 11, lineHeight: 13 },
   missionCount: { fontFamily: Fonts.mono, fontSize: 10 },
   turns: { minWidth: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
   turnsText: { fontFamily: Fonts.monoMedium, fontSize: 10 },
@@ -203,5 +212,5 @@ const styles = StyleSheet.create({
   },
   barFill: { position: 'absolute', left: 0, top: 0, bottom: 0 },
   barLabel: { fontFamily: Fonts.bold, fontSize: 13 },
-  barNext: { fontSize: 11 },
+  barNext: { fontSize: 11, flexShrink: 1, minWidth: 0, marginLeft: 8 },
 });

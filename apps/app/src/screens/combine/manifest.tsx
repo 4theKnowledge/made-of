@@ -40,6 +40,9 @@ export function ManifestTiles({
   );
 }
 
+/** The ×N and ✓ badges are fixed-size circles: their text grows only this far with the phone's text size (T-0627). */
+const BADGE_MAX_SCALE = 1.2;
+
 /**
  * The web's `.cbmanifest-tile`: tier fill, ink border and offset shadow, the
  * pictogram with the name inside the tile under it. `count` is the ×N badge
@@ -92,7 +95,9 @@ export function ManifestTile({
       </Text>
       {count > 1 ? (
         <View style={styles.count} pointerEvents="none">
-          <Text style={styles.countText}>×{count > 99 ? '99+' : count}</Text>
+          <Text maxFontSizeMultiplier={BADGE_MAX_SCALE} style={styles.countText}>
+            ×{count > 99 ? '99+' : count}
+          </Text>
         </View>
       ) : null}
       {badge ? (
@@ -104,7 +109,9 @@ export function ManifestTile({
               ? { backgroundColor: colors.surface, boxShadow: `0 0 0 1.5px ${colors.ink}` }
               : { backgroundColor: badge === '✗' ? '#6a6f74' : TileInk, boxShadow: `0 0 0 1.5px ${colors.bg}` },
           ]}>
-          <Text style={[styles.badgeText, { color: badge === '★' ? colors.ink : '#fff' }]}>{badge}</Text>
+          <Text maxFontSizeMultiplier={BADGE_MAX_SCALE} style={[styles.badgeText, { color: badge === '★' ? colors.ink : '#fff' }]}>
+            {badge}
+          </Text>
         </View>
       ) : null}
     </Pressable>

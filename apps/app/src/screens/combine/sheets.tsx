@@ -1,6 +1,7 @@
 import { BottomSheet, RNHostView } from '@expo/ui';
 import { useContext, createContext, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, TextInput, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, TextInput, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import Svg, { Circle, Path } from 'react-native-svg';
 
@@ -114,20 +115,50 @@ export function Sheet({
   children: ReactNode;
 }) {
   const coach = useSheetCoach(coachFor);
+  const fitMax = useFitSheetMaxHeight();
+  const [overflows, setOverflows] = useState(false);
   return (
     <BottomSheet isPresented={open} onDismiss={onClose} containerColor={colors.surface} snapPoints={snapPoints}>
       <RNHostView matchContents={snapPoints ? undefined : { vertical: true }}>
-        <View
-          style={[styles.sheet, dense && styles.sheetDense, snapPoints && styles.fill]}
-          accessibilityLabel={label}
-          accessibilityViewIsModal
-          onAccessibilityEscape={onClose}>
-          {coach}
-          {children}
-        </View>
+        {snapPoints ? (
+          <View style={[styles.sheet, dense && styles.sheetDense, styles.fill]} accessibilityLabel={label} accessibilityViewIsModal onAccessibilityEscape={onClose}>
+            {coach}
+            {children}
+          </View>
+        ) : (
+          // A sheet that fits its content is as tall as the content, and iOS
+          // clips whatever passes the top of the screen, so the content
+          // scrolls inside a box no taller than the screen (C47, T-0626). It
+          // only scrolls when it overflows, so a short sheet drags as before.
+          <View accessibilityLabel={label} accessibilityViewIsModal onAccessibilityEscape={onClose}>
+            <ScrollView
+              style={{ maxHeight: fitMax }}
+              contentContainerStyle={[styles.sheet, dense && styles.sheetDense]}
+              scrollEnabled={overflows}
+              alwaysBounceVertical={false}
+              showsVerticalScrollIndicator={overflows}
+              keyboardShouldPersistTaps="handled"
+              onContentSizeChange={(_, h) => setOverflows(h > fitMax + 0.5)}>
+              {coach}
+              {children}
+            </ScrollView>
+          </View>
+        )}
       </RNHostView>
     </BottomSheet>
   );
+}
+
+/** Room a sheet's top edge, grabber and top padding take above its content. */
+const SHEET_CHROME = 40;
+
+/** The tallest a content-fit sheet's content can be and still show its end:
+ *  the window less the status bar, the home indicator and the sheet's own
+ *  chrome (iOS's large detent stops under the status bar). */
+function useFitSheetMaxHeight(): number {
+  const { height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  return Math.max(240, Math.floor(height - insets.top - insets.bottom - SHEET_CHROME));
 }
 
 type HelperKey = 'hint' | 'swap' | 'undo' | 'wipe' | 'pull' | HelperMode;
@@ -545,7 +576,7 @@ function MissionJourney({
                   <Text style={[styles.jLogText, ink]} numberOfLines={2}>
                     {cap(missionLabel({ id: 0, kind: e.kind, target: e.target, need: e.need, have: 0, reward: 0, helper: null, dealtAt: 0, turns: null }, items))}
                   </Text>
-                  <Text style={[styles.jMeta, muted]}>turn {e.at}</Text>
+                  <Text style={[styles.jMeta, styles.shrink, muted]}>turn {e.at}</Text>
                 </View>
               ))}
             </View>
@@ -607,15 +638,15 @@ function NavRow({ label, meta, disabled, colors, onPress }: { label: string; met
       accessibilityLabel={`${label}. ${meta.replace(' ›', '')}`}
       style={({ pressed }) => [styles.jNav, { borderColor: colors.ink, backgroundColor: pressed ? colors.line : colors.surface, opacity: disabled ? 0.5 : 1 }]}>
       <Text style={[styles.jNavLabel, { color: colors.ink }]}>{label}</Text>
-      <Text style={[styles.jMeta, styles.jMetaBold, { color: colors.muted }]}>{meta}</Text>
+      <Text style={[styles.jMeta, styles.jMetaBold, styles.shrink, { color: colors.muted }]}>{meta}</Text>
     </Pressable>
   );
 }
 
 /** Manifest tiles in mission cards (T-0616): names inside, one row. */
 const MISSION_TILE_W = 72;
-const CARD_PAD_X = 10;
-const CARD_BORDER = 1.5;
+/** The gap between the make mission's tile and its text. */
+const MISSION_TILE_GAP = 10;
 
 /** The web's ItemChip (.cbjchip): a 40pt tile with its name under it. */
 function ItemChip({ item, colors, onPress }: { item: CatalogItem; colors: Palette; onPress: () => void }) {
@@ -649,7 +680,7 @@ function MissionCard({
   colors: Palette;
   onItem: (id: string) => void;
 }) {
-  const [bodyW, setBodyW] = useState(0);
+  const [tileH, setTileH] = useState(0);
   const left = turnsLeft(m, view.moves);
   const urgent = left != null && left <= URGENT_TURNS;
   const pct = left != null && m.turns ? Math.max(0, Math.min(100, Math.round((100 * left) / m.turns))) : 0;
@@ -659,22 +690,26 @@ function MissionCard({
   const target = m.kind === 'make' && m.target ? items.get(m.target) : undefined;
   if (target && m.target) {
     const id = m.target;
-    // The tile carries the name; beside it, the kind and the fact. The
-    // fact's width is measured, not left to flex: on iOS the row's text
-    // column got no width and the fact ran off the card (T-0616).
+    // The tile carries the name; beside it, the kind and the fact. No
+    // flex row and no measured width (T-0616, T-0627): the text is a plain
+    // column indented by the tile, so it takes the card's width less the
+    // tile at any text size, and the tile sits in the indent, centred, with
+    // the block at least as tall as the tile.
     body = (
-      <View style={styles.jItem}>
-        <ManifestTile item={target} width={MISSION_TILE_W} colors={colors} onPress={() => onItem(id)} label={`${cap(target.name)}. More about it`} />
-        <View style={[styles.jItemText, bodyW > 0 ? { width: bodyW - MISSION_TILE_W - 10 } : { flex: 1 }]}>
-          <Text style={[styles.jMeta, muted]} numberOfLines={1}>
-            {cap(target.kind)}
-          </Text>
-          {fact ? (
-            <Text style={[styles.jFact, muted]} numberOfLines={3}>
-              {fact}
-            </Text>
-          ) : null}
+      <View style={[styles.jItem, { minHeight: tileH }]}>
+        <View style={styles.jItemTile}>
+          <View onLayout={(e) => setTileH(Math.ceil(e.nativeEvent.layout.height))}>
+            <ManifestTile item={target} width={MISSION_TILE_W} colors={colors} onPress={() => onItem(id)} label={`${cap(target.name)}. More about it`} />
+          </View>
         </View>
+        <Text style={[styles.jMeta, muted]} numberOfLines={1}>
+          {cap(target.kind)}
+        </Text>
+        {fact ? (
+          <Text style={[styles.jFact, muted]} numberOfLines={3}>
+            {fact}
+          </Text>
+        ) : null}
       </View>
     );
   } else if (m.kind === 'kind' || m.kind === 'ship' || m.kind === 'fresh') {
@@ -710,21 +745,18 @@ function MissionCard({
     );
   }
   return (
-    <View
-      // The card's inner width, for the make mission's fact (T-0616): the
-      // card is the one box here whose width is always the sheet's.
-      onLayout={(e) => setBodyW(Math.floor(e.nativeEvent.layout.width - 2 * (CARD_PAD_X + CARD_BORDER)))}
-      style={[styles.jCard, { borderColor: urgent ? colors.bad : colors.ink, backgroundColor: colors.surface }]}>
+    <View style={[styles.jCard, { borderColor: urgent ? colors.bad : colors.ink, backgroundColor: colors.surface }]}>
+      {/* Wraps rather than overflows: at large text sizes the reward drops under the name (T-0627). */}
       <View style={styles.jTop}>
         <Text style={[styles.jTitle, { color: colors.ink }]}>{cap(missionLabel(m, items))}</Text>
-        <Text style={[styles.jMeta, muted]}>{missionReward(m)}</Text>
+        <Text style={[styles.jMeta, styles.shrink, muted]}>{missionReward(m)}</Text>
       </View>
       {left != null ? (
         <View style={styles.jTime}>
           <View style={[styles.jBar, { borderColor: urgent ? colors.bad : colors.ink }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <View style={{ width: `${pct}%`, height: '100%', backgroundColor: urgent ? colors.bad : colors.ink }} />
           </View>
-          <Text style={[styles.jMeta, timeColor]}>
+          <Text style={[styles.jMeta, styles.shrink, timeColor]}>
             {m.need > 1 ? `${m.have}/${m.need} · ` : ''}
             {left} turn{left === 1 ? '' : 's'} left
           </Text>
@@ -787,6 +819,51 @@ export function HistorySheet({
     ['newest', 'Newest'],
     ...(levels ? ([['level', 'Level']] as const) : []),
   ];
+  const tiles = (
+    <>
+      {groups.map((g) => (
+        <View key={g.label ?? 'all'}>
+          {g.label ? (
+            <Text variant="mono" accessibilityRole="header" style={[styles.histLabel, { color: colors.muted }]}>
+              {g.label}
+            </Text>
+          ) : null}
+          <ManifestTiles label={g.label ? `History items, ${g.label}` : 'History items'}>
+            {(w) =>
+              g.items.map((it) => {
+                const n = view.madeCounts[it.id] ?? 1;
+                const wasMade = made.has(it.id);
+                const blocked = pick ? pullBlocked(view, items, it.id) : null;
+                const name = cap(it.name);
+                return (
+                  <ManifestTile
+                    key={it.id}
+                    item={it}
+                    width={w}
+                    colors={colors}
+                    onPress={() => onItem(it.id)}
+                    label={
+                      pick
+                        ? blocked === 'finished'
+                          ? `${name}, finished: can't be pulled`
+                          : blocked
+                            ? `${name}, already in play: can't be pulled`
+                            : `Pull ${name} into your hold`
+                        : `${name}${wasMade ? `, made this run${n > 1 ? ` ×${n}` : ''}` : ''}. Show details`
+                    }
+                    count={wasMade ? n : 0}
+                    ring={only?.includes(it.id) ?? false}
+                    locked={blocked != null || (only != null && !only.includes(it.id))}
+                  />
+                );
+              })
+            }
+          </ManifestTiles>
+        </View>
+      ))}
+      {list.length === 0 ? <Text variant="muted">Nothing matches.</Text> : null}
+    </>
+  );
   return (
     <Sheet open={open} onClose={onClose} colors={colors} label="History" coach={COACH.history} snapPoints={searchable ? [{ fraction: 0.72 }, 'full'] : undefined}>
       <Text variant="mono" style={{ fontSize: 10.5, letterSpacing: 1, textTransform: 'uppercase', color: colors.accent }}>
@@ -828,49 +905,17 @@ export function HistorySheet({
           ))}
         </View>
       </View>
-      <ScrollView style={searchable ? styles.fill : { maxHeight: 420 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
-        {groups.map((g) => (
-          <View key={g.label ?? 'all'}>
-            {g.label ? (
-              <Text variant="mono" accessibilityRole="header" style={[styles.histLabel, { color: colors.muted }]}>
-                {g.label}
-              </Text>
-            ) : null}
-            <ManifestTiles label={g.label ? `History items, ${g.label}` : 'History items'}>
-              {(w) =>
-                g.items.map((it) => {
-                  const n = view.madeCounts[it.id] ?? 1;
-                  const wasMade = made.has(it.id);
-                  const blocked = pick ? pullBlocked(view, items, it.id) : null;
-                  const name = cap(it.name);
-                  return (
-                    <ManifestTile
-                      key={it.id}
-                      item={it}
-                      width={w}
-                      colors={colors}
-                      onPress={() => onItem(it.id)}
-                      label={
-                        pick
-                          ? blocked === 'finished'
-                            ? `${name}, finished: can't be pulled`
-                            : blocked
-                              ? `${name}, already in play: can't be pulled`
-                              : `Pull ${name} into your hold`
-                          : `${name}${wasMade ? `, made this run${n > 1 ? ` ×${n}` : ''}` : ''}. Show details`
-                      }
-                      count={wasMade ? n : 0}
-                      ring={only?.includes(it.id) ?? false}
-                      locked={blocked != null || (only != null && !only.includes(it.id))}
-                    />
-                  );
-                })
-              }
-            </ManifestTiles>
-          </View>
-        ))}
-        {list.length === 0 ? <Text variant="muted">Nothing matches.</Text> : null}
-      </ScrollView>
+      {/* The short list rides the sheet's own scroll (T-0626): a second,
+          fixed-height scroller under the coach card and the heading ran
+          past the bottom of the screen. The long one, in a sheet with snap
+          points, scrolls in the space left. */}
+      {searchable ? (
+        <ScrollView style={styles.fill} contentContainerStyle={styles.histEnd} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+          {tiles}
+        </ScrollView>
+      ) : (
+        tiles
+      )}
     </Sheet>
   );
 }
@@ -1206,23 +1251,25 @@ const styles = StyleSheet.create({
   jLives: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   jLivesText: { fontFamily: Fonts.mono, fontSize: 11, lineHeight: 16.5, letterSpacing: 0.44, textTransform: 'uppercase' },
   jList: { gap: 6 },
-  jCard: { borderWidth: CARD_BORDER, borderRadius: 4, paddingVertical: 8, paddingHorizontal: CARD_PAD_X, gap: 6 },
-  jTop: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 10 },
-  jTitle: { flex: 1, fontFamily: Fonts.bold, fontSize: 14, lineHeight: 21 },
+  jCard: { borderWidth: 1.5, borderRadius: 4, paddingVertical: 8, paddingHorizontal: 10, gap: 6 },
+  // Rows of text wrap instead of overflowing: the name grows from its own
+  // width and shrinks to the line, so a long one takes a line of its own (T-0627).
+  jTop: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', justifyContent: 'space-between', columnGap: 10 },
+  jTitle: { flexGrow: 1, flexShrink: 1, minWidth: 0, fontFamily: Fonts.bold, fontSize: 14, lineHeight: 21 },
+  shrink: { flexShrink: 1, minWidth: 0 },
   jMeta: { fontFamily: Fonts.mono, fontSize: 10.5, lineHeight: 15.75, letterSpacing: 0.42, textTransform: 'uppercase' },
   jMetaBold: { fontFamily: Fonts.monoMedium },
   jTime: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  jBar: { flex: 1, height: 8, borderWidth: 1, borderRadius: 3, overflow: 'hidden' },
-  jItem: { flexDirection: 'row', alignItems: 'center', alignSelf: 'stretch', gap: 10 },
-  jItemText: { minWidth: 0, gap: 2 },
-  jItemName: { fontFamily: Fonts.bold, fontSize: 13, lineHeight: 19.5 },
-  jFact: { fontFamily: Fonts.body, fontSize: 12, lineHeight: 16.2, flexShrink: 1 },
+  jBar: { flex: 1, minWidth: 24, height: 8, borderWidth: 1, borderRadius: 3, overflow: 'hidden' },
+  jItem: { alignSelf: 'stretch', justifyContent: 'center', gap: 2, paddingLeft: MISSION_TILE_W + MISSION_TILE_GAP },
+  jItemTile: { position: 'absolute', left: 0, top: 0, bottom: 0, justifyContent: 'center' },
+  jFact: { fontFamily: Fonts.body, fontSize: 12, lineHeight: 16.2 },
   jChips: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   jRow: { flexDirection: 'row', gap: 6, paddingRight: 2 },
   jChip: { width: 58, alignItems: 'center', gap: 3 },
   jChipName: { fontFamily: Fonts.body, fontSize: 10.5, lineHeight: 12, textAlign: 'center' },
-  jNav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 10, padding: 10, borderWidth: 1.5, borderRadius: 4 },
-  jNavLabel: { flex: 1, fontFamily: Fonts.bold, fontSize: 13 },
+  jNav: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', columnGap: 10, padding: 10, borderWidth: 1.5, borderRadius: 4 },
+  jNavLabel: { flexGrow: 1, flexShrink: 1, minWidth: 0, fontFamily: Fonts.bold, fontSize: 13 },
   jBack: { alignSelf: 'flex-start' },
   jBackText: { fontFamily: Fonts.bold, fontSize: 13 },
   jLog: { gap: 4 },
@@ -1256,6 +1303,7 @@ const styles = StyleSheet.create({
   segBtn: { paddingVertical: 5, paddingHorizontal: 10 },
   histLabel: { marginTop: 8, fontSize: 11, letterSpacing: 0.44, textTransform: 'uppercase' },
   histTools: { flexDirection: 'row', alignItems: 'stretch', justifyContent: 'flex-end', gap: 8 },
+  histEnd: { paddingBottom: 8 },
   histSearch: { flex: 1, minWidth: 0, paddingVertical: 8, paddingHorizontal: 10, fontSize: 14, borderWidth: 1.5, borderRadius: 4 },
   helperRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, paddingVertical: 8, paddingLeft: 6, paddingRight: 10, borderWidth: 1.5, borderRadius: 8, alignSelf: 'stretch' },
   helperIcon: { width: 32, height: 32, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
