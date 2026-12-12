@@ -4,6 +4,8 @@ import { ScrollView, StyleSheet, View, type RefreshControlProps } from 'react-na
 import { Text } from '@/components/text';
 import { Fonts, Spacing, type Palette } from '@/constants/theme';
 
+import type { CatalogItem } from './api';
+
 import { BottomArea, Button, TextButton } from '../link/parts';
 import {
   DAILY_INTRO_PLAYED,
@@ -17,6 +19,7 @@ import {
   type DailyIntroResult,
   type IntroCell,
 } from './core';
+import { ManifestGrid } from './manifest';
 
 /**
  * The Combine daily's intro (T-0582), in the Link start card's pattern
@@ -26,8 +29,10 @@ import {
  *
  * Before Start: the day's number and date, the goal ("Find the 8 core
  * items"), how it's scored, and, signed in, the streak and yesterday's
- * result. Never the core or bonus items, or a hint of them: those show on
- * the board after Start. Once today is done: the result, Share and Play
+ * result, then today's core items and the ★ bonus row (T-0640, replacing
+ * C60's counts only: the daily ranks on turns, which only count after
+ * Start, so seeing the list first gives nothing away; the recipes never
+ * leave the server). The tiles aren't tappable until Start. Once today is done: the result, Share and Play
  * endless instead of Start. Copy comes from packages/core/combine/daily-intro,
  * which the web's start sheet uses too.
  */
@@ -41,6 +46,10 @@ export function DailyIntroCard({
   onStart,
   onNotReady,
   onHelp,
+  onTutorial,
+  manifest,
+  bonus,
+  items,
   onShare,
   onEndless,
 }: {
@@ -55,6 +64,12 @@ export function DailyIntroCard({
   onStart: () => void;
   onNotReady: () => void;
   onHelp: () => void;
+  /** Play the guided tutorial instead (T-0640). */
+  onTutorial?: () => void;
+  /** Today's core and bonus items, shown before Start (T-0640). */
+  manifest?: string[];
+  bonus?: string[];
+  items?: ReadonlyMap<string, CatalogItem>;
   onShare: () => void;
   onEndless: () => void;
 }) {
@@ -71,6 +86,19 @@ export function DailyIntroCard({
         <Text variant="muted" style={styles.line}>
           {done ? `${result ? `${dailyResultLine(result)} ` : ''}A new one opens at midnight.` : DAILY_INTRO_SCORING}
         </Text>
+        {!done && items && manifest && manifest.length > 0 ? (
+          <View style={styles.list}>
+            <ManifestGrid ids={manifest} found={[]} items={items} colors={c} />
+            {bonus && bonus.length > 0 ? (
+              <>
+                <Text variant="muted" style={styles.bonusLabel}>
+                  Bonus · optional, harder, just for the stars
+                </Text>
+                <ManifestGrid ids={bonus} found={[]} items={items} colors={c} bonus />
+              </>
+            ) : null}
+          </View>
+        ) : null}
         {cells ? <Cells cells={cells} colors={c} /> : null}
       </ScrollView>
       <BottomArea>
@@ -90,6 +118,7 @@ export function DailyIntroCard({
             </View>
             <View style={styles.links}>
               <TextButton label="How to play" onPress={onHelp} />
+              {onTutorial ? <TextButton label="Tutorial" onPress={onTutorial} /> : null}
               <TextButton label="Not ready" onPress={onNotReady} />
             </View>
           </>
@@ -123,7 +152,9 @@ const styles = StyleSheet.create({
   body: { flexGrow: 1, justifyContent: 'center', paddingHorizontal: Spacing.five, paddingVertical: Spacing.four, gap: Spacing.four },
   big: { fontFamily: Fonts.heavy, fontSize: 30, lineHeight: 34 },
   line: { fontSize: 15, lineHeight: 22 },
-  links: { flexDirection: 'row', justifyContent: 'center', gap: Spacing.five },
+  links: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: Spacing.five, rowGap: Spacing.two },
+  list: { gap: Spacing.two },
+  bonusLabel: { fontSize: 13, lineHeight: 18 },
   three: { flexDirection: 'row', gap: 8, alignSelf: 'stretch' },
   cell: { flex: 1, minWidth: 0, alignItems: 'center', paddingVertical: 8, paddingHorizontal: 4, borderWidth: 1.5, borderRadius: 3 },
   cellBig: { fontFamily: Fonts.monoMedium, fontSize: 20, lineHeight: 26 },

@@ -97,7 +97,7 @@ How this relates to other docs:
 
 **Daily intros** (C60, T-0582), Link's and Combine's, before the player commits:
 
-- One pattern for both games (Link's start card): the start card takes the whole game area (Combine's list strip and board stay hidden until Start), centred body, then the main action in the bottom area as a large primary button with text buttons under it ("How to play", and Combine's "Not ready").
+- One pattern for both games (Link's start card): the start card takes the whole game area (the board stays hidden until Start), centred body, then the main action in the bottom area as a large primary button with text buttons under it ("How to play", and Combine's "Tutorial" and "Not ready"). Combine's daily intro shows today's core tiles and the ★ bonus row under the scoring line, not tappable until Start (T-0640).
 - Body, in order: a kicker with the day's number and short date ("Daily Combine #46 · Fri 11 Dec", the same number as that day's Link, `packages/core/src/combine/daily-number.ts`); the goal as a 30pt heavy headline ("Find the 8 core items"); one muted 15pt line on how it's scored; then, signed in, three boxed stat cells (the web's `.cb3`: day streak, best streak, yesterday).
 - **Counts only.** A daily intro never shows, names or hints at the day's targets (Combine's core and bonus items); they appear on the board after Start.
 - Once today is done, the same card shows the result ("You've played today's daily", the result line and cells) with Play endless as the main action and Share under it, instead of Start.

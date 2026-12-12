@@ -415,6 +415,10 @@ function Game({
               onStart={() => void g.startDaily()}
               onNotReady={() => router.back()}
               onHelp={() => sheets.open('howto')}
+              onTutorial={onTutorial}
+              manifest={v?.manifest ?? undefined}
+              bonus={v?.bonus ?? undefined}
+              items={g.items}
               onShare={() => void g.share()}
               onEndless={() => pickMode('endless', 'everything')}
             />
