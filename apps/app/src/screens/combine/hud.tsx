@@ -6,6 +6,7 @@ import { Text } from '@/components/text';
 import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
 
 import type { CatalogItem, CombineView } from './api';
+import { STREAK_MAX, STREAK_STEP } from './core';
 import { MISSIONS_PER_LEVEL, missionLabel, missionReward, START_LIVES, turnsLeft, URGENT_TURNS } from './format';
 import { TileFace } from './tile';
 import type { HelperMode } from './use-combine-run';
@@ -81,6 +82,10 @@ export function Progress({
     // D24: level and lives moved to the header; the missions get the width,
     // with a thin bar under them for progress to the next level.
     const toNext = MISSIONS_PER_LEVEL - view.levelProgress;
+    // T-0722: the streak and what it adds to the next mission, beside the
+    // bar. The row keeps its height with no streak, so nothing jumps.
+    const streak = view.missionStreak ?? 0;
+    const streakPct = Math.round(STREAK_STEP * Math.min(streak, STREAK_MAX) * 100);
     return (
       <View style={styles.missionsWrap}>
       <View style={styles.missions}>
@@ -110,15 +115,25 @@ export function Progress({
           );
         })}
       </View>
-        <Pressable
-          onPress={onOpen}
-          accessibilityRole="progressbar"
-          accessibilityLabel={`Level ${level}. ${toNext} mission${toNext === 1 ? '' : 's'} to the next level.`}
-          accessibilityValue={{ min: 0, max: MISSIONS_PER_LEVEL, now: view.levelProgress }}
-          hitSlop={6}
-          style={[styles.levelBar, { backgroundColor: colors.line }]}>
-          <View style={[styles.levelFill, { width: `${Math.round((view.levelProgress / MISSIONS_PER_LEVEL) * 100)}%`, backgroundColor: colors.ink }]} />
-        </Pressable>
+        <View style={styles.levelRow}>
+          <Pressable
+            onPress={onOpen}
+            accessibilityRole="progressbar"
+            accessibilityLabel={`Level ${level}. ${toNext} mission${toNext === 1 ? '' : 's'} to the next level.`}
+            accessibilityValue={{ min: 0, max: MISSIONS_PER_LEVEL, now: view.levelProgress }}
+            hitSlop={6}
+            style={[styles.levelBar, { backgroundColor: colors.line }]}>
+            <View style={[styles.levelFill, { width: `${Math.round((view.levelProgress / MISSIONS_PER_LEVEL) * 100)}%`, backgroundColor: colors.ink }]} />
+          </Pressable>
+          {streak > 0 ? (
+            <Text
+              maxFontSizeMultiplier={PILL_MAX_SCALE}
+              accessibilityLabel={`${streak} mission${streak === 1 ? '' : 's'} in a row. The next one pays ${streakPct}% more.`}
+              style={[styles.streak, { color: streak >= 2 ? colors.accent : colors.muted }]}>
+              {streak} in a row · +{streakPct}%
+            </Text>
+          ) : null}
+        </View>
       </View>
     );
   }
@@ -274,7 +289,9 @@ const styles = StyleSheet.create({
   pillText: { fontFamily: Fonts.bold, fontSize: 14, lineHeight: 18, color: TileInk },
   missionsWrap: { gap: 4 },
   missions: { flexDirection: 'row', gap: 4, height: 40 },
-  levelBar: { height: 3, borderRadius: 2, overflow: 'hidden' },
+  levelRow: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 14 },
+  levelBar: { flex: 1, height: 3, borderRadius: 2, overflow: 'hidden' },
+  streak: { fontFamily: Fonts.mono, fontSize: 11, lineHeight: 14 },
   levelFill: { height: 3 },
   level: { borderWidth: 1.5, borderRadius: 5, paddingHorizontal: 7, alignItems: 'center', justifyContent: 'center', gap: 3 },
   levelText: { fontFamily: Fonts.bold, fontSize: 12 },

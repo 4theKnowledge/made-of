@@ -18,7 +18,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { Text } from '@/components/text';
 import { Fonts, TierFill, type Palette, type Tier } from '@/constants/theme';
 
-import { HELPER_CHANCE, MISSION_FLAT_REWARD, MISSION_MAKE_REWARD, SCORE_RULES } from './core';
+import { ESCALATE_NEED_EVERY, ESCALATE_REWARD_STEP, HELPER_CHANCE, MISSION_FLAT_REWARD, MISSION_MAKE_REWARD, SCORE_RULES } from './core';
 import { CbButton, Sheet } from './sheets';
 
 /**
@@ -97,7 +97,7 @@ export function combineHowToPlay(mode: 'endless' | 'daily', missions: boolean): 
       {
         glyph: (c) => <GlyphLevel c={c} />,
         title: 'Three missions, one level',
-        body: 'Every three missions you finish takes you up a level. Each level gives you a bigger hold and more helpers.',
+        body: `Every three missions you finish takes you up a level, and you pick a reward: helpers, more time, points or a life. Each level, missions pay ${Math.round(ESCALATE_REWARD_STEP * 100)}% more, and every ${ESCALATE_NEED_EVERY} levels they ask for a little more.`,
       },
       {
         glyph: (c) => <GlyphLives c={c} />,
@@ -137,6 +137,7 @@ function pointsStep(missions: boolean): Step {
       ? ([
           ['A “make” mission', `${MISSION_MAKE_REWARD} × tier × parts`],
           ['Any other mission', `+${MISSION_FLAT_REWARD}`],
+          ['Missions in a row', `+${Math.round(r.streakStep * 100)}% each, to +${Math.round(r.streakStep * r.streakMax * 100)}%`],
           ['A level up', `+${r.level} × level`],
         ] as [string, string][])
       : [['A new chapter', `+${r.level} × chapter`] as [string, string]]),
@@ -147,7 +148,9 @@ function pointsStep(missions: boolean): Step {
     glyph: (c) => <GlyphScore c={c} />,
     title: 'How points work',
     body: `Tier: ${TIER_POINTS}. Chains multiply a combine and a shipment by the chain step, and each part past two adds ${extra}%. Making the same thing again pays half from the ${ordinal(half)} time and a quarter from the ${ordinal(quarter)}.${
-      missions ? ` A mission sometimes pays a helper too (${Math.round(HELPER_CHANCE * 100)}% of the time).` : ''
+      missions
+        ? ` Mission rewards grow ${Math.round(ESCALATE_REWARD_STEP * 100)}% a level. Each mission finished in a row adds to the next one's reward; a missed mission ends the streak. A mission sometimes pays a helper too (${Math.round(HELPER_CHANCE * 100)}% of the time).`
+        : ''
     }`,
     detail: (c) => (
       <View style={[styles.points, { borderColor: c.line }]} accessibilityRole="list">

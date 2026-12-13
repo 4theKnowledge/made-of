@@ -1,7 +1,7 @@
 {
  "name": "fast-a",
  "description": "Fast mode, steady play, banked with finish (the clock is client-side).",
- "engineVersion": 16,
+ "engineVersion": 17,
  "bundle": "everything-fast",
  "start": {
   "theme": "everything",
@@ -769,8 +769,8 @@
   }
  ],
  "expect": {
-  "initialStateHash": "33ef6afb90ed2a3c",
-  "finalStateHash": "1fc2cba510e93c4c",
+  "initialStateHash": "c69d222f90ed2a3c",
+  "finalStateHash": "e4e2156510e93c4c",
   "eventsHash": "76f39552dcd56bfc",
   "summary": {
    "score": 7672,

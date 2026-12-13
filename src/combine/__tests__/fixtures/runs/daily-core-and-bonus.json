@@ -1,7 +1,7 @@
 {
  "name": "daily-core-and-bonus",
  "description": "Daily: plays on after the core for the bonus row.",
- "engineVersion": 16,
+ "engineVersion": 17,
  "bundle": "everything-daily",
  "start": {
   "theme": "everything",
@@ -583,8 +583,8 @@
   }
  ],
  "expect": {
-  "initialStateHash": "0aa6f30fa0ed2a3c",
-  "finalStateHash": "67e2462920e93c4c",
+  "initialStateHash": "4a514d61a0ed2a3c",
+  "finalStateHash": "5483da6320e93c4c",
   "eventsHash": "c27476e3dcd56bfc",
   "summary": {
    "score": 3074,

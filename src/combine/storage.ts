@@ -164,6 +164,9 @@ export interface StoredGame {
   nextMissionId?: number;
   lives?: number | null;
   missionLog?: GameState["missionLog"];
+  /** T-0722 / T-0720. Absent on older saves. */
+  missionStreak?: number;
+  levelReward?: GameState["levelReward"];
 }
 
 export interface DailyResult {
@@ -256,6 +259,8 @@ function toStored(state: GameState): StoredGame {
     nextMissionId: state.nextMissionId,
     lives: state.lives,
     missionLog: state.missionLog.map((e) => ({ ...e })),
+    missionStreak: state.missionStreak ?? 0,
+    levelReward: state.levelReward ? state.levelReward.map((r) => ({ ...r })) : null,
   };
 }
 
@@ -513,6 +518,8 @@ export function hydrateGame(s: StoredGame): GameState {
     nextMissionId: s.nextMissionId ?? 1,
     lives: s.lives ?? null,
     missionLog: s.missionLog ? s.missionLog.map((e) => ({ ...e })) : [],
+    missionStreak: s.missionStreak ?? 0,
+    levelReward: s.levelReward ? s.levelReward.map((r) => ({ ...r })) : null,
   };
 }
 

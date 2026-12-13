@@ -41,6 +41,11 @@ export {
 export {
   reduce,
   SCORE_RULES,
+  REWARD_TURNS,
+  STREAK_MAX,
+  STREAK_STEP,
+  streakBonus,
+  type LevelReward,
   type ScoreSource,
   type Action as EngineAction,
   type Event as EngineEvent,
@@ -58,6 +63,8 @@ export {
 } from '../../../../../packages/core/src/combine/engine/kit';
 export { affordances, catalog, itemIds, thinClientView } from '../../../../../packages/core/src/combine/engine/thin';
 export {
+  ESCALATE_NEED_EVERY,
+  ESCALATE_REWARD_STEP,
   HELPER_CHANCE,
   MISSION_FLAT_REWARD,
   MISSION_MAKE_REWARD,

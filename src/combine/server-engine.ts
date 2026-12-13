@@ -226,6 +226,7 @@ export function validateActionShape(a: unknown): a is Action {
     "pluck-hold",
     "pull",
     "wipe-board",
+    "pick-reward",
     "finish",
     "undo",
     "debug-toggle",

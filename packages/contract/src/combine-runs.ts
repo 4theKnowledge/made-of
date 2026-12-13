@@ -115,6 +115,7 @@ export const RunAction = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("pluck-hold"), cell: Cell }),
   z.strictObject({ type: z.literal("pull"), item: z.string().min(1) }),
   z.strictObject({ type: z.literal("wipe-board") }),
+  z.strictObject({ type: z.literal("pick-reward"), index: NonNegInt }),
   z.strictObject({ type: z.literal("finish") }),
   z.strictObject({ type: z.literal("undo") }),
   z.strictObject({ type: z.literal("debug-toggle") }),
@@ -169,6 +170,20 @@ export const ThinState = z.looseObject({
   /** Points by source (T-0716): sums to `score` for games started since.
    *  Absent on runs saved before it. */
   scoreBy: z.record(z.string(), z.number().int()).optional(),
+  /** Missions finished in a row (T-0722). Absent before engine 17. */
+  missionStreak: z.number().int().nonnegative().optional(),
+  /** Level-up rewards on offer (T-0720): pick one with `pick-reward`. */
+  levelReward: z
+    .array(
+      z.discriminatedUnion("kind", [
+        z.strictObject({ kind: z.literal("helpers"), helper: z.enum(["mv", "swap", "clear", "hint", "shore", "pluck", "pull"]), n: z.number().int().positive() }),
+        z.strictObject({ kind: z.literal("time"), turns: z.number().int().positive() }),
+        z.strictObject({ kind: z.literal("points"), points: z.number().int().nonnegative() }),
+        z.strictObject({ kind: z.literal("life") }),
+      ]),
+    )
+    .nullable()
+    .optional(),
 });
 
 /** Drop-target glow per tray/hold tile and the promotable cells. */

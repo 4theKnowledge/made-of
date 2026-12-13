@@ -73,6 +73,16 @@ const SHIP_POINTS = 40;
 const RESCUE_POINTS = 60;
 /** A level up pays this times the new level. */
 const LEVEL_POINTS = 100;
+/** A mission streak (T-0722): each mission already in the streak adds
+ *  this share of a finished mission's reward… */
+export const STREAK_STEP = 0.1;
+/** …counting at most this many (so at most +100%). */
+export const STREAK_MAX = 10;
+/** Level-up reward choice (T-0720): "more time" adds this many turns to
+ *  every mission on show. */
+export const REWARD_TURNS = 10;
+/** Helper charges a helper reward gives (up to HELPER_CAP). */
+export const REWARD_HELPERS = 2;
 
 /**
  * The scoring rules as numbers (T-0716), for How to play: it shows the
@@ -87,10 +97,18 @@ export const SCORE_RULES = {
   rescue: RESCUE_POINTS,
   level: LEVEL_POINTS,
   repeat: REPEAT_SCORE,
+  streakStep: STREAK_STEP,
+  streakMax: STREAK_MAX,
 } as const;
 
+/** The streak bonus on a mission worth `reward` with `streak` missions
+ *  already done in a row (T-0722). Rounded to 10. */
+export function streakBonus(reward: number, streak: number): number {
+  return Math.round((reward * STREAK_STEP * Math.min(Math.max(0, streak), STREAK_MAX)) / 10) * 10;
+}
+
 /** Where a game's points came from (T-0716, `GameState.scoreBy`). */
-export type ScoreSource = "moves" | "combines" | "firsts" | "ships" | "rescues" | "missions" | "levels";
+export type ScoreSource = "moves" | "combines" | "firsts" | "ships" | "rescues" | "missions" | "streaks" | "levels";
 
 /** Add points to the score and to its source's tally. The tally is
  *  recorded only (never read for play), so it needed no ENGINE_VERSION bump. */
@@ -122,7 +140,7 @@ export function repeatScoreFactor(n: number): number {
  * It is fine (and expected) to skip bumping for pure refactors that
  * leave the reducer's output-for-input identical.
  */
-export const ENGINE_VERSION = 16;
+export const ENGINE_VERSION = 17;
 
 /**
  * Combine engine changes come in two kinds (CLAUDE.md):
@@ -415,7 +433,20 @@ export interface GameState {
   /** Finished and missed missions this run, oldest first, capped
    *  (T-0459). Drives the Journey sheet. */
   missionLog: MissionLogEntry[];
+  /** Missions finished in a row since the last miss (T-0722). Missing = 0. */
+  missionStreak?: number;
+  /** Level-up rewards on offer (T-0720): the player takes one with
+   *  `pick-reward`. Null or missing = nothing to pick. Replaced, never
+   *  mutated, so clones can share it. */
+  levelReward?: LevelReward[] | null;
 }
+
+/** One level-up reward on offer (T-0720). */
+export type LevelReward =
+  | { kind: "helpers"; helper: keyof HelperGrants; n: number }
+  | { kind: "time"; turns: number }
+  | { kind: "points"; points: number }
+  | { kind: "life" };
 
 /** One line of the run's mission history. */
 export interface MissionLogEntry {
@@ -471,8 +502,11 @@ export type Event =
    *  carries on; the player can keep going or bank with `finish`. */
   | { type: "core-complete"; turns: number }
   | { type: "bonus-found"; out: string }
-  /** An endless mission finished (T-0458). `next` replaced it. */
-  | { type: "mission-done"; mission: Mission; next: Mission | null }
+  /** An endless mission finished (T-0458). `next` replaced it. `streak`
+   *  counts this one; `bonus` is its streak bonus (T-0722). */
+  | { type: "mission-done"; mission: Mission; next: Mission | null; streak: number; bonus: number }
+  /** A level-up reward taken (T-0720). */
+  | { type: "reward"; reward: LevelReward }
   /** A mission ran out of turns and cost a life (T-0459). */
   | { type: "mission-failed"; mission: Mission; next: Mission | null; lives: number }
   | { type: "over" };
@@ -498,6 +532,8 @@ export type Action =
   /** Copy a history item into the first empty hold slot (T-0393). */
   | { type: "pull"; item: string }
   | { type: "wipe-board" }
+  /** Take level-up reward `index` (T-0720). */
+  | { type: "pick-reward"; index: number }
   | { type: "finish" }
   | { type: "undo" }
   // Debug actions (admin-only). The toggle flips `state.debug`; the others
@@ -660,10 +696,7 @@ export function canWipe(state: GameState): boolean {
   return state.chapter >= WIPE_UNLOCK_CHAPTER && helperCharges(state) > 0;
 }
 
-/** Endless missions (T-0466): a level up tops up this many helper
- *  charges, aimed at the types the player holds fewest of, and no type
- *  goes above HELPER_CAP. The old all-seven grant piled up unused. */
-export const LEVEL_UP_HELPERS = 2;
+/** No helper type goes above this many charges (T-0466). */
 export const HELPER_CAP = 3;
 
 /** GameState field for each helper grant key. */
@@ -715,24 +748,51 @@ function applyHelperGrants(state: GameState, g: HelperGrants): void {
   if (hasHistory(state.mode)) state.pulls += g.pull;
 }
 
-/** Level-up top-up for missions runs (T-0466): `LEVEL_UP_HELPERS`
- *  charges, each to the lowest-held type under `HELPER_CAP` (run RNG
- *  breaks ties). Mutates `state` and returns what it granted. */
-function levelUpHelpers(state: GameState): HelperGrants {
-  const g: HelperGrants = { mv: 0, swap: 0, clear: 0, hint: 0, shore: 0, pluck: 0, pull: 0 };
+/** The level-up rewards on offer (T-0720), drawn with the run RNG: always
+ *  more of the lowest-held helper, then two of: another helper, more time
+ *  on the missions on show, points, or a life when one is missing. */
+function drawLevelRewards(state: GameState): LevelReward[] {
   const keys = (Object.keys(HELPER_FIELD) as Array<keyof HelperGrants>).filter(
     (k) => k !== "pull" || hasHistory(state.mode),
   );
-  for (let n = 0; n < LEVEL_UP_HELPERS; n++) {
-    const open = keys.filter((k) => state[HELPER_FIELD[k]] < HELPER_CAP);
-    if (open.length === 0) break;
+  const open = keys.filter((k) => state[HELPER_FIELD[k]] < HELPER_CAP);
+  const helperOf = (k: keyof HelperGrants): LevelReward => ({
+    kind: "helpers",
+    helper: k,
+    n: Math.min(REWARD_HELPERS, HELPER_CAP - state[HELPER_FIELD[k]]),
+  });
+  const out: LevelReward[] = [];
+  let rest = open;
+  if (open.length) {
     const low = Math.min(...open.map((k) => state[HELPER_FIELD[k]]));
     const pool = open.filter((k) => state[HELPER_FIELD[k]] === low);
     const k = pool[Math.floor(rand(state.rng) * pool.length)];
-    state[HELPER_FIELD[k]]++;
-    g[k]++;
+    out.push(helperOf(k));
+    rest = open.filter((x) => x !== k);
   }
-  return g;
+  const extras: LevelReward[] = [];
+  if (rest.length) extras.push(helperOf(rest[Math.floor(rand(state.rng) * rest.length)]));
+  if (state.lives != null && state.missions?.some((m) => m.turns != null)) extras.push({ kind: "time", turns: REWARD_TURNS });
+  extras.push({ kind: "points", points: LEVEL_POINTS * state.chapter });
+  if (state.lives != null && state.lives < START_LIVES) extras.push({ kind: "life" });
+  while (out.length < 3 && extras.length) out.push(extras.splice(Math.floor(rand(state.rng) * extras.length), 1)[0]);
+  return out;
+}
+
+/** Apply a level-up reward (T-0720). */
+function takeReward(state: GameState, r: LevelReward, events: Event[]): void {
+  if (r.kind === "helpers") {
+    const f = HELPER_FIELD[r.helper];
+    state[f] = Math.min(HELPER_CAP, state[f] + r.n);
+  } else if (r.kind === "time") {
+    for (const m of state.missions ?? []) if (m.turns != null) m.turns += r.turns;
+  } else if (r.kind === "points") {
+    earn(state, "levels", r.points);
+  } else if (state.lives != null) {
+    state.lives = Math.min(START_LIVES, state.lives + 1);
+  }
+  state.levelReward = null;
+  events.push({ type: "reward", reward: r });
 }
 
 /** Modes that keep the full run history and allow pulls (T-0393). Fast
@@ -1039,6 +1099,7 @@ function dealMission(state: GameState, bundle: ThemeBundle): Mission | null {
     active: state.missions ?? [],
     nextId: state.nextMissionId,
     deadlines: state.lives != null,
+    level: state.chapter,
   });
   if (m) state.nextMissionId++;
   return m;
@@ -1057,6 +1118,11 @@ function tickMissions(
     const m = missions[i];
     if (!advanceMission(m, bundle, tick) || m.have < m.need) continue;
     earn(state, "missions", m.reward);
+    // T-0722: the streak pays on top, then grows.
+    const streak = state.missionStreak ?? 0;
+    const bonus = streakBonus(m.reward, streak);
+    if (bonus > 0) earn(state, "streaks", bonus);
+    state.missionStreak = streak + 1;
     if (m.helper && state[m.helper] < HELPER_CAP) state[m.helper] += 1;
     state.missionsDone++;
     state.levelProgress++;
@@ -1066,7 +1132,7 @@ function tickMissions(
     const next = dealMission(state, bundle);
     if (next) missions.splice(i, 0, next);
     else i--;
-    events.push({ type: "mission-done", mission: done, next });
+    events.push({ type: "mission-done", mission: done, next, streak: streak + 1, bonus });
   }
 }
 
@@ -1167,7 +1233,11 @@ function afterMove(
     // chapters get richer grants, clamped by HELPER_MAX.
     let grants: HelperGrants;
     if (state.missions) {
-      grants = levelUpHelpers(state);
+      // T-0720: a choice instead of a top-up. One still on offer from the
+      // last level up is taken as its first option.
+      if (state.levelReward?.length) takeReward(state, state.levelReward[0], events);
+      state.levelReward = drawLevelRewards(state);
+      grants = { mv: 0, swap: 0, clear: 0, hint: 0, shore: 0, pluck: 0, pull: 0 };
     } else {
       grants = helperGrants(helperMilestoneIndex(state.found.length));
       applyHelperGrants(state, grants);
@@ -1185,6 +1255,7 @@ function afterMove(
       const m = state.missions[i];
       if (m.turns == null || state.moves - m.dealtAt < m.turns) continue;
       state.lives--;
+      state.missionStreak = 0;
       logMission(state, m, false);
       state.missions.splice(i, 1);
       const next = state.lives > 0 ? dealMission(state, bundle) : null;
@@ -1497,6 +1568,8 @@ export function newGame(
     nextMissionId: 1,
     lives: mode === "endless" && opts.missions !== false && opts.lives !== false ? START_LIVES : null,
     missionLog: [],
+    missionStreak: 0,
+    levelReward: null,
   };
 
   // Initial helpers scale to age-0's band population — see HELPER_PER_ITEMS.
@@ -2121,6 +2194,13 @@ function reduceInner(
       if (!lastChance && !scoreBank) return { state: prev, events: [] };
       state.over = true;
       events.push({ type: "over" });
+      return { state, events };
+    }
+
+    case "pick-reward": {
+      const r = state.levelReward?.[action.index];
+      if (!r) return { state: prev, events: [] };
+      takeReward(state, r, events);
       return { state, events };
     }
 

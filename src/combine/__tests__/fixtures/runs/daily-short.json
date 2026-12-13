@@ -1,7 +1,7 @@
 {
  "name": "daily-short",
  "description": "Daily: a few moves then stops (a resumed run).",
- "engineVersion": 16,
+ "engineVersion": 17,
  "bundle": "everything-daily",
  "start": {
   "theme": "everything",
@@ -100,8 +100,8 @@
   }
  ],
  "expect": {
-  "initialStateHash": "51915eaf90ed2a3c",
-  "finalStateHash": "fc3c2be9a0ed2a3c",
+  "initialStateHash": "a4f1144f90ed2a3c",
+  "finalStateHash": "20e6718fa0ed2a3c",
   "eventsHash": "4f463fa9cbc635fc",
   "summary": {
    "score": 521,

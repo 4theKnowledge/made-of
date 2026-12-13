@@ -1,7 +1,7 @@
 {
  "name": "endless-to-game-over-b",
  "description": "Everything, plays to the end, returning player.",
- "engineVersion": 16,
+ "engineVersion": 17,
  "bundle": "everything-endless",
  "start": {
   "theme": "everything",
@@ -418,9 +418,9 @@
   }
  ],
  "expect": {
-  "initialStateHash": "d77c017060ed2a3c",
-  "finalStateHash": "df9435c380ed2a3c",
-  "eventsHash": "5c4e4c9edcd56bfc",
+  "initialStateHash": "e0421a1860ed2a3c",
+  "finalStateHash": "be59c4a980ed2a3c",
+  "eventsHash": "8cf286cadcd56bfc",
   "summary": {
    "score": 6279,
    "moves": 50,

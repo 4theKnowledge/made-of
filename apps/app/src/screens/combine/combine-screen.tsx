@@ -30,6 +30,7 @@ import { CoachCard, GestureHand, markTutorialSeen, TutorialNudgeSheet, useTutori
 import { TileFace } from './tile';
 import { ActionRow, HoldGhost, HoldTray, Tray, useDragGhost } from './rack';
 import { RecipesSheet } from './recipes-sheet';
+import { RewardSheet } from './reward-sheet';
 import { ScoresSheet } from './scores-sheet';
 import { SoundHost } from './sound-sheet';
 import {
@@ -95,7 +96,7 @@ export function CombineScreen() {
   );
 }
 
-type SheetName = 'scores' | 'nudge' | 'choose' | 'recipes' | 'helpers' | 'mode' | 'more' | 'journey' | 'history' | 'howto' | 'result' | 'detail' | 'book';
+type SheetName = 'scores' | 'nudge' | 'choose' | 'reward' | 'recipes' | 'helpers' | 'mode' | 'more' | 'journey' | 'history' | 'howto' | 'result' | 'detail' | 'book';
 
 /** Native sheets present one at a time: asking for the next while the last
  *  is still sliding away is silently ignored on iOS. That's how "End run"
@@ -258,6 +259,13 @@ function Game({
     else sheets.close('choose');
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [choosingKey]);
+  // A level-up reward waits to be picked (T-0720): its sheet, the same way.
+  const rewardKey = g.view?.levelReward?.length && !g.view.over && !g.view.choosing ? `${g.view.chapter}` : null;
+  useLayoutEffect(() => {
+    if (rewardKey) sheets.open('reward');
+    else sheets.close('reward');
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rewardKey]);
 
   // The result goes up once the run is banked (after any sheet that was open).
   const resultKey = g.result ? `${g.result.final.score}:${g.result.final.moves}` : null;
@@ -687,6 +695,20 @@ function Game({
           sheets.close('nudge');
           markTutorialSeen(signedIn);
           dismissNudge();
+        }}
+      />
+      <RewardSheet
+        open={sheets.sheet === 'reward'}
+        onClose={() => {
+          sheets.close('reward');
+          // It must be answered: closing brings it back.
+          if (v.levelReward?.length && !v.over) sheets.open('reward');
+        }}
+        view={v}
+        colors={c}
+        onPick={(i) => {
+          sheets.close('reward');
+          g.pickReward(i);
         }}
       />
       <ChoiceSheet

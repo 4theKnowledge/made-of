@@ -1,7 +1,7 @@
 {
  "name": "fast-b",
  "description": "Fast mode, helpers, banked with finish.",
- "engineVersion": 16,
+ "engineVersion": 17,
  "bundle": "everything-fast",
  "start": {
   "theme": "everything",
@@ -714,8 +714,8 @@
   }
  ],
  "expect": {
-  "initialStateHash": "bae8e0afd0ed2a3c",
-  "finalStateHash": "89b2f14f10e93c4c",
+  "initialStateHash": "0741c595d0ed2a3c",
+  "finalStateHash": "1d607e2510e93c4c",
   "eventsHash": "be0d409bdcd56bfc",
   "summary": {
    "score": 5369,

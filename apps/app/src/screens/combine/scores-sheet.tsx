@@ -40,6 +40,7 @@ function runLine(r: RunHistoryRun): string {
 /** Each source's row label (T-0716), in the order ties are listed. */
 const SOURCE_LABEL: Record<ScoreSource, string> = {
   missions: 'Missions',
+  streaks: 'Mission streaks',
   combines: 'Combines',
   firsts: 'First makes',
   ships: 'Shipped',

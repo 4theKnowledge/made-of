@@ -38,7 +38,7 @@ import {
   type DailyShareSummary,
 } from './core';
 import { optionKeys, pickerId } from './choice-keys';
-import { bestKey, cap, dailyKeyFor, missionLabel, missionReward } from './format';
+import { bestKey, cap, dailyKeyFor, missionLabel, missionReward, rewardTitle } from './format';
 import { Predictor } from './predictor';
 import { sfx } from './sound';
 import { NO_TOASTS, type Toasts } from './toasts';
@@ -1066,10 +1066,11 @@ export function useCombineRun({
           break;
         case 'mission-done':
           said.push(`Mission done: ${missionLabel(e.mission, itemsRef.current)}`);
+          // T-0722: a streak of two or more says so, with its bonus.
           nextToasts.notice = {
-            kicker: 'Mission done',
+            kicker: (e.streak ?? 0) >= 2 ? `Mission done · ${e.streak} in a row` : 'Mission done',
             title: cap(missionLabel(e.mission, itemsRef.current)),
-            body: `${missionReward(e.mission)}.${e.next ? ` Next: ${missionLabel(e.next, itemsRef.current)}.` : ''}`,
+            body: `${missionReward(e.mission)}${e.bonus ? ` · streak +${e.bonus}` : ''}.${e.next ? ` Next: ${missionLabel(e.next, itemsRef.current)}.` : ''}`,
           };
           break;
         case 'mission-failed':
@@ -1089,9 +1090,13 @@ export function useCombineRun({
           break;
         case 'chapter-up':
           said.push(next.missions ? `Level ${e.chapter + 1}` : `Chapter ${e.chapter + 1}`);
-          if ((next.mode === 'endless' || next.mode === 'tutorial') && !next.daily) {
+          // A missions level up opens the reward sheet instead (T-0720).
+          if ((next.mode === 'endless' || next.mode === 'tutorial') && !next.daily && !next.levelReward?.length) {
             nextToasts.chapter = { chapter: e.chapter, levels: next.missions != null, grants: e.grants ?? {} };
           }
+          break;
+        case 'reward':
+          said.push(`Took ${rewardTitle(e.reward)}`);
           break;
         case 'core-complete':
           said.push(`Core list found in ${e.turns} turns. Keep going for the bonus, or finish.`);
@@ -1145,7 +1150,8 @@ export function useCombineRun({
 
   const busy = () => {
     const v = shown.current;
-    return !v || v.over || !!v.choosing || phase !== 'ready' || (v.mode === 'daily' && !startedAt);
+    // A level-up reward waits to be picked (T-0720): no play until it is.
+    return !v || v.over || !!v.choosing || !!v.levelReward?.length || phase !== 'ready' || (v.mode === 'daily' && !startedAt);
   };
 
   /** Drop a tray or hold tile on a cell (drag or tap). */
@@ -1364,6 +1370,8 @@ export function useCombineRun({
     });
   };
   const cancelChoice = () => submitIdle({ type: 'cancel-choice' });
+  /** Take level-up reward `i` (T-0720). */
+  const pickReward = (i: number) => submitIdle({ type: 'pick-reward', index: i });
 
   const startDaily = async () => {
     if (!runId.current) return;
@@ -1581,6 +1589,7 @@ export function useCombineRun({
     pull,
     choose,
     cancelChoice,
+    pickReward,
     startDaily,
     endRun: () => void finishRun(true),
     /** Bank a run that ended but didn't bank (a failed finish). */

@@ -19,7 +19,7 @@ import { apiFetch } from '@/lib/cookies';
 import { signInRequired } from '@/lib/sign-in';
 import type { Tier } from '@/constants/theme';
 
-import type { DailyIntroRecord, ScoreSource } from './core';
+import type { DailyIntroRecord, LevelReward, ScoreSource } from './core';
 
 /** The modes a run can start in. Fast is retired (T-0582); the server refuses it. */
 export type RunMode = 'endless' | 'daily';
@@ -130,6 +130,10 @@ export interface CombineView {
   missionLog?: MissionLogEntry[];
   levelProgress: number;
   lives: number | null;
+  /** Missions finished in a row (T-0722). Absent before engine 17. */
+  missionStreak?: number;
+  /** Level-up rewards on offer (T-0720): the sheet makes the player pick. */
+  levelReward?: LevelReward[] | null;
 }
 
 /** Per-cell drop preview for a tray or hold tile (the web's `Preview`). */
@@ -188,7 +192,8 @@ export type RunEvent =
   | { type: 'wipe'; spent: number }
   | { type: 'core-complete'; turns: number }
   | { type: 'bonus-found'; out: string }
-  | { type: 'mission-done'; mission: Mission; next: Mission | null }
+  | { type: 'mission-done'; mission: Mission; next: Mission | null; streak?: number; bonus?: number }
+  | { type: 'reward'; reward: LevelReward }
   | { type: 'mission-failed'; mission: Mission; next: Mission | null; lives: number }
   | { type: 'over' };
 
@@ -207,6 +212,7 @@ export type Action =
   | { type: 'pluck-hold'; cell: number }
   | { type: 'pull'; item: string }
   | { type: 'wipe-board' }
+  | { type: 'pick-reward'; index: number }
   | { type: 'finish' }
   | { type: 'undo' };
 

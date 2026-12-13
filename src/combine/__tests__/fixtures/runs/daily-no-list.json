@@ -1,7 +1,7 @@
 {
  "name": "daily-no-list",
  "description": "Daily with no core list (pre-manifest days still replay).",
- "engineVersion": 16,
+ "engineVersion": 17,
  "bundle": "everything-daily",
  "start": {
   "theme": "everything",
@@ -1019,8 +1019,8 @@
   }
  ],
  "expect": {
-  "initialStateHash": "724e245450ed2a3c",
-  "finalStateHash": "47a1211450ed2a3c",
+  "initialStateHash": "0b6702a850ed2a3c",
+  "finalStateHash": "16641d3650ed2a3c",
   "eventsHash": "61528d02dcd56bfc",
   "summary": {
    "score": 4930,

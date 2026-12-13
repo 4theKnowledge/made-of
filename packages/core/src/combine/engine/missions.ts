@@ -86,6 +86,36 @@ export interface MissionView {
   nextId: number;
   /** Give the mission a turn budget (T-0459, lives on). */
   deadlines: boolean;
+  /** The run's level, 0-based (`state.chapter`): missions escalate with
+   *  it (T-0721). Missing = 0. */
+  level?: number;
+}
+
+/* Escalation (T-0721). Each level asks a little more and pays more. */
+/** Count missions (kind, ship, fresh) need one more every this many levels. */
+export const ESCALATE_NEED_EVERY = 5;
+/** …up to this many more than at level 1. */
+export const ESCALATE_NEED_MAX = 2;
+/** Turn budgets shrink by this share a level… */
+export const ESCALATE_TURNS_STEP = 0.025;
+/** …down to this share of the level-1 budget. */
+export const ESCALATE_TURNS_FLOOR = 0.75;
+/** Rewards grow by this share a level. */
+export const ESCALATE_REWARD_STEP = 0.1;
+/** Make targets lose their lean to small recipes over this many levels. */
+const ESCALATE_SIZE_LEVELS = 10;
+
+/** Extra needed on a count mission at `level` (0-based). */
+export function extraNeed(level: number): number {
+  return Math.min(ESCALATE_NEED_MAX, Math.floor(Math.max(0, level) / ESCALATE_NEED_EVERY));
+}
+/** Share of the level-1 turn budget at `level`. */
+export function turnsScale(level: number): number {
+  return Math.max(ESCALATE_TURNS_FLOOR, 1 - ESCALATE_TURNS_STEP * Math.max(0, level));
+}
+/** Reward multiplier at `level`. */
+export function rewardScale(level: number): number {
+  return 1 + ESCALATE_REWARD_STEP * Math.max(0, level);
 }
 
 /** Lives an endless run starts with (T-0459). Missing a mission's turn
@@ -179,6 +209,7 @@ export function drawMission(v: MissionView): Mission | null {
   const madeByKind = new Map<string, number>();
   for (const id of v.found) madeByKind.set(kindOfItem(id), (madeByKind.get(kindOfItem(id)) ?? 0) + 1);
 
+  const level = Math.max(0, v.level ?? 0);
   // make: an output not made this run, leaning towards ones new to the
   // collection. Smallest recipe size sets the reward.
   const sizeByOut = new Map<string, number>();
@@ -236,11 +267,13 @@ export function drawMission(v: MissionView): Mission | null {
   let need = 1;
   let reward = MISSION_FLAT_REWARD;
   if (kind === "make") {
-    // Favour small recipes (weight 1 / parts²), lifetime-new outputs, and
-    // kinds not already on show or made a lot (T-0615).
+    // Favour small recipes (weight 1 / parts², easing to no lean by level
+    // 11, T-0721), lifetime-new outputs, and kinds not already on show or
+    // made a lot (T-0615).
+    const sizePow = Math.max(0, 2 - (2 * level) / ESCALATE_SIZE_LEVELS);
     const weights = makePool.map(
       (o) =>
-        ((lifetime.has(o) ? 1 : LIFETIME_NEW_WEIGHT) / (sizeByOut.get(o) ?? 2) ** 2) *
+        ((lifetime.has(o) ? 1 : LIFETIME_NEW_WEIGHT) / (sizeByOut.get(o) ?? 2) ** sizePow) *
         kindVariety(kindOfItem(o), shownKinds, madeByKind),
     );
     let r = rand(rng) * weights.reduce((a, w) => a + w, 0);
@@ -263,9 +296,17 @@ export function drawMission(v: MissionView): Mission | null {
   } else if (kind === "fresh") {
     need = 3;
   }
+  // Escalation (T-0721): count missions need more, budgets scale with the
+  // count and tighten, and the reward grows with both.
+  const baseNeed = need;
+  if (kind === "kind" || kind === "ship" || kind === "fresh") need += extraNeed(level);
+  reward = Math.round((reward * rewardScale(level) * need) / baseNeed / 10) * 10;
   const helper = rand(rng) < HELPER_CHANCE ? pickFrom(rng, HELPERS) : null;
   const turns = v.deadlines
-    ? missionTurns(kind, kind === "make" && target ? sizeByOut.get(target) ?? 2 : 2)
+    ? Math.round(
+        ((missionTurns(kind, kind === "make" && target ? sizeByOut.get(target) ?? 2 : 2) * need) / baseNeed) *
+          turnsScale(level),
+      )
     : null;
   return { id: v.nextId, kind, target, need, have: 0, reward, helper, dealtAt: v.moves, turns };
 }

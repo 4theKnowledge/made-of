@@ -1,7 +1,7 @@
 {
  "name": "fast-c",
  "description": "Fast mode, a short run that stops mid-way (a resumed run).",
- "engineVersion": 16,
+ "engineVersion": 17,
  "bundle": "everything-fast",
  "start": {
   "theme": "everything",
@@ -202,8 +202,8 @@
   }
  ],
  "expect": {
-  "initialStateHash": "7d5d0fa050ed2a3c",
-  "finalStateHash": "8a35643de0ed2a3c",
+  "initialStateHash": "314601d250ed2a3c",
+  "finalStateHash": "6a317fc3e0ed2a3c",
   "eventsHash": "063aea8ff08491fc",
   "summary": {
    "score": 1498,

@@ -173,6 +173,9 @@ function playRun(
     if (state.choosing) {
       if (state.choosing.cancellable && rand() < 0.1) action = { type: "cancel-choice" };
       else action = { type: "choose", outputIndex: Math.floor(rand() * state.choosing.options.length) };
+    } else if (state.levelReward?.length) {
+      // T-0720: take a level-up reward, as the app makes the player do.
+      action = { type: "pick-reward", index: Math.floor(rand() * state.levelReward.length) };
     } else if (state.undos > 0 && state.lastSnapshot && rand() < style.undo) {
       action = { type: "undo" };
     } else if (rand() < style.chaos) {

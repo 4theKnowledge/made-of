@@ -1,5 +1,5 @@
 import type { CatalogItem, CombineView, Mission } from './api';
-import { missionTitle } from './core';
+import { missionTitle, type LevelReward } from './core';
 
 /**
  * Display text and constants the board shows, mirrored from the web board
@@ -72,4 +72,31 @@ export function pullBlocked(view: CombineView, items: ReadonlyMap<string, Catalo
 /** The Pull helper has something to do: a charge, room in the hold and a pullable item. */
 export function canPull(view: CombineView, items: ReadonlyMap<string, CatalogItem>): boolean {
   return view.pulls > 0 && view.hold.some((h) => h == null) && view.history.some((id) => pullBlocked(view, items, id) == null);
+}
+
+/** A level-up reward's name and what it does (T-0720), helpers named as
+ *  the Helpers sheet names them. */
+const REWARD_HELPER: Record<Extract<LevelReward, { kind: 'helpers' }>['helper'], [string, string, string]> = {
+  hint: ['hint', 'hints', 'Point out a combo, new ones first.'],
+  mv: ['move', 'moves', 'Put a board tile somewhere else. Not a turn.'],
+  swap: ['swap', 'swaps', 'Trade your three tiles for three new ones.'],
+  clear: ['clear', 'clears', 'Remove one tile from the board.'],
+  shore: ['shore', 'shores', 'Anchor a crumbling tile for good.'],
+  pluck: ['stash', 'stashes', 'Lift a board tile into your hold. Not a turn.'],
+  pull: ['pull', 'pulls', 'Bring back something you had this game.'],
+};
+export function rewardTitle(r: LevelReward): string {
+  if (r.kind === 'helpers') {
+    const [one, many] = REWARD_HELPER[r.helper];
+    return `+${r.n} ${r.n === 1 ? one : many}`;
+  }
+  if (r.kind === 'time') return `+${r.turns} turns`;
+  if (r.kind === 'points') return `+${r.points.toLocaleString('en')} points`;
+  return '+1 life';
+}
+export function rewardNote(r: LevelReward): string {
+  if (r.kind === 'helpers') return REWARD_HELPER[r.helper][2];
+  if (r.kind === 'time') return 'On every mission on show.';
+  if (r.kind === 'points') return 'Banked now.';
+  return 'Win back a life you lost.';
 }

@@ -1710,6 +1710,13 @@ export function CombineBoard({
     [state, bundle, applyEvents, best, fastBest, recordDiscoveries, run, tut],
   );
 
+  // T-0720: the level-up reward choice is app-only (new game features ship
+  // in the app; the website is frozen, 13 Dec 2026). Here a level up takes
+  // its first reward, so a web game never waits on a pick it can't make.
+  useEffect(() => {
+    if (state.levelReward?.length && !state.over) act({ type: "pick-reward", index: 0 });
+  }, [state.levelReward, state.over, act]);
+
   // Save after every settled state transition. Skip while a choice is open
   // or a drag is in flight so we don't persist half-moves. Also skip while
   // a fresh daily is sitting behind the Start gate: writing its unstarted

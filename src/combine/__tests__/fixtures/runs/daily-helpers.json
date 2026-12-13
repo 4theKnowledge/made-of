@@ -1,7 +1,7 @@
 {
  "name": "daily-helpers",
  "description": "Daily: heavy helper and undo use; completes the core, then the board fills.",
- "engineVersion": 16,
+ "engineVersion": 17,
  "bundle": "everything-daily",
  "start": {
   "theme": "everything",
@@ -112,8 +112,8 @@
   }
  ],
  "expect": {
-  "initialStateHash": "2130147ab0ed2a3c",
-  "finalStateHash": "67bb7b5450ed2a3c",
+  "initialStateHash": "9cd3191eb0ed2a3c",
+  "finalStateHash": "d1a3ee1450ed2a3c",
   "eventsHash": "e82c3057dcd56bfc",
   "summary": {
    "score": 223,

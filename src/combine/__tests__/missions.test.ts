@@ -3,8 +3,8 @@ import { loadKnowledgeBase } from "../../data/load";
 import { toRows } from "../../data/rows";
 import { buildSnapshot } from "../../graph/snapshot";
 import { buildThemeBundle } from "../data";
-import { HELPER_CAP, LEVEL_UP_HELPERS, newGame, reduce, type GameState } from "../engine";
-import { MISSION_SLOTS, MISSIONS_PER_LEVEL, ROOT_KINDS, advanceMission, type Mission } from "../missions";
+import { HELPER_CAP, newGame, reduce, streakBonus, type GameState } from "../engine";
+import { MISSION_SLOTS, MISSIONS_PER_LEVEL, ROOT_KINDS, advanceMission, drawMission, type Mission } from "../missions";
 
 const everything = buildThemeBundle(buildSnapshot(toRows(loadKnowledgeBase())), "everything");
 
@@ -141,7 +141,7 @@ describe("endless missions (T-0458)", () => {
     }
   });
 
-  it("level up tops up a couple of the scarcest helpers, capped (T-0466)", () => {
+  it("level up offers a choice of rewards, more of the scarcest helper first (T-0720)", () => {
     for (let seed = 1; seed <= 200; seed++) {
       const s = fresh(seed);
       const m = s.missions!.find((x) => x.kind === "make");
@@ -158,15 +158,122 @@ describe("endless missions (T-0458)", () => {
       const res = reduce(s, everything, { type: "place", slot: 0, cell: 1 });
       const up = res.events.find((e) => e.type === "chapter-up");
       if (!up || up.type !== "chapter-up") continue;
-      const g = up.grants;
-      expect(g.mv + g.swap + g.clear + g.hint + g.shore + g.pluck + (g.pull ?? 0)).toBe(LEVEL_UP_HELPERS);
-      // Both charges go to hints, the scarcest type.
-      expect(res.state.hints).toBe(2);
-      expect(res.state.swaps).toBe(2);
-      expect(res.state.mv).toBe(HELPER_CAP);
+      // Nothing granted until the player picks.
+      expect(res.state.hints).toBe(0);
+      const offer = res.state.levelReward!;
+      expect(offer.length).toBe(3);
+      expect(offer[0]).toEqual({ kind: "helpers", helper: "hint", n: 2 });
+      expect(new Set(offer.map((o) => JSON.stringify(o))).size).toBe(3);
+      // Swaps sit at 2, so a swap reward gives only one (capped).
+      for (const o of offer) if (o.kind === "helpers" && o.helper === "swap") expect(o.n).toBe(1);
+      const picked = reduce(res.state, everything, { type: "pick-reward", index: 0 });
+      expect(picked.state.hints).toBe(2);
+      expect(picked.state.levelReward).toBeNull();
+      expect(picked.events).toEqual([{ type: "reward", reward: offer[0] }]);
+      // Out of range does nothing.
+      expect(reduce(picked.state, everything, { type: "pick-reward", index: 0 }).state).toBe(picked.state);
       return;
     }
     throw new Error("no seed with a 2-part make mission");
+  });
+
+  it("each level-up reward does what it says (T-0720)", () => {
+    const base = fresh(5);
+    base.chapter = 3;
+    base.lives = 1;
+    const time = reduce({ ...base, levelReward: [{ kind: "time", turns: 10 }] }, everything, { type: "pick-reward", index: 0 }).state;
+    base.missions!.forEach((m, i) => expect(time.missions![i].turns).toBe((m.turns ?? 0) + 10));
+    const pts = reduce({ ...base, levelReward: [{ kind: "points", points: 300 }] }, everything, { type: "pick-reward", index: 0 }).state;
+    expect(pts.score).toBe(base.score + 300);
+    expect(pts.scoreBy?.levels).toBe((base.scoreBy?.levels ?? 0) + 300);
+    const life = reduce({ ...base, levelReward: [{ kind: "life" }] }, everything, { type: "pick-reward", index: 0 }).state;
+    expect(life.lives).toBe(2);
+  });
+
+  it("a reward left unpicked is taken as its first option at the next level up (T-0720)", () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const s = fresh(seed);
+      const m = s.missions!.find((x) => x.kind === "make");
+      const r = m && everything.recipes.find((x) => x.out === m.target && x.all.length === 2);
+      if (!m || !r) continue;
+      s.board.fill(null);
+      s.crumb.fill(null);
+      s.board[0] = r.all[0];
+      s.tray = [r.all[1], null, null];
+      s.levelProgress = MISSIONS_PER_LEVEL - 1;
+      s.levelReward = [{ kind: "points", points: 777 }];
+      const res = reduce(s, everything, { type: "place", slot: 0, cell: 1 });
+      if (!res.events.some((e) => e.type === "chapter-up")) continue;
+      expect(res.events).toContainEqual({ type: "reward", reward: { kind: "points", points: 777 } });
+      expect(res.state.levelReward?.length).toBe(3);
+      return;
+    }
+    throw new Error("no seed with a 2-part make mission");
+  });
+
+  it("missions escalate with the level (T-0721)", () => {
+    const at = (level: number) => {
+      const out: Mission[] = [];
+      for (let seed = 1; seed <= 300; seed++) {
+        const s = fresh(seed);
+        const m = drawMission({
+          bundle: everything, rng: s.rng, found: s.found, lifetimeKnown: [], board: s.board, hold: s.hold,
+          moves: 0, active: [], nextId: 1, deadlines: true, level,
+        });
+        if (m) out.push(m);
+      }
+      return out;
+    };
+    const avg = (xs: number[]) => xs.reduce((a, b) => a + b, 0) / Math.max(1, xs.length);
+    const l0 = at(0);
+    const l10 = at(10);
+    const count = (ms: Mission[]) => ms.filter((m) => m.kind !== "make");
+    // Level 1 is the old deal: count missions need 2 (fresh 3).
+    for (const m of count(l0)) expect(m.need).toBe(m.kind === "fresh" ? 3 : 2);
+    for (const m of count(l10)) expect(m.need).toBe(m.kind === "fresh" ? 5 : 4);
+    expect(avg(l10.map((m) => m.reward))).toBeGreaterThan(avg(l0.map((m) => m.reward)) * 1.8);
+    // Turns per thing needed tighten.
+    const perNeed = (ms: Mission[]) => avg(ms.map((m) => (m.turns ?? 0) / m.need));
+    expect(perNeed(l10)).toBeLessThan(perNeed(l0));
+    for (const m of l10) expect(m.reward % 10).toBe(0);
+  });
+
+  it("a mission streak pays a growing bonus and a miss resets it (T-0722)", () => {
+    expect(streakBonus(200, 0)).toBe(0);
+    expect(streakBonus(200, 3)).toBe(60);
+    expect(streakBonus(200, 50)).toBe(200);
+    for (let seed = 1; seed <= 200; seed++) {
+      const s = fresh(seed);
+      const i = s.missions!.findIndex((x) => x.kind === "make");
+      const m = s.missions![i];
+      const r = m && everything.recipes.find((x) => x.out === m.target && x.all.length === 2);
+      if (!m || !r) continue;
+      s.board.fill(null);
+      s.crumb.fill(null);
+      s.board[0] = r.all[0];
+      s.tray = [r.all[1], null, null];
+      s.missionStreak = 4;
+      const before = s.score;
+      const res = reduce(s, everything, { type: "place", slot: 0, cell: 1 });
+      const done = res.events.find((e) => e.type === "mission-done");
+      if (!done || done.type !== "mission-done") continue;
+      expect(done.streak).toBe(5);
+      expect(done.bonus).toBe(streakBonus(m.reward, 4));
+      expect(res.state.missionStreak).toBe(5);
+      expect(res.state.scoreBy?.streaks).toBe(done.bonus);
+      expect(res.state.score).toBeGreaterThan(before + m.reward);
+      // Run the clock out on a mission: the streak resets.
+      const t = res.state;
+      const late = t.missions!.find((x) => x.turns != null)!;
+      t.moves = late.dealtAt + late.turns! - 1;
+      t.tray = [r.all[0], null, null];
+      const empty = t.board.findIndex((x) => x == null);
+      const miss = reduce(t, everything, { type: "place", slot: 0, cell: empty });
+      if (!miss.events.some((e) => e.type === "mission-failed")) continue;
+      expect(miss.state.missionStreak).toBe(0);
+      return;
+    }
+    throw new Error("no seed with a finishable mission");
   });
 
   it("wipe keeps the level and mission progress (T-0564)", () => {
