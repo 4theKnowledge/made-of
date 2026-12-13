@@ -12,7 +12,7 @@ import { useSetting, useSettings } from '@/lib/settings';
 
 import { displayOrder, optionKeys, pickerId } from './choice-keys';
 import type { CatalogItem, CombineTheme, CombineView, Mission, TutorialStep } from './api';
-import { groupHistoryByLetter, groupHistoryByLevel, groupHistoryByTurn, MISSION_EXAMPLES_LEAD, MISSION_EXAMPLES_SHOWN, missionNote } from './core';
+import { groupHistoryByLetter, groupHistoryByLevel, MISSION_EXAMPLES_LEAD, MISSION_EXAMPLES_SHOWN, missionNote } from './core';
 import { cap, formatDuration, MISSIONS_PER_LEVEL, missionLabel, missionReward, pullBlocked, START_LIVES, turnsLeft, URGENT_TURNS, WIPE_UNLOCK_CHAPTER } from './format';
 import { Lives } from './hud';
 import { ManifestGrid, ManifestTile, ManifestTiles, NextDailyCountdown } from './manifest';
@@ -847,10 +847,9 @@ function MissionCard({
   );
 }
 
-/** The web's HistorySheet (T-0394): everything the game has had, under
- *  section heads (T-0692): A–Z by letter, Newest by when it was first had
- *  (the recorded turn), or (endless, T-0580) by the level it was first had
- *  at. No search: the groups do that job. Browsing is just looking: an
+/** The web's HistorySheet (T-0394): everything the game has had: A–Z
+ *  under letter heads (T-0692), Newest as one list, most recent first
+ *  (T-0701), or (endless, T-0580) under the level it was first had at. No search: the groups do that job. Browsing is just looking: an
  *  item opens its detail card. Opened from the Pull helper (`pick`,
  *  T-0596), a tap pulls that item into the hold instead; ones that can't
  *  come back are locked. A long history opens full height and scrolls. */
@@ -885,11 +884,12 @@ export function HistorySheet({
     const it = items.get(id);
     return it ? [{ ...it, id }] : [];
   });
-  const groups =
+  // Newest is one list, most recent first, with no heads (T-0701).
+  const groups: { label: string | null; items: typeof list }[] =
     by === 'level'
       ? groupHistoryByLevel(list, view.historyLevel)
       : by === 'newest'
-        ? groupHistoryByTurn(list.slice().reverse(), view.historyTurn, view.moves)
+        ? [{ label: null, items: list.slice().reverse() }]
         : groupHistoryByLetter(list);
   const long = view.history.length > HISTORY_FIT_MAX;
   const segs: readonly (readonly ['az' | 'newest' | 'level', string])[] = [
@@ -900,9 +900,9 @@ export function HistorySheet({
   const tiles = (
     <View style={styles.histGroups}>
       {groups.map((g) => (
-        <View key={g.label} style={styles.histGroup}>
-          <SectionHead label={g.label} value={`${g.items.length} ${g.items.length === 1 ? 'thing' : 'things'}`} colors={colors} />
-          <ManifestTiles label={`History items, ${g.label}`}>
+        <View key={g.label ?? 'all'} style={styles.histGroup}>
+          {g.label ? <SectionHead label={g.label} value={`${g.items.length} ${g.items.length === 1 ? 'thing' : 'things'}`} colors={colors} /> : null}
+          <ManifestTiles label={g.label ? `History items, ${g.label}` : 'History items, most recent first'}>
             {(w) =>
               g.items.map((it) => {
                 const n = view.madeCounts[it.id] ?? 1;

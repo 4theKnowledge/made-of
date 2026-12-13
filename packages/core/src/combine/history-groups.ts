@@ -51,32 +51,3 @@ export function groupHistoryByLetter<T extends { name: string }>(items: readonly
     .sort((a, b) => (a === "#" ? -1 : b === "#" ? 1 : a.localeCompare(b)))
     .map((label) => ({ label, items: by.get(label)! }));
 }
-
-/** How many turns back "Just now" and "A few turns ago" reach. */
-export const HISTORY_JUST_NOW_TURNS = 3;
-export const HISTORY_RECENT_TURNS = 10;
-
-/**
- * History's Newest sort (T-0692): items grouped by when the game first had
- * them, newest group first: "Just now" (the last 3 turns), "A few turns
- * ago" (the last 10), "Earlier this game", then "At the start" (the tiles
- * the game began with, turn 0). `items` come newest first (history order,
- * reversed) and keep that order inside each group. Items with no recorded
- * turn (had before the game recorded turns) go under "Earlier this game".
- */
-export function groupHistoryByTurn<T extends { id: string }>(
-  items: readonly T[],
-  turns: Readonly<Record<string, number>> | undefined,
-  now: number,
-): HistoryGroup<T>[] {
-  const labels = ["Just now", "A few turns ago", "Earlier this game", "At the start"] as const;
-  const out = labels.map((label) => ({ label: label as string, items: [] as T[] }));
-  for (const it of items) {
-    const t = turns?.[it.id];
-    const age = typeof t === "number" ? now - t : null;
-    const i =
-      t === 0 ? 3 : age == null ? 2 : age < HISTORY_JUST_NOW_TURNS ? 0 : age < HISTORY_RECENT_TURNS ? 1 : 2;
-    out[i].items.push(it);
-  }
-  return out.filter((g) => g.items.length > 0);
-}

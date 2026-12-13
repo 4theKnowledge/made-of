@@ -260,8 +260,9 @@ export interface GameState {
   historyLevel?: Record<string, number>;
   /** History id → `moves` when the id first joined `history` (T-0692): 0
    *  for the starting tiles. Set once, like `historyLevel`, and never read
-   *  by the reducer. Feeds History's Newest groups ("Just now", "Earlier
-   *  this game"). Optional: states saved before it have none. */
+   *  by the reducer. Recorded for History's Newest groups, which were
+   *  dropped for a plain most-recent-first list (T-0701); kept as a cheap
+   *  record. Optional: states saved before it have none. */
   historyTurn?: Record<string, number>;
   over: boolean;
   newBest: boolean;
