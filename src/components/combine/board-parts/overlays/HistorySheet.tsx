@@ -38,8 +38,7 @@ export function HistorySheet({
 }) {
   const [query, setQuery] = useState("");
   const [sort, setSort] = useState<"az" | "newest" | "level">("az");
-  // T-0580: the Level sort is endless only (fast has no history; the daily
-  // has no levels).
+  // T-0580: the Level sort is endless only (the daily has no levels).
   const levels = state.mode === "endless";
   const by = sort === "level" && !levels ? "az" : sort;
   const made = useMemo(() => new Set(state.found), [state.found]);

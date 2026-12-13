@@ -26,7 +26,7 @@ This folder has its own `package.json` on purpose: the app's container is Alpine
 
 | Spec | Flows |
 | --- | --- |
-| `combine-guest` | Endless (combine, score, end run, share text), fast, daily (start, play, reload resumes) |
+| `combine-guest` | Endless (combine, score, end run, share text), daily (start, play, reload resumes) |
 | `combine-signed-in` | A server run registers; discoveries save and survive a reload; stats agree (T-0462) |
 | `link` | Daily solved with hints (moves accepted, result sheet, share), give up, free play picker |
 | `explore` | Follow a link, open evidence, item page renders |

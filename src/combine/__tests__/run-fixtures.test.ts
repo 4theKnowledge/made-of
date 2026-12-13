@@ -43,9 +43,9 @@ function roundTrip(state: GameState): GameState {
 
 describe("recorded run fixtures", () => {
   it("has the expected set of fixtures", () => {
-    expect(fixtures.length).toBeGreaterThanOrEqual(20);
+    expect(fixtures.length).toBeGreaterThanOrEqual(17);
     const modes = new Set(fixtures.map((f) => f.start.mode));
-    expect([...modes].sort()).toEqual(["daily", "endless", "fast"]);
+    expect([...modes].sort()).toEqual(["daily", "endless"]);
   });
 
   it("were recorded at the current ENGINE_VERSION", () => {

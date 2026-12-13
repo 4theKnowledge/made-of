@@ -17,7 +17,6 @@ import { PageHead, playCombine, SignedOutNote } from '@/screens/account/page-par
 type Mode = RunHistoryRun['mode'];
 type Filter = 'all' | 'endless' | 'daily';
 const MODE_LABELS: Record<Mode, string> = { endless: 'Endless', daily: 'Daily' };
-// No Fast anywhere: the app drops old Fast runs (T-0745).
 const FILTERS = [
   { value: 'all', label: 'All' },
   { value: 'endless', label: 'Endless' },

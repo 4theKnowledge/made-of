@@ -30,11 +30,11 @@ describe("mintSeed", () => {
     expect(mintSeed("daily", "2026-12-11")).not.toBe(mintSeed("daily", "2026-12-10"));
   });
 
-  it("mints a fresh 31-bit seed for endless and fast", () => {
+  it("mints a fresh 31-bit seed for endless", () => {
     const seeds = new Set<number>();
-    for (let i = 0; i < 20; i++) {
-      for (const mode of ["endless", "fast"] as const) {
-        const s = mintSeed(mode, null);
+    for (let i = 0; i < 40; i++) {
+      {
+        const s = mintSeed("endless", null);
         expect(Number.isInteger(s)).toBe(true);
         expect(s).toBeGreaterThanOrEqual(0);
         expect(s).toBeLessThan(2 ** 31);

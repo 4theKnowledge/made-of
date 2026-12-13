@@ -48,7 +48,7 @@ export function isEngineVersionCurrent(stored: number): boolean {
 
 export { ENGINE_VERSION };
 
-export type ServerMode = "endless" | "fast" | "daily";
+export type ServerMode = "endless" | "daily";
 
 /** Build the bundle a server run should play against. Matches the
  *  bundle-construction path in `CombinePageBody.tsx` so client and
@@ -62,9 +62,6 @@ export async function bundleForRun(
 ): Promise<ThemeBundle> {
   const live = await getLiveSnapshot();
   const prev = await loadAllSeasons();
-  if (mode === "fast") {
-    return buildThemeBundle(live.snapshot, theme, prev[theme] ?? 0, "fast");
-  }
   if (mode === "endless") {
     return buildThemeBundle(live.snapshot, theme, prev[theme] ?? 0, "endless");
   }

@@ -136,7 +136,6 @@ describe(COMBINE, () => {
         totalScoreEver: 1500,
         totalRuns: 4,
         bestByTheme: { everyday: { bestScore: 300, totalRuns: 1, totalScore: 300 }, everything: { bestScore: 900, totalRuns: 2, totalScore: 1000 } },
-        bestByFastTheme: { everything: { bestScore: 200, totalRuns: 1, totalScore: 200 } },
         ...over,
       },
     }) as unknown as Awaited<ReturnType<typeof loadAccountStats>>;
@@ -165,7 +164,6 @@ describe(COMBINE, () => {
         { theme: "everything", bestScore: 900 },
         { theme: "everyday", bestScore: 300 },
       ],
-      byFastTheme: [{ theme: "everything", bestScore: 200, totalRuns: 1 }],
     });
     expect(body.themes).toEqual([
       { code: "everyday", label: "Everyday" },
@@ -191,7 +189,7 @@ describe(COMBINE, () => {
 
   it("no board when the latest daily's theme has none; a theme without a row keeps its code", async () => {
     vi.mocked(loadCombineRunHistory).mockResolvedValue([run({ theme: "kitchen", themeLabel: "kitchen", mode: "daily", daily: "2026-12-09" })]);
-    vi.mocked(loadAccountStats).mockResolvedValue(stats({ bestByTheme: {}, bestByFastTheme: {} }));
+    vi.mocked(loadAccountStats).mockResolvedValue(stats({ bestByTheme: {} }));
     const body = AccountCombine.response.parse(await (await get(COMBINE, "u1")).json());
     expect(body.leaderboard).toBeNull();
     expect(body.themes).toEqual([{ code: "kitchen", label: "kitchen" }]);
@@ -199,7 +197,7 @@ describe(COMBINE, () => {
 
   it("nothing yet: empty lists", async () => {
     vi.mocked(loadCombineRunHistory).mockResolvedValue([]);
-    vi.mocked(loadAccountStats).mockResolvedValue(stats({ bestByTheme: {}, bestByFastTheme: {}, totalRuns: 0 }));
+    vi.mocked(loadAccountStats).mockResolvedValue(stats({ bestByTheme: {}, totalRuns: 0 }));
     const body = AccountCombine.response.parse(await (await get(COMBINE, "u1")).json());
     expect(body).toMatchObject({ leaderboard: null, themes: [], runs: [] });
   });

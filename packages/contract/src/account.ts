@@ -72,7 +72,6 @@ export const CombineStats = z.strictObject({
   latest: IsoDate.nullable(),
   /** Keyed by theme code. */
   bestByTheme: z.record(z.string(), ThemeBest),
-  bestByFastTheme: z.record(z.string(), ThemeBest),
   legacyBestByTheme: z.record(z.string(), ThemeBest),
   /** Best endless level reached, by theme (T-0723): the head starts on offer. */
   levelByTheme: z.record(z.string(), z.number().int().positive()).optional(),
@@ -127,7 +126,7 @@ export const AccountCollections = {
   response: z.strictObject({ endless: ScopeCollection, daily: ScopeCollection }),
 };
 
-export const AccountRunMode = z.enum(["endless", "fast", "daily"]);
+export const AccountRunMode = z.enum(["endless", "daily"]);
 
 export const AccountCombine = {
   response: z.strictObject({
@@ -137,7 +136,6 @@ export const AccountCombine = {
       totalScoreEver: z.number(),
       totalRuns: NonNegInt,
       byTheme: z.array(z.strictObject({ theme: z.string(), bestScore: z.number() })),
-      byFastTheme: z.array(z.strictObject({ theme: z.string(), bestScore: z.number(), totalRuns: NonNegInt })),
     }),
     /** The most recent daily run's board, when its theme has one; rows come from
      *  GET /api/combine/daily/leaderboard. */

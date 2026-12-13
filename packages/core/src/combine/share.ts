@@ -152,17 +152,13 @@ export function dailyShareText(
   return dailyShare(dailySummary(dayKey, state, bundle));
 }
 
-function modeCard(
-  mode: "endless" | "fast",
-  state: ShareRunState,
-  bundle: ShareCatalog,
-): ShareCard {
+function endlessCard(state: ShareRunState, bundle: ShareCatalog): ShareCard {
   // Missions endless (T-0484): `chapter` is the level, so the card shows
   // level + missions.
-  const missions = mode === "endless" && state.missions != null;
+  const missions = state.missions != null;
   const bestId = bestShelfId(state, bundle) ?? (missions ? bestFoundId(state, bundle) : null);
   return {
-    mode,
+    mode: "endless",
     day: "",
     themeName: bundle.theme.name,
     score: state.score,
@@ -187,14 +183,7 @@ export function endlessShareText(
   state: ShareRunState,
   bundle: ShareCatalog,
 ): SharePayload {
-  return payloadFor(modeCard("endless", state, bundle), null);
-}
-
-export function fastShareText(
-  state: ShareRunState,
-  bundle: ShareCatalog,
-): SharePayload {
-  return payloadFor(modeCard("fast", state, bundle), null);
+  return payloadFor(endlessCard(state, bundle), null);
 }
 
 /** Resolve an item id (uuid) to its display name. Falls back to the input

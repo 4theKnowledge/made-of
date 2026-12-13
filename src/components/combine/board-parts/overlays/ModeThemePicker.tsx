@@ -27,7 +27,7 @@ export interface PickerTheme {
   collectionVersion: number;
 }
 
-type PickerMode = "endless" | "fast" | "daily" | "tutorial";
+type PickerMode = "endless" | "daily" | "tutorial";
 
 export const MODE_META: Array<{
   k: Exclude<PickerMode, "tutorial">;
@@ -53,21 +53,6 @@ export const MODE_META: Array<{
     // Infinity loop
     picto: `<path class="l" d="M6 16c0-4 3-6 6-6s4 2 6 4 4 4 6 4 4-2 4-4-1-4-4-4-5 2-6 4-4 4-6 4-6-2-6-6"/>`,
   },
-  // Fast is retired (T-0582): kept here so the engine's fast runs still
-  // have a name, but `RETIRED_MODES` keeps it out of the picker.
-  {
-    k: "fast",
-    name: "Fast",
-    tag: "Score-only, 2-part recipes",
-    about: [
-      "A quick game that's all about the score.",
-      "Only short recipes are in play, and there are no chapters or collection to worry about.",
-      "Chain combines and beat your best.",
-    ],
-    tier: "P",
-    // Lightning bolt
-    picto: `<path class="k" d="M18 3l-11 15h7l-2 11 11-15h-7z"/>`,
-  },
   {
     k: "daily",
     name: "Daily",
@@ -82,9 +67,6 @@ export const MODE_META: Array<{
     picto: `<rect class="b" x="5" y="7" width="22" height="22" rx="2"/><path class="l" d="M5 13h22M10 4v6M22 4v6"/><rect class="k" x="10" y="17" width="4" height="4"/>`,
   },
 ];
-
-/** Modes no new run can start in (T-0582). The server refuses them too. */
-export const RETIRED_MODES: ReadonlySet<PickerMode> = new Set<PickerMode>(["fast"]);
 
 /** Default theme pictogram when a theme has no custom one. A simple
  *  stacked-books / collection icon. */
@@ -169,7 +151,7 @@ export function ModeThemePicker({
 
   const visibleModes = useMemo(
     () =>
-      MODE_META.filter((m) => !RETIRED_MODES.has(m.k) && (dailyEnabled || m.k !== "daily")),
+      MODE_META.filter((m) => dailyEnabled || m.k !== "daily"),
     [dailyEnabled],
   );
 

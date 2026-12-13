@@ -42,7 +42,7 @@ export function DetailCard({
    *  (lifetime, across runs, scope-aware). Used to decorate each recipe row
    *  as "made before" vs. "haven't tried yet". */
   madeSignatures?: ReadonlySet<string>;
-  /** Pre-computed mastery accounting for this item. Omitted in fast mode. */
+  /** Pre-computed mastery accounting for this item. */
   mastery?: MasteryInfo;
   /** Reaction state keyed by item id (for the header buttons). */
   itemReactions?: ReadonlyMap<string, ReactionState>;

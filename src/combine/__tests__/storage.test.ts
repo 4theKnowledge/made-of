@@ -55,10 +55,6 @@ describe("hydrateGame mode", () => {
     expect(s.mode).toBe("daily");
   });
 
-  it("fast save hydrates to mode=fast", () => {
-    const s = hydrateGame(base({ mode: "fast" }));
-    expect(s.mode).toBe("fast");
-  });
 });
 
 describe("lastMode pointer", () => {
@@ -74,8 +70,8 @@ describe("lastMode pointer", () => {
   });
 
   it("round-trips a mode value", () => {
-    saveLastMode("fast");
-    expect(loadLastMode()).toBe("fast");
+    saveLastMode("endless");
+    expect(loadLastMode()).toBe("endless");
     saveLastMode("daily");
     expect(loadLastMode()).toBe("daily");
   });

@@ -456,7 +456,6 @@ export function ModeSheet({
           () => onPick('endless', t.code),
         ),
       )}
-      {/* No Fast section: the mode is retired (T-0582). */}
     </Sheet>
   );
 }
@@ -923,7 +922,7 @@ export function HistorySheet({
 }) {
   const [sort, setSort] = useState<'az' | 'newest' | 'level'>('az');
   const insets = useSafeAreaInsets();
-  // T-0580: the Level sort is endless only (fast has no history; the daily has no levels).
+  // T-0580: the Level sort is endless only (the daily has no levels).
   const levels = view.mode === 'endless';
   const by = sort === 'level' && !levels ? 'az' : sort;
   const made = new Set(view.found);

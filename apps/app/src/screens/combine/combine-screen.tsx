@@ -61,7 +61,7 @@ import { useCombineRun, type CellActionKind, type CombineRun } from './use-combi
  */
 export function CombineScreen() {
   const params = useLocalSearchParams<{ mode?: string; theme?: string; tutorial?: string }>();
-  // `mode=fast` (an old link) opens endless: Fast is retired (T-0582).
+  // Anything but daily (an old `mode=fast` link included) opens endless.
   const mode: RunMode = params.mode === 'daily' ? 'daily' : 'endless';
   // No theme given: the endless theme last played here (T-0659).
   const theme = mode === 'daily' ? 'everything' : params.theme || lastEndlessTheme() || 'everything';

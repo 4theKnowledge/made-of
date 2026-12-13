@@ -14,7 +14,6 @@ import {
   dailySummary,
   dailyTurns,
   endlessShareText,
-  fastShareText,
   resolveItemName,
 } from "@made-of/core/combine/share";
 import { parseShareCard, shareTitle } from "@made-of/core/combine/share-card";
@@ -70,7 +69,7 @@ describe("daily share", () => {
   });
 });
 
-describe("endless and fast share", () => {
+describe("endless share", () => {
   it.each(["endless-fresh-a", "endless-to-game-over-a"])("%s leads with points", (name) => {
     const { state, bundle } = finished(name);
     const p = endlessShareText(state, bundle);
@@ -87,20 +86,11 @@ describe("endless and fast share", () => {
     }
   });
 
-  it("fast runs carry no squares or level", () => {
-    const { state, bundle } = finished("fast-a");
-    const p = fastShareText(state, bundle);
-    expect(p.text).not.toMatch(/🟩|⬜/);
-    const card = cardOf(p.url);
-    expect(card.mode).toBe("fast");
-    expect(card.level).toBe(0);
-    expect(card.score).toBe(state.score);
-  });
 });
 
 describe("resolveItemName", () => {
   it("names ids from the bundle and passes legacy names through", () => {
-    const { bundle } = finished("fast-a");
+    const { bundle } = finished("endless-fresh-a");
     const [id, item] = bundle.items.entries().next().value!;
     expect(resolveItemName(id, bundle)?.toLowerCase()).toBe(item.name.toLowerCase());
     expect(resolveItemName("Bread", bundle)).toBe("Bread");

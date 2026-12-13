@@ -33,7 +33,7 @@ describeDb("finalizeFromStoredState (db)", () => {
   const userEmail = `test-pw-${suite}@example.test`;
 
   async function insertRun(opts: {
-    mode: "daily" | "endless" | "fast";
+    mode: "daily" | "endless";
     stateOver: boolean;
     manifest?: string[];
     manifestFound?: string[];

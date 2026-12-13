@@ -72,17 +72,13 @@ describe("share card", () => {
     expect(shareSquares(card)).toEqual([]);
   });
 
-  it("drops bad best-item slugs and mission keys on other modes", () => {
-    const card = parseShareCard(p("mo=fast&s=1&lv=3&ms=2&ol=1&bi=../../etc"))!;
+  it("drops bad best-item slugs and mission keys on the daily", () => {
+    const card = parseShareCard(p("d=2026-12-01&s=1&lv=3&ms=2&ol=1&bi=../../etc"))!;
     expect(card).toMatchObject({ level: 0, missions: 0, outOfLives: false, bestSlug: "" });
   });
 
-  it("reads fast", () => {
-    const fast = parseShareCard(p("mo=fast&tn=Everything&s=300&m=4"))!;
-    expect(fast.mode).toBe("fast");
-    expect(shareTitle(fast)).toBe("Combine · Fast (Everything)");
-    expect(shareSquares(fast)).toEqual([]);
-    expect(shareHeadline(fast)).toBe("300 points");
+  it("old Fast links aren't results (T-0748)", () => {
+    expect(parseShareCard(p("mo=fast&tn=Everything&s=300&m=4"))).toBeNull();
   });
 
   it("rejects links that aren't results and clamps junk", () => {

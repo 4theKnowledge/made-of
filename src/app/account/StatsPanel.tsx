@@ -67,8 +67,6 @@ export function StatsPanel({ stats }: { stats: AccountStats }) {
   const themeEntries = Object.entries(combine.bestByTheme).sort(
     (a, b) => b[1].bestScore - a[1].bestScore,
   );
-  // No Fast bests: the mode is retired (T-0582); `bestByFastTheme` still
-  // comes back for old rows but isn't shown.
 
   return (
     <div style={{ display: "grid", gap: 20 }}>

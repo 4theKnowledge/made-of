@@ -7,7 +7,7 @@ import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
 export type LinkMode = "daily" | "free";
 
 /**
- * Mode switcher for Link, mirrored on Combine's ThemeMenu. The current mode
+ * Mode switcher for Link, mirrored on Combine's mode picker. The current mode
  * is highlighted; picking the other mode is a plain navigation to /link or
  * /link?mode=free so the server renders the right page.
  *

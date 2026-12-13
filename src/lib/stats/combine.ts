@@ -27,10 +27,10 @@ export type CombineRunResult = {
   season?: number;
   /** Day key for daily runs. */
   daily?: string;
-  /** Play mode at run-end. Absent in rows written before Fast launched —
-   *  treat missing as endless. Legacy `"classic"` (written before the
-   *  endless/daily split) is also read as endless. Used to split stats so
-   *  Fast doesn't share a best-score bucket with the classic reducer. */
+  /** Play mode at run-end. Absent in the oldest rows — treat missing as
+   *  endless. Legacy `"classic"` (written before the endless/daily split)
+   *  is also read as endless. Old `"fast"` rows are skipped everywhere:
+   *  Fast was removed entirely (T-0748). */
   mode?: "endless" | "daily" | "fast" | "classic";
   /** Endless score season (T-0459). Absent = season 1 (before missions). */
   scoreSeason?: number;
@@ -42,7 +42,7 @@ export type CombineRunResult = {
 const MISSIONS_SEASON = 2;
 
 /** The level an endless game reached (T-0723), 1-based, or null for games
- *  without mission levels (dailies, Fast, season-1 games, whose chapter
+ *  without mission levels (dailies, season-1 games, whose chapter
  *  meant something else). */
 export function endlessLevelOf(r: CombineRunResult): number | null {
   const endless = r.mode === "endless" || r.mode === "classic";
@@ -92,10 +92,6 @@ export type CombineStats = {
   // Finished-run stats for classic (endless + daily), keyed by theme.
   // Empty object if no classic runs on record.
   bestByTheme: Record<string, CombineThemeBest>;
-  // Finished-run stats for Fast runs, keyed by theme. Split from classic
-  // because Fast is a different game — pair-dense scoring — and bundling
-  // them hides the Fast surface entirely.
-  bestByFastTheme: Record<string, CombineThemeBest>;
   /** Endless bests from earlier score seasons (T-0459), keyed by theme.
    *  Kept as history; they don't count toward `bestScoreEver`. */
   legacyBestByTheme: Record<string, CombineThemeBest>;
@@ -124,9 +120,11 @@ function emptyScope(): CombineScopeDiscovery {
 
 export function computeCombineStats(
   discoveries: readonly CombineRow[],
-  runs: readonly CombineRun[] = [],
+  allRuns: readonly CombineRun[] = [],
   completions: readonly CombineCompletion[] = [],
 ): CombineStats {
+  // Old Fast runs count for nothing (T-0748).
+  const runs = allRuns.filter((r) => r.result.mode !== "fast");
   const byTier: Record<Tier, number> = { ...EMPTY_BY_TIER };
   const byScope: Record<CombineScope, CombineScopeDiscovery> = {
     endless: emptyScope(),
@@ -145,7 +143,6 @@ export function computeCombineStats(
   }
 
   const bestByTheme: Record<string, CombineThemeBest> = {};
-  const bestByFastTheme: Record<string, CombineThemeBest> = {};
   const legacyBestByTheme: Record<string, CombineThemeBest> = {};
   let bestScoreEver = 0;
   let totalScoreEver = 0;
@@ -160,7 +157,7 @@ export function computeCombineStats(
     const endless = mode == null || mode === "endless" || mode === "classic";
     const legacy = endless && (run.result.scoreSeason ?? 1) < SCORE_SEASON;
     if (!legacy && score > bestScoreEver) bestScoreEver = score;
-    const bucket = legacy ? legacyBestByTheme : mode === "fast" ? bestByFastTheme : bestByTheme;
+    const bucket = legacy ? legacyBestByTheme : bestByTheme;
     const prev = bucket[run.ref];
     if (!prev) {
       bucket[run.ref] = { bestScore: score, totalRuns: 1, totalScore: score };
@@ -183,7 +180,6 @@ export function computeCombineStats(
     firstEver,
     latest,
     bestByTheme,
-    bestByFastTheme,
     legacyBestByTheme,
     levelByTheme,
     totalRuns: runs.length,

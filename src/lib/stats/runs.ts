@@ -8,10 +8,10 @@
 // SQL. Keeping it in TS lets the page swap filter chips without a
 // round-trip too.
 
-import { and, desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 
-export type CombineRunMode = "endless" | "fast" | "daily" | "classic";
+export type CombineRunMode = "endless" | "daily" | "classic";
 
 export type CombineRunHistoryRow = {
   id: string;
@@ -52,6 +52,8 @@ export async function loadCombineRunHistory(
       and(
         eq(schema.progress.userId, userId),
         eq(schema.progress.kind, "combine"),
+        // Old Fast runs are never listed (T-0748).
+        sql`coalesce(${schema.progress.result}->>'mode', '') <> 'fast'`,
       ),
     )
     .orderBy(desc(schema.progress.createdAt))
@@ -98,10 +100,11 @@ export async function loadCombineRunHistory(
     .filter((x): x is CombineRunHistoryRow => x !== null);
 }
 
-// Legacy rows written before the Fast/Daily split used `"classic"` as the
-// mode. Pre-mode rows have no mode at all. Collapse both to endless for
-// display so the filter chips don't need a legacy option.
+// Legacy rows written before the endless/daily split used `"classic"` as
+// the mode. Pre-mode rows have no mode at all. Collapse both to endless for
+// display so the filter chips don't need a legacy option. (Fast rows never
+// get here: the query skips them, T-0748.)
 function normalizeMode(raw: unknown): CombineRunMode {
-  if (raw === "fast" || raw === "daily") return raw;
+  if (raw === "daily") return raw;
   return "endless";
 }

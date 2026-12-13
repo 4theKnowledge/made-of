@@ -28,7 +28,7 @@ import { ResponsiveSheet } from "@/components/common/ResponsiveSheet";
 /** Journey dialog. Two modes:
  *  - Daily: a fixed-target run, so chapter grouping is noise. Shows the
  *    goal + a flat list of this run's discoveries.
- *  - Endless/fast: chapter progression — "This chapter" always expanded,
+ *  - Endless: chapter progression — "This chapter" always expanded,
  *    prior chapters collapsed with a ▸ toggle. */
 export function JourneySheet({
   state,

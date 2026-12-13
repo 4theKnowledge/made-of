@@ -7,7 +7,6 @@ type CombineRunMode = RunHistoryRun["mode"];
 
 const MODE_LABELS: Record<CombineRunMode, string> = {
   endless: "Endless",
-  fast: "Fast",
   daily: "Daily",
 };
 
@@ -31,8 +30,6 @@ export function RunHistoryList({
     });
   }, [runs, mode, theme]);
 
-  // No Fast chip: the mode is retired (T-0582). Old fast runs still list
-  // under All, with their Fast badge, so the history stays true.
   const modeChips: readonly (CombineRunMode | "all")[] = ["all", "endless", "daily"];
 
   return (

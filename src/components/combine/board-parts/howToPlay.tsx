@@ -3,7 +3,7 @@ import type { HowToPlayStep } from "@/components/common/HowToPlay";
 import { GlyphCrumble } from "./onboarding";
 
 /** How to play, per mode (T-0461). The tutorial teaches the controls, so
- *  this covers the rules of the mode you're in. Fast is retired (T-0582). */
+ *  this covers the rules of the mode you're in. */
 export function combineHowToPlay(
   mode: "endless" | "daily",
   missions: boolean,

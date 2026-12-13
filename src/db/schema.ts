@@ -1003,7 +1003,7 @@ export const combineDiscoveries = pgTable(
  *
  * A partial unique index pins at most one `active` run per
  * (owner, mode, dailyKey). Finishing or invalidating a run frees the
- * slot. Endless/fast use `dailyKey=''` (empty string, not null — a
+ * slot. Endless uses `dailyKey=''` (empty string, not null — a
  * partial unique index treats NULLs as distinct on Postgres).
  * ====================================================================== */
 
@@ -1013,7 +1013,7 @@ export const combineRuns = pgTable(
     id: uuid("id").primaryKey().defaultRandom(),
     ownerKind: combineRunOwnerKindEnum("owner_kind").notNull(),
     ownerId: text("owner_id").notNull(),
-    mode: text("mode").notNull(), // 'endless' | 'fast' | 'daily'
+    mode: text("mode").notNull(), // 'endless' | 'daily' (old rows may say 'fast', T-0748: never read)
     theme: text("theme").notNull(),
     dailyKey: text("daily_key").notNull().default(""),
     seed: integer("seed").notNull(),

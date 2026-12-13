@@ -61,7 +61,7 @@ export function ChapterBar({
     );
   }
 
-  // Endless / fast / legacy-daily: log-scaled chapters measured against
+  // Endless / legacy-daily: log-scaled chapters measured against
   // cumulative unique discoveries. "Ch N — X/Y → N+1".
   const foundCount = state.found.length;
   const chapter = chapterIndex(foundCount);

@@ -16,7 +16,6 @@ describe("endless missions (T-0458)", () => {
   it("deals three missions in endless only", () => {
     const s = fresh(1);
     expect(s.missions).toHaveLength(MISSION_SLOTS);
-    expect(fresh(1, { mode: "fast" }).missions).toBeNull();
     expect(fresh(1, { daily: "2026-12-09" }).missions).toBeNull();
     expect(fresh(1, { missions: false }).missions).toBeNull();
   });
@@ -313,7 +312,7 @@ describe("endless missions (T-0458)", () => {
     expect(s.missions).toHaveLength(1);
     expect(s.missions![0].challenge).toBe(true);
     // Ignored outside endless missions games, and level 1 is a normal game.
-    expect(fresh(7, { startLevel: 10, mode: "fast" }).chapter).toBe(0);
+    expect(fresh(7, { startLevel: 10, daily: "2026-12-09" }).chapter).toBe(0);
     expect(fresh(7, { startLevel: 1 })).toEqual(base);
   });
 

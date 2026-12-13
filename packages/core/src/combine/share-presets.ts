@@ -72,11 +72,5 @@ export function sharePresets(today: string): SharePreset[] {
         coreFound: 3, coreSize: 4, bonusSize: 3, turns: 40,
       }),
     },
-    {
-      key: "fast",
-      label: "Fast",
-      note: "Score only: no squares, no levels.",
-      card: card({ mode: "fast", score: 3900, made: 38, best: "Steel", longest: 4 }),
-    },
   ];
 }

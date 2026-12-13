@@ -22,7 +22,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { upgradeState, type Action, type GameState } from "./engine";
 import type { Mode } from "@made-of/core/combine/types";
 
-type ServerMode = "endless" | "fast" | "daily";
+type ServerMode = "endless" | "daily";
 
 export interface RunContext {
   runId: string;
@@ -31,7 +31,7 @@ export interface RunContext {
   epoch: number;
   /** Server-stamped "player committed to this daily" ISO timestamp
    *  (T-0247). Null for runs the player hasn't tapped Start on yet
-   *  (and always null for endless/fast). The start-daily sheet uses
+   *  (and always null for endless). The start-daily sheet uses
    *  this as the authoritative "has the player committed?" flag — a
    *  reload re-reads it, so the peek-and-reload exploit is closed. */
   startedAt: string | null;
@@ -49,7 +49,7 @@ export interface FlushResult {
 }
 
 /** Return from a successful `finish()`. `durationMs` is the server-
- *  authoritative run duration (ms) for daily runs; null for endless/fast
+ *  authoritative run duration (ms) for daily runs; null for endless
  *  or legacy runs without a `startedAt`. Callers display this directly
  *  on the end-of-run card so the number matches what the leaderboard
  *  ranks by — see T-0340. */

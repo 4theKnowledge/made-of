@@ -12,7 +12,7 @@ export function ModeIntro({
   mode,
   onDismiss,
 }: {
-  mode: "endless" | "fast" | "daily";
+  mode: "endless" | "daily";
   onDismiss: () => void;
 }) {
   const m = MODE_META.find((x) => x.k === mode);

@@ -289,9 +289,8 @@ describe("novelty scoring (T-0457)", () => {
     return reduce(s, bundle, { type: "promote", cell: 0 }).state;
   };
 
-  it("is on for endless and off for daily and fast", () => {
+  it("is on for endless and off for the daily", () => {
     expect(newGame("everything", bundle, { seed: 1, size: 5 }).state.novelty).not.toBeNull();
-    expect(newGame("everything", bundle, { seed: 1, size: 5, mode: "fast" }).state.novelty).toBeNull();
     expect(newGame("everything", bundle, { seed: 1, size: 5, daily: "2026-12-09" }).state.novelty).toBeNull();
   });
 
@@ -1677,26 +1676,6 @@ describe("promote (1-input recipes)", () => {
     expect(state.board).toEqual(before.board);
     expect(state.moves).toBe(before.moves);
     expect(events).toEqual([]);
-  });
-
-it("promote in fast mode makes the tile and populates run-local history", () => {
-    const b2 = fakeBundle({ recipes: [R("b", ["a"]), R("ab", ["a", "x"])] });
-    const s = newGame("everything", b2, { seed: 1, size: 5 }).state;
-    s.board.fill(null);
-    s.crumb.fill(null);
-    s.shored.fill(false);
-    s.tray.fill(null);
-    s.hold.fill(null);
-    s.mode = "fast";
-    s.found = [];
-    s.board[0] = "a";
-    const { state } = reduce(s, b2, { type: "promote", cell: 0 });
-    // Tile transformed; run-local history is populated so the shelf
-    // renders. Lifetime collection (discovery event) stays untouched in
-    // fast mode.
-    expect(state.board[0]).toBe("b");
-    expect(state.found).toContain("b");
-    expect(state.howMade["b"]).toEqual(["a"]);
   });
 
   it("promote scoring: 1-input yields the formula's 0.5× pair-match points", () => {

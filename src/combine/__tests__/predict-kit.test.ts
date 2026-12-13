@@ -26,7 +26,7 @@ import { canonicalJson } from "@made-of/core/combine/engine/fingerprint";
 /** Over the wire and back, as the app receives it. */
 const wire = <T>(x: T): T => JSON.parse(JSON.stringify(x)) as T;
 
-const fixtures = loadFixtures().filter((f) => f.start.mode !== "fast");
+const fixtures = loadFixtures();
 
 /** What the board shows after a move, the deal and missions aside. */
 const shown = (s: GameState) => ({

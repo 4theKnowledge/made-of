@@ -34,7 +34,6 @@ import {
 } from "./match";
 import { applyDealerWeightHook, dealTray, type NoveltyClock } from "./deal";
 import { BlindRngError, dailySeed, freshEndlessSeed, makeRng, pick, rand, pickWeighted, shuffle, type RngState } from "./rng";
-import { isClassic } from "../types";
 import {
   MISSION_SLOTS,
   MISSIONS_PER_LEVEL,
@@ -255,9 +254,7 @@ export interface ChoosingState {
 
 export interface GameState {
   theme: ThemeKey;
-  /** Play mode. `endless` + `daily` share the chapter-progression reducer
-   *  paths; `fast` is a 2-part-recipes-only variant with no chapter
-   *  advancement or lifetime collection. See `isClassic`. */
+  /** Play mode: endless, daily or the tutorial, on the same reducer paths. */
   mode: Mode;
   daily: string | null;
   n: number;
@@ -313,8 +310,7 @@ export interface GameState {
   /** Everything this run has had (T-0393): starters, every tile dealt or
    *  on the board, and every item made, in first-seen order. Doubles as
    *  the run's history strip (T-0394). Terminal items are listed (they're
-   *  history) but can't be pulled. Run-local; empty in fast runs, which
-   *  have no history. Was `pantry` before the rename; states saved
+   *  history) but can't be pulled. Run-local. Was `pantry` before the rename; states saved
    *  under the old key are read through `upgradeState`. */
   history: string[];
   /** History id → the level (chapter + 1) the run was on when the id first
@@ -377,7 +373,7 @@ export interface GameState {
   debug: boolean;
   /** Per-day find-list for daily manifest runs (T-0241). Frozen on the
    *  state at `newGame` time from `DailyPayload.manifest`. Null for
-   *  endless / fast / manifest-less dailies (the last only exists during
+   *  endless / manifest-less dailies (the last only exists during
    *  the T-0241 → T-0242 interlude before the solver fills payloads).
    *  Order is payload-stable so the UI renders consistently across
    *  surfaces. */
@@ -410,7 +406,7 @@ export interface GameState {
    *  after the core, so the leaderboard ranks speed on this, not on
    *  total moves. */
   coreTurns: number | null;
-  /** The initial seed this run started with. Daily runs only — endless/fast
+  /** The initial seed this run started with. Daily runs only — endless
    *  leave this null. Stamped onto saves so a resume after admin reset-today
    *  can detect the seed mismatch and drop the stale save. */
   initialSeed: number | null;
@@ -769,16 +765,14 @@ function applyHelperGrants(state: GameState, g: HelperGrants): void {
   state.hints += g.hint;
   state.shore += g.shore;
   state.pluck += g.pluck;
-  if (hasHistory(state.mode)) state.pulls += g.pull;
+  state.pulls += g.pull;
 }
 
 /** The level-up rewards on offer (T-0720), drawn with the run RNG: always
  *  more of the lowest-held helper, then two of: another helper, more time
  *  on the missions on show, points, or a life when one is missing. */
 function drawLevelRewards(state: GameState): LevelReward[] {
-  const keys = (Object.keys(HELPER_FIELD) as Array<keyof HelperGrants>).filter(
-    (k) => k !== "pull" || hasHistory(state.mode),
-  );
+  const keys = Object.keys(HELPER_FIELD) as Array<keyof HelperGrants>;
   const open = keys.filter((k) => state[HELPER_FIELD[k]] < HELPER_CAP);
   const helperOf = (k: keyof HelperGrants): LevelReward => ({
     kind: "helpers",
@@ -824,18 +818,10 @@ function takeReward(state: GameState, r: LevelReward, events: Event[]): void {
   events.push({ type: "reward", reward: r });
 }
 
-/** Modes that keep the full run history and allow pulls (T-0393). Fast
- *  is a short-recipe sprint, so it has neither. The tutorial has one so it can teach it (T-0400); tutorial runs
- *  are local-only, so this never touches a scored run. */
-export function hasHistory(mode: Mode): boolean {
-  return mode === "daily" || mode === "endless" || mode === "tutorial";
-}
-
 /** Add every tile currently in play (tray, hold, board) plus everything
  *  found to the history, keeping first-seen order. Called after every
  *  state-changing reduce. */
 function noteHistory(state: GameState, bundle: ThemeBundle): void {
-  if (!hasHistory(state.mode)) return;
   const have = new Set(state.history);
   const add = (x: string | null | undefined) => {
     if (!x || have.has(x) || !bundle.items.has(x)) return;
@@ -1006,11 +992,6 @@ function finishResolve(
     state.closeCalls++;
   }
 
-  // Fast mode is score-only for the *lifetime collection*: no discovery
-  // events, so the collection stays untouched and classic progression
-  // isn't shortcutted by fast runs. `found` itself is run-local — it
-  // powers the on-board history tray and the picker's "fresh alternative"
-  // preference, both of which should work in fast mode too.
   const uniqueFind = !state.found.includes(recipe.out);
   if (uniqueFind) {
     // Attribute the discovery to the player's current chapter. Written
@@ -1038,7 +1019,7 @@ function finishResolve(
       events.push({ type: "bonus-found", out: recipe.out });
     }
   }
-  const first = isClassic(state.mode) && uniqueFind;
+  const first = uniqueFind;
   if (first) {
     events.push({
       type: "discovery",
@@ -1051,8 +1032,6 @@ function finishResolve(
   // DetailCard renders every known variant of a recipe and highlights
   // this one; keeping it fresh means players see their latest path
   // marked even on items they'd previously made via another recipe.
-  // Run-local, so fast mode populates it too — it only powers the shelf
-  // info card, not the lifetime collection.
   state.howMade[recipe.out] = recipe.all.slice();
   state.madeCounts[recipe.out] = (state.madeCounts[recipe.out] ?? 0) + 1;
   // T-0361: decayed dealer-side count. +1 on each make; decayed every
@@ -1233,7 +1212,7 @@ function dealerViewFromState(state: GameState, bundle: ThemeBundle) {
     // (diversify=false).
     madeCounts: state.madeCountsEma,
     recentMakes: state.recentMakes,
-    // T-0317: kind-diversity cap + recency penalty apply to endless/fast/
+    // T-0317: kind-diversity cap + recency penalty apply to endless/
     // tutorial play. Daily runs skip them so the manifest solver's
     // reachability budget isn't squeezed by the extra biases.
     diversify: state.mode !== "daily",
@@ -1539,7 +1518,7 @@ export function newGame(
     size?: number;
     seed?: number;
     /** Daily manifest ids (T-0241). Only honoured for `mode === "daily"`;
-     *  silently dropped for endless / fast / tutorial since those modes
+     *  silently dropped for endless / tutorial since those modes
      *  have no manifest win condition. Order is manifest-stable. */
     manifest?: string[] | null;
     /** Dealer partner-bias multiplier for unfound manifest items (T-0245).
@@ -1557,7 +1536,7 @@ export function newGame(
     /** Extra item ids eligible as starter seed tiles alongside `bundle.base`
      *  (T-0302). Endless-only — callers should pass the lifetime collection
      *  intersected with this theme's `mid` set so previously-discovered items
-     *  can appear on the starting board. Ignored for daily / fast / tutorial. */
+     *  can appear on the starting board. Ignored for daily / tutorial. */
     starterPool?: string[];
     /** Endless lifetime collection (item ids) at run start (T-0457).
      *  Filtered to this bundle's items. Ignored outside endless. */
@@ -1578,8 +1557,7 @@ export function newGame(
 ): ReduceResult {
   const daily = opts.daily ?? null;
   // Default mode from presence of a day key: daily → "daily", else
-  // "endless". Fast runs always pass mode explicitly, so this default
-  // never produces a fast game.
+  // "endless".
   const mode: Mode = opts.mode ?? (daily ? "daily" : "endless");
   const size = opts.size ?? 6;
   const seed =
@@ -1817,7 +1795,6 @@ export function newGame(
     state.hold = Array(holdCapacity(state.chapter)).fill(null);
     const extra = Math.floor(startLevel / START_LEVEL_EVERY);
     for (const k of Object.keys(HELPER_FIELD) as Array<keyof HelperGrants>) {
-      if (k === "pull" && !hasHistory(mode)) continue;
       const f = HELPER_FIELD[k];
       state[f] = Math.max(state[f], Math.min(HELPER_CAP, state[f] + extra));
     }
@@ -2217,7 +2194,6 @@ function reduceInner(
       // History pull (T-0393): copy something you've already had this run
       // into the first empty hold slot. Costs a charge and a turn (crumble
       // ticks, afterMove runs), so it's a deliberate trade, never free.
-      if (!hasHistory(state.mode)) return { state: prev, events: [] };
       if (!state.debug && state.pulls <= 0) return { state: prev, events: [] };
       if (!state.history.includes(action.item)) return { state: prev, events: [] };
       // Terminal items combine into nothing; they're history, not stock.
@@ -2291,7 +2267,7 @@ function reduceInner(
 
     case "finish": {
       // Player-chosen end-of-run. Two legal paths:
-      //  1. Score bank (endless / fast / daily): any time after the player
+      //  1. Score bank (endless / daily): any time after the player
       //     has scored, so they can lock in a high-watermark run instead of
       //     grinding until the board fills. For daily this is the only
       //     self-service way to bank a partial-manifest run (T-0332); the

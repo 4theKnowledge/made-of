@@ -91,11 +91,6 @@ export async function loadRunHistoryView(userId: string): Promise<RunHistoryView
       totalScoreEver: c.totalScoreEver,
       totalRuns: c.totalRuns,
       byTheme: byBest(c.bestByTheme).map(([theme, b]) => ({ theme, bestScore: b.bestScore })),
-      byFastTheme: byBest(c.bestByFastTheme).map(([theme, b]) => ({
-        theme,
-        bestScore: b.bestScore,
-        totalRuns: b.totalRuns,
-      })),
     },
     leaderboard,
     themes,

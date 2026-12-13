@@ -78,9 +78,7 @@ export function CollectionBook({
   // Merge the current game's new discoveries with the lifetime collection
   // so a signed-out player's in-game progress still shows in the book even
   // if the collection map hasn't caught up yet (both are driven by the same
-  // record() call, but merging keeps the UI robust). Fast mode is
-  // score-only — its finds never persist — so skip the merge there and
-  // show only the true lifetime collection (read-only during a fast run).
+  // record() call, but merging keeps the UI robust).
   const foundThisRun = useMemo(() => new Set(state.found), [state.found]);
   const findsForTheme = useMemo(() => {
     const now = Date.now();
@@ -88,18 +86,15 @@ export function CollectionBook({
     for (const [id, t] of collection) {
       if (collectables.has(id)) merged.set(id, t);
     }
-    if (state.mode !== "fast") {
-      for (const id of state.found) {
-        if (!merged.has(id) && collectables.has(id)) merged.set(id, now);
-      }
+    for (const id of state.found) {
+      if (!merged.has(id) && collectables.has(id)) merged.set(id, now);
     }
     return merged;
-  }, [collection, state.found, state.mode, collectables]);
+  }, [collection, state.found, collectables]);
   const got = findsForTheme.size;
   const pct = Math.round((100 * got) / Math.max(1, total));
 
-  // T-0217 slice 2: three completion-aware states. Fast mode is excluded
-  // (its finds never persist); daily is excluded (daily uses its own
+  // T-0217 slice 2: three completion-aware states. Daily is excluded (daily uses its own
   // target/win surface). Signed-out players can't persist completions at
   // all so they always see the baseline N-of-M.
   const currentVersion = bundle.theme.collectionVersion;

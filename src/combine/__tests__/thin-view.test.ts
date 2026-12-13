@@ -291,11 +291,8 @@ describe("collection book", () => {
     expect(made.mastery).not.toHaveProperty(simple.all[0]);
   });
 
-  it("leaves out a fast run's finds, and calls a daily's book Daily", () => {
+  it("calls a daily's book Daily", () => {
     const state = fresh();
-    state.found = [simple.out];
-    state.mode = "fast";
-    expect(collectionBook(bundle, state, none).got).toBe(0);
     state.mode = "daily";
     state.daily = "2026-12-10";
     expect(collectionBook(bundle, state, none).theme.name).toBe("Daily");

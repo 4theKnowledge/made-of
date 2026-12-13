@@ -28,7 +28,7 @@ export type DiscoveryScope = "endless" | "daily";
 
 /** Pick the scope a run writes to. Daily runs are sandboxed (see
  *  CLAUDE.md: daily collection is isolated so endless grinding can't
- *  walk a daily into pre-unlocked items); endless + fast share. */
+ *  walk a daily into pre-unlocked items). */
 export function scopeForRun(dailyKey: string | null): DiscoveryScope {
   return dailyKey ? "daily" : "endless";
 }

@@ -14,11 +14,11 @@
 export const SHARE_PATH = "/combine/s";
 export const SHARE_ORIGIN = "https://madeof.app";
 
-export type ShareMode = "daily" | "endless" | "fast";
+export type ShareMode = "daily" | "endless";
 
 export interface ShareCard {
   mode: ShareMode;
-  /** Daily day key (YYYY-MM-DD). Empty for endless / fast. */
+  /** Daily day key (YYYY-MM-DD). Empty for endless. */
   day: string;
   themeName: string;
   score: number;
@@ -73,13 +73,11 @@ export function hasShareResult(sp: URLSearchParams): boolean {
 
 export function parseShareCard(sp: URLSearchParams): ShareCard | null {
   if (!hasShareResult(sp)) return null;
+  // Old Fast links (Fast was removed, T-0748) aren't results any more.
+  if (!sp.has("d") && sp.get("mo") === "fast") return null;
   const rawDay = sp.get("d") ?? "";
   const day = DAY_RE.test(rawDay) ? rawDay : "";
-  const mode: ShareMode = sp.has("d")
-    ? "daily"
-    : sp.get("mo") === "fast"
-      ? "fast"
-      : "endless";
+  const mode: ShareMode = sp.has("d") ? "daily" : "endless";
   if (mode === "daily" && !day) return null;
   const coreSize = clampInt(sp.get("cs"), 24);
   const bonusSize = clampInt(sp.get("bs"), 12);
@@ -154,13 +152,13 @@ const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? o
 /** Card title: game, mode, then theme or day, e.g.
  *  "Combine · Endless (Everything)", "Combine · Daily (2026-12-09)". */
 export function shareTitle(c: ShareCard): string {
-  const mode = c.mode === "daily" ? "Daily" : c.mode === "fast" ? "Fast" : "Endless";
+  const mode = c.mode === "daily" ? "Daily" : "Endless";
   const detail = c.mode === "daily" ? c.day : c.themeName;
   return `Combine · ${mode}${detail ? ` (${detail})` : ""}`;
 }
 
 /** The result in one line. Dailies lead with the core list and turns
- *  (what the leaderboard ranks on); endless and fast lead with points. */
+ *  (what the leaderboard ranks on); endless leads with points. */
 export function shareHeadline(c: ShareCard): string {
   if (c.mode === "daily" && c.coreSize > 0) {
     const all = c.coreFound >= c.coreSize;
@@ -205,7 +203,7 @@ export function shareDescription(c: ShareCard): string {
 }
 
 /** Squares for the card and the share text: the daily core list. Endless
- *  and fast have none (endless shows the best item's tile instead).
+ *  has none (it shows the best item's tile instead).
  *  Chapter-era links are no longer supported (T-0484, beta). */
 export function shareSquares(c: ShareCard): boolean[] {
   if (c.mode !== "daily" || c.coreSize === 0) return [];

@@ -53,7 +53,7 @@ export function GameOverCard({
    *  re-completion opportunity against newer admin-added items. */
   themeCompletion?: ThemeCompletion | null;
   /** Elapsed time for the run in ms (client-measured, server-trusted).
-   *  Null for endless/fast runs and legacy daily runs that pre-date the
+   *  Null for endless runs and legacy daily runs that pre-date the
    *  timer. */
   durationMs?: number | null;
   /** True while `/finish` is still in flight. Gates the daily-rank
@@ -68,7 +68,7 @@ export function GameOverCard({
   onPlayAgain: () => void;
   onShare: () => void;
   /** Admin-only — restarts today's daily server-side with `restart:true`.
-   *  When omitted (non-admin / endless / fast), the Replay-daily button
+   *  When omitted (non-admin / endless), the Replay-daily button
    *  is suppressed. */
   onReplayDaily?: () => void;
 }) {
@@ -138,17 +138,13 @@ export function GameOverCard({
     return entries.slice(0, 3);
   }, [state.madeCounts, bundle.items]);
   // "N of Y discovered so far" is a lifetime figure, so merge this run's
-  // new finds with the lifetime collection (mirrors CollectionBook). Fast
-  // mode's finds never persist, so skip the merge there — the summary
-  // should reflect the untouched lifetime collection.
+  // new finds with the lifetime collection (mirrors CollectionBook).
   const themeDiscoveredSet = new Set<string>();
   for (const id of collection.keys()) {
     if (bundle.outputs.has(id)) themeDiscoveredSet.add(id);
   }
-  if (state.mode !== "fast") {
-    for (const id of state.found) {
-      if (bundle.outputs.has(id)) themeDiscoveredSet.add(id);
-    }
+  for (const id of state.found) {
+    if (bundle.outputs.has(id)) themeDiscoveredSet.add(id);
   }
   const themeDiscovered = themeDiscoveredSet.size;
   const totalOutputs = bundle.outputs.size;

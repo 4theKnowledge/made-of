@@ -26,7 +26,7 @@ interface FinishBody {
   actions?: unknown;
   /** Elapsed wall-clock time for the run, measured client-side from the
    *  moment the player confirmed "Start" (daily) or opened the board
-   *  (endless/fast). Stored on the `progress` row's `result.durationMs`
+   *  (endless). Stored on the `progress` row's `result.durationMs`
    *  for the daily leaderboard's Time column and end-card display (not ranked on, T-0386). Server-
    *  trusted — anti-cheat is weak here, but the number isn't a scoring
    *  input. */

@@ -21,7 +21,7 @@ export interface DailyConfig {
    *  onto `DailyPayload.manifest`. Mid-week admin edits don't shift
    *  already-scheduled days.
    *
-   *  Daily-only. Endless and fast never read this field. */
+   *  Daily-only. Endless never reads this field. */
   manifest?: {
     /** Optional target filter: a `combine_themes.code` whose membership
      *  limits which items can appear on the find list. Omitted = the daily

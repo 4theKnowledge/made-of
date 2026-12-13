@@ -317,7 +317,7 @@ export function ModeTitle({
   const on = (yes: boolean) => (yes ? ('on' as const) : ('off' as const));
   // The web's mode sheet (ModeThemePicker): the modes, then the theme
   // (fixed to today's for the daily), then the tutorial.
-  // Fast is retired (T-0582): no Fast row, and themes always pick endless.
+  // Themes always pick endless.
   const themeMode = 'endless';
   const current = themes.find((t) => t.code === theme)?.label ?? themeName;
   // The run's numbers first: read-only rows (disabled, so a tap does nothing).

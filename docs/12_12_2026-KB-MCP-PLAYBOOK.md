@@ -569,7 +569,7 @@ The **play-impact report** answers, before and after:
 | --- | --- | --- |
 | Invariants | New orphans and dead-end raws | `auditDb` + `newProblems` (`src/data/invariants.ts`) |
 | Themes reached | Theme codes containing any touched item | `item_combine_themes` |
-| Runs that would end | Count of `active` `combine_runs` per theme and mode (endless/fast/daily), banked first | `combine_runs` (count only) |
+| Runs that would end | Count of `active` `combine_runs` per theme and mode (endless/daily), banked first | `combine_runs` (count only) |
 | Bundle diff per theme | Recipes added/removed, promotes added/removed, base ingredients in/out, unbuildable members, orphans, `numAges` change | `buildThemeBundle` (`src/combine/data.ts`), `validateTheme` |
 | Completion | Players who would drop below 100% (membership changes) and players whose discoveries reference removed members | `countUsersCompletedAtVersion`, `countUsersAffectedByItemRemoval` (`src/combine/completion-impact.ts`) |
 | Combine daily | For today and every scheduled day in `combine_dailies` of the active daily theme: are all core and bonus items still reachable? Does the difficulty key change, and for how many items? | `isReachable`, `difficultyKey` (`src/combine/manifest-solver.ts`) |

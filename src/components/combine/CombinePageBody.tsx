@@ -2,11 +2,7 @@ import { asc, count, eq } from "drizzle-orm";
 import { getLiveSnapshot } from "@/graph/live";
 import { getDb, schema } from "@/db/client";
 import { Footer } from "@/components/common/Footer";
-import {
-  buildAllBundles,
-  buildAllDailyBundles,
-  buildAllFastBundles,
-} from "@/combine/data";
+import { buildAllBundles, buildAllDailyBundles } from "@/combine/data";
 import { type DailyConfig } from "@/combine/daily-config";
 import { getActiveDaily } from "@/combine/daily-config-db";
 import { DEFAULT_THEME, type ThemeKey } from "@made-of/core/combine/types";
@@ -89,7 +85,6 @@ export async function CombinePageBody({ theme: themeParam, mode: modeParam }: Pr
       void promoteSeason(theme, curr);
     }
   }
-  const fastBundles = buildAllFastBundles(live.snapshot, themesToBuild);
 
   // The daily config lives only on the daily host theme.
   const dailyConfigs: Partial<Record<string, DailyConfig | null>> = {};
@@ -125,11 +120,9 @@ export async function CombinePageBody({ theme: themeParam, mode: modeParam }: Pr
   // code at runtime — shipping a single theme is fine while CombineBoard
   // runs under one theme at a time. Mode/theme switching reloads the page.
   const serialised: Record<string, ReturnType<typeof serialiseBundle>> = {};
-  const fastSerialised: Record<string, ReturnType<typeof serialiseBundle>> = {};
   const dailySerialised: Record<string, ReturnType<typeof serialiseBundle>> = {};
   for (const code of themesToBuild) {
     if (bundles[code]) serialised[code] = serialiseBundle(bundles[code]);
-    if (fastBundles[code]) fastSerialised[code] = serialiseBundle(fastBundles[code]);
     if (dailyBundles[code]) dailySerialised[code] = serialiseBundle(dailyBundles[code]);
   }
 
@@ -168,7 +161,6 @@ export async function CombinePageBody({ theme: themeParam, mode: modeParam }: Pr
     currentUserHandle = row?.handle ?? null;
   }
 
-  // ?m=fast is ignored: Fast mode is retired (T-0582).
   const initialMode =
     modeParam === "tutorial" ? "tutorial" : modeParam === "daily" ? "daily" : undefined;
 
@@ -176,7 +168,6 @@ export async function CombinePageBody({ theme: themeParam, mode: modeParam }: Pr
     <main className="wrap wrap-combine">
       <CombineBoard
         bundles={serialised}
-        fastBundles={fastSerialised}
         dailyBundles={dailySerialised}
         dailyTarget={dailyEnabled ? dailyTarget : null}
         dailies={dailyEnabled ? dailies : {}}

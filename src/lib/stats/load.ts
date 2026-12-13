@@ -1,7 +1,7 @@
 // Server-side loader shared by /account (server component) and
 // /api/account/stats (JSON endpoint). Keeps the Drizzle queries in one place.
 
-import { and, eq } from "drizzle-orm";
+import { and, eq, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import {
   computeCombineStats,
@@ -67,6 +67,8 @@ export async function loadAccountStats(userId: string): Promise<AccountStats> {
         and(
           eq(schema.progress.userId, userId),
           eq(schema.progress.kind, "combine"),
+          // Old Fast runs count for nothing (T-0748).
+          sql`coalesce(${schema.progress.result}->>'mode', '') <> 'fast'`,
         ),
       ),
     // T-0217 slice 3: completion rows, left-joined to combine_themes for

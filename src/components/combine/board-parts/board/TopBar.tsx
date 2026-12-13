@@ -52,13 +52,10 @@ export function TopBar({
 }) {
   const themeName = state.daily
     ? "Daily"
-    : state.mode === "fast"
-      ? "Fast"
-      : state.mode === "tutorial"
-        ? "Tutorial"
-        : "Endless";
+    : state.mode === "tutorial"
+      ? "Tutorial"
+      : "Endless";
   const dailyLabel = state.daily ? formatDailyLabel(state.daily) : null;
-  const fast = state.mode === "fast";
   const tutorial = state.mode === "tutorial";
   const bestDisplay = Math.max(best, state.over ? state.score : 0);
   return (
@@ -100,7 +97,7 @@ export function TopBar({
         </span>
       ) : null}
       <button
-        className={`cbh cbtheme${fast ? " cbtheme-fast" : ""}${tutorial ? " cbtheme-tutorial" : ""}`}
+        className={`cbh cbtheme${tutorial ? " cbtheme-tutorial" : ""}`}
         type="button"
         aria-label={`Theme: ${themeName}${dailyLabel ? `, ${dailyLabel}` : ""}.${dailyPending ? " Today's daily not played yet." : ""} Change theme`}
         onClick={onTheme}
@@ -114,20 +111,6 @@ export function TopBar({
           >
             <path d="M4 7v18l12-3 12 3V7l-12 3z" fill="none" stroke="currentColor" strokeWidth={2} strokeLinejoin="round" />
             <path d="M16 10v18" fill="none" stroke="currentColor" strokeWidth={2} />
-          </svg>
-        ) : fast ? (
-          <svg
-            className="cbtheme-mode cbtheme-bolt"
-            viewBox="0 0 16 16"
-            aria-hidden="true"
-          >
-            <path
-              d="M9 1 L3 9 h3 l-2 6 L13 7 h-3 l2 -6 z"
-              fill="currentColor"
-              stroke="currentColor"
-              strokeWidth={0.5}
-              strokeLinejoin="round"
-            />
           </svg>
         ) : state.daily ? (
           <svg

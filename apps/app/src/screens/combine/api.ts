@@ -21,7 +21,7 @@ import type { Tier } from '@/constants/theme';
 
 import type { DailyIntroRecord, LevelReward, ScoreSource } from './core';
 
-/** The modes a run can start in. Fast is retired (T-0582); the server refuses it. */
+/** The modes a run can start in. */
 export type RunMode = 'endless' | 'daily';
 export type TileSource = 'tray' | 'hold';
 

@@ -8,7 +8,6 @@ import { HELPER_MIN, newGame, reduce, upgradeState, type GameState } from "../en
 const snapshot = buildSnapshot(toRows(loadKnowledgeBase()));
 const endlessBundle = buildThemeBundle(snapshot, "everything");
 const dailyBundle = buildThemeBundle(snapshot, "everything", 0, "daily", null);
-const fastBundle = buildThemeBundle(snapshot, "everything", 0, "fast");
 
 const endless = () => newGame("everything", endlessBundle, { mode: "endless", seed: 42, size: 6 }).state;
 
@@ -58,13 +57,6 @@ describe("history (T-0393)", () => {
     const tool = [...endlessBundle.tools][0];
     const withTool = { ...s, history: [...s.history, tool], board: s.board.map((x, i) => (i === 0 ? tool : x)) };
     expect(reduce(withTool, endlessBundle, { type: "pull", item: tool }).state).toBe(withTool);
-  });
-
-  it("fast mode has no history or pulls", () => {
-    const s = newGame("everything", fastBundle, { mode: "fast", seed: 1, size: 6 }).state;
-    expect(s.history).toEqual([]);
-    expect(s.pulls).toBe(0);
-    expect(reduce({ ...s, pulls: 3 }, fastBundle, { type: "pull", item: s.tray[0]! }).state.hold).toEqual(s.hold);
   });
 });
 

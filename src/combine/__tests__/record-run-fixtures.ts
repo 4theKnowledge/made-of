@@ -222,7 +222,7 @@ const snapshot = buildSnapshot(toRows(loadKnowledgeBase()));
 
 function bundleFor(theme: string, mode: Mode): { name: string; bundle: ThemeBundle } {
   const name = `${theme}-${mode}`;
-  const built = buildThemeBundle(snapshot, theme, 0, mode === "fast" ? "fast" : mode === "daily" ? "daily" : "endless");
+  const built = buildThemeBundle(snapshot, theme, 0, mode === "daily" ? "daily" : "endless");
   const frozen = serialiseBundle(built);
   // The seed loader gives recipes random UUIDs on every load. Swap them
   // for ids derived from the recipe itself, so recording twice on the
@@ -278,7 +278,6 @@ for (const f of readdirSync(FIXTURE_DIR)) if (f.endsWith(".json")) rmSync(join(F
 for (const f of readdirSync(BUNDLE_DIR)) if (f.endsWith(".json")) rmSync(join(BUNDLE_DIR, f));
 
 const everythingEndless = bundleFor("everything", "endless");
-const everythingFast = bundleFor("everything", "fast");
 const everythingDaily = bundleFor("everything", "daily");
 // Everyday has no members in the seed data (membership lives in Postgres,
 // T-0383 era), so every fixture plays Everything. Add other themes here
@@ -328,9 +327,6 @@ const scenarios: Scenario[] = [
   { name: "endless-to-game-over-b", description: "Everything, plays to the end, returning player.", bundle: everythingEndless, start: endless(everythingEndless, 1010, collection(everythingEndless.bundle, 60)), style: long, botSeed: 10 },
   { name: "endless-pull-heavy", description: "Everything, returning player who leans on helpers and pulls from history.", bundle: everythingEndless, start: endless(everythingEndless, 1111, collection(everythingEndless.bundle, 120)), style: { ...busy, chaos: 0.5 }, botSeed: 11 },
   { name: "endless-random-ish", description: "Everything, a careless player: helpers, undo and random picks.", bundle: everythingEndless, start: endless(everythingEndless, 1212, []), style: { chaos: 0.25, undo: 0.15, maxActions: 300, finish: false }, botSeed: 12 },
-  { name: "fast-a", description: "Fast mode, steady play, banked with finish (the clock is client-side).", bundle: everythingFast, start: { theme: "everything", mode: "fast", daily: null, size: 6, seed: 1313 }, style: { ...calm, maxActions: 150, finish: true }, botSeed: 13 },
-  { name: "fast-b", description: "Fast mode, helpers, banked with finish.", bundle: everythingFast, start: { theme: "everything", mode: "fast", daily: null, size: 6, seed: 1414 }, style: { ...busy, maxActions: 150, finish: true }, botSeed: 14 },
-  { name: "fast-c", description: "Fast mode, a short run that stops mid-way (a resumed run).", bundle: everythingFast, start: { theme: "everything", mode: "fast", daily: null, size: 6, seed: 1515 }, style: { ...calm, maxActions: 40 }, botSeed: 15 },
   { name: "daily-core-then-bank", description: "Daily: completes the core list early and finds a bonus item, then plays until the run ends.", bundle: everythingDaily, start: daily(everythingDaily, "2026-12-01", 16), style: { ...calm, maxActions: 400, finish: true }, botSeed: 16 },
   { name: "daily-core-and-bonus", description: "Daily: plays on after the core for the bonus row.", bundle: everythingDaily, start: daily(everythingDaily, "2026-12-02", 17), style: { ...calm, maxActions: 600 }, botSeed: 17 },
   { name: "daily-helpers", description: "Daily: heavy helper and undo use; completes the core, then the board fills.", bundle: everythingDaily, start: daily(everythingDaily, "2026-12-03", 18), style: { ...busy, maxActions: 400, finish: true }, botSeed: 18 },

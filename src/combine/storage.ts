@@ -20,7 +20,7 @@ import type { Mode, ThemeKey } from "@made-of/core/combine/types";
 /** Bump when the StoredGame shape changes so older saves fall through to
  *  a fresh game instead of hydrating into a broken state.
  *  v5: derived ages + sparse-band merge changed the band layout.
- *  v7: fast runs persist to their own slot; `mode` added to stored shape.
+ *  v7: `mode` added to stored shape.
  *  v8 (T-0187): soft bands became the sole mechanic. `age` renamed to
  *     `chapter`; `ageMade` + `madeAtBand` removed; `discoveredAtChapter`
  *     added. Pre-v8 in-progress saves fail hydration and the player
@@ -43,7 +43,6 @@ const DAILY_EPOCH = 1;
 
 const ENDLESS_KEY = "madeof:cbsave";
 const DAILY_KEY = "madeof:cbsave:daily";
-const FAST_KEY = "madeof:cbsave:fast";
 const BEST_PREFIX = "madeof:cbbest:";
 const DAILY_DONE_KEY = "madeof:cbdaily";
 const FOUND_KEY = "madeof:cbfound";
@@ -52,11 +51,10 @@ const MUSIC_KEY = "madeof:music";
 const SFX_KEY = "madeof:sfx";
 const SFX_PACK_KEY = "madeof:sfxpack";
 const VOL_KEY = "madeof:vol";
-// Pointer to the slot the player was last actively in. Three saves live
-// in parallel (endless/fast/daily) and without this pointer `loadGame` on
-// mount can't tell which one is the "current" run — the old resume path
-// hard-coded fast > endless > daily, so a stale fast save hijacked refresh
-// after the player had moved on.
+// Pointer to the slot the player was last actively in. Two saves live
+// in parallel (endless/daily) and without this pointer `loadGame` on
+// mount can't tell which one is the "current" run, so a stale save could
+// hijack refresh after the player had moved on.
 const LAST_MODE_KEY = "madeof:cblastmode";
 
 export type MusicTrack =
@@ -87,7 +85,7 @@ export interface StoredGame {
   n: number;
   /** RNG state as a 32-bit int. */
   rs: number;
-  /** Initial RNG seed the run started with. Daily runs only — endless/fast
+  /** Initial RNG seed the run started with. Daily runs only — endless
    *  omit this. On resume, `loadGame` compares this against today's current
    *  payload seed; a mismatch means the admin reset today's daily mid-run,
    *  so the stale save is dropped and the player starts fresh. */
@@ -136,7 +134,7 @@ export interface StoredGame {
   shored?: boolean[];
   closeCalls: number;
   recentTrays: string[][];
-  /** Daily manifest the run was started against. Null for endless/fast
+  /** Daily manifest the run was started against. Null for endless
    *  and for manifest-less dailies (the interlude between T-0240 and the
    *  T-0242 solver). Persisted so a resume can rebuild the win check
    *  without re-reading the day's payload. */
@@ -271,7 +269,6 @@ function toStored(state: GameState): StoredGame {
 }
 
 function keyForMode(state: GameState): string {
-  if (state.mode === "fast") return FAST_KEY;
   if (state.daily) return DAILY_KEY;
   return ENDLESS_KEY;
 }
@@ -283,13 +280,13 @@ export function saveGame(state: GameState): void {
   // real save instead of the debug one.
   if (state.debug) return;
   // Tutorial sessions never persist. They're a one-shot guided run; on
-  // reload the player should land back in their real mode (fast/endless/
+  // reload the player should land back in their real mode (endless/
   // daily), not resume halfway through the tutorial.
   if (state.mode === "tutorial") return;
   try {
     const key = keyForMode(state);
     if (state.over && !state.daily) {
-      // A finished endless or fast game has nothing to resume into. Daily
+      // A finished endless game has nothing to resume into. Daily
       // keeps its final state as a review slot (see startDaily).
       window.localStorage.removeItem(key);
       // Clear the pointer if it still pointed at this slot — on next mount
@@ -307,13 +304,14 @@ export function saveGame(state: GameState): void {
 
 /** Load the pointer to the player's last-active mode. Returns null if
  *  unset (first visit, or cleared because the last run finished). The
- *  resume path on mount uses this to pick which of the three save slots
- *  to hydrate from. */
+ *  resume path on mount uses this to pick which of the two save slots
+ *  to hydrate from. Any other stored value (an old or unknown mode) reads
+ *  as unset. */
 export function loadLastMode(): Mode | null {
   if (typeof window === "undefined") return null;
   try {
     const raw = window.localStorage.getItem(LAST_MODE_KEY);
-    if (raw === "endless" || raw === "fast" || raw === "daily") return raw;
+    if (raw === "endless" || raw === "daily") return raw;
     return null;
   } catch {
     return null;
@@ -362,8 +360,8 @@ function readStored(key: string): StoredGame | null {
     if (!raw) return null;
     const parsed = JSON.parse(raw) as StoredGame;
     if (!parsed) return null;
-    // v6 → v7 migration: v6 had no explicit `mode` field (fast didn't
-    // persist, so endless vs. daily was inferable from `daily`). Stamp a
+    // v6 → v7 migration: v6 had no explicit `mode` field (endless vs.
+    // daily was inferable from `daily`). Stamp a
     // mode and upgrade the version in-place so returning players don't
     // lose their endless/daily save to the version bump.
     if (parsed.v === 6 && !parsed.mode) {
@@ -393,17 +391,17 @@ function readStored(key: string): StoredGame | null {
 
 /** Load the saved game for the given mode, if one is valid for the given
  *  theme/day and all its tiles still exist in the bundle. `mode` defaults
- *  to "endless" when `daily` is null; pass `"fast"` to read the fast slot. */
+ *  to "endless" when `daily` is null. */
 export function loadGame(
   bundle: ThemeBundle,
   opts: { daily: string | null; mode?: Mode; expectedSeed?: number | null },
 ): StoredGame | null {
   const mode: Mode = opts.mode ?? (opts.daily ? "daily" : "endless");
-  const key = mode === "fast" ? FAST_KEY : opts.daily ? DAILY_KEY : ENDLESS_KEY;
+  const key = opts.daily ? DAILY_KEY : ENDLESS_KEY;
   const s = readStored(key);
   if (!s) return null;
-  // Theme must match (endless/fast can be stored under either theme; both
-  // bundles ship so this check is per-save).
+  // Theme must match (an endless save can be stored under any theme, so
+  // this check is per-save).
   if (s.theme !== bundle.theme.k) return null;
   // Mode must match the slot — guards against a stale save from before the
   // mode field existed landing in the wrong resume path.
@@ -424,7 +422,7 @@ export function loadGame(
     window.localStorage.removeItem(DAILY_KEY);
     return null;
   }
-  // Endless/fast: a finished game is nothing to resume.
+  // Endless: a finished game is nothing to resume.
   if (mode !== "daily" && s.over) return null;
   // A finished daily save is a frozen review board — stale tile ids and
   // out-of-range ages are inert because nothing runs through the reducer.
@@ -439,7 +437,7 @@ export function loadGame(
     for (const v of s.hold) if (v && !bundle.items.has(v)) return null;
   }
   // Chapter must be non-negative; chapters are open-ended so there's no
-  // upper bound to check. Fast mode still uses chapter=0.
+  // upper bound to check.
   if (s.chapter < 0) return null;
   return s;
 }
@@ -577,27 +575,25 @@ export function saveDailyDone(r: DailyResult): void {
   }
 }
 
-/** Best score for the given theme. Fast mode uses a separate key so its
- *  score curve (shorter, higher throughput) doesn't inflate the classic
- *  best for the same theme. Legacy entries (no `:mode`) remain classic. */
-function bestKey(theme: ThemeKey, mode?: Mode): string {
+/** Best score for the given theme. */
+function bestKey(theme: ThemeKey): string {
   // T-0459: endless bests restart each score season.
-  return mode === "fast" ? `${BEST_PREFIX}${theme}:fast` : `${BEST_PREFIX}${theme}:s${SCORE_SEASON}`;
+  return `${BEST_PREFIX}${theme}:s${SCORE_SEASON}`;
 }
 
-export function loadBest(theme: ThemeKey, mode?: Mode): number {
+export function loadBest(theme: ThemeKey): number {
   if (typeof window === "undefined") return 0;
   try {
-    return Number(window.localStorage.getItem(bestKey(theme, mode)) ?? 0) || 0;
+    return Number(window.localStorage.getItem(bestKey(theme)) ?? 0) || 0;
   } catch {
     return 0;
   }
 }
 
-export function saveBest(theme: ThemeKey, score: number, mode?: Mode): void {
+export function saveBest(theme: ThemeKey, score: number): void {
   if (typeof window === "undefined") return;
   try {
-    window.localStorage.setItem(bestKey(theme, mode), String(score));
+    window.localStorage.setItem(bestKey(theme), String(score));
   } catch {
     // ignore
   }

@@ -111,7 +111,6 @@ function BestsCard({ bests }: { bests: RunHistoryView["bests"] }) {
             value={best.bestScore.toLocaleString()}
           />
         ))}
-        {/* No Fast bests: the mode is retired (T-0582); the rows stay in the DB. */}
       </div>
     </section>
   );

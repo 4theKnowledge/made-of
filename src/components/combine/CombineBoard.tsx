@@ -10,7 +10,6 @@ import React, {
 import {
   hasHelperMove,
   hasOrganicFinishingMove,
-  hasHistory,
   newGame,
   reduce,
   canWipe,
@@ -71,7 +70,6 @@ import {
   dailyShareText,
   dailyTurns,
   endlessShareText,
-  fastShareText,
   resolveItemName,
 } from "@made-of/core/combine/share";
 import type { ThemeBundle } from "@/combine/types";
@@ -158,10 +156,6 @@ interface Props {
    *  bundles needed for the active render — usually the active theme plus
    *  the daily host (which may be the same). */
   bundles: Record<string, SerialisedBundle>;
-  /** Fast-mode bundles (2-part recipes only, single band). Served alongside
-   *  classic bundles so the same CombineBoard can swap modes without a
-   *  round-trip. Fast runs are score-only — no collection unlocks. */
-  fastBundles: Record<string, SerialisedBundle>;
   /** Daily-mode bundles. A theme without a dailyConfig serialises a bundle
    *  identical to its endless one; a theme with a config gets a bundle with
    *  capped ages, scaled ageNeed, and a guest-ingredient pool. */
@@ -198,17 +192,16 @@ interface Props {
    *  theme at a time; switching themes reloads the page. */
   activeTheme?: string;
   /** Initial mode — comes from ?m= on /combine ("tutorial" or "daily");
-   *  other values (including the retired "fast", T-0582) are ignored and
-   *  the normal resume logic runs. */
+   *  other values are ignored and the normal resume logic runs. */
   initialMode?: Mode;
   /** True when ?t= was present and resolved to a published theme. Signals
    *  that the player explicitly asked for this theme (via the theme-menu
    *  reload), so the mount-time resume logic must honour it and not
-   *  hijack the board into a stale lastMode="daily"/"fast" slot. */
+   *  hijack the board into a stale lastMode="daily" slot. */
   themeFromUrl?: boolean;
   /** Theme hosting today's daily puzzle. May differ from `activeTheme` —
    *  daily is always the admin-configured host regardless of what the
-   *  player picked for endless/fast. Defaults to "everything" so legacy
+   *  player picked for endless. Defaults to "everything" so legacy
    *  behaviour is preserved when unset. */
   dailyHostTheme?: string;
   /** Themes available to the player in the mode+theme picker. Only
@@ -254,7 +247,6 @@ interface ThemeCompletionRow {
 /** The top-level client component that owns engine state. */
 export function CombineBoard({
   bundles: serialised,
-  fastBundles: fastSerialised,
   dailyBundles: dailySerialised,
   dailyTarget = null,
   dailies = {},
@@ -301,11 +293,6 @@ export function CombineBoard({
     for (const [code, s] of Object.entries(serialised)) out[code] = hydrateBundle(s);
     return out;
   }, [serialised]);
-  const fastBundles = useMemo<Record<ThemeKey, ThemeBundle>>(() => {
-    const out: Record<ThemeKey, ThemeBundle> = {};
-    for (const [code, s] of Object.entries(fastSerialised)) out[code] = hydrateBundle(s);
-    return out;
-  }, [fastSerialised]);
   const dailyBundles = useMemo<Record<ThemeKey, ThemeBundle>>(() => {
     const out: Record<ThemeKey, ThemeBundle> = {};
     for (const [code, s] of Object.entries(dailySerialised)) out[code] = hydrateBundle(s);
@@ -315,13 +302,12 @@ export function CombineBoard({
    *  Centralises the three-way pick so all call sites stay in sync. */
   const pickBundle = useCallback(
     (theme: ThemeKey, mode: Mode, daily: string | null): ThemeBundle => {
-      if (mode === "fast") return fastBundles[theme];
       // The tutorial runs on its own fixed bundle (T-0400).
       if (mode === "tutorial") return tutorialBundle();
       if (daily) return dailyBundles[theme];
       return bundles[theme];
     },
-    [bundles, fastBundles, dailyBundles],
+    [bundles, dailyBundles],
   );
   // The initial render must be deterministic across SSR and the first
   // client paint — read nothing that depends on window/localStorage here.
@@ -342,8 +328,7 @@ export function CombineBoard({
   // it. The initial value is derived from a prop so SSR + first client
   // render agree (no hydration mismatch).
   const [loaded, setLoaded] = useState<boolean>(hasActiveRunHint === false);
-  // Active bundle follows mode + daily flag: fast uses the 2-part projection,
-  // daily uses the (potentially capped) dailyBundles, endless uses the full
+  // Active bundle follows mode + daily flag: daily uses the (potentially capped) dailyBundles, endless uses the full
   // bundle. Daily and endless may be identical if the theme has no dailyConfig.
   const bundle = pickBundle(state.theme, state.mode, state.daily);
   // Collection is partitioned by scope: endless (both endless themes share
@@ -362,10 +347,8 @@ export function CombineBoard({
   // owns the authoritative run record and scoring path.
   const run = useCombineRun();
   // Per-theme best scores + today's daily result. Loaded in an effect so
-  // SSR/hydration stay deterministic. Fast mode keeps its own best record
-  // so the two score curves don't contaminate each other.
+  // SSR/hydration stay deterministic.
   const [best, setBest] = useState<Record<ThemeKey, number>>({ [activeTheme]: 0 });
-  const [fastBest, setFastBest] = useState<Record<ThemeKey, number>>({ [activeTheme]: 0 });
   const [dailyDone, setDailyDone] = useState<DailyResult | null>(null);
   // T-0217 Slice 1b: theme-completion rows per user. Fetched once for
   // signed-in viewers; signed-out viewers never hit the endpoint (it
@@ -433,7 +416,7 @@ export function CombineBoard({
 
   // On mount: load best scores + today's daily result, and resume the
   // endless save if any (daily resume lives on the user's explicit tap
-  // of the Daily button in ThemeMenu).
+  // of the Daily button in the mode picker).
   //
   // When server runs are on, we wait for `run.ready` before deciding —
   // if the server has an active run for this slot, it wins over the
@@ -456,7 +439,6 @@ export function CombineBoard({
     // frame of the empty placeholder.
     setLoaded(true);
     setBest({ [activeTheme]: loadBest(activeTheme) });
-    setFastBest({ [activeTheme]: loadBest(activeTheme, "fast") });
     const localDay = localDayKey();
     const localDaily = dailyForDay(dailies, localDay);
     const localDailyBlocked = localDaily.empty || localDaily.missing;
@@ -529,19 +511,16 @@ export function CombineBoard({
       );
       return;
     }
-    // Resume priority on plain /combine (fast mode is retired, T-0582: a
-    // leftover fast save or lastMode="fast" pointer is ignored, never
-    // resumed, since the server no longer starts fast runs):
+    // Resume priority on plain /combine:
     //   1. ?m=tutorial deep-links into the tutorial.
     //   2. If ?t= resolved to a published theme (themeFromUrl), the player
     //      explicitly picked that theme in endless via the theme menu —
     //      resume its endless save or start fresh. Must beat the lastMode
-    //      checks below so a stale daily/fast pointer can't hijack the
+    //      checks below so a stale daily pointer can't hijack the
     //      user's selection.
     //   3. `lastMode` pointer (saveGame writes it on every tick) — hydrate
     //      whichever slot the player was actually in before the refresh.
-    //      Prevents a stale fast save from hijacking a player who moved
-    //      on to endless or daily.
+    //      Prevents a stale save from hijacking a player who moved on.
     //   4. Fallback priority for first-ever visits / pre-pointer players:
     //      endless → today's daily.
     //   5. Fall through to the deterministic fresh endless in `initial`.
@@ -717,7 +696,7 @@ export function CombineBoard({
   // active run for the slot, we adopt its state; otherwise it mints a
   // new row. When the feature flag is off, start() returns null and
   // nothing changes. We intentionally use state.mode/theme/daily (not
-  // the URL params) so a switchTheme / startFast call lines up with
+  // the URL params) so a switchTheme call lines up with
   // the server slot it just moved to.
   //
   // Guard with didResume so we don't fire before the mount-time resume
@@ -730,7 +709,7 @@ export function CombineBoard({
   //    the effect never re-ran. `resumeDone` is in the deps for that.
   //  - A new run in the same slot after game over: the slot ref still
   //    matched. It's cleared when a run ends.
-  // A fresh endless/fast run takes the server's state: both sides mint
+  // A fresh endless run takes the server's state: both sides mint
   // their own seed (T-0199), and a board that differs from the server's
   // would be swapped by the first /checkpoint 409. A game already under
   // way locally with no server run behind it stays local: registering it
@@ -745,9 +724,9 @@ export function CombineBoard({
     // Deterministic SSR placeholder: don't register that.
     if (state.rng.rs === 42 && state.score === 0 && state.moves === 0) return;
     // Tutorial / other non-persisted modes don't register server runs —
-    // the server route only accepts endless | fast | daily.
-    if (state.mode !== "endless" && state.mode !== "fast" && state.mode !== "daily") return;
-    const mode: "endless" | "fast" | "daily" = state.mode;
+    // the server route only accepts endless | daily.
+    if (state.mode !== "endless" && state.mode !== "daily") return;
+    const mode: "endless" | "daily" = state.mode;
     const slot = `${mode}|${state.theme}|${state.daily ?? ""}`;
     if (serverSlotRef.current === slot) return;
     serverSlotRef.current = slot;
@@ -771,7 +750,7 @@ export function CombineBoard({
       // no 409 would ever fire: the player sees one game, the leaderboard
       // records another. Server truth wins, same as the T-0181 reconcile.
       //
-      // Daily only: endless/fast fresh starts still use a client-minted
+      // Daily only: endless fresh starts still use a client-minted
       // seed (T-0199), so adopting there would swap every endless board on
       // reload. Fresh (non-resumed) dailies share `dailySeed` and match.
       if (!res?.resumed || mode !== "daily" || res.state?.over) return;
@@ -809,7 +788,7 @@ export function CombineBoard({
   const [historyPick, setHistoryPick] = useState(false);
   // Wipe-board confirmation dialog.
   const [wipeConfirm, setWipeConfirm] = useState(false);
-  // End-run confirmation dialog — endless/fast only, see engine `finish`.
+  // End-run confirmation dialog — endless only, see engine `finish`.
   const [endRunConfirm, setEndRunConfirm] = useState(false);
   // Hint toast — a card with a recipe to try when nothing fits.
   const [hintToast, setHintToast] = useState<HintResult | null>(null);
@@ -882,8 +861,7 @@ export function CombineBoard({
   const newUnlocksScopeRef = useRef<"endless" | "daily" | null>(null);
 
   // Hydrate the per-scope "new unlocks" badge set from localStorage when
-  // the active scope changes (daily ↔ endless). Fast mode shares the
-  // endless scope's state but can't add new entries (sfx skip below).
+  // the active scope changes (daily ↔ endless).
   useEffect(() => {
     if (newUnlocksScopeRef.current === collectionScope) return;
     newUnlocksScopeRef.current = collectionScope;
@@ -891,8 +869,7 @@ export function CombineBoard({
   }, [collectionScope]);
 
   // Opening the DetailCard counts as "seeing" the item, so clear its
-  // ★-new badge. Fast mode never adds badges, so the clear path is a
-  // no-op there.
+  // ★-new badge.
   useEffect(() => {
     if (!infoTile) return;
     if (!newUnlocks.has(infoTile)) return;
@@ -1049,7 +1026,7 @@ export function CombineBoard({
   // Daily run timer. `startedAt` is captured when the player confirms the
   // Start-daily dialog (so the clock doesn't tick while they're deciding
   // whether to engage). `durationMs` is sealed when the run ends and
-  // threaded through to /finish + GameOverCard. Null for endless/fast.
+  // threaded through to /finish + GameOverCard. Null for endless.
   const dailyStartRef = useRef<number | null>(null);
   const [dailyDurationMs, setDailyDurationMs] = useState<number | null>(null);
   // Start-daily gate. When the daily deep-link fires and there is no
@@ -1459,17 +1436,14 @@ export function CombineBoard({
           timers.current.push(id);
         }
         // Persist a ★-new badge for this item (cleared when the player
-        // opens its DetailCard). Fast mode skips — its scope has no
-        // lifetime collection.
-        if (state.mode !== "fast") {
-          const added = addNewUnlocks(collectionScope, [latestDiscovery.out]);
-          if (added.length) {
-            setNewUnlocks((prev) => {
-              const next = new Set(prev);
-              for (const id of added) next.add(id);
-              return next;
-            });
-          }
+        // opens its DetailCard).
+        const added = addNewUnlocks(collectionScope, [latestDiscovery.out]);
+        if (added.length) {
+          setNewUnlocks((prev) => {
+            const next = new Set(prev);
+            for (const id of added) next.add(id);
+            return next;
+          });
         }
       }
       if (latestChapterUp) {
@@ -1564,21 +1538,13 @@ export function CombineBoard({
         run.push(action);
       }
 
-      // If the game just ended, write best + daily done. Fast mode has its
-      // own best bucket — see storage.saveBest. Tutorial runs are
+      // If the game just ended, write best + daily done. Tutorial runs are
       // disposable; never write their score or server-finish them.
       if (r.state.over && !state.over && r.state.mode !== "tutorial") {
-        const isFast = r.state.mode === "fast";
-        const prevBest = isFast
-          ? fastBest[r.state.theme] ?? 0
-          : best[r.state.theme] ?? 0;
+        const prevBest = best[r.state.theme] ?? 0;
         if (r.state.score > prevBest) {
-          saveBest(r.state.theme, r.state.score, r.state.mode);
-          if (isFast) {
-            setFastBest((b) => ({ ...b, [r.state.theme]: r.state.score }));
-          } else {
-            setBest((b) => ({ ...b, [r.state.theme]: r.state.score }));
-          }
+          saveBest(r.state.theme, r.state.score);
+          setBest((b) => ({ ...b, [r.state.theme]: r.state.score }));
           r.state.newBest = true;
         }
         // Seal the daily duration before `/finish` runs so the client
@@ -1679,12 +1645,7 @@ export function CombineBoard({
       // ingredients you've used in a combo (combine event inputs that aren't
       // outputs anywhere in the theme). Base tiles that only ever sit in the
       // tray — never consumed — stay uncollected on purpose.
-      //
-      // Fast mode is score-only — the engine suppresses `discovery` events,
-      // but `combine` event inputs would still leak base ingredients into
-      // the lifetime collection without this gate. Classic progression must
-      // never be shortcutted by combo-dense fast runs.
-      if (r.state.mode !== "fast" && r.state.mode !== "tutorial") {
+      if (r.state.mode !== "tutorial") {
         // Two record kinds: `make` (combine event → tag with signature so
         // mastery can track which variant was used), and `unlock-only`
         // (base-ingredient leak from combine inputs → no signature, since
@@ -1707,7 +1668,7 @@ export function CombineBoard({
         if (records.length) recordDiscoveries(records);
       }
     },
-    [state, bundle, applyEvents, best, fastBest, recordDiscoveries, run, tut],
+    [state, bundle, applyEvents, best, recordDiscoveries, run, tut],
   );
 
   // T-0720: the level-up reward choice is app-only (new game features ship
@@ -1786,7 +1747,7 @@ export function CombineBoard({
         const cur = stateRef.current;
         if (
           !cur.over &&
-          (cur.mode === "endless" || cur.mode === "fast" || cur.mode === "daily")
+          (cur.mode === "endless" || cur.mode === "daily")
         ) {
           void runStart({ mode: cur.mode, theme: cur.theme, dailyKey: cur.daily });
         }
@@ -1832,10 +1793,7 @@ export function CombineBoard({
       // If we're already playing this theme in endless, nothing to do.
       if (which === state.theme && state.mode === "endless") return;
       // Save the current game before swapping; try to resume the chosen
-      // theme's endless save, otherwise start fresh. switchTheme always
-      // lands on classic (switching themes implies leaving the fast
-      // sprint); the fast slot is preserved by saveGame so refreshing
-      // or coming back via startFast still finds it.
+      // theme's endless save, otherwise start fresh.
       saveGame(state);
       const nextBundle = bundles[which];
       const saved = loadGame(nextBundle, { daily: null });
@@ -1858,7 +1816,7 @@ export function CombineBoard({
 
   const restartTheme = useCallback(
     (which: ThemeKey, nextMode: Mode) => {
-      const nextBundle = nextMode === "fast" ? fastBundles[which] : bundles[which];
+      const nextBundle = bundles[which];
       setState(
         newGame(which, nextBundle, {
           mode: nextMode,
@@ -1870,7 +1828,7 @@ export function CombineBoard({
       );
       resetTransient();
     },
-    [bundles, fastBundles, resetTransient, endlessStarterPool, endlessLifetime],
+    [bundles, resetTransient, endlessStarterPool, endlessLifetime],
   );
 
   // C43: Restart on a scored run banks it first; once /finish has
@@ -1884,23 +1842,6 @@ export function CombineBoard({
     }
     wasFinishingRef.current = run.finishing;
   }, [run.finishing, state.over, state.theme, state.mode, restartTheme]);
-  const startFast = useCallback(
-    (which: ThemeKey) => {
-      // Save the current game first so switching from classic → fast
-      // doesn't lose the in-flight endless run (and vice versa — the new
-      // fast run will overwrite its own slot on next state tick).
-      saveGame(state);
-      setState(
-        newGame(which, fastBundles[which], {
-          mode: "fast",
-          seed: freshEndlessSeed(),
-          size: 6,
-        }).state,
-      );
-      resetTransient();
-    },
-    [state, fastBundles, resetTransient],
-  );
 
   const startDaily = useCallback(() => {
     // Feature-flag guard: when daily is gated off for this viewer the
@@ -2662,8 +2603,8 @@ export function CombineBoard({
     [bundle, state.board, state.tray, state.hold],
   );
   const pullable = useMemo(
-    () => hasHistory(state.mode) && state.history.some((id) => pullBlocked(id) == null),
-    [state.mode, state.history, pullBlocked],
+    () => state.history.some((id) => pullBlocked(id) == null),
+    [state.history, pullBlocked],
   );
 
   const onHelper = useCallback(
@@ -2852,17 +2793,14 @@ export function CombineBoard({
   // against `knownIds` so the denominator only ever includes recipe variants
   // whose ingredients the player has already seen — admins adding a new
   // upstream variant can't retroactively drop a player's mastery count.
-  // Fast mode has no collection or mastery; return an empty map so the
-  // Shelf renders no mastery/progress badges.
   const mastery = useMemo(() => {
     const m = new Map<string, MasteryInfo>();
-    if (state.mode === "fast") return m;
     for (const id of state.found) {
       const made = collectionSignatures.get(id);
       m.set(id, computeMastery(bundle, id, knownIds, made ?? new Set()));
     }
     return m;
-  }, [state.found, state.mode, bundle, knownIds, collectionSignatures]);
+  }, [state.found, bundle, knownIds, collectionSignatures]);
 
   // "Last chance": the board is full, no combine can be finished from
   // tray/holds, but a helper spend (mv/swap/clear/pluck/wipe) could still
@@ -2944,7 +2882,7 @@ export function CombineBoard({
 
   // First time a player lands in a mode, explain it (T-0402). Waits for
   // the board to load and for the tutorial and other sheets to be gone.
-  const [modeIntro, setModeIntro] = useState<"endless" | "fast" | "daily" | null>(null);
+  const [modeIntro, setModeIntro] = useState<"endless" | "daily" | null>(null);
   const sheetOpen =
     themeOpen || bookOpen || soundOpen || helpOpen || agesOpen || overCardOpen ||
     historyOpen || infoTile != null || feedback !== null || tutorialNudgeOpen;
@@ -2955,7 +2893,7 @@ export function CombineBoard({
     // they've played or dismissed it.
     if (!userHasSeenTutorial && !hasSeenTutorialLocal()) return;
     const m = state.mode;
-    if (m !== "endless" && m !== "fast" && m !== "daily") return;
+    if (m !== "endless" && m !== "daily") return;
     if (modeIntroSeen(m)) return;
     // Mount-time resume can pass through other modes; only explain the
     // one the player settles in.
@@ -3124,9 +3062,7 @@ export function CombineBoard({
         <TopBar
           state={state}
           fx={fx}
-          best={
-            (state.mode === "fast" ? fastBest : best)[state.theme] ?? 0
-          }
+          best={best[state.theme] ?? 0}
           onTheme={() => setThemeOpen(true)}
           dailyPending={
             dailyPendingLocal &&
@@ -3167,9 +3103,7 @@ export function CombineBoard({
             setFeedback({ type: "suggest_item", payload: {} });
           }}
           onEndRun={
-            (state.mode === "endless" ||
-              state.mode === "fast" ||
-              state.mode === "daily") &&
+            (state.mode === "endless" || state.mode === "daily") &&
             !state.over
               ? () => {
                   setMoreOpen(false);
@@ -3297,20 +3231,18 @@ export function CombineBoard({
           lock={tutHl != null}
           pullable={pullable}
           leading={
-            hasHistory(state.mode) ? (
-              <HistoryButton
-                state={state}
-                onOpen={() => {
-                  setClearMode(false);
-                  setMoveMode(null);
-                  setShoreMode(false);
-                  setPluckMode(false);
-                  setSelectedSlot(null);
-                  setHistoryPick(false);
-                  setHistoryOpen(true);
-                }}
-              />
-            ) : null
+            <HistoryButton
+              state={state}
+              onOpen={() => {
+                setClearMode(false);
+                setMoveMode(null);
+                setShoreMode(false);
+                setPluckMode(false);
+                setSelectedSlot(null);
+                setHistoryPick(false);
+                setHistoryOpen(true);
+              }}
+            />
           }
           trailing={
             <RecipesButton
@@ -3375,9 +3307,7 @@ export function CombineBoard({
             state={state}
             bundle={bundle}
             collection={collection}
-            best={
-              (state.mode === "fast" ? fastBest : best)[state.theme] ?? 0
-            }
+            best={best[state.theme] ?? 0}
             currentUserHandle={currentUserHandle}
             authed={collectionAuthed}
             themeCompletion={currentThemeCompletion}
@@ -3404,9 +3334,7 @@ export function CombineBoard({
             onShare={async () => {
               const text = state.daily
                 ? dailyShareText(state.daily, state, bundle)
-                : state.mode === "fast"
-                  ? fastShareText(state, bundle)
-                  : endlessShareText(state, bundle);
+                : endlessShareText(state, bundle);
               await shareText(text);
             }}
             onReplayDaily={admin && state.daily ? replayDaily : undefined}
@@ -3428,9 +3356,7 @@ export function CombineBoard({
                 onClick={async () => {
                   const payload = state.daily
                     ? dailyShareText(state.daily, state, bundle)
-                    : state.mode === "fast"
-                      ? fastShareText(state, bundle)
-                      : endlessShareText(state, bundle);
+                    : endlessShareText(state, bundle);
                   await shareText(payload);
                 }}
               >
@@ -3444,7 +3370,7 @@ export function CombineBoard({
             toasts are endless-only. Daily runs are target-list ended
             (fit in ~15 min) so the chapter-up celebration + the
             mount-time "has emerged" banner are both noise for a daily
-            player. Fast is also suppressed since fast has no bands. */}
+            player. */}
         <ToastStack>
           {chapterToast && (state.mode === "endless" || state.mode === "tutorial") && !state.daily && (
             <ChapterToast
@@ -3583,15 +3509,13 @@ export function CombineBoard({
               }
               // Same theme? Switch mode in-place without a reload.
               if (nextTheme === activeTheme) {
-                if (nextMode === "fast") startFast(nextTheme);
-                else switchTheme(nextTheme);
+                switchTheme(nextTheme);
                 return;
               }
               // Theme changed — reload so the server builds the right
-              // per-theme bundles. Preserve mode via the URL.
+              // per-theme bundles.
               const sp = new URLSearchParams();
               sp.set("t", nextTheme);
-              if (nextMode === "fast") sp.set("m", "fast");
               window.location.href = `/combine?${sp.toString()}`;
             }}
           />

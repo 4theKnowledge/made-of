@@ -391,38 +391,18 @@ export function buildThemeBundle(
   // default when the snapshot was built without the DB (tests).
   const dbMeta = snapshot.themeMeta?.get(theme);
   const base_meta = dbMeta ? themeMetaFromRow(dbMeta) : THEMES[theme];
-  let recipes = recipesForTheme(snapshot, theme);
-  if (mode === "fast") {
-    // Fast mode: short recipes only (≤ 3 ingredients). Pair-only was too
-    // easy — a 3-part combo adds real board-reading without stretching into
-    // the long chains that make classic feel slow. No age progression, so
-    // every recipe lives in a single band.
-    recipes = recipes.filter((r) => r.all.length <= 3);
-  }
-
-  let meta: typeof base_meta;
-  if (mode === "fast") {
-    // Fast mode has no age progression — every recipe stays in band 1 and
-    // the theme exposes a single age label so UI surfaces that render age
-    // chips still have something to show.
-    for (const r of recipes) {
-      r.lvl = 0;
-      r.band = 1;
-    }
-    meta = { ...base_meta, ages: ["Fast"] };
-  } else {
-    const preOutputs = new Set<string>(recipes.map((r) => r.out));
-    const pool = themeAgePool(theme);
-    const rawNumAges = deriveNumAges(recipes.length, prevNumAges);
-    // Never exceed the authored name pool; a KB that outgrows it needs new
-    // authored names before promotion can take effect.
-    const numAges = Math.min(rawNumAges, pool.length);
-    // `assignAges` may merge sparse bands and return a smaller effective count.
-    // The displayed age list reflects the merged layout — no "dead ages" with
-    // too few recipes for the dealer to surface progression combos.
-    const effectiveNumAges = assignAges(snapshot, recipes, preOutputs, numAges);
-    meta = { ...base_meta, ages: pool.slice(0, effectiveNumAges) };
-  }
+  const recipes = recipesForTheme(snapshot, theme);
+  const preOutputs = new Set<string>(recipes.map((r) => r.out));
+  const pool = themeAgePool(theme);
+  const rawNumAges = deriveNumAges(recipes.length, prevNumAges);
+  // Never exceed the authored name pool; a KB that outgrows it needs new
+  // authored names before promotion can take effect.
+  const numAges = Math.min(rawNumAges, pool.length);
+  // `assignAges` may merge sparse bands and return a smaller effective count.
+  // The displayed age list reflects the merged layout — no "dead ages" with
+  // too few recipes for the dealer to surface progression combos.
+  const effectiveNumAges = assignAges(snapshot, recipes, preOutputs, numAges);
+  const meta = { ...base_meta, ages: pool.slice(0, effectiveNumAges) };
 
   const items = new Map<string, CombineItem>();
   // Adding an item may surface lore parts (e.g. water's hydrogen+oxygen)
@@ -632,17 +612,3 @@ export function buildAllDailyBundles(
   return out;
 }
 
-/** Build fast-mode bundles for the given theme codes. Fast mode shares the
- *  endless collection scope, but projects a different recipe set (2-part
- *  only, single band) so the board stays combinable without the
- *  age-progression tax. */
-export function buildAllFastBundles(
-  snapshot: Snapshot,
-  themes: readonly string[] = ["everything"],
-): Record<string, ThemeBundle> {
-  const out: Record<string, ThemeBundle> = {};
-  for (const code of themes) {
-    out[code] = buildThemeBundle(snapshot, code, 0, "fast");
-  }
-  return out;
-}

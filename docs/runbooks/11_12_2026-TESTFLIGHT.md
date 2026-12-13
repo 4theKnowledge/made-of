@@ -161,7 +161,7 @@ Worth knowing, not blocking:
 
 Paste into TestFlight → the build → Test Details → "What to Test", and Test Information → Review Notes. Pick the paragraph that matches your B4 decision.
 
-> **What the app does.** Made Of shows what things are made of, traced back to the big bang, with sourced evidence for every link. It has two games and a reference: **Combine** (drag two touching tiles together to make a third; endless, fast and daily modes, with a collection) and **Link** (a daily puzzle: get from one thing to another by following what each is made of, in as few moves as you can), plus **Explore** (pick anything and see what it takes and what it leads to, with the sources behind each link).
+> **What the app does.** Made Of shows what things are made of, traced back to the big bang, with sourced evidence for every link. It has two games and a reference: **Combine** (drag two touching tiles together to make a third; endless and daily modes, with a collection) and **Link** (a daily puzzle: get from one thing to another by following what each is made of, in as few moves as you can), plus **Explore** (pick anything and see what it takes and what it leads to, with the sources behind each link).
 >
 > **If the site is open (stealth off):** No account is needed. Open the app, close the welcome cards, and tap Play: Combine and today's Link both work signed out. Signing in (Account tab, email and a 6-digit code) only keeps scores across devices and puts a chosen name on the leaderboards.
 >
@@ -199,7 +199,7 @@ What to Test (short): "Play a round of Combine and today's Link, open a few item
 > A shirt needs thread, thread needs cotton, cotton needs a plant, and the plant needs sunlight from a star. Made Of maps those connections, and lets you play with them.
 >
 > COMBINE
-> Drag touching things together to make a third, and watch recipes chain. Rock and water make clay. Flour and water make dough. Endless, fast and daily modes, with a lifetime collection as you go and a leaderboard for every daily.
+> Drag touching things together to make a third, and watch recipes chain. Rock and water make clay. Flour and water make dough. Endless and daily modes, with a lifetime collection as you go and a leaderboard for every daily.
 >
 > LINK
 > Get from one thing to another by following what each is made of. One new puzzle a day, with a par to beat.

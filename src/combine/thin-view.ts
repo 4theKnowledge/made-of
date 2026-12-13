@@ -13,7 +13,7 @@
 
 import { computeMastery } from "@made-of/core/combine/engine/preview";
 import { affordances, catalog, itemIds, thinClientView } from "@made-of/core/combine/engine/thin";
-import { hasHistory, type GameState } from "@/combine/engine";
+import type { GameState } from "@/combine/engine";
 import type { ThemeBundle } from "@/combine/types";
 import { catalogueByKind } from "@/combine/data";
 
@@ -93,7 +93,7 @@ export function itemDetail(
   const foundOuts = outs.filter((o) => known.has(o));
   const canExplore = isKnown && !!madeFrom && madeFrom.every((p) => known.has(p)) && foundOuts.length === outs.length;
   const pull =
-    hasHistory(state.mode) && !state.over && state.history.includes(id) && !bundle.terminal.has(id)
+    !state.over && state.history.includes(id) && !bundle.terminal.has(id)
       ? {
           left: state.pulls,
           blocked:
@@ -126,7 +126,7 @@ export function itemDetail(
  * collectable (outputs and raw ingredients) grouped by kind, with the
  * player's finds named and the rest only counted, so the book never
  * spoils an undiscovered item. Finds are the lifetime collection in the
- * run's scope plus this run's (fast runs never persist, so not those).
+ * run's scope plus this run's.
  */
 export function collectionBook(
   bundle: ThemeBundle,
@@ -136,10 +136,8 @@ export function collectionBook(
   const collectables = new Set<string>([...bundle.outputs, ...bundle.base]);
   const finds = new Map<string, number>();
   for (const [k, t] of collection.found) if (collectables.has(k)) finds.set(k, t);
-  if (state.mode !== "fast") {
-    const now = Date.now();
-    for (const k of state.found) if (!finds.has(k) && collectables.has(k)) finds.set(k, now);
-  }
+  const now = Date.now();
+  for (const k of state.found) if (!finds.has(k) && collectables.has(k)) finds.set(k, now);
   const known = new Set<string>([...finds.keys(), ...bundle.base]);
   const kinds = catalogueByKind(bundle).kinds.map(({ kind, items }) => ({
     kind,

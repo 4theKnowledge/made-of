@@ -253,7 +253,7 @@ describe("account pages (T-0560)", () => {
     expect(col.daily.total).toBe(0);
     const runs = expectContract("GET /api/account/combine", await c.get("/api/account/combine"));
     expect(runs).toMatchObject({ leaderboard: null, themes: [], runs: [] });
-    expect(runs.bests).toMatchObject({ bestScoreEver: 0, totalRuns: 0, byTheme: [], byFastTheme: [] });
+    expect(runs.bests).toMatchObject({ bestScoreEver: 0, totalRuns: 0, byTheme: [] });
   });
 
   it("the caller's own discoveries and finished runs only; live items only; no run state", async () => {

@@ -69,7 +69,6 @@ describe("computeCombineStats", () => {
     expect(s.totalRuns).toBe(0);
     expect(s.bestScoreEver).toBe(0);
     expect(s.bestByTheme).toEqual({});
-    expect(s.bestByFastTheme).toEqual({});
   });
 
   it("aggregates run bests per theme and overall (classic only)", () => {
@@ -95,10 +94,9 @@ describe("computeCombineStats", () => {
       totalRuns: 1,
       totalScore: 300,
     });
-    expect(s.bestByFastTheme).toEqual({});
   });
 
-  it("splits Fast runs into bestByFastTheme and keeps classic separate", () => {
+  it("old Fast runs count for nothing (T-0748)", () => {
     const s = computeCombineStats(
       [],
       [
@@ -108,7 +106,6 @@ describe("computeCombineStats", () => {
         run("everyday", 120, { mode: "endless" }),
       ],
     );
-    // Classic bucket keeps only classic runs.
     expect(s.bestByTheme.everything).toEqual({
       bestScore: 300,
       totalRuns: 1,
@@ -119,17 +116,9 @@ describe("computeCombineStats", () => {
       totalRuns: 1,
       totalScore: 120,
     });
-    // Fast bucket keeps only Fast runs.
-    expect(s.bestByFastTheme.everything).toEqual({
-      bestScore: 700,
-      totalRuns: 2,
-      totalScore: 1200,
-    });
-    expect(s.bestByFastTheme.everyday).toBeUndefined();
-    // Overall totals still include everyone.
-    expect(s.totalRuns).toBe(4);
-    expect(s.bestScoreEver).toBe(700);
-    expect(s.totalScoreEver).toBe(1620);
+    expect(s.totalRuns).toBe(2);
+    expect(s.bestScoreEver).toBe(300);
+    expect(s.totalScoreEver).toBe(420);
   });
 
   it("splits discoveries by scope", () => {
@@ -158,7 +147,7 @@ describe("computeCombineStats", () => {
     expect(stats.legacyBestByTheme.everything.bestScore).toBe(9000);
     expect(stats.bestByTheme.everything.bestScore).toBe(1200);
     expect(stats.bestScoreEver).toBe(1200);
-    expect(stats.totalScoreEver).toBe(11000);
+    expect(stats.totalScoreEver).toBe(10200);
   });
 });
 

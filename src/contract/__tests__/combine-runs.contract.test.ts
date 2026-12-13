@@ -17,7 +17,7 @@ import type { ThemeBundle } from "@/combine/types";
 import { canonicalJson } from "@made-of/core/combine/engine/fingerprint";
 import { applyPredictDiff, kitBundle, mergeKit, sameVisibleEvents, type Kit } from "@made-of/core/combine/engine/kit";
 import { BlindRngError } from "@made-of/core/combine/engine/rng";
-import { CheckpointConflict, FastRetired, FinishConflict, combineRunRoutes, RunState, StartMode } from "@made-of/contract/combine-runs";
+import { CheckpointConflict, FinishConflict, combineRunRoutes, RunState, StartMode } from "@made-of/contract/combine-runs";
 import { cleanup, expectContract, expectError, guest, user, type Client, type Res } from "./harness";
 
 type Routes = typeof combineRunRoutes;
@@ -211,11 +211,10 @@ describe("POST /api/combine/runs/start", () => {
     expect(run.state).toMatchObject({ chapter: 9, startLevel: 10, score: 0 });
   });
 
-  it("fast is retired: a clear 400, no run made (T-0582)", async () => {
+  it("fast is gone: a 400, no run made (T-0582, T-0748)", async () => {
     const c = guest();
     const res = await c.post(START, { mode: "fast", theme: "everything" });
     expectError(res, 400);
-    expect(parseOrThrow("400", FastRetired, res)).toMatchObject({ error: "fast_retired" });
     expect(StartMode.options).not.toContain("fast");
     // Nothing was minted for the slot: the player's run list stays empty.
     expect(expectContract("GET /api/combine/runs/active", await c.get(ACTIVE)).runs).toEqual([]);

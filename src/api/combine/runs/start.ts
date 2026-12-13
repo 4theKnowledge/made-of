@@ -25,9 +25,7 @@ import { startLevels } from "@/combine/missions";
  * all authoritative — so the client can hydrate its local reducer.
  *
  * Body: { mode: 'endless'|'daily', theme, dailyKey?, restart? }
- *   Fast mode is retired (T-0582): `mode: 'fast'` answers 400
- *   `{ error: "fast_retired" }`, so stale clients can't start one. The
- *   engine still knows fast, and old fast rows stay readable.
+ *   Any other mode (Fast is gone, T-0748) is a 400 "invalid mode".
  *   `restart=true` ends any existing active run for the slot and
  *   mints a fresh one. Default behaviour returns the existing run
  *   when present, so a refresh doesn't erase in-flight play.
@@ -66,12 +64,6 @@ async function start(req: Request, owner: RunOwner): Promise<Response> {
     return Response.json({ error: "invalid JSON" }, { status: 400 });
   }
 
-  if (body.mode === "fast") {
-    return Response.json(
-      { error: "fast_retired", message: "Fast mode has been retired. Play Endless or the Daily." },
-      { status: 400 },
-    );
-  }
   const mode = parseMode(body.mode);
   if (!mode) return Response.json({ error: "invalid mode" }, { status: 400 });
   const theme = typeof body.theme === "string" ? body.theme : null;
