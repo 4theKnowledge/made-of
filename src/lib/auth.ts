@@ -17,6 +17,7 @@ import { mergeAnonymousAccount } from "./account-merge";
 import { ANON_COOKIE_NAME, readAnonIdFrom } from "./anon-cookie";
 import { anonAccountsEnabled, isAnonymousUser } from "./anon-accounts";
 import { AUTH_IP_ADDRESS_HEADERS } from "./auth-ip";
+import { AUTH_RATE_LIMIT } from "./auth-rate-limit";
 import { suggestAvailableHandle } from "./handle";
 import { randomHandleCandidate } from "./handle-words";
 import { redeemInvite } from "./invites";
@@ -258,6 +259,8 @@ function buildAuth() {
         });
       }),
     },
+    // get-session is exempt: the stealth gate asks it on every request (T-0714).
+    rateLimit: AUTH_RATE_LIMIT,
     advanced: {
       cookiePrefix: "madeof",
       ipAddress: { ipAddressHeaders: AUTH_IP_ADDRESS_HEADERS },
