@@ -1,0 +1,230 @@
+/**
+ * What a proposal's target is, in words, for the /admin/kb cockpit and the
+ * MCP (T-0689): the item's name, a link as `from —type→ to`, a recipe's
+ * owner and parts, and the sources a proposal cites.
+ */
+
+import { inArray } from "drizzle-orm";
+import { getDb, schema } from "@/db/client";
+import { KB_OPS } from "@/lib/kb-ops/ops";
+
+export interface TargetView {
+  title: string;
+  detail: string | null;
+  href: string | null;
+  /** For pictogram previews: the item drawn as a tile. */
+  tile: {
+    name: string;
+    tier: string;
+    kind: string;
+    symbol: string | null;
+    /** What players see with no pictogram of its own: its kind's. */
+    fallback: string | null;
+  } | null;
+}
+
+export interface SourceView {
+  code: string;
+  title: string;
+  kind: string;
+  year: number | null;
+  url: string | null;
+  /** Added by a proposal in this batch, not yet in the knowledge base. */
+  proposed: boolean;
+}
+
+type P = { op: string; target: string; payload: unknown };
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+const uuids = (xs: string[]) => [...new Set(xs.filter((x) => UUID.test(x)))];
+const key = (kind: string, id: string) => `${kind}:${id}`;
+
+const LINK_WORD: Record<string, string> = { f: "made from", w: "made with", n: "depends on", s: "comes from", e: "evolved from" };
+
+/** Views keyed `<target kind>:<target>`, plus every cited source by code. */
+export async function describeProposals(
+  proposals: P[],
+): Promise<{ targets: Record<string, TargetView>; sources: Record<string, SourceView> }> {
+  const db = getDb();
+  const want: Record<string, string[]> = { item: [], link: [], recipe: [], evidence: [], kind: [], theme: [], source: [] };
+  const cited = new Set<string>();
+  const proposedSources = new Map<string, Record<string, unknown>>();
+  for (const p of proposals) {
+    const spec = KB_OPS.get(p.op);
+    if (!spec) continue;
+    want[spec.target].push(p.target);
+    for (const c of spec.cites?.(p.payload as Record<string, unknown>) ?? []) cited.add(c);
+    if (p.op === "source.add") proposedSources.set(p.target, p.payload as Record<string, unknown>);
+  }
+
+  const targets: Record<string, TargetView> = {};
+
+  // Evidence → its link; recipes and links → their items.
+  const evidence = uuids(want.evidence).length
+    ? await db
+        .select({ id: schema.linkEvidence.id, linkId: schema.linkEvidence.linkId, summary: schema.linkEvidence.summary })
+        .from(schema.linkEvidence)
+        .where(inArray(schema.linkEvidence.id, uuids(want.evidence)))
+    : [];
+  const linkIds = uuids([...want.link, ...evidence.map((e) => e.linkId)]);
+  const links = linkIds.length
+    ? await db
+        .select({
+          id: schema.links.id,
+          type: schema.links.type,
+          confidence: schema.links.confidence,
+          itemId: schema.links.itemId,
+          recipeId: schema.links.recipeId,
+          targetItemId: schema.links.targetItemId,
+        })
+        .from(schema.links)
+        .where(inArray(schema.links.id, linkIds))
+    : [];
+  const recipeIds = uuids([...want.recipe, ...links.flatMap((l) => (l.recipeId ? [l.recipeId] : []))]);
+  const recipes = recipeIds.length
+    ? await db
+        .select({ id: schema.recipes.id, itemId: schema.recipes.itemId, label: schema.recipes.label })
+        .from(schema.recipes)
+        .where(inArray(schema.recipes.id, recipeIds))
+    : [];
+  const recipeParts = recipeIds.length
+    ? await db
+        .select({ recipeId: schema.links.recipeId, type: schema.links.type, targetItemId: schema.links.targetItemId })
+        .from(schema.links)
+        .where(inArray(schema.links.recipeId, recipeIds))
+    : [];
+  const recipeOwner = new Map(recipes.map((r) => [r.id, r.itemId]));
+  const itemIds = uuids([
+    ...want.item,
+    ...recipes.map((r) => r.itemId),
+    ...links.flatMap((l) => [l.targetItemId, ...(l.itemId ? [l.itemId] : [])]),
+    ...recipeParts.map((r) => r.targetItemId),
+  ]);
+  const items = itemIds.length
+    ? await db
+        .select({
+          id: schema.items.id,
+          name: schema.items.name,
+          tier: schema.items.tier,
+          kind: schema.items.kind,
+          symbol: schema.items.symbol,
+          status: schema.items.status,
+        })
+        .from(schema.items)
+        .where(inArray(schema.items.id, itemIds))
+    : [];
+  const item = new Map(items.map((i) => [i.id, i]));
+  const kindCodes = [...new Set([...items.map((i) => i.kind), ...want.kind])];
+  const kindRows = kindCodes.length
+    ? await db
+        .select({ code: schema.kinds.code, label: schema.kinds.label, pictogram: schema.kinds.pictogram })
+        .from(schema.kinds)
+        .where(inArray(schema.kinds.code, kindCodes))
+    : [];
+  const kindSvg = new Map(kindRows.map((k) => [k.code, k.pictogram]));
+  const nameOf = (id: string | null | undefined) => (id && item.get(id)?.name) || "(missing item)";
+
+  for (const id of want.item) {
+    const i = item.get(id);
+    targets[key("item", id)] = i
+      ? {
+          title: i.name,
+          detail: `${i.kind}, tier ${i.tier}${i.status === "live" ? "" : `, ${i.status}`}`,
+          href: `/admin/items/${id}`,
+          tile: { name: i.name, tier: i.tier, kind: i.kind, symbol: i.symbol, fallback: kindSvg.get(i.kind) ?? null },
+        }
+      : { title: "(missing item)", detail: id, href: null, tile: null };
+  }
+  const linkView = (id: string): TargetView => {
+    const l = links.find((x) => x.id === id);
+    if (!l) return { title: "(missing link)", detail: id, href: null, tile: null };
+    const from = l.recipeId ? recipeOwner.get(l.recipeId) : l.itemId;
+    return {
+      title: `${nameOf(from)} ${LINK_WORD[l.type] ?? l.type} ${nameOf(l.targetItemId)}`,
+      detail: `${l.recipeId ? "recipe" : "item-level"} ${l.type} link, ${l.confidence}`,
+      href: from ? `/admin/items/${from}` : null,
+      tile: null,
+    };
+  };
+  for (const id of want.link) targets[key("link", id)] = linkView(id);
+  for (const id of want.evidence) {
+    const e = evidence.find((x) => x.id === id);
+    targets[key("evidence", id)] = e
+      ? { ...linkView(e.linkId), detail: `evidence: ${e.summary.slice(0, 160)}` }
+      : { title: "(missing evidence)", detail: id, href: null, tile: null };
+  }
+  for (const id of want.recipe) {
+    const r = recipes.find((x) => x.id === id);
+    const parts = recipeParts.filter((x) => x.recipeId === id).map((x) => `${nameOf(x.targetItemId)} (${x.type})`);
+    targets[key("recipe", id)] = r
+      ? { title: `Recipe for ${nameOf(r.itemId)}`, detail: parts.join(" + ") || "no parts", href: `/admin/items/${r.itemId}`, tile: null }
+      : { title: "(missing recipe)", detail: id, href: null, tile: null };
+  }
+  if (want.kind.length) {
+    for (const code of want.kind) {
+      const k = kindRows.find((r) => r.code === code);
+      targets[key("kind", code)] = {
+        title: k ? `Kind: ${k.label}` : `(missing kind ${code})`,
+        detail: code,
+        href: "/admin/kinds",
+        tile: k ? { name: "__kind__", tier: "N", kind: code, symbol: null, fallback: null } : null,
+      };
+    }
+  }
+  if (want.theme.length) {
+    const rows = await db
+      .select({ code: schema.combineThemes.code, label: schema.combineThemes.label })
+      .from(schema.combineThemes)
+      .where(inArray(schema.combineThemes.code, want.theme));
+    for (const code of want.theme) {
+      const t = rows.find((r) => r.code === code);
+      targets[key("theme", code)] = {
+        title: t ? `Theme: ${t.label}` : `(missing theme ${code})`,
+        detail: code,
+        href: `/admin/combine/themes/${encodeURIComponent(code)}`,
+        tile: null,
+      };
+    }
+  }
+
+  const codes = [...new Set([...cited, ...want.source])];
+  const sources: Record<string, SourceView> = {};
+  if (codes.length) {
+    const rows = await db
+      .select({
+        code: schema.sources.code,
+        title: schema.sources.title,
+        kind: schema.sources.kind,
+        year: schema.sources.year,
+        url: schema.sources.url,
+      })
+      .from(schema.sources)
+      .where(inArray(schema.sources.code, codes));
+    for (const r of rows) sources[r.code] = { ...r, proposed: false };
+  }
+  for (const [code, s] of proposedSources) {
+    sources[code] ??= {
+      code,
+      title: String(s.title ?? code),
+      kind: String(s.kind ?? ""),
+      year: typeof s.year === "number" ? s.year : null,
+      url: typeof s.url === "string" ? s.url : null,
+      proposed: true,
+    };
+  }
+  for (const code of want.source) {
+    const s = sources[code];
+    targets[key("source", code)] = {
+      title: s ? `Source: ${s.title}` : `Source ${code}`,
+      detail: code,
+      href: s?.url ?? null,
+      tile: null,
+    };
+  }
+  return { targets, sources };
+}
+
+/** The target key a proposal's view is filed under. */
+export function targetKey(p: { op: string; target: string }): string {
+  return key(KB_OPS.get(p.op)?.target ?? "item", p.target);
+}

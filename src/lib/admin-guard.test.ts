@@ -115,7 +115,7 @@ describe("admin writes: audit and step-up (T-0603)", () => {
     vi.mocked(getSessionFor).mockResolvedValue(admin);
     const req = write("/api/admin/banners");
     expect(await requireAdminFor(req)).toBeNull();
-    expect(recordAdminWrite).toHaveBeenCalledWith(req, { userId: "u1", method: "POST", path: "/api/admin/banners" });
+    expect(recordAdminWrite).toHaveBeenCalledWith(req, { userId: "u1", method: "POST", path: "/api/admin/banners", client: null });
   });
 
   it("web reads are neither logged nor stepped up", async () => {
@@ -145,7 +145,13 @@ describe("admin writes: audit and step-up (T-0603)", () => {
     const res = (await requireAdminFor(req))!;
     expect(res.status).toBe(403);
     expect(await res.json()).toEqual({ error: "step_up_required" });
-    expect(recordAdminWrite).toHaveBeenCalledWith(req, { userId: "u1", method: "PATCH", path: "/api/admin/banners/b1", status: 403 });
+    expect(recordAdminWrite).toHaveBeenCalledWith(req, {
+      userId: "u1",
+      method: "PATCH",
+      path: "/api/admin/banners/b1",
+      client: "app",
+      status: 403,
+    });
     expect(stepUps.where).toHaveLength(1);
   });
 
@@ -154,7 +160,7 @@ describe("admin writes: audit and step-up (T-0603)", () => {
     stepUps.rows = [{ at: new Date() }];
     const req = write("/api/admin/banners", app);
     expect(await requireAdminFor(req)).toBeNull();
-    expect(recordAdminWrite).toHaveBeenCalledWith(req, { userId: "u1", method: "POST", path: "/api/admin/banners" });
+    expect(recordAdminWrite).toHaveBeenCalledWith(req, { userId: "u1", method: "POST", path: "/api/admin/banners", client: "app" });
   });
 
   it("no session id: never stepped up, without a query", async () => {

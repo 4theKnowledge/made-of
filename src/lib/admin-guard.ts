@@ -101,7 +101,7 @@ export async function adminSessionFor(
   }
   if (write && r.url) {
     const path = new URL(r.url, "http://local").pathname;
-    const entry = { userId: session.user.id, method: r.method!, path };
+    const entry = { userId: session.user.id, method: r.method!, path, client: auditClient(r.headers) };
     if (path !== STEP_UP_PATH && fromApp(r.headers) && !(await hasFreshStepUp(sessionId))) {
       await recordAdminWrite(req, { ...entry, status: 403 });
       return { session: null, denied: Response.json({ error: "step_up_required" }, { status: 403 }) };
@@ -109,6 +109,13 @@ export async function adminSessionFor(
     await recordAdminWrite(req, entry);
   }
   return { session, denied: null };
+}
+
+/** The `x-made-of-client` header for the audit row (`kb-mcp`), when it is a
+ *  short lowercase name (KB playbook G6). */
+function auditClient(headers: Headers): string | null {
+  const v = headers.get("x-made-of-client");
+  return v && /^[a-z0-9-]{1,32}$/.test(v) ? v : null;
 }
 
 /**

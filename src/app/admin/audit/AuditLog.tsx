@@ -58,6 +58,13 @@ export function AuditLog({ initial, initialNext }: { initial: AdminAuditRow[]; i
                 <td style={cell}>{r.userName || r.userEmail || <span style={{ color: "var(--muted)" }}>deleted account</span>}</td>
                 <td style={{ ...cell, ...mono }}>
                   <strong>{r.method}</strong> {r.path}
+                  {r.client && <span style={{ color: "var(--muted)" }}> · {r.client}</span>}
+                  {r.proposalId && (
+                    <>
+                      {" "}
+                      · <a href={`/admin/kb/proposals/${r.proposalId}`}>proposal</a>
+                    </>
+                  )}
                 </td>
                 <td style={{ ...cell, ...mono, color: statusColour(r.status) }}>{r.status ?? "…"}</td>
               </tr>

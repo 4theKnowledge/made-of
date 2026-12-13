@@ -1,0 +1,233 @@
+/**
+ * Knowledge-base proposals (T-0689, KB playbook section 5): filing writes
+ * nothing; approval applies in one go, marks changed proposals stale, fails
+ * ones whose dependency was left out, and records who approved what;
+ * rejection keeps a note; revert undoes an applied edit.
+ */
+
+import { randomUUID } from "node:crypto";
+import { and, eq, inArray, like } from "drizzle-orm";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
+import { getDb, schema } from "@/db/client";
+import {
+  KbApproveResponse,
+  KbBatchListResponse,
+  KbBatchResponse,
+  KbProposalListResponse,
+  KbProposalResponse,
+} from "@made-of/contract/admin-kb";
+import { cleanup, guest, user, type Client } from "./harness";
+import { makeAdmin } from "./db";
+
+const MCP = { "x-made-of-client": "kb-mcp" };
+const tag = randomUUID().slice(0, 8);
+const code = `src:proposal-${tag}`;
+
+let admin: Client;
+let item: { id: string; slug: string; name: string; fact: string; symbol: string | null };
+let linkId: string;
+const batchIds: string[] = [];
+
+type Proposal = ReturnType<typeof KbProposalResponse.parse>["proposal"];
+
+async function batch(title: string): Promise<string> {
+  const res = await admin.req("POST", "/api/admin/kb/batches", {
+    body: { title: `${title} ${tag}`, taskId: "T-0689", summary: "contract test" },
+    headers: MCP,
+  });
+  expect(res.status, res.text).toBe(201);
+  const id = (res.json as { batch: { id: string } }).batch.id;
+  batchIds.push(id);
+  return id;
+}
+
+async function file(batchId: string, body: Record<string, unknown>, status = 201) {
+  const res = await admin.req("POST", `/api/admin/kb/batches/${batchId}/proposals`, {
+    body: { rationale: "Contract test of the proposal loop.", ...body },
+    headers: MCP,
+  });
+  expect(res.status, res.text).toBe(status);
+  return res;
+}
+
+const proposalOf = (res: { json: unknown }): Proposal => KbProposalResponse.parse(res.json).proposal;
+
+async function approve(batchId: string, picks: Proposal[]) {
+  return admin.post(`/api/admin/kb/batches/${batchId}/approve`, {
+    proposals: picks.map((p) => ({ id: p.id, revision: p.revision })),
+  });
+}
+
+const factNow = async () =>
+  (await getDb().select({ fact: schema.items.fact }).from(schema.items).where(eq(schema.items.id, item.id)))[0].fact;
+
+beforeAll(async () => {
+  admin = await user("proposals-admin");
+  await makeAdmin(admin);
+  const db = getDb();
+  const [row] = await db
+    .select({
+      id: schema.items.id,
+      slug: schema.items.slug,
+      name: schema.items.name,
+      fact: schema.items.fact,
+      symbol: schema.items.symbol,
+    })
+    .from(schema.items)
+    .where(and(eq(schema.items.status, "live"), eq(schema.items.isCanary, false)))
+    .limit(1);
+  item = row;
+  const [link] = await db.select({ id: schema.links.id }).from(schema.links).where(eq(schema.links.isCanary, false)).limit(1);
+  linkId = link.id;
+});
+
+afterAll(async () => {
+  const db = getDb();
+  await admin.req("PATCH", `/api/admin/items/${item.id}`, { body: { fact: item.fact, symbol: item.symbol } });
+  await db.delete(schema.linkEvidence).where(like(schema.linkEvidence.summary, `%${tag}%`));
+  await db.delete(schema.sources).where(eq(schema.sources.code, code));
+  if (batchIds.length) {
+    // Revert batches undo proposals of ours; their titles don't carry the tag.
+    const reverts = await db
+      .select({ batchId: schema.kbProposals.batchId })
+      .from(schema.kbProposals)
+      .where(
+        inArray(
+          schema.kbProposals.revertOf,
+          db.select({ id: schema.kbProposals.id }).from(schema.kbProposals).where(inArray(schema.kbProposals.batchId, batchIds)),
+        ),
+      );
+    const ids = [...batchIds, ...reverts.map((r) => r.batchId)];
+    await db.delete(schema.kbProposalBatches).where(inArray(schema.kbProposalBatches.id, ids));
+  }
+  await db.delete(schema.kbProposalBatches).where(like(schema.kbProposalBatches.title, `%${tag}%`));
+  await cleanup();
+});
+
+describe("knowledge-base proposals", () => {
+  it("refuses guests", async () => {
+    expect((await guest().get("/api/admin/kb/batches")).status).toBe(401);
+  });
+
+  it("filing writes nothing; approval applies it once and records who approved it", async () => {
+    const b = await batch("Facts");
+    const fact = `Proposed fact ${tag}.`;
+    const p = proposalOf(await file(b, { op: "item.text", target: item.id, payload: { fact } }));
+    expect(p).toMatchObject({ status: "open", revision: 1, playClass: "N", client: "kb-mcp" });
+    expect(p.expected).toEqual({ fact: item.fact });
+    expect(await factNow()).toBe(item.fact);
+
+    const inbox = KbBatchListResponse.parse((await admin.get("/api/admin/kb/batches")).json);
+    const listed = inbox.batches.find((x) => x.id === b);
+    expect(listed).toMatchObject({ allNeutral: true, counts: { open: 1 } });
+
+    const view = KbBatchResponse.parse((await admin.get(`/api/admin/kb/batches/${b}`)).json);
+    expect(view.proposals[0].view.title).toBe(item.name);
+
+    // A stale revision refuses the lot.
+    expect((await approve(b, [{ ...p, revision: 2 }])).status).toBe(409);
+
+    const res = await approve(b, [p]);
+    expect(res.status, res.text).toBe(200);
+    expect(KbApproveResponse.parse(res.json).outcomes).toEqual([{ id: p.id, status: "applied", reason: null }]);
+    expect(await factNow()).toBe(fact);
+    expect((await admin.get(`/i/${item.slug}`)).text).toContain(fact);
+
+    const [audit] = await getDb().select().from(schema.adminAudit).where(eq(schema.adminAudit.proposalId, p.id));
+    expect(audit).toMatchObject({ method: "APPLY", path: "kb:item.text", targetId: item.id, client: "kb-proposal" });
+
+    // Applied is final.
+    expect((await approve(b, [p])).status).toBe(409);
+    const again = await admin.req("PATCH", `/api/admin/kb/proposals/${p.id}`, { body: { rationale: "Changed my mind about it." }, headers: MCP });
+    expect(again.status).toBe(409);
+
+    // Revert puts the old fact back; a second revert finds it changed.
+    const rev = await admin.post(`/api/admin/kb/proposals/${p.id}/revert`);
+    expect(rev.status, rev.text).toBe(200);
+    expect(await factNow()).toBe(item.fact);
+    expect((await admin.post(`/api/admin/kb/proposals/${p.id}/revert`)).status).toBe(409);
+  });
+
+  it("checks what it is given", async () => {
+    const b = await batch("Checks");
+    expect((await file(b, { op: "item.delete", target: item.id, payload: {} }, 400)).json).toMatchObject({ error: "unknown_op" });
+    expect((await file(b, { op: "item.text", target: item.id, payload: { tier: "F" } }, 400)).json).toMatchObject({
+      error: "invalid_payload",
+    });
+    expect((await file(b, { op: "item.text", target: item.id, payload: { fact: item.fact } }, 409)).json).toMatchObject({
+      error: "no_change",
+    });
+    expect(
+      (await file(b, { op: "item.pictogram", target: item.id, payload: { pictogram: "<script>x</script>" } }, 400)).json,
+    ).toMatchObject({ error: "bad_pictogram" });
+    expect((await file(b, { op: "link.note", target: randomUUID(), payload: { note: "x" } }, 404)).json).toMatchObject({
+      error: "not_found",
+    });
+  });
+
+  it("only the filing client may revise or withdraw", async () => {
+    const b = await batch("Ownership");
+    const p = proposalOf(await file(b, { op: "item.text", target: item.id, payload: { fact: `Owned ${tag}.` } }));
+    expect((await admin.req("PATCH", `/api/admin/kb/proposals/${p.id}`, { body: { payload: { fact: `Web ${tag}.` } } })).status).toBe(403);
+    expect((await admin.post(`/api/admin/kb/proposals/${p.id}/withdraw`)).status).toBe(403);
+    const w = await admin.req("POST", `/api/admin/kb/proposals/${p.id}/withdraw`, { body: {}, headers: MCP });
+    expect(proposalOf(w).status).toBe("withdrawn");
+  });
+
+  it("marks a proposal stale when its target changed, and revising brings it back", async () => {
+    const b = await batch("Stale");
+    const symbol = item.symbol === "Zz" ? "Zy" : "Zz";
+    const p = proposalOf(await file(b, { op: "item.text", target: item.id, payload: { symbol } }));
+    // Someone edits the field it replaces before approval.
+    const other = await admin.req("PATCH", `/api/admin/items/${item.id}`, { body: { symbol: "Zx" } });
+    expect(other.status).toBe(200);
+    const res = KbApproveResponse.parse((await approve(b, [p])).json);
+    expect(res.outcomes[0].status).toBe("stale");
+
+    const revised = proposalOf(await admin.req("PATCH", `/api/admin/kb/proposals/${p.id}`, { body: { rationale: "Picked up the new symbol first." }, headers: MCP }));
+    expect(revised).toMatchObject({ status: "open", revision: 2, expected: { symbol: "Zx" } });
+    expect(KbApproveResponse.parse((await approve(b, [revised])).json).outcomes[0].status).toBe("applied");
+  });
+
+  it("evidence can cite a source added earlier in the batch; leaving that out fails it", async () => {
+    const b = await batch("Evidence");
+    const source = proposalOf(
+      await file(b, {
+        op: "source.add",
+        target: code,
+        payload: { code, kind: "encyclopedia", title: "Proposal test source", url: "https://example.test/p" },
+      }),
+    );
+    const ev = proposalOf(
+      await file(b, {
+        op: "evidence.add",
+        target: linkId,
+        payload: { type: "process", stance: "supports", summary: `Proposal test evidence ${tag}.`, sources: [code] },
+      }),
+    );
+    expect((await file(b, { op: "evidence.add", target: linkId, payload: { type: "process", stance: "supports", summary: `Unknown ${tag} source.`, sources: [`${code}-nope`] } }, 400)).json).toMatchObject({ error: "unknown_source" });
+
+    const view = KbBatchResponse.parse((await admin.get(`/api/admin/kb/batches/${b}`)).json);
+    expect(view.sources[code]).toMatchObject({ proposed: true, url: "https://example.test/p" });
+
+    // Approving the evidence alone: its source doesn't exist yet.
+    expect(KbApproveResponse.parse((await approve(b, [ev])).json).outcomes[0].status).toBe("failed");
+
+    const revised = proposalOf(await admin.req("PATCH", `/api/admin/kb/proposals/${ev.id}`, { body: { rationale: "Approve it with its source this time." }, headers: MCP }));
+    const both = KbApproveResponse.parse((await approve(b, [source, revised])).json).outcomes;
+    expect(both.map((o) => o.status)).toEqual(["applied", "applied"]);
+    const ours = await admin.get(`/api/admin/links/${linkId}/evidence`);
+    expect(ours.text).toContain(`Proposal test evidence ${tag}.`);
+  });
+
+  it("rejects with a note the agent can read", async () => {
+    const b = await batch("Reject");
+    const p = proposalOf(await file(b, { op: "item.text", target: item.id, payload: { fact: `Rejected ${tag}.` } }));
+    const res = await admin.post(`/api/admin/kb/batches/${b}/reject`, { proposals: [p.id], note: "Not sourced well enough." });
+    expect(res.status, res.text).toBe(200);
+    const list = KbProposalListResponse.parse(
+      (await admin.get("/api/admin/kb/proposals", { status: "rejected", batch: b }, MCP)).json,
+    );
+    expect(list.proposals[0]).toMatchObject({ id: p.id, status: "rejected", reviewNote: "Not sourced well enough." });
+  });
+});

@@ -8,6 +8,7 @@ import {
   countUsersCompletedAtVersion,
 } from "@/combine/completion-impact";
 import { reloadSnapshot } from "@/graph/live";
+import { pictogramValue } from "@/lib/kb-ops/fields";
 import {
   reconcileClosureMembers,
   type ClosureConfig,
@@ -64,11 +65,13 @@ export async function PATCH(
   }
   // pictogram: string (SVG inner markup) or null. 32×32 viewBox, same
   // authoring rules as items/kinds.
+  // Sanitised like item and kind pictograms (T-0693).
   if ("pictogram" in body) {
     const p = body.pictogram;
-    if (p === null) patch.pictogram = null;
-    else if (typeof p === "string") patch.pictogram = p.trim() || null;
-    else return Response.json({ error: "invalid_pictogram" }, { status: 400 });
+    if (p !== null && typeof p !== "string") return Response.json({ error: "invalid_pictogram" }, { status: 400 });
+    const result = pictogramValue(p);
+    if (!result.ok) return Response.json({ error: "bad_pictogram", details: result.errors }, { status: 400 });
+    patch.pictogram = result.value;
   }
   if (Object.keys(patch).length === 1) {
     return Response.json({ error: "no_fields" }, { status: 400 });
@@ -159,12 +162,11 @@ export async function PATCH(
   }
   // Only structural fields invalidate runs. label/description/position/
   // pictogram are cosmetic.
+  // Label, description and pictogram live in the snapshot's theme meta,
+  // so every edit reloads it (T-0693); only structural ones end runs.
   const structural = "closure_config" in body || "is_published" in body;
-  let invalidated = 0;
-  if (structural) {
-    await reloadSnapshot();
-    invalidated = await invalidateRunsForTheme(code);
-  }
+  await reloadSnapshot();
+  const invalidated = structural ? await invalidateRunsForTheme(code) : 0;
   return Response.json({
     theme: updated,
     invalidatedRuns: invalidated,

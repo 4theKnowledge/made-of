@@ -1,16 +1,33 @@
 # Knowledge-base MCP server: playbook
 
-Status: proposal (T-0630). Nothing here is built yet.
+Status: building (T-0682). Phases 1 to 3 are done: reads and audits, and
+since 13 Dec 2026 (T-0689) the proposal model for neutral changes. Agents
+never write to the knowledge base; every change is a proposal an admin
+approves at `/admin/kb` (section 5). Next is Phase 4, play-affecting
+proposals with the impact report (T-0695). Phase 0's API gaps are closed
+except G2's draft default (waits on decision 2 in section 12).
 
-This is the design and how-to for an MCP server that lets an agent (Claude
-Code, Claude Desktop) enrich, refine and audit the Made Of knowledge base:
-facts, evidence and sources, recipes, themes, pictograms and canaries. It
-starts local (stdio, against a local or chosen app origin) and can later run
-remotely behind admin auth.
+**Decisions (13 Dec 2026):**
 
-The one constraint that shapes everything: **KB tools must not change a
-player's collection, score or run, or the rules of play, unless an admin
-approves that change knowingly, and even then never delete player data.**
+- **Claude Code only.** The MCP is a local stdio process, pointed at
+  production later with a propose-only token (4.4). Hosting it on Railway
+  and claude.ai or Desktop connectors (which need OAuth) are deferred; the
+  phone reaches Claude Code through remote control.
+- **Agents only propose.** MCP agents never write into the knowledge base,
+  locally or in production. They keep a central list of proposed actions,
+  which they may add to, revise and withdraw as much as they like. An
+  admin approves or rejects each one, or a batch, in `/admin/kb`. Approval
+  is the only way a proposal is applied.
+
+This is the design and how-to for an MCP server that lets an agent
+(Claude Code) enrich, refine and audit the Made Of knowledge base: facts,
+evidence and sources, recipes, themes, pictograms and canaries.
+
+The one constraint that shapes everything: **nothing an agent does reaches
+the knowledge base without an admin's approval, and no approved change may
+end a player's run, change their collection or score, or change the rules
+of play unless the admin approves that knowingly, and even then never
+delete player data.**
 
 Read with: `CLAUDE.md` (hard rules, content model),
 `docs/10_12_2026-WAYS-OF-WORKING.md` (Data and contracts, API routes,
@@ -20,39 +37,36 @@ admin previews), `pm/ways_of_working.md`.
 
 ## 1. Recommendations in brief
 
-1. **A local stdio MCP server in its own workspace, `apps/kb-mcp`**, built on
-   the TypeScript MCP SDK (`@modelcontextprotocol/sdk`) and zod. It is an
-   **HTTP client of the existing admin API**, never a database client. That
-   keeps the invariant audit, the SVG sanitiser, the admin audit log, the
-   snapshot reload (and its NOTIFY to the other process), and the run
-   invalidation rules that every admin route already applies.
-2. **Every tool has a play class** (neutral, Link-sensitive,
-   Combine-affecting, destructive; section 3). Neutral tools write
-   directly. Everything else is **dry-run by default** and returns a
-   **play-impact report** (section 5) before anything is written.
-3. **Play-affecting work travels as a changeset**: a list of operations the
-   agent proposes, that an admin reviews (with its impact report) and
-   applies in one go, in a quiet window. The agent never applies its own
-   play-affecting changeset in production.
-4. **No deletes.** Items are archived (status `draft`), never deleted:
-   deleting an item cascades away every player's `combine_discoveries` row
-   for it (`src/db/schema.ts`, `combineDiscoveries.itemId` is
-   `onDelete: "cascade"`). Recipes are edited in place, not deleted and
-   recreated.
-5. **Never touch player tables.** No tool reads or writes `combine_discoveries`,
-   `progress`, `combine_runs`, `link_runs`, `reactions`, `auth_*` or
-   `users` rows; impact reports get **counts** from server endpoints, never
-   rows.
-6. **Close five gaps in the admin API first** (section 9): there is no
-   evidence/source CRUD outside bulk upload; bulk apply ends every active
-   run even for evidence-only packs and inserts items as `live`; admin
-   item creation mints random ids instead of UUIDv5; link confidence edits
-   don't reload the snapshot; there is no impact-preview endpoint.
-7. **Fewer promotions** is the headline editing guideline: 131 of 449
-   recipes in the local dev DB are one-ingredient recipes (promotes), and
-   113 items can only be made by promoting. Replace them with realistic,
-   sourced multi-ingredient recipes where the science supports it
-   (section 8.1).
+1. **A local stdio MCP server, `apps/kb-mcp`** (built), on the TypeScript
+   MCP SDK and zod. It is an **HTTP client of the admin API**, never a
+   database client.
+2. **Agents propose; admins approve** (section 5). Every change an agent
+   wants is a **proposal** in a central list (`kb_proposals`), grouped in
+   **batches**. Agents add, revise and withdraw their own open proposals
+   freely. Nothing is written to the knowledge base until an admin
+   approves it in **`/admin/kb`** (5.6), and approval applies it through
+   the same code the admin routes use: validators, the invariant check,
+   the sanitiser, the audit log, the snapshot reload and scoped run-ending.
+3. **The play class sets how much review a proposal needs**, not who may
+   write (section 3): neutral proposals show a diff and can be approved in
+   bulk; play-affecting ones also carry a **play-impact report** (5.7) and
+   are applied in a quiet window.
+4. **Every proposal records what it expects to replace.** On approval the
+   server checks those values still hold and marks the proposal **stale**
+   rather than overwrite a newer edit (5.4).
+5. **No deletes.** There is no delete operation. Items are archived
+   (status `draft`), never deleted: deleting an item cascades away every
+   player's `combine_discoveries` row for it. Recipes are edited in place.
+6. **Never touch player tables.** No tool or proposal reads or writes
+   `combine_discoveries`, `progress`, `combine_runs`, `link_runs`,
+   `reactions`, `auth_*` or `users` rows; impact reports carry **counts**.
+7. **Production gets a propose-only token** (4.4): the worst a leaked token
+   or a misled agent can do is file proposals for an admin to reject.
+   Approving needs a signed-in admin, never a token.
+8. **Fewer promotions** is the headline editing guideline: about 30% of
+   playable recipes are one-ingredient recipes (promotes) and 113 items
+   can only be made by promoting. Replace them with realistic, sourced
+   multi-ingredient recipes where the science supports it (section 8.1).
 
 ---
 
@@ -107,7 +121,7 @@ routes end runs instead. KB tools must never touch `src/combine/engine.ts`.
 
 ## 3. Play classes
 
-Every MCP write tool declares one class. The class decides the safeguards.
+Every operation (5.3) has one class.
 
 | Class | Meaning | Examples | Today's routes |
 | --- | --- | --- | --- |
@@ -116,14 +130,17 @@ Every MCP write tool declares one class. The class decides the safeguards.
 | **C: Combine-affecting** | Changes recipes, bundle membership or missions. Ends in-flight runs of the touched themes. | Recipe-scoped links (f, w, n, e), recipe create/delete/reorder, item `tier`, `kind`, `status`, `isCombineExcluded`, `isCanary`, theme membership, `closure_config`, `is_published` | All of these invalidate runs today |
 | **D: destructive** | Can remove player data or progress | Item delete (cascades discoveries), recipe delete (orphans `reactions` on that recipe id), removing theme members (`force: true` past the T-0222 confirm), unpublishing an item players have found, kind delete | `items/[id]` DELETE, `items/bulk-delete`, `recipes/[id]` DELETE, theme DELETE |
 
-Rules per class:
+The class no longer decides who writes: agents never write (section 5).
+It decides how a proposal is reviewed and what applying it does:
 
 | | N | L | C | D |
 | --- | --- | --- | --- | --- |
-| Agent may apply directly (local) | yes | dry-run first | via changeset only | **never** |
-| Agent may apply directly (production) | yes, with a `kb:neutral` token (Phase 4) | no: changeset | no: changeset | no tool exists |
-| Impact report required | no | yes (Link section) | yes (full) | n/a |
-| Who applies | agent | admin | admin, in a window | not offered; archive instead |
+| Agent may propose | yes | yes | yes | no operation exists; archive instead. Removing theme members is proposed as C and shows the player counts |
+| Review shows | the diff | the diff and the Link section of the impact report | the diff and the full impact report | n/a |
+| Approve in bulk | yes, a whole batch | yes, once the report is clean | per batch, once the report has no blocking result | n/a |
+| On apply | ends no run | ends no run | ends runs in the touched themes, banked first | n/a |
+| When | any time | any time | in a quiet window (5.9) | n/a |
+| Canaries | | owner only | owner only | |
 
 Two edge notes:
 
@@ -186,8 +203,13 @@ Two edge notes:
 }
 ```
 
-The server reads `KB_API_ORIGIN`, `DEV_LOGIN_KEY` and `KB_ADMIN_EMAIL`
-from the environment and signs in through `POST /api/dev/login`
+As built, `.mcp.json` starts `apps/kb-mcp/node_modules/.bin/tsx
+apps/kb-mcp/src/index.ts`; `apps/kb-mcp` is its own package installed on
+the host (`just kb-mcp`), because the root's `node_modules` lives in the
+compose volume. The server reads `KB_API_ORIGIN` (loopback only),
+`DEV_LOGIN_KEY` and `KB_ADMIN_EMAIL` from the environment, falling back to
+`DEV_LOGIN_KEY` and `NEXT_PUBLIC_DEV_ADMIN_EMAIL` in `.env.local` as
+`just login` does, and signs in through `POST /api/dev/login`
 (`Authorization: Bearer <DEV_LOGIN_KEY>`, body `{ email }`), keeping the
 session cookie in memory. That route is dev-only behind four fail-closed
 gates (CLAUDE.md, "Dev login for agents"), and admin emails are promoted
@@ -197,7 +219,7 @@ automatically. Writes pass through `adminSessionFor`
 writes apart (needs a column; section 9). Do not send `app`: that header
 triggers the app's step-up rule.
 
-**Phase 4: production and remote.** How the local stdio server reaches
+**Phase 5: production.** How the local stdio server reaches
 production (sign-in, server changes, guardrails) is section 4.4. There is no admin token today: admin
 auth is a Better Auth session cookie, with step-up only for the native
 app. Do not paste a browser cookie into the MCP: it carries every admin
@@ -207,16 +229,19 @@ power for the life of the session. Instead add **scoped admin tokens**:
   `expires_at` (days, not months), `last_used_at`, `revoked_at`;
 - `adminSessionFor` accepts `Authorization: Bearer mo_kb_…`, resolves the
   owning admin, and checks the route against the token's scope;
-- scopes: `kb:read`, `kb:audit`, `kb:neutral` (class N writes),
-  `kb:propose` (create changesets, never apply);
+- scopes: `kb:read`, `kb:audit`, `kb:propose` (file, revise and withdraw
+  proposals). There is no write scope: approving and applying a proposal
+  needs a signed-in admin session and refuses every token;
 - tokens can never reach accounts, codes, banners, feedback, email-test,
   Combine runs, daily regenerate/reset, step-up, or any DELETE;
-- minted and revoked from a new `/admin/tokens` page; audit rows record the
+- minted and revoked on the Tokens tab of `/admin/kb`; audit rows record the
   token id.
 
-A remote MCP (Streamable HTTP) can then be a thin route group on
-`apps/server` that takes the same bearer token. This changes who can write
-to production, so it is an owner decision (section 12).
+A remote MCP (Streamable HTTP) is **deferred** (scope decision above). If
+it comes back, it is its own small Railway service rather than routes on
+`apps/server`, so a bug or load spike can't reach players, and claude.ai
+or Desktop connectors need OAuth on top of Better Auth. It changes who can
+write to production from where, so it is an owner decision.
 
 ### 4.4 Local stdio against production
 
@@ -244,7 +269,7 @@ Claude Code ──stdio──> kb-mcp (your laptop) ──HTTPS + Bearer token�
 
 #### Signing in: the human logs in, the agent never sees the secret
 
-1. **Mint**: on a new `/admin/tokens` page, an admin creates a token: label,
+1. **Mint**: on the Tokens tab of `/admin/kb`, an admin creates a token: label,
    scopes (default `kb:read` + `kb:audit`), expiry (default 7 days, at most
    30). The page shows the secret once.
 2. **Store**: in a terminal, *you* run `npx kb-mcp login --prod` and paste
@@ -261,7 +286,7 @@ Claude Code ──stdio──> kb-mcp (your laptop) ──HTTPS + Bearer token�
    `/admin/mcp/connect` while signed in, the CLI collects the token).
    Same token underneath, no copy and paste.
 
-Revoke from `/admin/tokens`; expiry does the rest. `kb-mcp logout --prod`
+Revoke from the Tokens tab; expiry does the rest. `kb-mcp logout --prod`
 deletes the local copy.
 
 #### Server changes (all small, all needed before any production use)
@@ -294,16 +319,11 @@ deletes the local copy.
 - **Production is chosen per session, not per call**: the server starts
   with `--target prod` (a second `.mcp.json` entry, `made-of-kb-prod`), and
   every tool result starts with `Target: production (madeof.app)`.
-- **Read-only unless the token says otherwise.** The prod server only
-  registers the tools its token's scopes allow, so an agent can't even see
-  a write tool it can't use.
-- **Writes ask you.** Don't add the prod write tools to Claude Code's
-  allowed tools: each one then needs your approval in the permission
-  prompt. Class L and C changes in production are proposals only
-  (section 5.2): an admin applies them in `/admin/kb/changesets`.
-- **Dry-run first, always.** Every prod write tool takes `dryRun`
-  (default true) and returns the diff and impact report; a second call
-  with `dryRun: false` and the report's `planId` applies exactly that plan.
+- **Only what the token allows.** The prod server only registers the
+  tools its token's scopes allow; with `kb:read` alone, no proposal tool
+  appears.
+- **Proposals only, everywhere.** There is no write tool to allow. The
+  approve tool exists only for the local target, for tests (6.5).
 
 #### Never
 
@@ -318,13 +338,11 @@ deletes the local copy.
 
 #### Testing before production
 
-Railway has one environment today. Before Phase 4, either add a
-`staging` environment (a Railway environment fork with a copy of the
-production database, its own domain, `EDGE=railway`, stealth on), or
-rehearse against a local database restored from a production dump. The
-exit check is the same: a `kb:read` token can search and audit but every
-write tool is absent; a `kb:neutral` token can add evidence and nothing
-else; a revoked token gets 401 within one request.
+No staging environment (decided 13 Dec 2026): production is a playtest
+environment. Rehearse there directly, read-only first. The exit check: a
+`kb:read` token can search and audit but every proposal tool is absent; a
+`kb:propose` token can file and revise proposals and nothing else, and the
+approve route refuses it; a revoked token gets 401 within one request.
 
 ### 4.5 What it may read
 
@@ -344,14 +362,162 @@ land in a model's context and in transcripts:
 
 ---
 
-## 5. Safeguards
+## 5. Proposals and review
 
-### 5.1 Dry-run and the impact report
+### 5.1 The rule
 
-Every L, C tool and every changeset takes `dryRun` (default `true`). A dry
-run applies the change inside a transaction, measures, and rolls back. The
-bulk uploader already does this (`DryRunRollback` in
-`src/lib/bulk-upload/apply.ts`); the impact endpoint reuses the pattern.
+Agents never write to the knowledge base. Every change an agent wants is a
+**proposal**: one operation (5.3) with the values it expects to replace,
+the agent's reasons and the sources it read. Proposals live in a central
+list that agents may add to, revise and withdraw as much as they like. An
+admin approves or rejects them in `/admin/kb` (5.6). Approval is the only
+way a proposal is applied, and it applies through the same code the admin
+routes use.
+
+This holds locally too. The only difference locally is a test-only approve
+tool (6.5), so the whole loop can run in tests without clicking.
+
+### 5.2 Data model
+
+Two content-side tables (no player data):
+
+**`kb_proposal_batches`**: `id`, `title`, `task_id` (the pm task, e.g.
+`T-0700`), `summary` (what the batch is for, written by the agent),
+`created_by` (client, and the token id in production), `created_at`,
+`updated_at`. A batch's status is derived from its proposals.
+
+**`kb_proposals`**:
+
+| Column | Holds |
+| --- | --- |
+| `id`, `batch_id`, `seq` | Identity and order within the batch (apply order) |
+| `op` | The operation (5.3) |
+| `target` | What it acts on: item, link, recipe, evidence, source, kind or theme id or code; for a new item, its slug (its id is the slug's UUIDv5, so later proposals in the batch can refer to it before it exists) |
+| `payload` | The new values, validated against the same zod schemas the routes use (`@made-of/contract/admin-kb` and successors) |
+| `expected` | The current values the proposal replaces, captured by the server when it is filed or revised (5.4) |
+| `play_class` | N, L or C, set by the server from `op` |
+| `rationale` | Why, in plain words |
+| `sources` | Source codes the agent read for it (evidence and recipe proposals must cite) |
+| `status` | 5.4 |
+| `revision` | Bumped on every revise; approval names the revision it saw |
+| `review_note`, `reviewed_by`, `reviewed_at` | The admin's decision and note; agents read the note |
+| `applied_at`, `applied_audit_ids` | Set on apply; link to the `admin_audit` rows written |
+| `created_at`, `updated_at` | |
+
+The server validates a proposal when it is filed and on every revise:
+schema, that its targets exist (or are created earlier in the batch),
+that cited sources exist (or are added earlier in the batch), the
+pictogram sanitiser, and the per-op rules (an item-level link is `n` or
+`s`; a canary link never gets evidence). A reviewer only ever sees valid
+proposals.
+
+### 5.3 Operations
+
+Named after what they do, mapped onto the admin routes' logic:
+
+| Class | Operations |
+| --- | --- |
+| N | `item.text` (fact, firstAppeared, symbol, tags), `item.rename`, `item.pictogram`, `kind.pictogram`, `theme.pictogram`, `link.note`, `recipe.label`, `evidence.add`, `evidence.edit`, `source.add`, `source.edit` |
+| L | `link.add` (item-level n or s), `link.remove` (item-level only), `link.confidence` (with the evidence that justifies it), `canary.*` (owner only) |
+| C | `item.add` (always `draft`, UUIDv5 id), `item.publish`, `item.archive`, `item.structure` (tier, kind, isCombineExcluded), `recipe.add`, `recipe.parts` (add or remove parts in place), `recipe.reorder`, `theme.members` (add or remove; removal shows player counts) |
+
+There is no delete operation for items, recipes, kinds or themes, and no
+`force: true` past the T-0222 confirm.
+
+### 5.4 Lifecycle
+
+```
+open ──revise──> open (revision + 1)
+open ──withdraw (agent)──> withdrawn
+open ──reject (admin, with note)──> rejected
+open ──approve (admin)──> applied | stale | failed
+stale / failed ──revise (agent)──> open
+```
+
+- **Open** proposals can be revised or withdrawn by the agent at any time.
+  Approval names the revision the admin saw; if the agent revised it in
+  between, approval refuses and the cockpit reloads it.
+- **Stale**: at apply, a value in `expected` no longer matches (someone
+  changed the fact, the link's confidence, the recipe's parts). Nothing is
+  written. The agent revises, which captures fresh expected values, and it
+  comes back as open.
+- **Failed**: apply was refused by a rule (invariant check, a blocking
+  impact result, a sanitiser change). Nothing is written; the reason is
+  stored for the agent.
+- **Rejected** and **applied** are final. Reverting an applied proposal is
+  a new proposal (5.6).
+- Agents can list proposals by status and read review notes, so a rejection
+  teaches the next batch.
+
+Open proposals never expire: they stay until an agent withdraws them or
+an admin decides. Limits: at most 200 open proposals per batch, payloads capped per op, a
+rate limit on filing and revising, and agents may only revise or withdraw
+proposals their own client filed.
+
+### 5.5 Applying
+
+Approval runs the **apply engine** on the server:
+
+1. Load the approved proposals in batch order. Skip any whose dependency
+   (an item or source created earlier in the batch) was rejected, and mark
+   them failed with that reason.
+2. Check every `expected`; any mismatch marks that proposal stale and its
+   dependants failed.
+3. Apply the rest **in one transaction**, through shared operation
+   functions extracted from the admin route handlers (`src/lib/kb-ops/`),
+   so validators, the sanitiser and per-op rules are the same code the web
+   admin runs.
+4. Run the invariant audit against the state before; a new problem rolls
+   everything back and marks the proposals failed.
+5. Commit, then **one** snapshot reload (with its NOTIFY), and **one** run
+   invalidation scoped to the union of themes touched by C operations. N
+   and L batches end no run.
+6. Write one `admin_audit` row per applied proposal with the approving
+   admin, `client = kb-proposal` and the proposal id (gap G6), and queue the
+   Combine daily difficulty re-measure for items whose chain changed.
+
+An admin can approve part of a batch; the rest stay open.
+
+### 5.6 The cockpit: `/admin/kb`
+
+One admin page for everything the agents do, linked from the admin home
+with a count of open proposals (the only notification for now; no email).
+
+- **Inbox.** Open batches, oldest first: title, pm task, counts by class,
+  who filed them, and anything stale or failed. A batch whose proposals
+  are all class N has **Approve** right in the inbox, without opening it.
+- **Batch.** One card per proposal, showing the change in place:
+  - a field change as before and after (the fact, the name);
+  - evidence as its summary with its sources as links that open, stance
+    and type;
+  - a link as `A —f→ B` with its confidence before and after;
+  - a recipe as its parts before and after, with Combine's view (promote or
+    not);
+  - a pictogram drawn in light and dark beside the current one;
+  - the agent's rationale and sources.
+
+  Checkboxes and **Approve selected**, **Reject selected** (with a note),
+  **Approve batch**. For L and C batches, the impact report (5.7) sits on
+  top: blocking results disable approval; warnings need a tick. C batches
+  show the active-run count and the window advice (5.9).
+- **History.** Applied and rejected proposals, filterable by item, op and
+  batch. An applied N proposal has **Revert**, which files and applies the
+  inverse proposal in one step (it is the admin's own action); reverting
+  an L or C proposal files the inverse as a new proposal with its own
+  report.
+- **Audits.** The ten audit counts (6.2) with the change since last week,
+  from a small daily snapshot of the counts, so you can see whether the
+  work moves the numbers.
+- **Tokens** (Phase 5): mint and revoke propose-only tokens.
+
+The native app's admin screens could show the inbox later; not planned.
+
+### 5.7 The play-impact report
+
+Computed for L and C proposals when they are filed or revised, and again
+at approval, by applying the batch inside a transaction, measuring, and
+rolling back (the bulk uploader's `DryRunRollback` pattern in
+`src/lib/bulk-upload/apply.ts`). It answers, before and after:
 
 The **play-impact report** answers, before and after:
 
@@ -366,32 +532,13 @@ The **play-impact report** answers, before and after:
 | Daily link | For today and every open scheduled day: does the shortest path still match stored `par`? Is the pair still solvable? | `checkPair` (`src/graph/link-schedule.ts`) |
 | Outside the app | Item names or pictograms that appear in share/OG output: link to `/admin/share` and `/admin/pictograms` | ways of working, admin previews |
 
-**Blocking results** (the apply tool refuses, no override in the MCP):
-any new invariant problem; today's Combine daily or today's Link daily
-broken; a theme member made unbuildable. **Warning results** (admin
-confirms): runs that would end, completion drops, scheduled future days
-broken (fix with Regenerate on `/admin/combine/daily` after apply),
-difficulty re-measure needed.
+**Blocking results** (approval is disabled): any new invariant problem;
+today's Combine daily or today's Link daily broken; a theme member made
+unbuildable. **Warning results** (the admin ticks them): runs that would
+end, completion drops, scheduled future days broken (fix with Regenerate
+on `/admin/combine/daily` after apply), difficulty re-measure needed.
 
-### 5.2 Changesets
-
-A changeset is a JSON document: a title, the pm task id, a list of
-operations named after the admin routes (`item.create`, `item.patch`,
-`recipe.create`, `link.create`, `link.delete`, `theme.members`,
-`evidence.add`, …), and the last dry-run impact report.
-
-- Phase 1 to 3: stored as files in a gitignored `kb-changesets/` folder and
-  attached to the pm task in a comment summary.
-- Later: a `kb_changesets` table, listed at `/admin/kb/changesets` with the
-  impact report, applied by an admin with one button.
-- Apply runs **all operations in one transaction**, one snapshot reload,
-  and one invalidation scoped to the union of touched themes. Applying the
-  same operations one route call at a time ends the same runs several
-  times over and leaves a half-applied state if one fails.
-- Apply re-runs the dry-run first and refuses if the report changed in a
-  blocking way since review.
-
-### 5.3 Staging
+### 5.8 Staging
 
 Only items have a status; recipes and links don't. So:
 
@@ -399,32 +546,31 @@ Only items have a status; recipes and links don't. So:
   does this; bulk upload does not: it inserts `live`). Draft items are not
   in the snapshot, so their recipes and links don't reach play.
 - Recipes and links that touch a **live** item take effect the moment they
-  are written. Stage them in a changeset, not in the database.
-- Theme membership for a new item is added in the same changeset that
-  publishes it, so the theme's `collectionVersion` bumps once.
+  are applied, so they wait in proposals, not in the database.
+- Theme membership for a new item goes in the same batch that publishes
+  it, so the theme's `collectionVersion` bumps once.
 - To try a theme idea, use an **unpublished theme** (`isPublished = false`):
   players can't pick it. Recipes are still global, so recipe edits made to
   shape a draft theme still hit every published theme the items are in.
 
-### 5.4 Windows
+### 5.9 Windows
 
-Batch C changesets and apply them when few runs are active. The impact
-report shows the active-run count; apply when it is low, and never in the
-hour before the local-midnight daily rollover. One changeset a day is a
-good default. Neutral edits need no window.
+Approve C batches when few runs are active. The cockpit shows the
+active-run count; approve when it is low, and never in the hour before the
+local-midnight daily rollover. One C batch a day is a good default. N and
+L batches need no window.
 
-### 5.5 Hard "nevers" in the MCP
+### 5.10 Hard "nevers"
 
-- Never call `DELETE` on items, recipes, themes or kinds, or
-  `items/bulk-delete`. Archive: set the item to `draft`.
-- Never send `force: true` to a theme route. If the T-0222 confirm comes
-  back, report it and stop.
-- Never call `/api/admin/bulk/apply` for evidence-only or pictogram work
-  (it ends every active run, section 9), and never with items whose
-  decision is `insert` (they land `live`).
-- Never call Combine run routes, daily regenerate/reset, accounts, codes,
-  banners, feedback or email routes. The MCP client holds an **allowlist**
-  of admin routes; anything else is a programming error.
+- The MCP never calls a knowledge-base write route. Its **allowlist** holds
+  the read and audit routes and the proposal routes, nothing else (the
+  local-only approve route is the one exception, for tests).
+- No delete operation exists; archive an item by proposing `item.archive`.
+- No proposal carries `force: true`. If the T-0222 confirm would fire, the
+  impact report shows the player counts and the admin decides.
+- Never `/api/admin/bulk/apply`, Combine run routes, daily
+  regenerate/reset, accounts, codes, banners, feedback or email routes.
+- Approval refuses tokens: only a signed-in admin approves.
 - Never change `slug`, `ENGINE_VERSION`, `src/data/*.data.ts` or seed files
   as a side effect of KB work.
 
@@ -432,22 +578,28 @@ good default. Neutral edits need no window.
 
 ## 6. Tool catalogue
 
-Names are `kb_<area>_<verb>`. "Class" is from section 3. All writes take an
-optional `taskId` that is copied into the changeset and the audit tag.
+Names are `kb_<area>_<verb>`. "Class" is from section 3. Reads and audits
+(6.1, 6.2) are built. Every change goes through the proposal tools (6.3,
+6.4); each takes the batch it belongs to and a `rationale`.
 
 ### 6.1 Read
 
 | Tool | Purpose | Inputs | Backed by |
 | --- | --- | --- | --- |
-| `kb_item_search` | Find items by name/slug/tier/kind/status/theme | `q`, `tier?`, `kind?`, `status?`, `theme?`, `cursor?` | `GET /api/admin/items` (add `kind`, `theme`, cursor) |
-| `kb_item_get` | One item: fields, recipes with parts, item links, incoming links, themes, evidence count per link | `id` or `slug` | `GET /api/admin/items/[id]`, `items/[id]/themes` |
-| `kb_link_evidence_get` | Evidence entries and sources for one link | `linkId` | new: `GET /api/admin/links/[id]/evidence` |
-| `kb_source_search` | Existing sources by code, title, url, so citations are reused | `q` | new: `GET /api/admin/sources` |
-| `kb_kinds_list`, `kb_themes_list` | Vocabularies, theme sizes, published flag, active daily theme | none | `GET /api/admin/kinds`, `/api/admin/combine-themes` |
-| `kb_theme_bundle_summary` | Per theme: recipe count, promotes, base ingredients, ages, validator result | `theme` | new: `GET /api/admin/kb/theme-summary` |
+| `kb_item_search` | Find items by name/slug/tier/kind/status/theme | `q`, `tier?`, `kind?`, `status?`, `theme?`, `cursor?` | `GET /api/admin/kb/items` (built) |
+| `kb_item_get` | One item: fields, themes, recipes with named parts and how Combine sees each, item links out, links in, evidence count per link | `id` or `slug` | `GET /api/admin/kb/item` (built) |
+| `kb_link_evidence_get` | Evidence entries and sources for one link | `linkId` | `GET /api/admin/links/[id]/evidence` (built) |
+| `kb_source_search` | Existing sources by code, title, authors, url, so citations are reused | `q` | `GET /api/admin/sources` (built) |
+| `kb_kinds_list`, `kb_themes_list` | Vocabularies, published flag | none | `GET /api/admin/kinds`, `/api/admin/combine-themes` |
+| `kb_theme_summary` | Per theme: members, recipes, promotes, base ingredients, ages, validator counts, active daily | `theme?` | `GET /api/admin/kb/theme-summary` (built) |
 | `kb_pictogram_style` | The style guide text | none | `GET /api/admin/bulk/pictogram-style` |
 
 ### 6.2 Audit (all read-only)
+
+As built, these are one tool, `kb_audit`, taking `audit` (the name after
+`kb_audit_`, `recipe-shape` with a hyphen), `theme?`, `code?`, `cursor?`
+and `limit?`, backed by `GET /api/admin/kb/audit/[name]`. The audit logic
+is in `src/lib/kb-audit/audits.ts` (pure, unit-tested).
 
 | Tool | Finds | Notes |
 | --- | --- | --- |
@@ -462,38 +614,52 @@ optional `taskId` that is copied into the changeset and the audit tag.
 | `kb_audit_recipe_shape` | Recipes over 7 parts (dropped from play), self-ref recipes, recipe-scoped `s` links, item-level f/w/e links | Mirrors `isPlayableRecipe` and the f/w/e vs n/s split the UI enforces |
 | `kb_audit_ids` | Items whose id is not `itemIdForSlug(slug)` | Admin-created items today (section 9) |
 
-Audits return `{ findings, total, cursor }`, at most 50 findings per page.
+Audits return `{ audit, theme, summary, total, findings, cursor }`, at
+most 50 findings per page; the summary counts findings per code.
 
-### 6.3 Neutral writes (class N, apply directly)
+### 6.3 Batches and proposals
 
-| Tool | Does | Backed by | Safeguards |
-| --- | --- | --- | --- |
-| `kb_item_edit_text` | `fact`, `firstAppeared`, `symbol`, `tags` | `PATCH /api/admin/items/[id]` with only those keys | Tool rejects any other key, so the route never sees a structural field |
-| `kb_item_rename` | `name` only | same | Slug untouched; reminds the agent to check `/admin/share` |
-| `kb_link_note` | Link `note` | `PATCH /api/admin/links/[id]` with `note` only | |
-| `kb_evidence_add`, `kb_evidence_edit` | Add or edit an evidence entry on a link, citing existing or new sources | new endpoints (section 9) | Source must have a url or a book/paper reference; see 8.2 |
-| `kb_source_upsert` | Add a source; fix a broken url | new endpoint | Never changes a source's `code` |
-| `kb_pictogram_set` | Item, kind or theme pictogram | `PATCH items/[id]` / `kinds/[id]` / `combine-themes/[id]` with `pictogram` only, or `bulk/pictograms/plan` + `apply` | Sanitiser runs server-side; a dry-run returns the rendered SVG for review; see 8.5 |
-| `kb_recipe_label` | Recipe `label` | `PATCH /api/admin/recipes/[id]` with `label` only | |
+| Tool | Does |
+| --- | --- |
+| `kb_batch_new` | Start a batch: title, pm task id, summary |
+| `kb_batches_list` | Batches still to decide, or all, with counts by status |
+| `kb_batch_get` | A batch's proposals in order, with expected values, status, review note and each target in words |
+| `kb_proposals_list` | Proposals by batch, status, op or target (open, stale, failed, rejected with notes, applied) |
+| `kb_proposal_revise` | Change an open, stale or failed proposal's payload or rationale; recaptures expected values |
+| `kb_proposal_withdraw` | Withdraw an open proposal (agents' own only) |
+| `kb_batch_impact` | The play-impact report for a batch's L and C proposals (read-only; Phase 4) |
 
-### 6.4 Proposals (classes L and C, changeset only)
+### 6.4 Propose tools
 
-| Tool | Does | Class |
+One tool per family of operations (5.3). Phase 2 built the neutral ones as
+direct writes (`kb_item_edit_text`, `kb_item_rename`, `kb_link_note`,
+`kb_recipe_label`, `kb_evidence_add`, `kb_evidence_edit`,
+`kb_source_add`, `kb_source_edit`, `kb_pictogram_set`); Phase 3 turns
+each into a propose tool with the same inputs and checks, plus `batchId`
+and `rationale`, filing a proposal instead of calling the route.
+
+| Tool | Operations | Class |
 | --- | --- | --- |
-| `kb_changeset_new` | Start a changeset tied to a pm task | none |
-| `kb_propose_item` | New item (always `draft`, UUIDv5 id) with recipes and links | C on publish |
-| `kb_propose_recipe` | Add a recipe, or add/remove parts within an existing one | C |
-| `kb_propose_link` | Item-level link (n, s) | L |
-| `kb_propose_confidence` | Change a link's confidence, with the evidence that justifies it | L |
-| `kb_propose_theme_members` | Add/remove theme members, optionally with closure preview (`combine-themes/[id]/preview-closure`) | C (removal also D: needs explicit admin confirm) |
-| `kb_propose_publish` / `kb_propose_archive` | Move an item to `live` or back to `draft` | C |
-| `kb_propose_item_structure` | `tier`, `kind`, `isCombineExcluded` | C |
-| `kb_propose_canary` | A canary link (owner only to apply) | L |
-| `kb_changeset_impact` | Dry-run the whole changeset and return the impact report | read-only |
-| `kb_changeset_show` | The operations and last report, for pasting into the pm task | read-only |
+| `kb_propose_item_text`, `kb_propose_item_rename` (built) | `item.text`, `item.rename` | N |
+| `kb_propose_link_note`, `kb_propose_recipe_label` (built) | `link.note`, `recipe.label` | N |
+| `kb_propose_evidence` (add with `linkId`, edit with `evidenceId`; built) | `evidence.add`, `evidence.edit` | N |
+| `kb_propose_source` (`action` add or edit, by code; built) | `source.add`, `source.edit` | N |
+| `kb_propose_pictogram` (dry-run sanitiser first; built) | `item.pictogram`, `kind.pictogram`, `theme.pictogram` | N |
+| `kb_propose_link` | `link.add`, `link.remove` (item-level) | L |
+| `kb_propose_confidence` | `link.confidence`, citing evidence | L |
+| `kb_propose_item` | `item.add` (draft, UUIDv5 id) | C |
+| `kb_propose_publish`, `kb_propose_archive` | `item.publish`, `item.archive` | C |
+| `kb_propose_item_structure` | `item.structure` | C |
+| `kb_propose_recipe` | `recipe.add`, `recipe.parts`, `recipe.reorder` | C |
+| `kb_propose_theme_members` | `theme.members`, with the closure preview | C |
+| `kb_propose_canary` | canary links (owner only to approve) | L |
 
-There is deliberately no `kb_changeset_apply` tool in production. Locally
-it exists, so the full loop can be tested against a disposable DB.
+### 6.5 Local only: approve
+
+`kb_proposal_approve` is registered only for the local target, so tests
+and local experiments can run the whole loop. It calls the same approve
+route the cockpit uses, with the dev-login admin session. The production
+server never registers it, and the approve route refuses tokens.
 
 ---
 
@@ -501,20 +667,23 @@ it exists, so the full loop can be tested against a disposable DB.
 
 1. pm task (CLAUDE.md "How to handle requests"), approach comment naming
    the items and the play classes involved.
-2. Run the relevant audits; pick a batch (say, ten promotes in the
-   Everyday theme).
-3. Neutral edits (evidence, facts, pictograms): apply directly. Check
-   pictograms on `/admin/pictograms` and renames on `/admin/share`.
-4. Play-affecting edits: build a changeset, run `kb_changeset_impact`,
-   iterate until no blocking results remain and the warnings are worth it.
-5. Landing comment on the task: what was applied directly, the changeset
-   file, its impact report summary (runs that would end, promotes removed,
-   difficulty items to re-measure), and what the admin must do.
-6. Admin applies the changeset in a window, then regenerates any broken
-   future Combine dailies on `/admin/combine/daily` and checks the theme
-   on `/admin/combine/themes`.
-7. `append_changelog` for anything players will notice (new items, new
-   recipes, a theme change).
+2. Run the relevant audits; pick a batch (say, evidence for twenty links in
+   Everything, or ten promotes).
+3. `kb_batch_new` with the task id, then file proposals into it, citing
+   what you read. Keep a batch to one kind of work so it can be reviewed
+   in one sitting; keep N work apart from L and C work.
+4. For L and C batches, run `kb_batch_impact` and revise until no blocking
+   result remains and the warnings are worth it.
+5. Landing comment on the task: the batch, what it proposes, the impact
+   summary for L and C (runs that would end, promotes removed, difficulty
+   items to re-measure), and what the admin should check (renames on
+   `/admin/share`, pictograms on `/admin/pictograms`).
+6. The admin reviews in `/admin/kb`, approves (C batches in a window), and
+   afterwards regenerates any broken future Combine dailies on
+   `/admin/combine/daily`.
+7. Next session, `kb_proposals_list` for rejected and stale proposals: read
+   the notes, revise or drop them.
+8. `append_changelog` for anything players will notice once applied.
 
 ---
 
@@ -544,7 +713,7 @@ for a real process with a missing ingredient.
    (0 is primary).
 5. **Keep the partner in the same themes.** A recipe drops out of a theme
    if any part is outside it (`src/combine/data.ts`). If the partner is new
-   to the theme, the membership change goes in the same changeset.
+   to the theme, the membership change goes in the same batch.
 6. **Stay at 2 to 4 parts where the science allows.** Over 7 the recipe is
    dropped from play; long recipes are hard to find on the board.
 7. **Prefer common partners sparingly.** If every fix uses `fire` or
@@ -597,10 +766,11 @@ and free play (class L). Raising needs new evidence in the same change.
   or commit messages.
 - Canary links are moves in the Daily link (no canary filter in
   `src/graph/link.ts`), so adding one is class L and goes through the
-  impact report. Whether that is intended is an open question
+  impact report. Combine doesn't filter them either: a recipe-scoped
+  canary is an ingredient whatever its flag, so flipping the flag never
+  changes Combine and ends no run (T-0685). Whether that is intended is an open question
   (section 12).
-- Applying a canary change is the owner's call; the agent may only audit
-  and propose.
+- Approving a canary proposal is the owner's call.
 
 ### 8.5 Pictograms
 
@@ -651,14 +821,17 @@ and free play (class L). Raising needs new evidence in the same change.
 
 | # | Gap | Why it matters | Fix |
 | --- | --- | --- | --- |
-| G1 | Evidence and sources can only be written by bulk upload | The main enrichment job has no safe route | `GET/POST/PATCH /api/admin/links/[id]/evidence`, `GET/POST/PATCH /api/admin/sources`, all class N (snapshot reload for `hasEvidence`, no invalidation), contract entries |
-| G2 | `bulk/apply` calls `invalidateAllActiveRuns()` for any pack, and inserts new items as `live` and into the Everything theme | An evidence-only pack ends every run in every theme, against the hard rule; new items skip review | Invalidate only the themes of items whose recipes, links or membership changed; insert new items as `draft` (or make it an option) |
-| G3 | `POST /api/admin/items` lets Postgres mint a random id; bulk apply uses `randomUUID()` | Ways of working: item ids are UUIDv5s; non-v5 ids are what the reseed prune once wiped (`scripts/reconcile-uuidv5-item-ids.ts`) | Use `itemIdForSlug(slug)` on both paths |
-| G4 | `PATCH /api/admin/links/[id]` doesn't reload the snapshot for `confidence` | Link generation reads confidence from the snapshot, so the edit lags until the next reload | Reload on `confidence` too (no run invalidation needed) |
-| G5 | No impact preview | Section 5.1 | `POST /api/admin/kb/impact` taking a changeset, applying it in a rolled-back transaction, returning the report; `POST /api/admin/kb/changesets` later |
-| G6 | `admin_audit` can't tell MCP writes from web writes | Review and rollback | Add a `client` column filled from `x-made-of-client` (and the token id in Phase 4) |
-| G7 | `validateTheme` lives in `src/app/admin/...` | Server-side audits need it | Move to `packages/core` |
-| G8 | Link routes end Combine runs even for item-level links (`invalidateRunsForItems` on any link POST/DELETE) | Item-level links never enter Combine, so this ends runs for no play change | Invalidate only when the link is recipe-scoped (or its canary flag flips on a recipe-scoped link) |
+| G1 (done, T-0683) | Evidence and sources can only be written by bulk upload | The main enrichment job has no safe route | Built: `GET/POST /api/admin/links/[id]/evidence`, `PATCH /api/admin/evidence/[id]`, `GET/POST /api/admin/sources`, `PATCH /api/admin/sources/[id]`; class N, no deletes, canary links refuse evidence; schemas in `@made-of/contract/admin-kb` |
+| G2 (runs done, T-0631; draft default waits on section 12, decision 2) | `bulk/apply` calls `invalidateAllActiveRuns()` for any pack, and inserts new items as `live` and into the Everything theme | An evidence-only pack ends every run in every theme, against the hard rule; new items skip review | Invalidate only the themes of items whose recipes, links or membership changed; insert new items as `draft` (or make it an option) |
+| G3 (done, T-0684) | `POST /api/admin/items` lets Postgres mint a random id; bulk apply uses `randomUUID()` | Ways of working: item ids are UUIDv5s; non-v5 ids are what the reseed prune once wiped (`scripts/reconcile-uuidv5-item-ids.ts`) | Use `itemIdForSlug(slug)` on both paths |
+| G4 (done, T-0685) | `PATCH /api/admin/links/[id]` doesn't reload the snapshot for `confidence`, and ends runs when the canary flag flips | Link generation reads confidence from the snapshot, so the edit lags until the next reload; Combine never reads the canary flag | Reload on `confidence` and `isCanary`; end no run |
+| G5 | No impact preview | Section 5.7 | The report for a batch, computed in a rolled-back transaction (Phase 4) |
+| G6 (done, T-0689; `token_id` waits for Phase 5) | `admin_audit` can't tell MCP writes from web writes | Review and revert | `client` (from `x-made-of-client`: `app`, `kb-mcp`; `kb-proposal` for an approval) and `proposal_id` columns; `token_id` in Phase 5 |
+| G11 (N ops done, T-0689) | Route handlers mix HTTP and the change itself | The apply engine must run the same logic as the routes, in one transaction | `src/lib/kb-ops/fields.ts` (normalisers and the pictogram sanitiser) and the evidence and source writers in `src/lib/kb-evidence.ts` back both the admin routes and the ops in `src/lib/kb-ops/ops.ts`; L and C ops in Phase 4 |
+| G7 (done, T-0686) | `validateTheme` lives in `src/app/admin/...` | Server-side audits need it | Move to `packages/core` |
+| G8 (done, T-0632) | Link routes end Combine runs even for item-level links (`invalidateRunsForItems` on any link POST/DELETE) | Item-level links never enter Combine, so this ends runs for no play change | Invalidate only when the link is recipe-scoped (or its canary flag flips on a recipe-scoped link) |
+| G9 (done, T-0693) | Cosmetic edits (item fact, name, pictogram, firstAppeared, symbol, tags; recipe label; theme label, description, pictogram) never reloaded the snapshot | Item pages, bundles and share images kept the old text until some other reload | Every such PATCH reloads the snapshot and ends no run |
+| G10 (done, T-0693) | Theme pictograms skipped the sanitiser | Unlike item and kind pictograms, any markup was stored | `PATCH combine-themes/[id]` runs `sanitisePictogram`, 400 `bad_pictogram` |
 
 G2 and G8 are fixes to existing behaviour that already break the "never end
 a player's run for a change that doesn't affect play" rule; each deserves
@@ -676,7 +849,14 @@ its own pm task.
 - Exit: evidence and sources editable through admin routes; bulk apply no
   longer ends unrelated runs; admin-created items get v5 ids; tests green.
 
-### Phase 1: read and audit, local only
+### Phase 1: read and audit, local only [DONE]
+
+Built in T-0687: `apps/kb-mcp` (stdio, dev login, route allowlist,
+`x-made-of-client: kb-mcp`), nine read tools, `kb_audit` over ten audits,
+the endpoints under `/api/admin/kb/`. Tests: `src/lib/kb-audit/audits.test.ts`,
+`src/contract/__tests__/admin-kb.contract.test.ts`, and in
+`apps/kb-mcp` a guard test and a stdio smoke test (`just kb-mcp`).
+
 
 - `apps/kb-mcp` with stdio transport, dev-login auth, route allowlist,
   `x-made-of-client: kb-mcp`.
@@ -688,7 +868,20 @@ its own pm task.
 - Exit: every audit runs against the local stack and returns paged
   findings; the MCP holds no DB credential; no write tool exists.
 
-### Phase 2: neutral writes, local
+### Phase 2: neutral writes, local [DONE]
+
+Superseded by the proposal model: Phase 3 turns these tools into propose
+tools. The checks, the allowlist's per-route keys and the tests carry over.
+
+Built in T-0688: `kb_item_edit_text`, `kb_item_rename`, `kb_link_note`,
+`kb_recipe_label`, `kb_evidence_add`, `kb_evidence_edit`,
+`kb_source_add`, `kb_source_edit` (the playbook's `kb_source_upsert`, split),
+`kb_pictogram_set` (dry-run runs the sanitiser locally). The allowlist names
+the body keys each write route may carry, so a neutral tool can't send a
+structural field. `apps/kb-mcp/src/writes.test.ts` drives every tool over
+stdio with a player's run open and checks `invalidatedRuns` is 0 and the
+run stays active. `taskId` on writes waits for G6 (Phase 3).
+
 
 - Tools in 6.3, each restricted to its keys.
 - A test per tool proving `invalidatedRuns === 0` and that no
@@ -696,27 +889,80 @@ its own pm task.
 - Exit: an agent can evidence a batch of links and redraw pictograms
   locally, and the audit counts move as expected.
 
-### Phase 3: changesets and impact
+### Phase 3: proposals and the cockpit, neutral operations [DONE]
 
-- G5 and G6; proposal tools (6.4); changeset files; local-only apply that
-  runs in one transaction with one scoped invalidation.
+Built in T-0689:
+
+- Migration `0039_kb_proposals`: `kb_proposal_batches`, `kb_proposals`,
+  `kb_audit_counts`; `admin_audit.client` and `proposal_id`.
+- `src/lib/kb-ops/ops.ts`: the eleven N ops (5.3), each with its payload
+  schema, check, current values, apply and (for edits) inverse.
+  `src/lib/kb-proposals/engine.ts`: file, revise, withdraw, reject,
+  approve, revert; `describe.ts` puts targets into words for review.
+- Routes: `GET/POST /api/admin/kb/batches`, `GET /api/admin/kb/batches/[id]`,
+  `POST .../batches/[id]/proposals|approve|reject`,
+  `GET /api/admin/kb/proposals`, `GET/PATCH /api/admin/kb/proposals/[id]`,
+  `POST .../proposals/[id]/withdraw|revert`; schemas in
+  `@made-of/contract/admin-kb`.
+- `/admin/kb`: Inbox (an all-N batch has Approve right there), History
+  with Revert, Audits (totals and the change over a week; a day's counts
+  are recorded when the tab is opened, so the first week shows "no record
+  yet"). `/admin/kb/batches/[id]` reviews one batch;
+  `/admin/kb/proposals/[id]` (linked from `/admin/audit`) jumps to its card.
+  The admin home shows the count to review.
+- MCP: the Phase 2 write tools are gone; batch, proposal and propose tools
+  (6.3, 6.4) and the local-only `kb_proposal_approve` (6.5). The allowlist
+  holds no knowledge-base write route, and approve is refused for any
+  target but local.
+- Tests: `src/contract/__tests__/admin-proposals.contract.test.ts` (filing
+  writes nothing, approval with revisions, stale, dependency failure,
+  reject with note, revert, ownership); `apps/kb-mcp/src/proposals.test.ts`
+  (a batch filed over stdio, approved locally, the player's run still
+  active); guard tests for the allowlist.
+
+The plan as written:
+
+- G6 and G11 for the N operations; `kb_proposal_batches`, `kb_proposals`
+  (migration); routes to file, list, read, revise, withdraw, approve and
+  reject (`/api/admin/kb/batches`, `/api/admin/kb/proposals`); the apply
+  engine (5.5) with expected-value checks.
+- `/admin/kb`: inbox, batch view with diffs and pictogram previews,
+  approve and reject (all or selected, with notes), history with revert,
+  audit counts with a weekly trend.
+- MCP: the Phase 2 write tools become propose tools (6.4, N rows); batch
+  and proposal tools (6.3); local-only approve (6.5). The allowlist loses
+  every knowledge-base write route.
+- Tests: the apply engine (stale, failed dependency, partial approval,
+  one reload, no run ended); contract tests for the routes (approve
+  refuses a revised proposal, approve refuses tokens once they exist);
+  the stdio test files a batch, approves it locally and checks the
+  result.
+- Exit: an agent files a batch of evidence, an admin approves it in
+  `/admin/kb`, it is applied in one transaction with no run ended, and
+  nothing reaches the knowledge base without approval.
+
+### Phase 4: play-affecting proposals and the impact report
+
+- G5 and G11 for the L and C operations; the impact report (5.7) computed
+  on filing and at approval; blocking and warning results in the cockpit;
+  window advice and the active-run count.
+- MCP: the L and C propose tools (6.4), `kb_batch_impact`.
 - Tests: impact report fixtures (a promote replaced, a theme member
   removed, a canary added, today's daily broken → blocked).
-- Exit: a promotions batch can be proposed, its report reviewed, and
-  applied locally with the predicted runs ended and nothing else.
+- Exit: a promotions batch is proposed, its report reviewed, and approved
+  with the predicted runs ended and nothing else.
 
-### Phase 4: production
+### Phase 5: production
 
-- Section 4.4 in full: `admin_tokens`, `/admin/tokens`, the bearer path in
+- Section 4.4: `admin_tokens` with the `kb:read`, `kb:audit` and
+  `kb:propose` scopes, `/admin/kb` tokens tab, the bearer path in
   `adminSessionFor`, the stealth bypass in middleware and `apps/server`
   gates, the per-token limiter, `kb-mcp login --prod` with keychain or
-  mode-600 storage, and a staging rehearsal.
-- Scoped admin tokens and `/admin/tokens`; `kb_changesets` table and
-  `/admin/kb/changesets` review page with apply; optionally a Streamable
-  HTTP endpoint on `apps/server`.
-- Exit: the MCP with a `kb:neutral` + `kb:propose` token can enrich
-  production evidence and file changesets, cannot apply them, and every
-  write shows in `/admin/audit` with its client and token.
+  mode-600 storage, and a read-only rehearsal on production.
+- Exit: the MCP with a `kb:propose` token files proposals in production
+  and can do nothing else; an admin approves them in `/admin/kb`; every
+  applied change shows in `/admin/audit` with its proposal, approver and
+  token.
 
 ---
 
@@ -733,33 +979,40 @@ its own pm task.
 | Confidence: established / strong / debated | 1,069 / 82 / 10 |
 | Canary links | 3 |
 
-Production will differ; the first Phase 1 run should record the
+Production will differ; the first production run should record the
 production baseline in the task.
 
 ---
 
 ## 12. Open decisions for the owner
 
-1. **Production writes.** Is a scoped admin token (Phase 4) acceptable, or
-   should production changes only ever travel as changesets an admin
-   applies by hand? This changes who can write to production.
-2. **Neutral edits in production.** May the agent apply class N edits
-   (evidence, facts, pictograms) directly with a token, or should those
-   also go through review?
-3. **Canaries in the Daily link.** Canary links are traversable moves in the
+Answered on 13 Dec 2026:
+
+- ~~Production writes~~ and ~~neutral edits in production~~: agents never
+  write; every change is a proposal an admin approves in `/admin/kb`, and
+  the production token is propose-only (section 5, 4.4).
+- ~~Bulk approval of neutral batches~~: yes. An all-N batch can be approved
+  from the inbox without opening it (5.6).
+- ~~Proposal expiry~~: no. Open proposals stay until an agent withdraws
+  them or an admin decides.
+- ~~Being told~~: the count on the admin home is enough for now; no email.
+- ~~A staging environment~~: none. Production is a playtest environment,
+  so Phase 5 is rehearsed there directly, starting read-only.
+
+Open:
+
+1. **Canaries in the Daily link.** Canary links are traversable moves in the
    Daily link today. Keep that, or filter canaries out of Link adjacency
    (an engine-free change, but it changes Link play)?
-4. **Bulk apply defaults (G2).** Insert new items as `draft` always, or keep
-   `live` as an opt-in for trusted packs?
-5. **Promotion target.** Is there a goal (for example under 15% of recipes
+2. **Bulk apply defaults (G2).** Insert new items as `draft` always, or keep
+   `live` as an opt-in for trusted packs? With proposals, should bulk
+   upload itself become a way to file a batch?
+3. **Promotion target.** Is there a goal (for example under 15% of recipes
    per theme), and are evolution (`e`) promotes exempt?
-6. **Apply window.** Is "low active-run count, not near midnight, one C
-   changeset a day" right, or should there be a fixed weekly slot?
-7. **A staging environment.** Add a Railway `staging` environment
-   (a forked copy of production, paid by usage) to rehearse Phase 4, or
-   rehearse on a local restore of a production dump?
-8. **Token lifetime.** Default 7 days and at most 30, or shorter for
-   tokens with write scopes?
-9. **Unpublishing found items.** Archiving an item that players have
-   discovered drops it from the live snapshot, so it can vanish from their collection views (their discovery rows stay). Allowed with confirmation, or
-   never for items with discoveries (use `isCombineExcluded` instead)?
+4. **Apply window.** Is "low active-run count, not near midnight, one C
+   batch a day" right, or should there be a fixed weekly slot?
+5. **Token lifetime.** Default 7 days and at most 30?
+6. **Unpublishing found items.** Archiving an item that players have
+   discovered drops it from the live snapshot, so it can vanish from their
+   collection views (their discovery rows stay). Allowed with confirmation,
+   or never for items with discoveries (use `isCombineExcluded` instead)?

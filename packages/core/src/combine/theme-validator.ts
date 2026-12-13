@@ -19,7 +19,8 @@
  *     isCombineExcluded. The game would skip it.
  *
  * The validator runs over plain row-shaped input so it's trivially testable
- * without hitting the DB.
+ * without hitting the DB. It lives in packages/core (T-0686) so the admin
+ * page and the server-side KB audits (/api/admin/kb/*) share it.
  */
 
 export interface ValidatorItem {

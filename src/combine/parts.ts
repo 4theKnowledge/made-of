@@ -2,7 +2,7 @@
  * Shared recipe-parts rules for Combine.
  *
  * Both the runtime bundle builder (src/combine/data.ts) and the admin theme
- * validator (src/app/admin/combine/themes/validator.ts) need to agree on
+ * validator (packages/core/src/combine/theme-validator.ts) need to agree on
  * what counts as a Combine recipe and which parts it consumes. This module
  * centralises those rules so the two can't drift.
  *

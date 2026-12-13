@@ -27,7 +27,7 @@ export const isAdminWrite = (method: string | undefined): boolean =>
 /** Insert the audit row for an admin write; remembers it for withAdminAudit. */
 export async function recordAdminWrite(
   req: object,
-  entry: { userId: string; method: string; path: string; status?: number | null },
+  entry: { userId: string; method: string; path: string; status?: number | null; client?: string | null },
 ): Promise<void> {
   try {
     const [row] = await getDb()
@@ -37,6 +37,7 @@ export async function recordAdminWrite(
         method: entry.method.toUpperCase(),
         path: entry.path,
         status: entry.status ?? null,
+        client: entry.client ?? null,
       })
       .returning({ id: schema.adminAudit.id });
     if (row && entry.status == null) pending.set(req, row.id);
@@ -100,6 +101,8 @@ export interface AdminAuditRow {
   path: string;
   targetId: string | null;
   status: number | null;
+  client: string | null;
+  proposalId: string | null;
   createdAt: string;
 }
 
@@ -119,6 +122,8 @@ export async function listAdminAudit(opts: { before: number | null; limit: numbe
       path: a.path,
       targetId: a.targetId,
       status: a.status,
+      client: a.client,
+      proposalId: a.proposalId,
       createdAt: a.createdAt,
     })
     .from(a)

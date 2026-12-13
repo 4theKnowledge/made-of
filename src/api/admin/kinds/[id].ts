@@ -1,7 +1,7 @@
 import { count, eq } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import { requireAdminFor } from "@/lib/admin-guard";
-import { sanitisePictogram } from "@made-of/core/pictograms/sanitise";
+import { pictogramValue } from "@/lib/kb-ops/fields";
 import { reloadSnapshot } from "@/graph/live";
 
 /** PATCH /api/admin/kinds/[id] — update label, description, or position.
@@ -38,19 +38,9 @@ export async function PATCH(
     patch.position = body.position;
   }
   if ("pictogram" in body) {
-    const raw = body.pictogram as string | null;
-    if (raw === null || (typeof raw === "string" && raw.trim() === "")) {
-      patch.pictogram = null;
-    } else if (typeof raw === "string") {
-      const result = sanitisePictogram(raw);
-      if (!result.ok) {
-        return Response.json(
-          { error: "bad_pictogram", details: result.errors },
-          { status: 400 },
-        );
-      }
-      patch.pictogram = result.value;
-    }
+    const result = pictogramValue(body.pictogram);
+    if (!result.ok) return Response.json({ error: "bad_pictogram", details: result.errors }, { status: 400 });
+    patch.pictogram = result.value;
   }
 
   // {updatedAt} alone shouldn't be a valid patch.
@@ -67,8 +57,8 @@ export async function PATCH(
   if (!updated) return Response.json({ error: "not_found" }, { status: 404 });
   // Kind PATCH only accepts cosmetic fields (label, description, position,
   // pictogram) — none affect which items are playable, so no Combine
-  // invalidation. A pictogram edit does need a snapshot reload: kind
-  // pictograms live in the snapshot and the client pictogram bundle (T-0396).
+  // invalidation. Kind pictograms live in the snapshot and the client
+  // pictogram bundle (T-0396), so a pictogram edit reloads it.
   if ("pictogram" in patch) await reloadSnapshot();
   return Response.json({ kind: updated });
 }

@@ -17,6 +17,10 @@ export const AdminAuditEntry = z.object({
   path: z.string(),
   targetId: z.string().nullable(),
   status: z.number().int().nullable(),
+  /** `app`, `kb-mcp`, `kb-proposal`, or null for the website (T-0689). */
+  client: z.string().nullable().optional(),
+  /** The knowledge-base proposal an approval applied (T-0689). */
+  proposalId: z.string().nullable().optional(),
   createdAt: z.string(),
 });
 export type AdminAuditEntry = z.infer<typeof AdminAuditEntry>;

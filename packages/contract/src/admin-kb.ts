@@ -1,0 +1,383 @@
+/**
+ * Knowledge-base admin routes: evidence and sources (T-0683, playbook G1).
+ * Admin-only (`/api/admin/` is exempt from the player route map), so these
+ * are not in `routes`. The handlers parse their bodies with these schemas,
+ * and the KB MCP (apps/kb-mcp) imports them as its request and response
+ * types.
+ *
+ * All of these are class N in the playbook (docs/12_12_2026-KB-MCP-PLAYBOOK.md
+ * section 3): they change what players read, never what they can do, so no
+ * route here ends a Combine run. There is no delete: a wrong entry is
+ * corrected, or countered with a `contradicts` entry.
+ */
+
+import { z } from "zod";
+
+export const EvidenceStance = z.enum(["supports", "contradicts"]);
+
+export const SourceKind = z.enum([
+  "paper",
+  "book",
+  "review",
+  "news",
+  "government",
+  "university",
+  "museum",
+  "industry",
+  "encyclopedia",
+]);
+
+/** A citation key: `src:<first-author-surname>-<year>` by convention. */
+export const SourceCode = z.string().regex(/^src:[a-z0-9][a-z0-9.-]{0,78}$/, "expected src:<surname>-<year>");
+
+/** The evidence category, a lowercase word such as `process`, `historical`
+ *  or `chemistry` (the KB's existing values). */
+export const EvidenceType = z.string().regex(/^[a-z][a-z-]{1,30}$/, "expected a lowercase word");
+
+export const Source = z.object({
+  id: z.uuid(),
+  code: SourceCode,
+  kind: SourceKind,
+  title: z.string(),
+  authors: z.string().nullable(),
+  year: z.number().int().nullable(),
+  published: z.string().nullable(),
+  url: z.string().nullable(),
+});
+
+export const Evidence = z.object({
+  id: z.uuid(),
+  linkId: z.uuid(),
+  type: z.string(),
+  stance: EvidenceStance,
+  summary: z.string(),
+  position: z.number().int(),
+  sources: z.array(Source),
+});
+
+const ItemRef = z.object({ id: z.uuid(), slug: z.string(), name: z.string(), status: z.string() });
+
+/** `GET /api/admin/links/:id/evidence`: the link, both ends, and its evidence. */
+export const LinkEvidenceResponse = z.object({
+  link: z.object({
+    id: z.uuid(),
+    type: z.enum(["f", "w", "n", "s", "e"]),
+    confidence: z.enum(["established", "strong", "debated", "hypothesis"]),
+    note: z.string().nullable(),
+    isCanary: z.boolean(),
+    recipeId: z.uuid().nullable(),
+    /** The item the link hangs off (the recipe's owner for a recipe link). */
+    from: ItemRef,
+    /** The item it points at. */
+    to: ItemRef,
+  }),
+  evidence: z.array(Evidence),
+});
+
+const Summary = z.string().trim().min(10).max(2000);
+const SourceCodes = z.array(SourceCode).min(1).max(10);
+
+/** `POST /api/admin/links/:id/evidence`. Sources are named by code and must
+ *  exist (create them first with `POST /api/admin/sources`). */
+export const EvidenceCreate = z.object({
+  type: EvidenceType,
+  stance: EvidenceStance,
+  summary: Summary,
+  sources: SourceCodes,
+});
+
+/** `PATCH /api/admin/evidence/:id`. `sources`, when given, replaces the list. */
+export const EvidencePatch = z
+  .object({ type: EvidenceType, stance: EvidenceStance, summary: Summary, sources: SourceCodes })
+  .partial()
+  .refine((p) => Object.keys(p).length > 0, "nothing to change");
+
+export const EvidenceResponse = z.object({ evidence: Evidence });
+
+const Url = z.url({ protocol: /^https?$/ });
+
+/** `POST /api/admin/sources`. A source needs a url, or for a book or paper
+ *  without one, authors and a year. */
+export const SourceCreate = z
+  .object({
+    code: SourceCode,
+    kind: SourceKind,
+    title: z.string().trim().min(2).max(500),
+    authors: z.string().trim().max(500).nullish(),
+    year: z.number().int().min(-3000).max(2100).nullish(),
+    published: z.string().trim().max(200).nullish(),
+    url: Url.nullish(),
+  })
+  .refine((s) => !!s.url || (!!s.authors && s.year != null), "a source needs a url, or authors and a year");
+
+/** `PATCH /api/admin/sources/:id`. The code never changes: evidence and the
+ *  KB's data files cite it. */
+export const SourcePatch = z
+  .object({
+    kind: SourceKind,
+    title: z.string().trim().min(2).max(500),
+    authors: z.string().trim().max(500).nullable(),
+    year: z.number().int().min(-3000).max(2100).nullable(),
+    published: z.string().trim().max(200).nullable(),
+    url: Url.nullable(),
+  })
+  .partial()
+  .strict()
+  .refine((p) => Object.keys(p).length > 0, "nothing to change");
+
+export const SourceResponse = z.object({ source: Source });
+
+/** `GET /api/admin/sources?q=&limit=`: code, title, authors or url contains `q`. */
+export const SourceSearchResponse = z.object({
+  sources: z.array(Source.extend({ evidenceCount: z.number().int() })),
+});
+
+/* ---------- KB audits (T-0687, playbook 6.2) ---------- */
+
+export const KbAuditName = z.enum([
+  "evidence",
+  "confidence",
+  "promotions",
+  "reachability",
+  "orphans",
+  "duplicates",
+  "pictograms",
+  "canaries",
+  "recipe-shape",
+  "ids",
+]);
+
+export const KbFinding = z.object({
+  code: z.string(),
+  severity: z.enum(["error", "warning", "info"]),
+  message: z.string(),
+  item: z.object({ id: z.uuid(), slug: z.string(), name: z.string() }).optional(),
+  linkId: z.uuid().optional(),
+  recipeId: z.uuid().optional(),
+  theme: z.string().optional(),
+  themes: z.array(z.string()).optional(),
+  detail: z.record(z.string(), z.unknown()).optional(),
+});
+
+/** `GET /api/admin/kb/audit/:name?theme=&code=&cursor=&limit=`. */
+export const KbAuditResponse = z.object({
+  audit: KbAuditName,
+  theme: z.string().nullable(),
+  summary: z.record(z.string(), z.unknown()),
+  total: z.number().int(),
+  findings: z.array(KbFinding),
+  cursor: z.string().nullable(),
+});
+
+/** `GET /api/admin/kb/theme-summary?theme=`. */
+export const KbThemeSummaryResponse = z.object({
+  themes: z.array(
+    z.object({
+      theme: z.string(),
+      label: z.string(),
+      published: z.boolean(),
+      activeDaily: z.boolean(),
+      members: z.number().int(),
+      recipes: z.number().int(),
+      promotes: z.number().int(),
+      promoteShare: z.number(),
+      baseIngredients: z.number().int(),
+      ages: z.number().int(),
+      validator: z.record(z.string(), z.unknown()).nullable(),
+    }),
+  ),
+});
+
+/* ---------- KB reads (T-0687) ---------- */
+
+/** `GET /api/admin/kb/items?q=&tier=&kind=&status=&theme=&cursor=&limit=`. */
+export const KbItemSearchResponse = z.object({
+  items: z.array(
+    z.object({
+      id: z.uuid(),
+      slug: z.string(),
+      name: z.string(),
+      tier: z.string(),
+      kind: z.string(),
+      status: z.enum(["draft", "review", "live"]),
+      isCanary: z.boolean(),
+      isCombineExcluded: z.boolean(),
+      recipes: z.number().int(),
+    }),
+  ),
+  cursor: z.string().nullable(),
+});
+
+const KbLinkView = z.object({
+  linkId: z.uuid(),
+  type: z.enum(["f", "w", "n", "s", "e"]),
+  confidence: z.enum(["established", "strong", "debated", "hypothesis"]),
+  isCanary: z.boolean(),
+  note: z.string().nullable(),
+  evidence: z.number().int(),
+  item: z.object({ id: z.string(), slug: z.string(), name: z.string(), status: z.string() }),
+});
+
+/** `GET /api/admin/kb/item?id=` or `?slug=`: one item's neighbourhood. */
+export const KbItemResponse = z.object({
+  item: z.object({
+    id: z.uuid(),
+    slug: z.string(),
+    name: z.string(),
+    tier: z.string(),
+    kind: z.string(),
+    status: z.enum(["draft", "review", "live"]),
+    fact: z.string(),
+    firstAppeared: z.string().nullable(),
+    symbol: z.string().nullable(),
+    tags: z.array(z.string()),
+    isCanary: z.boolean(),
+    isCombineExcluded: z.boolean(),
+    hasPictogram: z.boolean(),
+  }),
+  themes: z.array(z.object({ code: z.string(), source: z.string() })),
+  recipes: z.array(
+    z.object({
+      id: z.uuid(),
+      position: z.number().int(),
+      label: z.string().nullable(),
+      combine: z.object({ parts: z.number().int(), playable: z.boolean(), promote: z.boolean() }),
+      parts: z.array(KbLinkView),
+    }),
+  ),
+  linksOut: z.array(KbLinkView),
+  linksIn: z.array(KbLinkView.extend({ recipeId: z.uuid().nullable() })),
+});
+
+/* ---------- Proposals (T-0689, playbook section 5) ----------
+ * Agents never write to the knowledge base: they file proposals, and an
+ * admin approves or rejects them at /admin/kb. */
+
+export const KbProposalStatus = z.enum(["open", "withdrawn", "rejected", "applied", "stale", "failed"]);
+
+/** `POST /api/admin/kb/batches`. */
+export const KbBatchCreate = z.object({
+  title: z.string().trim().min(3).max(200),
+  taskId: z.string().regex(/^T-\d{4,}$/, "expected T-0000").nullish(),
+  summary: z.string().trim().max(2000).nullish(),
+});
+
+const Rationale = z.string().trim().min(10).max(2000);
+
+/** `POST /api/admin/kb/batches/:id/proposals`. `payload` is checked by the
+ *  op (src/lib/kb-ops/ops.ts). */
+export const KbProposalCreate = z.object({
+  op: z.string().min(3).max(40),
+  target: z.string().min(1).max(120),
+  payload: z.record(z.string(), z.unknown()),
+  rationale: Rationale,
+  sources: z.array(SourceCode).max(20).optional(),
+});
+
+/** `PATCH /api/admin/kb/proposals/:id`: revise (only the client that filed it). */
+export const KbProposalRevise = z
+  .object({
+    target: z.string().min(1).max(120),
+    payload: z.record(z.string(), z.unknown()),
+    rationale: Rationale,
+    sources: z.array(SourceCode).max(20),
+  })
+  .partial()
+  .refine((p) => Object.keys(p).length > 0, "nothing to change");
+
+/** `POST /api/admin/kb/batches/:id/approve`: each proposal at the revision the reviewer saw. */
+export const KbApprove = z.object({
+  proposals: z.array(z.object({ id: z.uuid(), revision: z.number().int().min(1) })).min(1).max(200),
+});
+
+/** `POST /api/admin/kb/batches/:id/reject`. */
+export const KbReject = z.object({
+  proposals: z.array(z.uuid()).min(1).max(200),
+  note: z.string().trim().min(3).max(2000),
+});
+
+export const KbProposal = z.object({
+  id: z.uuid(),
+  batchId: z.uuid(),
+  seq: z.number().int(),
+  op: z.string(),
+  target: z.string(),
+  payload: z.record(z.string(), z.unknown()),
+  expected: z.record(z.string(), z.unknown()),
+  playClass: z.enum(["N", "L", "C"]),
+  rationale: z.string(),
+  sources: z.array(z.string()),
+  status: KbProposalStatus,
+  statusReason: z.string().nullable(),
+  revision: z.number().int(),
+  client: z.string(),
+  reviewNote: z.string().nullable(),
+  reviewedAt: z.string().nullable(),
+  appliedAt: z.string().nullable(),
+  revertOf: z.string().nullable(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export const KbBatch = z.object({
+  id: z.uuid(),
+  title: z.string(),
+  taskId: z.string().nullable(),
+  summary: z.string().nullable(),
+  client: z.string(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+});
+
+export const KbProposalResponse = z.object({ proposal: KbProposal });
+
+export const KbBatchListResponse = z.object({
+  batches: z.array(
+    KbBatch.extend({
+      counts: z.record(KbProposalStatus, z.number().int()),
+      classes: z.record(z.string(), z.number().int()),
+      allNeutral: z.boolean(),
+    }),
+  ),
+});
+
+const TargetView = z.object({
+  title: z.string(),
+  detail: z.string().nullable(),
+  href: z.string().nullable(),
+  tile: z
+    .object({
+      name: z.string(),
+      tier: z.string(),
+      kind: z.string(),
+      symbol: z.string().nullable(),
+      fallback: z.string().nullable(),
+    })
+    .nullable(),
+});
+
+/** `GET /api/admin/kb/batches/:id`: the batch, its proposals in order, what
+ *  each targets in words, and every cited source. */
+export const KbBatchResponse = z.object({
+  batch: KbBatch,
+  proposals: z.array(KbProposal.extend({ view: TargetView })),
+  sources: z.record(
+    z.string(),
+    z.object({
+      code: z.string(),
+      title: z.string(),
+      kind: z.string(),
+      year: z.number().int().nullable(),
+      url: z.string().nullable(),
+      proposed: z.boolean(),
+    }),
+  ),
+});
+
+export const KbApproveResponse = z.object({
+  outcomes: z.array(
+    z.object({ id: z.uuid(), status: z.enum(["applied", "stale", "failed"]), reason: z.string().nullable() }),
+  ),
+});
+
+export const KbProposalListResponse = z.object({ proposals: z.array(KbProposal), cursor: z.string().nullable() });

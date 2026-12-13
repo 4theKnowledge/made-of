@@ -14,3 +14,5 @@ README.md
 e2e
 # The Expo app has its own package and isn't part of the server image.
 apps/app
+# The KB MCP runs on a developer's machine, never in the image (T-0687).
+apps/kb-mcp

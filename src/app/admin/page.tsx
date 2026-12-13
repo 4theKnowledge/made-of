@@ -1,5 +1,5 @@
 import Link from "next/link";
-import { count, eq } from "drizzle-orm";
+import { count, eq, inArray } from "drizzle-orm";
 import { Header } from "@/components/common/Header";
 import { Footer } from "@/components/common/Footer";
 import { getDb, schema } from "@/db/client";
@@ -19,6 +19,7 @@ const GROUPS: ToolGroup[] = [
     blurb: "Items, kinds, and bulk edits to the knowledge base.",
     tools: [
       { href: "/admin/tree", label: "Knowledge base" },
+      { href: "/admin/kb", label: "Proposals" },
       { href: "/admin/kinds", label: "Kinds" },
       { href: "/admin/bulk", label: "Bulk upload" },
     ],
@@ -63,11 +64,15 @@ const GROUPS: ToolGroup[] = [
 
 export default async function AdminHome() {
   const db = getDb();
-  const [[allItems], [draftItems], [reviewItems], [canaryLinks]] = await Promise.all([
+  const [[allItems], [draftItems], [reviewItems], [canaryLinks], [openProposals]] = await Promise.all([
     db.select({ n: count() }).from(schema.items),
     db.select({ n: count() }).from(schema.items).where(eq(schema.items.status, "draft")),
     db.select({ n: count() }).from(schema.items).where(eq(schema.items.status, "review")),
     db.select({ n: count() }).from(schema.links).where(eq(schema.links.isCanary, true)),
+    db
+      .select({ n: count() })
+      .from(schema.kbProposals)
+      .where(inArray(schema.kbProposals.status, ["open", "stale", "failed"])),
   ]);
 
   const stats = [
@@ -75,6 +80,7 @@ export default async function AdminHome() {
     { label: "Drafts", value: draftItems.n },
     { label: "In review", value: reviewItems.n },
     { label: "Canary links", value: canaryLinks.n },
+    { label: "Proposals to review", value: openProposals.n, href: "/admin/kb" },
   ];
 
   return (
@@ -110,7 +116,9 @@ export default async function AdminHome() {
               <div style={{ fontFamily: "var(--display)", fontWeight: 700, fontSize: 28, lineHeight: 1 }}>
                 {s.value}
               </div>
-              <div style={{ color: "var(--muted)", fontSize: 13 }}>{s.label}</div>
+              <div style={{ color: "var(--muted)", fontSize: 13 }}>
+                {"href" in s && s.href ? <Link href={s.href}>{s.label}</Link> : s.label}
+              </div>
             </div>
           ))}
         </div>

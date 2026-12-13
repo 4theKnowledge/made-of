@@ -6,8 +6,7 @@ import {
   invariantResponse,
   isInvariantViolation,
 } from "@/lib/admin-guard";
-import { parseYear } from "@/data/load";
-import { sanitisePictogram } from "@made-of/core/pictograms/sanitise";
+import { firstAppearedFields, normaliseName, pictogramValue, trimOrNull } from "@/lib/kb-ops/fields";
 import type { ItemKind, ItemStatus, Tier } from "@/db/schema";
 import { invalidateRunsForItems, invalidateRunsForThemes } from "@/combine/run-store";
 import { reloadSnapshot } from "@/graph/live";
@@ -61,19 +60,11 @@ export async function PATCH(
   }
 
   const patch: Partial<typeof schema.items.$inferInsert> = { updatedAt: new Date() };
-  if (typeof body.name === "string") patch.name = body.name.trim().toLowerCase();
+  if (typeof body.name === "string") patch.name = normaliseName(body.name);
   if (typeof body.tier === "string") patch.tier = body.tier as Tier;
   if (typeof body.kind === "string") patch.kind = body.kind as ItemKind;
-  if ("firstAppeared" in body) {
-    const fa = body.firstAppeared as string | null;
-    patch.firstAppeared = fa && fa.trim() ? fa.trim() : null;
-    const parsed = parseYear(patch.firstAppeared);
-    patch.firstAppearedYa = parsed ? Math.round(parsed.ya) : null;
-  }
-  if ("symbol" in body) {
-    const s = body.symbol as string | null;
-    patch.symbol = s && s.trim() ? s.trim() : null;
-  }
+  if ("firstAppeared" in body) Object.assign(patch, firstAppearedFields(body.firstAppeared as string | null));
+  if ("symbol" in body) patch.symbol = trimOrNull(body.symbol as string | null);
   if (typeof body.fact === "string") patch.fact = body.fact;
   if (Array.isArray(body.tags)) patch.tags = body.tags as string[];
   if (typeof body.status === "string") patch.status = body.status as ItemStatus;
@@ -82,19 +73,9 @@ export async function PATCH(
     patch.isCombineExcluded = body.isCombineExcluded;
   }
   if ("pictogram" in body) {
-    const raw = body.pictogram as string | null;
-    if (raw === null || (typeof raw === "string" && raw.trim() === "")) {
-      patch.pictogram = null;
-    } else if (typeof raw === "string") {
-      const result = sanitisePictogram(raw);
-      if (!result.ok) {
-        return Response.json(
-          { error: "bad_pictogram", details: result.errors },
-          { status: 400 },
-        );
-      }
-      patch.pictogram = result.value;
-    }
+    const result = pictogramValue(body.pictogram);
+    if (!result.ok) return Response.json({ error: "bad_pictogram", details: result.errors }, { status: 400 });
+    patch.pictogram = result.value;
   }
 
   // Scope the audit: only shape-affecting fields can regress invariants.
@@ -131,11 +112,10 @@ export async function PATCH(
       "status" in patch ||
       "isCombineExcluded" in patch ||
       "isCanary" in patch;
-    let invalidatedRuns = 0;
-    if (structural) {
-      await reloadSnapshot();
-      invalidatedRuns = await invalidateRunsForItems([id]);
-    }
+    // Every edit reloads the snapshot so item pages, bundles and share
+    // images show it (T-0693); only structural ones end runs.
+    await reloadSnapshot();
+    const invalidatedRuns = structural ? await invalidateRunsForItems([id]) : 0;
     return Response.json({ item: updated, invalidatedRuns });
   } catch (err) {
     if (isInvariantViolation(err)) return invariantResponse(err.audit);

@@ -363,9 +363,10 @@ export async function invalidateDailyRunsForDay(theme: string, day: string): Pro
   );
 }
 
-/** Invalidate every active run across all themes. Used by broad admin
- *  operations (bulk uploads, pictogram uploads) where we can't cheaply
- *  enumerate which themes were touched. Each run is banked first. */
+/** Invalidate every active run across all themes. Each run is banked
+ *  first. No admin route uses it any more: bulk apply ends runs only in
+ *  the themes it changed (T-0631) and pictogram uploads end none. Prefer
+ *  the scoped helpers below. */
 export async function invalidateAllActiveRuns(): Promise<number> {
   return bankAndInvalidate(undefined, "content-edit");
 }

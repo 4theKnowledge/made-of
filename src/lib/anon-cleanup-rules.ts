@@ -66,6 +66,8 @@ export const NOT_ACTIVITY: Readonly<Record<string, string>> = {
   notification_sends: "Our emails to the player, not something they did.",
   subscriptions: "A purchase, which exempts the account outright.",
   admin_audit: "Admin writes: only admin accounts have them, and those are never anonymous.",
+  kb_proposal_batches: "Knowledge-base proposals filed through admin accounts (T-0689), never anonymous.",
+  kb_proposals: "Knowledge-base proposals filed and reviewed by admin accounts (T-0689), never anonymous.",
 };
 
 /** The facts the rule needs about one account. */

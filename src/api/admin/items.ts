@@ -2,6 +2,7 @@ import { and, asc, desc, eq, ilike, or } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import { requireAdminFor } from "@/lib/admin-guard";
 import { slug } from "@/data/load";
+import { itemIdForSlug } from "@/data/rows";
 import type { ItemStatus, Tier, ItemKind } from "@/db/schema";
 
 /** GET /api/admin/items?q=...&status=...&tier=...&limit=... — list items. */
@@ -71,10 +72,13 @@ export async function POST(req: Request) {
   if (!itemSlug) return Response.json({ error: "bad_slug" }, { status: 400 });
 
   const db = getDb();
+  // Item ids are UUIDv5s of the slug (T-0684), like seeded items: a reseed
+  // keys on them, and a random id is what the T-0365 prune once wiped.
+  const id = itemIdForSlug(itemSlug);
   const existing = await db
     .select({ id: schema.items.id })
     .from(schema.items)
-    .where(eq(schema.items.slug, itemSlug))
+    .where(or(eq(schema.items.slug, itemSlug), eq(schema.items.id, id)))
     .limit(1);
   if (existing.length) {
     return Response.json(
@@ -86,6 +90,7 @@ export async function POST(req: Request) {
   const [inserted] = await db
     .insert(schema.items)
     .values({
+      id,
       slug: itemSlug,
       name: name.toLowerCase(),
       tier,

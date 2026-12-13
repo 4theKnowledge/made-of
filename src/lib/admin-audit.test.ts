@@ -63,7 +63,7 @@ describe("admin audit (T-0603)", () => {
     expect(mod.other).toBe(1);
     expect(await (await mod.GET(req)).text()).toBe("read");
     expect((await mod.PATCH(req, ctx({ id: "i1" }) as never)).status).toBe(204);
-    expect(db.inserts).toEqual([{ userId: "u1", method: "PATCH", path: "/api/admin/items/i1", status: null }]);
+    expect(db.inserts).toEqual([{ userId: "u1", method: "PATCH", path: "/api/admin/items/i1", status: null, client: null }]);
     expect(db.updates).toEqual([{ status: 204, targetId: "i1" }]);
   });
 

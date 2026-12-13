@@ -37,14 +37,13 @@ export async function PATCH(
   const [updated] = await db.update(schema.links).set(patch).where(eq(schema.links.id, id)).returning();
   if (!updated) return Response.json({ error: "not_found" }, { status: 404 });
 
-  // confidence and note are cosmetic; isCanary gates whether the link enters
-  // the bundle so it's structural.
-  let invalidatedRuns = 0;
-  if ("isCanary" in patch) {
-    await reloadSnapshot();
-    const itemsTouched = await resolveItemsForLink(updated);
-    invalidatedRuns = await invalidateRunsForItems(itemsTouched);
-  }
+  // None of these fields changes Combine: the bundle takes every
+  // recipe-scoped link whatever its confidence or canary flag
+  // (src/combine/data.ts), so no run ends (T-0685). The snapshot still has
+  // to follow: the Daily link and free play walk only established/strong
+  // edges, and the canary flag hides a link from public pages.
+  const invalidatedRuns = 0;
+  if ("confidence" in patch || "isCanary" in patch) await reloadSnapshot();
   return Response.json({ link: updated, invalidatedRuns });
 }
 
@@ -71,8 +70,10 @@ export async function DELETE(
     });
     if (!deleted) return Response.json({ error: "not_found" }, { status: 404 });
     await reloadSnapshot();
-    const itemsTouched = await resolveItemsForLink(deleted);
-    const invalidatedRuns = await invalidateRunsForItems(itemsTouched);
+    // Only a recipe-scoped link is a Combine ingredient (T-0632).
+    const invalidatedRuns = deleted.recipeId
+      ? await invalidateRunsForItems(await resolveItemsForLink(deleted))
+      : 0;
     return Response.json({ ok: true, invalidatedRuns });
   } catch (err) {
     if (isInvariantViolation(err)) return invariantResponse(err.audit);

@@ -58,11 +58,28 @@ import * as adminItemsByIdThemes from "@/api/admin/items/[id]/themes";
 import * as adminItemsByIdUnpublish from "@/api/admin/items/[id]/unpublish";
 import * as adminItemsBulk from "@/api/admin/items/bulk";
 import * as adminItemsBulkDelete from "@/api/admin/items/bulk-delete";
+import * as adminKbAuditByName from "@/api/admin/kb/audit/[name]";
+import * as adminKbThemeSummary from "@/api/admin/kb/theme-summary";
+import * as adminKbItem from "@/api/admin/kb/item";
+import * as adminKbItems from "@/api/admin/kb/items";
+import * as adminKbBatches from "@/api/admin/kb/batches";
+import * as adminKbBatchById from "@/api/admin/kb/batches/[id]";
+import * as adminKbBatchProposals from "@/api/admin/kb/batches/[id]/proposals";
+import * as adminKbBatchApprove from "@/api/admin/kb/batches/[id]/approve";
+import * as adminKbBatchReject from "@/api/admin/kb/batches/[id]/reject";
+import * as adminKbProposals from "@/api/admin/kb/proposals";
+import * as adminKbProposalById from "@/api/admin/kb/proposals/[id]";
+import * as adminKbProposalWithdraw from "@/api/admin/kb/proposals/[id]/withdraw";
+import * as adminKbProposalRevert from "@/api/admin/kb/proposals/[id]/revert";
 import * as adminKinds from "@/api/admin/kinds";
 import * as adminKindsById from "@/api/admin/kinds/[id]";
 import * as adminLinkDailyByDay from "@/api/admin/link/daily/[day]";
 import * as adminLinks from "@/api/admin/links";
 import * as adminLinksById from "@/api/admin/links/[id]";
+import * as adminLinksByIdEvidence from "@/api/admin/links/[id]/evidence";
+import * as adminEvidenceById from "@/api/admin/evidence/[id]";
+import * as adminSources from "@/api/admin/sources";
+import * as adminSourcesById from "@/api/admin/sources/[id]";
 import * as adminPictogramsMissing from "@/api/admin/pictograms/missing";
 import * as adminRecipes from "@/api/admin/recipes";
 import * as adminRecipesById from "@/api/admin/recipes/[id]";
@@ -102,6 +119,7 @@ export const ADMIN_ROUTES: RouteTable = [
   ["/api/admin/combine/daily/reset-today", adminCombineDailyResetToday], // POST
   ["/api/admin/combine/runs/restart-daily-for-me", adminCombineRunsRestartDailyForMe], // POST
   ["/api/admin/email-test", adminEmailTest], // GET POST
+  ["/api/admin/evidence/:id", adminEvidenceById], // PATCH
   ["/api/admin/export", adminExport], // GET
   ["/api/admin/feedback", adminFeedback], // GET
   ["/api/admin/feedback/:id", adminFeedbackById], // PATCH DELETE
@@ -112,15 +130,31 @@ export const ADMIN_ROUTES: RouteTable = [
   ["/api/admin/items/:id/unpublish", adminItemsByIdUnpublish], // POST
   ["/api/admin/items/bulk", adminItemsBulk], // POST
   ["/api/admin/items/bulk-delete", adminItemsBulkDelete], // POST
+  ["/api/admin/kb/audit/:name", adminKbAuditByName], // GET
+  ["/api/admin/kb/item", adminKbItem], // GET
+  ["/api/admin/kb/items", adminKbItems], // GET
+  ["/api/admin/kb/batches", adminKbBatches], // GET, POST
+  ["/api/admin/kb/batches/:id", adminKbBatchById], // GET
+  ["/api/admin/kb/batches/:id/proposals", adminKbBatchProposals], // POST
+  ["/api/admin/kb/batches/:id/approve", adminKbBatchApprove], // POST
+  ["/api/admin/kb/batches/:id/reject", adminKbBatchReject], // POST
+  ["/api/admin/kb/proposals", adminKbProposals], // GET
+  ["/api/admin/kb/proposals/:id", adminKbProposalById], // GET, PATCH
+  ["/api/admin/kb/proposals/:id/withdraw", adminKbProposalWithdraw], // POST
+  ["/api/admin/kb/proposals/:id/revert", adminKbProposalRevert], // POST
+  ["/api/admin/kb/theme-summary", adminKbThemeSummary], // GET
   ["/api/admin/kinds", adminKinds], // GET POST
   ["/api/admin/kinds/:id", adminKindsById], // PATCH DELETE
   ["/api/admin/link/daily/:day", adminLinkDailyByDay], // PUT DELETE
   ["/api/admin/links", adminLinks], // POST
   ["/api/admin/links/:id", adminLinksById], // PATCH DELETE
+  ["/api/admin/links/:id/evidence", adminLinksByIdEvidence], // GET POST
   ["/api/admin/pictograms/missing", adminPictogramsMissing], // GET
   ["/api/admin/recipes", adminRecipes], // POST
   ["/api/admin/recipes/:id", adminRecipesById], // PATCH DELETE
   ["/api/admin/snapshot/reload", adminSnapshotReload], // POST
+  ["/api/admin/sources", adminSources], // GET POST
+  ["/api/admin/sources/:id", adminSourcesById], // PATCH
   ["/api/admin/step-up", adminStepUp], // POST
 ];
 

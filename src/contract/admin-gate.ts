@@ -29,6 +29,7 @@ export const PARAM_SAMPLES: Record<string, string> = {
   id: "00000000-0000-4000-8000-000000000000",
   day: "2099-12-31",
   code: "ABCD1234",
+  name: "evidence",
 };
 
 /** The methods a route file serves, from its exports. */

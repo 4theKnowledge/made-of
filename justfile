@@ -162,6 +162,11 @@ contract *args:
 contract-server *args:
     docker compose exec -e CONTRACT_BASE_URL=http://server:4000 app npm run test:contract -- "$@"
 
+# Install the KB MCP (apps/kb-mcp, its own package on the host), then type-check and test it; the smoke test needs `just up`
+[group('check')]
+kb-mcp:
+    cd apps/kb-mcp && npm install --no-audit --no-fund && npx tsc --noEmit -p tsconfig.json && npx vitest run
+
 # Run vitest in watch mode
 [group('check')]
 test-watch *args:

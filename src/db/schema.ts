@@ -595,11 +595,103 @@ export const adminAudit = pgTable(
     path: text("path").notNull(),
     targetId: text("target_id"),
     status: smallint("status"),
+    /** Who sent it: the `x-made-of-client` header (`app`, `kb-mcp`), or
+     *  `kb-proposal` for a change applied by approving a proposal (T-0689,
+     *  KB playbook G6). Null for the website. */
+    client: text("client"),
+    /** The proposal an approval applied (T-0689). */
+    proposalId: uuid("proposal_id"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
   },
   (t) => [index("admin_audit_user_idx").on(t.userId)],
+);
+
+/* ========================================================================
+ * Knowledge-base proposals (T-0689, docs/12_12_2026-KB-MCP-PLAYBOOK.md
+ * section 5). Agents never write to the knowledge base: every change they
+ * want is a proposal, and an admin approves or rejects it at /admin/kb.
+ * Content-side only: no player data.
+ * ====================================================================== */
+
+export type KbProposalStatus = "open" | "withdrawn" | "rejected" | "applied" | "stale" | "failed";
+export type KbPlayClass = "N" | "L" | "C";
+
+export const kbProposalBatches = pgTable(
+  "kb_proposal_batches",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    title: text("title").notNull(),
+    /** The pm task the work belongs to, e.g. `T-0700`. */
+    taskId: text("task_id"),
+    summary: text("summary"),
+    /** The client that filed it (`kb-mcp`, `web`). */
+    client: text("client").notNull(),
+    createdBy: text("created_by").references(() => authUser.id, { onDelete: "set null" }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index("kb_proposal_batches_created_idx").on(t.createdAt)],
+);
+
+export const kbProposals = pgTable(
+  "kb_proposals",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    batchId: uuid("batch_id")
+      .notNull()
+      .references(() => kbProposalBatches.id, { onDelete: "cascade" }),
+    /** Apply order within the batch. */
+    seq: integer("seq").notNull(),
+    /** The operation, e.g. `item.text` (src/lib/kb-ops). */
+    op: text("op").notNull(),
+    /** What it acts on: an item, link, recipe or evidence id, a kind or
+     *  theme code, or a source code. */
+    target: text("target").notNull(),
+    /** The new values, normalised by the op's check. */
+    payload: jsonb("payload").notNull(),
+    /** The current values it replaces, captured when filed or revised;
+     *  approval refuses (status `stale`) if they no longer hold. */
+    expected: jsonb("expected").notNull(),
+    playClass: text("play_class").$type<KbPlayClass>().notNull(),
+    rationale: text("rationale").notNull(),
+    /** Source codes the agent read for it. */
+    sources: text("sources").array().notNull().default(sql`'{}'::text[]`),
+    status: text("status").$type<KbProposalStatus>().notNull().default("open"),
+    /** Why it is stale or failed. */
+    statusReason: text("status_reason"),
+    /** Bumped on every revise; approval names the revision it saw. */
+    revision: integer("revision").notNull().default(1),
+    /** The client that filed it; only that client may revise or withdraw. */
+    client: text("client").notNull(),
+    createdBy: text("created_by").references(() => authUser.id, { onDelete: "set null" }),
+    reviewNote: text("review_note"),
+    reviewedBy: text("reviewed_by").references(() => authUser.id, { onDelete: "set null" }),
+    reviewedAt: timestamp("reviewed_at", { withTimezone: true }),
+    appliedAt: timestamp("applied_at", { withTimezone: true }),
+    /** For a revert: the applied proposal it undoes. */
+    revertOf: uuid("revert_of"),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    uniqueIndex("kb_proposals_batch_seq_idx").on(t.batchId, t.seq),
+    index("kb_proposals_status_idx").on(t.status),
+  ],
+);
+
+/** One row per audit per day: the finding totals the /admin/kb cockpit
+ *  compares week on week (T-0689). Written when the cockpit is opened. */
+export const kbAuditCounts = pgTable(
+  "kb_audit_counts",
+  {
+    day: text("day").notNull(),
+    audit: text("audit").notNull(),
+    total: integer("total").notNull(),
+    summary: jsonb("summary").notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.day, t.audit] })],
 );
 
 /* ========================================================================

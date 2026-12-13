@@ -1,0 +1,22 @@
+{
+  "name": "@made-of/kb-mcp",
+  "version": "0.0.0",
+  "private": true,
+  "description": "MCP server (stdio) for enriching, refining and auditing the Made Of knowledge base from Claude Code. An HTTP client of /api/admin/*, never a database client. See docs/12_12_2026-KB-MCP-PLAYBOOK.md.",
+  "type": "module",
+  "scripts": {
+    "start": "tsx src/index.ts",
+    "typecheck": "tsc --noEmit -p tsconfig.json",
+    "test": "vitest run"
+  },
+  "dependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.2",
+    "tsx": "^4.23.16",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@types/node": "^22.20.8",
+    "typescript": "^5.9.3",
+    "vitest": "^2.1.9"
+  }
+}

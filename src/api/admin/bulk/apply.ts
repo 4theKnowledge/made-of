@@ -1,7 +1,7 @@
 import { requireAdminFor } from "@/lib/admin-guard";
 import { applyBulk } from "@/lib/bulk-upload/apply";
 import { reloadSnapshot } from "@/graph/live";
-import { invalidateAllActiveRuns } from "@/combine/run-store";
+import { invalidateRunsForItems } from "@/combine/run-store";
 import type { BulkPack, ItemDecision } from "@/lib/bulk-upload/types";
 
 interface ApplyBody {
@@ -37,7 +37,9 @@ export async function POST(req: Request) {
 
   if (result.ok && !result.dryRun) {
     const snap = await reloadSnapshot();
-    const invalidatedRuns = await invalidateAllActiveRuns();
+    // End runs only in the themes of items whose Combine part changed
+    // (T-0631): an evidence-only pack ends none.
+    const invalidatedRuns = await invalidateRunsForItems(result.playItemIds);
     return Response.json({ ...result, snapshotVersion: snap.version, invalidatedRuns });
   }
   return Response.json(result, { status: result.ok ? 200 : 400 });

@@ -274,6 +274,13 @@
       "when": 1796958471144,
       "tag": "0038_admin_step_up_audit",
       "breakpoints": true
+    },
+    {
+      "idx": 39,
+      "version": "7",
+      "when": 1797129769263,
+      "tag": "0039_kb_proposals",
+      "breakpoints": true
     }
   ]
 }

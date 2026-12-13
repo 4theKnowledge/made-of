@@ -18,7 +18,8 @@ const CONFIDENCES: Confidence[] = ["established", "strong", "debated", "hypothes
  *    note?: string | null,
  *    isCanary?: boolean,
  *  }
- *  Returns { link } with the inserted row. */
+ *  Returns { link, invalidatedRuns } with the inserted row. Ends Combine
+ *  runs only for a recipe-scoped link. */
 export async function POST(req: Request) {
   const guard = await requireAdminFor(req);
   if (guard) return guard;
@@ -100,16 +101,20 @@ export async function POST(req: Request) {
     .returning();
 
   await reloadSnapshot();
-  const touched = new Set<string>([targetItemId]);
-  if (itemId) touched.add(itemId);
+  // Only a recipe-scoped link changes Combine (src/combine/data.ts reads
+  // recipe parts only). An item-level link is a Daily link move and nothing
+  // else, so it ends no runs (T-0632: never end a run for a change that
+  // doesn't affect play).
+  let invalidatedRuns = 0;
   if (recipeId) {
+    const touched = new Set<string>([targetItemId]);
     const [recipe] = await db
       .select({ itemId: schema.recipes.itemId })
       .from(schema.recipes)
       .where(eq(schema.recipes.id, recipeId))
       .limit(1);
     if (recipe) touched.add(recipe.itemId);
+    invalidatedRuns = await invalidateRunsForItems([...touched]);
   }
-  const invalidatedRuns = await invalidateRunsForItems([...touched]);
   return Response.json({ link: inserted, invalidatedRuns }, { status: 201 });
 }

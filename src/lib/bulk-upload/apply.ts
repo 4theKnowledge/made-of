@@ -23,6 +23,7 @@ import { randomUUID } from "node:crypto";
 import { and, eq, inArray } from "drizzle-orm";
 import { parseYear, parseLinkId, slug as toSlug } from "@/data/load";
 import { getDb, schema } from "@/db/client";
+import { itemIdForSlug } from "@/data/rows";
 import type {
   Confidence,
   EvidenceStance,
@@ -56,6 +57,11 @@ export interface ApplyResult {
   };
   issues: Plan["issues"];
   errors: string[];
+  /** Items whose part in Combine changed: inserted items (they join the
+   *  Everything theme) and items that gained a recipe. The route ends runs
+   *  only in these items' themes (T-0631); evidence, sources, item-level
+   *  links, tags and pictograms change no play. Empty unless `ok`. */
+  playItemIds: string[];
   /** Graph-shape audit of the post-apply state. When non-clean, the apply
    *  is rolled back and `ok=false`; callers surface `audit` so the admin
    *  sees which items the pack orphaned. */
@@ -95,6 +101,7 @@ export async function applyBulk(input: ApplyInput): Promise<ApplyResult> {
       stats: emptyStats,
       issues: plan.issues,
       errors: errorIssues.map((i) => `${i.code}: ${i.message}`),
+      playItemIds: [],
     };
   }
 
@@ -144,6 +151,7 @@ export async function applyBulk(input: ApplyInput): Promise<ApplyResult> {
       stats: emptyStats,
       issues: plan.issues,
       errors,
+      playItemIds: [],
     };
   }
 
@@ -157,6 +165,7 @@ export async function applyBulk(input: ApplyInput): Promise<ApplyResult> {
   // to the existing item (the admin chose to use the DB version).
   const nameToId = new Map<string, string>();
   const stats = { ...emptyStats };
+  const playItemIds = new Set<string>();
 
   const db = getDb();
 
@@ -196,7 +205,8 @@ export async function applyBulk(input: ApplyInput): Promise<ApplyResult> {
       );
       const newItemRows = toInsert.map((e) => {
         const it = packByName.get(e.name)!;
-        const id = randomUUID();
+        // UUIDv5 of the slug, like seeded and admin-created items (T-0684).
+        const id = itemIdForSlug(toSlug(it.name));
         const parsedYears = parseYear(it.firstAppeared ?? null);
         nameToId.set(e.name, id);
         return {
@@ -219,6 +229,7 @@ export async function applyBulk(input: ApplyInput): Promise<ApplyResult> {
       if (newItemRows.length > 0) {
         await tx.insert(schema.items).values(newItemRows);
         stats.itemsInserted = newItemRows.length;
+        for (const r of newItemRows) playItemIds.add(r.id);
 
         // Everything theme membership for new items that aren't excluded.
         const everythingMembers = newItemRows
@@ -387,6 +398,7 @@ export async function applyBulk(input: ApplyInput): Promise<ApplyResult> {
             position: nextPosition++,
           });
           stats.recipesInserted += 1;
+          playItemIds.add(itemId);
 
           const addLink = async (type: LinkType, targetName: string) => {
             const targetId = await resolveName(targetName);
@@ -581,6 +593,7 @@ export async function applyBulk(input: ApplyInput): Promise<ApplyResult> {
         stats: emptyStats,
         issues: plan.issues,
         errors: [formatAudit(err.audit)],
+        playItemIds: [],
         audit: err.audit,
       };
     }
@@ -591,6 +604,7 @@ export async function applyBulk(input: ApplyInput): Promise<ApplyResult> {
         stats: emptyStats,
         issues: plan.issues,
         errors: [err instanceof Error ? err.message : String(err)],
+        playItemIds: [],
       };
     }
   }
@@ -601,6 +615,7 @@ export async function applyBulk(input: ApplyInput): Promise<ApplyResult> {
     stats,
     issues: plan.issues,
     errors: [],
+    playItemIds: [...playItemIds],
   };
 }
 
