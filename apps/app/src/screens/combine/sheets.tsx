@@ -160,13 +160,12 @@ export function Sheet({
     <BottomSheet isPresented={open} onDismiss={onClose} containerColor={colors.surface} snapPoints={snapPoints}>
       <RNHostView matchContents={snapPoints ? undefined : { vertical: true }}>
         {snapPoints ? (
-          // Capped at what the screen shows (T-0681): the native sheet hands
-          // the host more height than it draws, so a list filling it ran
-          // past the bottom and its last rows couldn't be scrolled to.
           // flexGrow + a zero height, as @expo/ui's own sheet hosts its
-          // content (T-0682): it fills the sheet's height without taking a
-          // scrolling child's full content height, so the list scrolls.
-          <View style={[styles.sheet, dense && styles.sheetDense, styles.sheetFill, { maxHeight: fitMax }]} accessibilityLabel={label} accessibilityViewIsModal onAccessibilityEscape={onClose}>
+          // content (T-0691): it fills the sheet's height without taking a
+          // scrolling child's full content height, so the list scrolls. No
+          // height cap (T-0699: T-0681's cap left a dead strip under the
+          // list) and no bottom padding: a list pads its own end.
+          <View style={[styles.sheet, dense && styles.sheetDense, styles.sheetFill]} accessibilityLabel={label} accessibilityViewIsModal onAccessibilityEscape={onClose}>
             {coach}
             {children}
           </View>
@@ -300,6 +299,10 @@ export function HelpersSheet({
     { k: 'undo', name: 'Undo', what: 'Take back your last tile. Can’t undo past a new discovery.', count: view.undos, off: !view.canUndo },
   ];
   const heldRow = rows.find((r) => r.k === held) ?? null;
+  // Three to a row, sized from the screen (T-0699): a percentage basis
+  // resolved before the native sheet had a width, packing seven to a row.
+  const { width: screenW } = useWindowDimensions();
+  const tileW = Math.floor((screenW - 40 - 2 * 8) / 3);
   return (
     <Sheet open={open} onClose={onClose} colors={colors} label="Helpers" coach={COACH.helpers}>
       <SheetHeader kicker="Helpers" title="Use a helper" colors={colors} />
@@ -323,6 +326,7 @@ export function HelpersSheet({
             accessibilityState={{ disabled: r.off }}
             style={({ pressed }) => [
               styles.helperTile,
+              { width: tileW },
               { borderColor: only === r.k || held === r.k ? colors.accent : pressed ? colors.ink : colors.line, backgroundColor: colors.soft },
             ]}>
             {only === r.k ? <Glow color={colors.accent} radius={6} /> : null}
@@ -1306,9 +1310,10 @@ export function ResultSheet({
 }
 
 const styles = StyleSheet.create({
-  sheet: { padding: 20, paddingBottom: 32, gap: 10 },
+  // iOS already leaves the home indicator's inset under a sheet (T-0699).
+  sheet: { padding: 20, paddingBottom: 8, gap: 10 },
   fill: { flex: 1 },
-  sheetFill: { flexGrow: 1, height: 0 },
+  sheetFill: { flexGrow: 1, height: 0, paddingBottom: 0 },
   chooseScroll: { paddingBottom: 12 },
   sheetDense: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 16, gap: 6 },
   button: {
@@ -1390,7 +1395,7 @@ const styles = StyleSheet.create({
   sectionK: { fontFamily: Fonts.monoMedium, fontSize: 11, lineHeight: 16, letterSpacing: 1, textTransform: 'uppercase' },
   sectionV: { fontFamily: Fonts.body, fontSize: 12.5, lineHeight: 16 },
   helperGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  helperTile: { flexBasis: '30%', flexGrow: 1, height: 84, borderWidth: 1.5, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  helperTile: { height: 84, borderWidth: 1.5, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   helperFace: { alignItems: 'center', gap: 6 },
   helperCount: { position: 'absolute', top: 6, right: 8, fontFamily: Fonts.monoMedium, fontSize: 12 },
   helperCaption: { minHeight: 64, borderRadius: 6, paddingVertical: 10, paddingHorizontal: 12, gap: 2, justifyContent: 'center' },
