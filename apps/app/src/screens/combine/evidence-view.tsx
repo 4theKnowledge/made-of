@@ -1,4 +1,5 @@
 import { ActivityIndicator, Pressable, StyleSheet, View } from 'react-native';
+import Svg, { Path } from 'react-native-svg';
 
 import { Text } from '@/components/text';
 import { Fonts, type Palette } from '@/constants/theme';
@@ -20,31 +21,28 @@ import { CbButton } from './sheets';
 
 export type EvidenceState = { data: CardEvidence | null; error: boolean };
 
-/** The card's switch between how it's made and its evidence, in the
- *  History sheet's segmented style. */
-export function CardViewSwitch({ value, onChange, colors }: { value: 'made' | 'evidence'; onChange: (v: 'made' | 'evidence') => void; colors: Palette }) {
-  const opts = [
-    ['made', 'How it’s made'],
-    ['evidence', 'Evidence'],
-  ] as const;
+/** The card's Evidence button (T-0765; was a How it's made | Evidence
+ *  switch, T-0762): at the card's top right, sized as the reaction
+ *  buttons, icon only so a long kind badge never meets it, filled while
+ *  the evidence shows. */
+export function EvidenceToggle({ on, onPress, colors }: { on: boolean; onPress: () => void; colors: Palette }) {
+  const ink = on ? colors.bg : colors.ink;
   return (
-    <View style={[styles.seg, { borderColor: colors.ink }]} accessibilityRole="radiogroup" accessibilityLabel="Show">
-      {opts.map(([k, label], i) => (
-        <Pressable
-          key={k}
-          onPress={() => onChange(k)}
-          accessibilityRole="radio"
-          accessibilityState={{ checked: value === k }}
-          testID={`combine-detail-view-${k}`}
-          style={[styles.segBtn, i > 0 && { borderLeftWidth: 1.5, borderLeftColor: colors.ink }, { backgroundColor: value === k ? colors.ink : colors.surface }]}>
-          <Text variant="mono" style={{ fontSize: 11, letterSpacing: 0.4, textTransform: 'uppercase', color: value === k ? colors.bg : colors.ink }}>
-            {label}
-          </Text>
-        </Pressable>
-      ))}
-    </View>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityState={{ selected: on }}
+      accessibilityLabel={on ? 'Back to how it’s made' : 'Show the evidence'}
+      testID="combine-detail-evidence-toggle"
+      hitSlop={6}
+      style={({ pressed }) => [styles.toggle, { borderColor: colors.ink, backgroundColor: on ? colors.ink : pressed ? colors.soft : colors.surface }]}>
+      <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={ink} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+        <Path d={DOC_ICON} />
+      </Svg>
+    </Pressable>
   );
 }
+const DOC_ICON = 'M7 3h7l5 5v13H7zM14 3v5h5M10 13h6M10 17h6';
 
 const CONFIDENCE: Record<CardLink['confidence'], string> = {
   established: 'Established',
@@ -160,8 +158,7 @@ function LinkBlock({ l, items, colors }: { l: CardLink; items: ReadonlyMap<strin
 }
 
 const styles = StyleSheet.create({
-  seg: { flexDirection: 'row', borderWidth: 1.5, borderRadius: 4, overflow: 'hidden', alignSelf: 'stretch' },
-  segBtn: { flex: 1, minHeight: 36, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
+  toggle: { width: 32, height: 32, alignItems: 'center', justifyContent: 'center', borderWidth: 1.5, borderRadius: 3 },
   wrap: { alignSelf: 'stretch', gap: 10 },
   recipe: { borderWidth: 1.5, borderRadius: 4, padding: 10, gap: 10 },
   link: { gap: 4 },

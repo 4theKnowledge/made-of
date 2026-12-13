@@ -10,7 +10,7 @@ import { haptic } from '@/lib/haptics';
 
 import { combineRunApi, type Book, type CardEvidence, type CatalogItem, type ItemDetail } from './api';
 import { Chip, RecipeChip } from './chips';
-import { CardViewSwitch, EvidenceView, type EvidenceState } from './evidence-view';
+import { EvidenceToggle, EvidenceView, type EvidenceState } from './evidence-view';
 import { cap } from './format';
 import { ReactionButtons } from './reactions';
 import { CbButton, COACH, HELPER_ICON, Sheet, SheetHeader, useSheetCoach } from './sheets';
@@ -119,6 +119,11 @@ export function ItemDetailSheet({
   return (
     <Sheet open={open} onClose={onClose} colors={colors} label={label} coach={COACH.detail}>
       <View style={styles.center}>
+        {canEvidence ? (
+          <View style={styles.evidenceBtn}>
+            <EvidenceToggle on={view === 'evidence'} onPress={() => showView(view === 'evidence' ? 'made' : 'evidence')} colors={colors} />
+          </View>
+        ) : null}
         {head ? (
           <>
             <View testID="combine-detail">
@@ -243,7 +248,6 @@ export function ItemDetailSheet({
         ) : (
           <>
             {d.item.fact ? <Text style={[styles.fact, { color: colors.ink }]}>{d.item.fact}</Text> : null}
-            {canEvidence ? <CardViewSwitch value={view} onChange={showView} colors={colors} /> : null}
             {canEvidence && view === 'evidence' ? (
               <EvidenceView
                 state={evidence?.id === d.item.id ? evidence.state : null}
@@ -551,6 +555,8 @@ const styles = StyleSheet.create({
   madeText: { fontFamily: Fonts.monoMedium, fontSize: 9, lineHeight: 11 },
   sheet: { padding: 20, paddingBottom: 32, gap: 10 },
   center: { alignItems: 'center', gap: 7 },
+  // Top right of the card, clear of the centred tile (T-0765).
+  evidenceBtn: { position: 'absolute', top: 0, right: 0, zIndex: 1 },
   hdTile: { borderWidth: 2, boxShadow: `3px 3px 0 ${TileInk}` },
   kind: { position: 'absolute', top: -6, right: -8, borderRadius: 3, paddingHorizontal: 5, paddingVertical: 1, boxShadow: `1px 1px 0 ${TileInk}` },
   kindMastery: { top: 16 },
