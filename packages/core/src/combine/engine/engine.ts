@@ -145,7 +145,7 @@ export function repeatScoreFactor(n: number): number {
  * It is fine (and expected) to skip bumping for pure refactors that
  * leave the reducer's output-for-input identical.
  */
-export const ENGINE_VERSION = 19;
+export const ENGINE_VERSION = 20;
 
 /**
  * Combine engine changes come in two kinds (CLAUDE.md):

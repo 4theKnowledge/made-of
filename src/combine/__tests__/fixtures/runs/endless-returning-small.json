@@ -1,7 +1,7 @@
 {
  "name": "endless-returning-small",
  "description": "Everything, returning player with 40 items collected (novelty dealer, missions).",
- "engineVersion": 19,
+ "engineVersion": 20,
  "bundle": "everything-endless",
  "start": {
   "theme": "everything",
@@ -1270,7 +1270,7 @@
  "expect": {
   "initialStateHash": "7e375c6ce0ed2a3c",
   "finalStateHash": "9f5cad2350e93c4c",
-  "eventsHash": "fc589afb2ead76fc",
+  "eventsHash": "18e812cb2ead76fc",
   "summary": {
    "score": 22221,
    "moves": 177,

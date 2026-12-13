@@ -102,7 +102,7 @@ export function combineHowToPlay(mode: 'endless' | 'daily', missions: boolean): 
       {
         glyph: (c) => <GlyphLevel c={c} />,
         title: `A challenge every ${CHALLENGE_EVERY} levels`,
-        body: `Levels ${CHALLENGE_EVERY}, ${CHALLENGE_EVERY * 2}, ${CHALLENGE_EVERY * 3} and so on open with a challenge instead of three missions: one dark card asking for more than usual (${CHALLENGE_NEED_EXTRA} more new things, things of a kind or finished things) with ${Math.round((CHALLENGE_TURNS - 1) * 100)}% more turns to do it. While it's on, the board is framed in red, tiles crumble ${CHALLENGE_CRUMBLE === 1 ? 'a turn' : `${CHALLENGE_CRUMBLE} turns`} sooner and the challenge music plays. Beat it for ${CHALLENGE_REWARD}× a mission's reward and the next level straight away. Miss it and you lose a life, then play the level out with three missions as usual. A challenge can't be redrawn.`,
+        body: `Levels ${CHALLENGE_EVERY}, ${CHALLENGE_EVERY * 2}, ${CHALLENGE_EVERY * 3} and so on open with a challenge instead of three missions: one dark card asking for more than usual (${CHALLENGE_NEED_EXTRA} more new things, things of a kind or finished things) with fewer turns than a mission, as it's the only card (${Math.round(CHALLENGE_TURNS * 100)}% of one). While it's on, the board is framed in red, tiles crumble ${CHALLENGE_CRUMBLE === 1 ? 'a turn' : `${CHALLENGE_CRUMBLE} turns`} sooner and the challenge music plays. Beat it for ${CHALLENGE_REWARD}× a mission's reward and the next level straight away. Miss it and you lose a life, then play the level out with three missions as usual. A challenge can't be redrawn.`,
       },
       {
         glyph: (c) => <GlyphLives c={c} />,

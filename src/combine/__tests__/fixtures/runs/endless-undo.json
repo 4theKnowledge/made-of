@@ -1,7 +1,7 @@
 {
  "name": "endless-undo",
  "description": "Everything, undoes a lot.",
- "engineVersion": 19,
+ "engineVersion": 20,
  "bundle": "everything-endless",
  "start": {
   "theme": "everything",

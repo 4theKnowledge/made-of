@@ -104,8 +104,10 @@ export const CHALLENGE_EVERY = 5;
 export const CHALLENGE_NEED_EXTRA = 2;
 /** Its reward is this many times a mission's. */
 export const CHALLENGE_REWARD = 4;
-/** Its turn budget is this many times a mission's. */
-export const CHALLENGE_TURNS = 1.6;
+/** Its turn budget is this many times a mission's (T-0739). A mission's
+ *  budget assumes three cards worked at once (missionTurns); a challenge is
+ *  the only card, so it gets less: 1.6 gave about 2.5x what it took. */
+export const CHALLENGE_TURNS = 0.6;
 /** Tiles crumble this many turns sooner during a challenge (never under 2). */
 export const CHALLENGE_CRUMBLE = 1;
 

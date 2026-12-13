@@ -1,7 +1,7 @@
 {
  "name": "endless-random-ish",
  "description": "Everything, a careless player: helpers, undo and random picks.",
- "engineVersion": 19,
+ "engineVersion": 20,
  "bundle": "everything-endless",
  "start": {
   "theme": "everything",
@@ -384,60 +384,63 @@
    "cell": 33
   },
   {
+   "type": "place",
+   "slot": 2,
+   "cell": 16
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 20
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 12
+  },
+  {
    "type": "promote",
-   "cell": 33
+   "cell": 12
+  },
+  {
+   "type": "cancel-choice"
+  },
+  {
+   "type": "promote",
+   "cell": 12
+  },
+  {
+   "type": "choose",
+   "outputIndex": 0
   },
   {
    "type": "place",
    "slot": 2,
-   "cell": 19
+   "cell": 25
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 6,
+   "source": "tray"
   },
   {
    "type": "place",
    "slot": 2,
-   "cell": 32,
+   "cell": 19,
    "source": "tray"
-  },
-  {
-   "type": "choose",
-   "outputIndex": 1
-  },
-  {
-   "type": "place",
-   "slot": 0,
-   "cell": 0
-  },
-  {
-   "type": "place",
-   "slot": 1,
-   "cell": 24
-  },
-  {
-   "type": "place",
-   "slot": 1,
-   "cell": 26,
-   "source": "tray"
-  },
-  {
-   "type": "choose",
-   "outputIndex": 1
-  },
-  {
-   "type": "place",
-   "slot": 0,
-   "cell": 23
   }
  ],
  "expect": {
   "initialStateHash": "74baf60850ed2a3c",
-  "finalStateHash": "417e279400e93c4c",
-  "eventsHash": "de2d3988dcd56bfc",
+  "finalStateHash": "5315343cc8e93c4c",
+  "eventsHash": "b01a5d8adcd56bfc",
   "summary": {
-   "score": 7345,
+   "score": 7145,
    "moves": 60,
    "made": 34,
    "over": true,
-   "found": 25,
+   "found": 24,
    "chapter": 2,
    "missionsDone": 6,
    "lives": 0,
@@ -459,14 +462,14 @@
     "combine": 34,
     "crumble": 2,
     "dealt": 18,
-    "discovery": 25,
+    "discovery": 24,
     "mission-done": 6,
     "mission-failed": 3,
     "over": 1,
     "placed": 37,
     "redraw": 1,
     "reward": 2,
-    "shipped": 4
+    "shipped": 5
    }
   }
  }
