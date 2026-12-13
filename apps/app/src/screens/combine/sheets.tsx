@@ -299,10 +299,11 @@ export function HelpersSheet({
     { k: 'undo', name: 'Undo', what: 'Take back your last tile. Can’t undo past a new discovery.', count: view.undos, off: !view.canUndo },
   ];
   const heldRow = rows.find((r) => r.k === held) ?? null;
-  // Three to a row, sized from the screen (T-0699): a percentage basis
-  // resolved before the native sheet had a width, packing seven to a row.
-  const { width: screenW } = useWindowDimensions();
-  const tileW = Math.floor((screenW - 40 - 2 * 8) / 3);
+  // Three rows of three, each tile an equal share of its row (T-0700): a
+  // percentage basis resolved before the sheet had a width (seven to a
+  // row), and the window's width is wider than an inset sheet (two to a row).
+  const shown = rows.map((r) => ({ ...r, off: r.off || (only != null && r.k !== only) }));
+  const gridRows = [shown.slice(0, 3), shown.slice(3, 6), shown.slice(6, 9)];
   return (
     <Sheet open={open} onClose={onClose} colors={colors} label="Helpers" coach={COACH.helpers}>
       <SheetHeader kicker="Helpers" title="Use a helper" colors={colors} />
@@ -310,7 +311,9 @@ export function HelpersSheet({
           a tap uses the helper, a hold says what it does in the line under
           the grid. Screen readers hear the description in the label. */}
       <View style={styles.helperGrid}>
-        {rows.map((r) => ({ ...r, off: r.off || (only != null && r.k !== only) })).map((r) => (
+        {gridRows.map((row, i) => (
+        <View key={i} style={styles.helperGridRow}>
+        {row.map((r) => (
           <Pressable
             key={r.k}
             onPress={() => {
@@ -326,7 +329,6 @@ export function HelpersSheet({
             accessibilityState={{ disabled: r.off }}
             style={({ pressed }) => [
               styles.helperTile,
-              { width: tileW },
               { borderColor: only === r.k || held === r.k ? colors.accent : pressed ? colors.ink : colors.line, backgroundColor: colors.soft },
             ]}>
             {only === r.k ? <Glow color={colors.accent} radius={6} /> : null}
@@ -338,6 +340,8 @@ export function HelpersSheet({
             </View>
             {r.count != null ? <Text style={[styles.helperCount, { color: colors.muted, opacity: r.off ? 0.4 : 1 }]}>{r.count}</Text> : null}
           </Pressable>
+        ))}
+        </View>
         ))}
       </View>
       <View style={[styles.helperCaption, { backgroundColor: colors.soft }]} accessibilityLiveRegion="polite">
@@ -1394,8 +1398,9 @@ const styles = StyleSheet.create({
   section: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, borderBottomWidth: StyleSheet.hairlineWidth, paddingBottom: 6 },
   sectionK: { fontFamily: Fonts.monoMedium, fontSize: 11, lineHeight: 16, letterSpacing: 1, textTransform: 'uppercase' },
   sectionV: { fontFamily: Fonts.body, fontSize: 12.5, lineHeight: 16 },
-  helperGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  helperTile: { height: 84, borderWidth: 1.5, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  helperGrid: { gap: 8 },
+  helperGridRow: { flexDirection: 'row', gap: 8 },
+  helperTile: { flex: 1, height: 84, borderWidth: 1.5, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   helperFace: { alignItems: 'center', gap: 6 },
   helperCount: { position: 'absolute', top: 6, right: 8, fontFamily: Fonts.monoMedium, fontSize: 12 },
   helperCaption: { minHeight: 64, borderRadius: 6, paddingVertical: 10, paddingHorizontal: 12, gap: 2, justifyContent: 'center' },
