@@ -13,6 +13,7 @@
 import { rand, type RngState } from "./rng";
 import type { ThemeBundle } from "./bundle";
 import type { CombineRecipe } from "../types";
+import { missionTitle } from "../mission-examples";
 
 export type MissionKind = "make" | "kind" | "ship" | "chain" | "fresh";
 
@@ -294,20 +295,9 @@ export function missionTargets(missions: Mission[] | null): string[] {
   return missions.filter((m) => m.kind === "make" && m.target && m.have < m.need).map((m) => m.target!);
 }
 
-const KIND_NAMES: Record<string, string> = {
-  cosmic: "cosmic", element: "element", mineral: "mineral", living: "living",
-  substance: "substance", food: "food", energy: "energy", part: "part",
-  object: "object", tool: "tool", place: "place", information: "information",
-};
-
-/** Short player-facing text for a mission card. */
+/** Short player-facing text for a mission card (the shared missionTitle, T-0679). */
 export function missionLabel(m: Mission, bundle: ThemeBundle): string {
-  const name = (id: string | null) => (id ? bundle.items.get(id)?.name ?? id : "");
-  if (m.kind === "make") return `Make ${name(m.target)}`;
-  if (m.kind === "kind") return `Make ${m.need} ${KIND_NAMES[m.target ?? ""] ?? m.target}`;
-  if (m.kind === "ship") return `Make ${m.need} finished things`;
-  if (m.kind === "chain") return "Make a chain";
-  return `Make ${m.need} new things`;
+  return missionTitle(m, (id) => bundle.items.get(id)?.name ?? id);
 }
 
 const HELPER_NAMES: Record<MissionHelper, string> = {

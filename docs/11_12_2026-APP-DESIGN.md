@@ -166,6 +166,8 @@ How this relates to other docs:
 
 - **Brand: icon, splash and tagline** (T-0671). The tagline is "Discover what the universe is made of." everywhere it appears: the Play screen, the web header, the emails, link previews and `llms.txt`. The icon is the Lineage mark: three tiles (coral, amber, lavender) cascading back to a white starburst, with ink borders and the tiles' offset shadow, on the cream ground (#F2F3EF; Android's adaptive background matches it). The splash is a single image of the mark, "Made Of" and the tagline (`splash-icon.png`, and `splash-icon-dark.png` with light type), 260pt wide on the app's own backgrounds. The native splash can only centre one image on a colour, so the words are part of the image. The source SVG and the four directions that were considered are on the design canvas "Made Of: app icon and splash". The splash stays up until fonts are loaded and Play has its data (`lib/home-prefetch.ts`), never longer than 1.5s, so Play opens whole instead of popping its starters and badges in (T-0673).
 
+- **Mission titles come from one shared function** (`missionTitle` in `packages/core/src/combine/mission-examples.ts`, T-0679), so the web and the app say the same thing, short enough for the mission button: "Make salt", "Make 2 elements" / "Make an element", "Make 2 living things", "Make 2 kinds of energy", "Make 2 finished things", "Make a chain", and "Discover 3 things" for things not yet made this game (the game's own word for that moment). Players don't see the word "run" in mission copy; it says "game".
+
 ## 9. Accessibility
 
 - Everything tappable has an accessible label; tiles read their name (or "Unknown item").

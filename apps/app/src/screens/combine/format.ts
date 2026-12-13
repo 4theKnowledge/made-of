@@ -1,4 +1,5 @@
 import type { CatalogItem, CombineView, Mission } from './api';
+import { missionTitle } from './core';
 
 /**
  * Display text and constants the board shows, mirrored from the web board
@@ -47,19 +48,9 @@ export function missionReward(m: Mission): string {
   return m.helper ? `+${m.reward} · +1 ${HELPER_NAMES[m.helper]}` : `+${m.reward}`;
 }
 
-/** Short text for a mission card. */
+/** Short text for a mission card: the shared missionTitle, the same as the web (T-0679). */
 export function missionLabel(m: Mission, items: ReadonlyMap<string, CatalogItem>): string {
-  const label =
-    m.kind === 'make'
-      ? `Make ${(m.target && items.get(m.target)?.name) || 'something'}`
-      : m.kind === 'kind'
-        ? `Make ${m.need} ${m.target ?? 'things'}`
-        : m.kind === 'ship'
-          ? `Make ${m.need} finished things`
-          : m.kind === 'chain'
-            ? 'Make a chain'
-            : `Make ${m.need} new things`;
-  return cap(label);
+  return cap(missionTitle(m, (id) => items.get(id)?.name));
 }
 
 export function formatDuration(ms: number): string {
