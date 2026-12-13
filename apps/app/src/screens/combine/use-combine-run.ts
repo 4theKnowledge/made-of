@@ -540,12 +540,12 @@ export function useCombineRun({
         () => false,
       );
       if (!alive.current) return;
-      if (ok) notify('Your run was banked: the game got an update. Starting a fresh run on the new rules.');
+      if (ok) notify('Your game was banked: Combine got an update. Starting a fresh game on the new rules.');
       return void load();
     }
     if (body.error === 'run not active') {
       if (shown.current?.over || banked.current) return;
-      warn('This run ended somewhere else. Picking up where the server is.');
+      warn('This game ended somewhere else. Picking up where the server is.');
       return void load();
     }
     // A seq that isn't next, or a race: take the server's view.
@@ -1085,7 +1085,7 @@ export function useCombineRun({
           said.push(`Core list found in ${e.turns} turns. Keep going for the bonus, or finish.`);
           nextToasts.notice = {
             title: `Daily complete in ${e.turns} turns`,
-            body: 'Your turn count is locked in. Bonus items are just for the stars: keep going as long as you like, or tap End run in the ⋯ menu.',
+            body: 'Your turn count is locked in. Bonus items are just for the stars: keep going as long as you like, or tap End game in the ⋯ menu.',
           };
           break;
         case 'bonus-found':
@@ -1398,7 +1398,7 @@ export function useCombineRun({
           // Not over and on an old engine: bank the last stored state (T-0313).
           await combineRunApi.finalizeLegacy(id).catch(() => null);
           if (!alive.current) return;
-          notify('Your run was banked: the game got an update. Starting a fresh run on the new rules.');
+          notify('Your game was banked: Combine got an update. Starting a fresh game on the new rules.');
           finishingRef.current = false;
           return void load();
         }
@@ -1409,7 +1409,7 @@ export function useCombineRun({
       pred.current = null;
       if (!alive.current) return;
       clog('finished', r.rescued ? `rescued (${r.rescued})` : r.alreadyEnded ? 'already ended' : 'banked', 'score', r.state.score);
-      if (r.rescued === 'engine-version') notify('Your run was banked: the game got an update.');
+      if (r.rescued === 'engine-version') notify('Your game was banked: Combine got an update.');
       const final = r.state;
       const key = bestKey(final.theme, final.mode, season.current);
       const before = Math.max(best, Number(deviceStore.get(key) ?? 0) || 0);
@@ -1446,7 +1446,7 @@ export function useCombineRun({
       clog('finish failed', e instanceof CombineApiError ? e.status : String(e));
       // Let the player try again (End run, or the Results button).
       banked.current = false;
-      warn('Couldn’t bank the run. Check your connection and try again.');
+      warn('Couldn’t bank your score. Check your connection and try again.');
     } finally {
       finishingRef.current = false;
       if (alive.current) setFinishing(false);

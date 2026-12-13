@@ -37,7 +37,7 @@ const HELPERS: Step = {
 const CRUMBLE: Step = {
   glyph: (c) => <GlyphCrumble c={c} />,
   title: 'Idle tiles crumble',
-  body: 'A tile nothing can use yet starts a countdown and falls off when it runs out. The fuller the board, the faster it goes. The run ends when the board fills up.',
+  body: 'A tile nothing can use yet starts a countdown and falls off when it runs out. The fuller the board, the faster it goes. The game ends when the board fills up.',
 };
 
 export function combineHowToPlay(mode: 'endless' | 'daily', missions: boolean): { title: string; steps: Step[] } {
@@ -67,7 +67,7 @@ export function combineHowToPlay(mode: 'endless' | 'daily', missions: boolean): 
   }
   if (!missions) {
     return {
-      title: 'A long run with no finish line.',
+      title: 'A long game with no finish line.',
       steps: [
         {
           glyph: (c) => <GlyphScore c={c} />,
@@ -100,12 +100,12 @@ export function combineHowToPlay(mode: 'endless' | 'daily', missions: boolean): 
       {
         glyph: (c) => <GlyphLives c={c} />,
         title: 'Watch the turns',
-        body: 'The number on each card is how many turns you have left. If it hits zero you lose a life and get a new mission. Lose all three lives and the run ends. Levelling up gives a life back.',
+        body: 'The number on each card is how many turns you have left. If it hits zero you lose a life and get a new mission. Lose all three lives and the game ends. Levelling up gives a life back.',
       },
       {
         glyph: (c) => <GlyphNew c={c} />,
         title: 'New things pay best',
-        body: 'Making something you’ve never made before pays a big bonus. Making the same thing over and over in one run pays less each time.',
+        body: 'Making something you’ve never made before pays a big bonus. Making the same thing over and over in one game pays less each time.',
       },
       CRUMBLE,
       HELPERS,

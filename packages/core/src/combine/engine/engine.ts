@@ -100,9 +100,9 @@ export const ENGINE_VERSION = 16;
  *   `engineRevision`; nothing is gated on it.
  *
  * Revisions: 1 = T-0580, `historyLevel` (the level each history item was
- * first had at).
+ * first had at). 2 = T-0692, `historyTurn` (the turn it was first had on).
  */
-export const ENGINE_REVISION = 1;
+export const ENGINE_REVISION = 2;
 
 export { SCORE_SEASON } from "./score-season";
 
@@ -258,6 +258,11 @@ export interface GameState {
    *  needed no ENGINE_VERSION bump; states saved before it have none, and
    *  items they had before the deploy simply carry no level. */
   historyLevel?: Record<string, number>;
+  /** History id → `moves` when the id first joined `history` (T-0692): 0
+   *  for the starting tiles. Set once, like `historyLevel`, and never read
+   *  by the reducer. Feeds History's Newest groups ("Just now", "Earlier
+   *  this game"). Optional: states saved before it have none. */
+  historyTurn?: Record<string, number>;
   over: boolean;
   newBest: boolean;
   moves: number;
@@ -515,6 +520,7 @@ function cloneState(prev: GameState): GameState {
     shelf: [...s.shelf],
     history: s.history ? [...s.history] : [],
     ...(s.historyLevel ? { historyLevel: { ...s.historyLevel } } : {}),
+    ...(s.historyTurn ? { historyTurn: { ...s.historyTurn } } : {}),
     pulls: s.pulls ?? 0,
     hold: s.hold.slice(),
     crumb: cloneCrumb(s.crumb),
@@ -702,6 +708,7 @@ function noteHistory(state: GameState, bundle: ThemeBundle): void {
     have.add(x);
     state.history.push(x);
     (state.historyLevel ??= {})[x] ??= state.chapter + 1;
+    (state.historyTurn ??= {})[x] ??= state.moves;
   };
   for (const x of state.starters) add(x);
   for (const x of state.tray) add(x);
@@ -1407,6 +1414,7 @@ export function newGame(
     pulls: 0,
     history: [],
     historyLevel: {},
+    historyTurn: {},
     over: false,
     newBest: false,
     moves: 0,

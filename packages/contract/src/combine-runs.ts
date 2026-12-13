@@ -163,6 +163,9 @@ export const ThinState = z.looseObject({
   /** History id → the level it was first had at (T-0580). Absent on runs
    *  saved before it; items had before then have no entry. */
   historyLevel: z.record(z.string(), z.number().int().positive()).optional(),
+  /** History id → the turn (`moves`) it was first had on (T-0692). Absent
+   *  on runs saved before it. */
+  historyTurn: z.record(z.string(), z.number().int().nonnegative()).optional(),
 });
 
 /** Drop-target glow per tray/hold tile and the promotable cells. */

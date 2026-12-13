@@ -98,6 +98,8 @@ export interface CombineView {
   history: string[];
   /** History id → level first had at (T-0580); absent on older runs. */
   historyLevel?: Record<string, number>;
+  /** History id → turn first had on (T-0692); absent on older runs. */
+  historyTurn?: Record<string, number>;
   shelf: string[];
   chapter: number;
   crumb: (CrumbleCounter | null)[];

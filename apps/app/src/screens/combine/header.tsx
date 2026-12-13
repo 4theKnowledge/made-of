@@ -465,8 +465,8 @@ export function HeaderRight({
         displayInline: true,
         subactions: [
           ...(canShare ? [{ id: 'share', title: 'Share today’s result', image: 'square.and.arrow.up' } as MenuAction] : []),
-          ...(canRestart ? [{ id: 'restart', title: 'Restart current run', image: 'arrow.counterclockwise', attributes: { destructive: true } } as MenuAction] : []),
-          { id: 'end', title: 'End run', image: 'flag.checkered', attributes: { destructive: true, disabled: !canEnd } },
+          ...(canRestart ? [{ id: 'restart', title: 'Restart this game', image: 'arrow.counterclockwise', attributes: { destructive: true } } as MenuAction] : []),
+          { id: 'end', title: 'End game', image: 'flag.checkered', attributes: { destructive: true, disabled: !canEnd } },
         ],
       },
     ];
@@ -494,7 +494,7 @@ export function HeaderRight({
               return onShare();
             case 'restart':
               return Alert.alert(
-                'Restart this run?',
+                'Restart this game?',
                 restartScore > 0 ? `Your ${restartScore.toLocaleString('en')} points will be saved.` : 'Your board will be cleared.',
                 [
                   { text: 'Cancel', style: 'cancel' },
@@ -502,9 +502,9 @@ export function HeaderRight({
                 ],
               );
             case 'end':
-              return Alert.alert('End this run?', 'Your score is banked as it stands.', [
+              return Alert.alert('End this game?', 'Your score is banked as it stands.', [
                 { text: 'Keep playing', style: 'cancel' },
-                { text: 'End run', style: 'destructive', onPress: onEnd },
+                { text: 'End game', style: 'destructive', onPress: onEnd },
               ]);
           }
         }}

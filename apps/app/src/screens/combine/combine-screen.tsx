@@ -591,7 +591,7 @@ function Game({
               {v.over ? (
                 <View style={styles.overRow}>
                   <CbButton
-                    label={g.finishing ? 'Banking…' : g.result ? 'Results' : 'Bank run'}
+                    label={g.finishing ? 'Banking…' : g.result ? 'Results' : 'Bank score'}
                     primary
                     disabled={g.finishing}
                     onPress={() => (g.result ? sheets.open('result') : g.bank())}

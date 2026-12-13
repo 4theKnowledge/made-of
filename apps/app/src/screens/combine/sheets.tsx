@@ -1,6 +1,6 @@
 import { BottomSheet, RNHostView } from '@expo/ui';
 import { useContext, createContext, useState, type ReactNode } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, TextInput, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import Svg, { Circle, Path } from 'react-native-svg';
@@ -12,7 +12,7 @@ import { useSetting, useSettings } from '@/lib/settings';
 
 import { displayOrder, optionKeys, pickerId } from './choice-keys';
 import type { CatalogItem, CombineTheme, CombineView, Mission, TutorialStep } from './api';
-import { groupHistoryByLevel, MISSION_EXAMPLES_LEAD, MISSION_EXAMPLES_SHOWN, missionNote } from './core';
+import { groupHistoryByLetter, groupHistoryByLevel, groupHistoryByTurn, MISSION_EXAMPLES_LEAD, MISSION_EXAMPLES_SHOWN, missionNote } from './core';
 import { cap, formatDuration, MISSIONS_PER_LEVEL, missionLabel, missionReward, pullBlocked, START_LIVES, turnsLeft, URGENT_TURNS, WIPE_UNLOCK_CHAPTER } from './format';
 import { Lives } from './hud';
 import { ManifestGrid, ManifestTile, ManifestTiles, NextDailyCountdown } from './manifest';
@@ -64,6 +64,43 @@ export function CbButton({
       ]}>
       <Text style={{ fontFamily: Fonts.bold, fontSize: 14, color: primary ? colors.bg : colors.ink }}>{label}</Text>
     </Pressable>
+  );
+}
+
+/** A panel's header (T-0692, the unified panels): a kicker for where you
+ *  are ("Pull · 2 left"), a sentence-case title, and a muted note only
+ *  when it adds something. Every Combine panel opens with one. */
+export function SheetHeader({ kicker, title, note, colors, center = false }: { kicker: string; title?: string; note?: string; colors: Palette; center?: boolean }) {
+  const align = center ? ({ textAlign: 'center' } as const) : null;
+  return (
+    <View style={[styles.head, center && { alignItems: 'center' }]}>
+      <Text variant="kicker" accessibilityRole="header" style={align}>
+        {kicker}
+      </Text>
+      {title ? (
+        <Text variant="heading" style={align}>
+          {title}
+        </Text>
+      ) : null}
+      {note ? (
+        <Text variant="muted" style={[{ color: colors.muted }, align]}>
+          {note}
+        </Text>
+      ) : null}
+    </View>
+  );
+}
+
+/** A section head inside a panel (T-0692): small mono caps on the left, a
+ *  muted value on the right, a hairline under. Letters, times, levels. */
+export function SectionHead({ label, value, colors }: { label: string; value?: string; colors: Palette }) {
+  return (
+    <View style={[styles.section, { borderBottomColor: colors.line }]}>
+      <Text accessibilityRole="header" style={[styles.sectionK, { color: colors.ink }]}>
+        {label}
+      </Text>
+      {value ? <Text style={[styles.sectionV, { color: colors.muted }]}>{value}</Text> : null}
+    </View>
   );
 }
 
@@ -206,6 +243,9 @@ export function HelpersSheet({
   /** The tutorial's step: only this helper, marked; the rest locked. */
   only?: string | null;
 }) {
+  // The helper being explained: the one held last, or the tutorial's (T-0692).
+  const [heldK, setHeld] = useState<HelperKey | null>(null);
+  const held = heldK ?? only ?? null;
   const holdFull = !view.hold.some((h) => h == null);
   const boardEmpty = !view.board.some((b) => b != null);
   const wipe = view.chapter >= WIPE_UNLOCK_CHAPTER;
@@ -215,9 +255,9 @@ export function HelpersSheet({
   const rows: { k: HelperKey; name: string; what: string; count: number | null; off: boolean; label?: string }[] = [
     { k: 'hint', name: 'Hint', what: 'Point out a combo, new ones first. If nothing fits, it teaches a recipe.', count: view.hints, off: view.hints === 0 },
     { k: 'move', name: 'Move', what: 'Pick up a tile on the board and put it somewhere else. Not a turn.', count: view.mv, off: view.mv === 0 },
-    { k: 'swap', name: 'Swap', what: 'Trade your three tiles for three new ones', count: view.swaps, off: view.swaps === 0 },
-    { k: 'clear', name: 'Clear', what: 'Remove one tile from the board', count: view.clears, off: view.clears === 0 },
-    { k: 'shore', name: 'Shore', what: 'Anchor a crumbling tile — it won’t crumble again.', count: view.shore, off: view.shore === 0 },
+    { k: 'swap', name: 'Swap', what: 'Trade your three tiles for three new ones.', count: view.swaps, off: view.swaps === 0 },
+    { k: 'clear', name: 'Clear', what: 'Remove one tile from the board.', count: view.clears, off: view.clears === 0 },
+    { k: 'shore', name: 'Shore', what: 'Anchor a crumbling tile. It won’t crumble again.', count: view.shore, off: view.shore === 0 },
     {
       // "Stash" to players (T-0596); the engine's action stays pluck-hold.
       k: 'pluck',
@@ -238,7 +278,7 @@ export function HelpersSheet({
       // Opens History to pick from (T-0596).
       k: 'pull',
       name: 'Pull',
-      what: 'Bring anything you’ve had this run into your hold. Uses a turn. Making new things earns more.',
+      what: 'Bring anything you’ve had this game into your hold. Uses a turn.',
       count: view.pulls,
       off: view.pulls === 0 || holdFull || !pullable,
       label:
@@ -259,40 +299,53 @@ export function HelpersSheet({
     },
     { k: 'undo', name: 'Undo', what: 'Take back your last tile. Can’t undo past a new discovery.', count: view.undos, off: !view.canUndo },
   ];
+  const heldRow = rows.find((r) => r.k === held) ?? null;
   return (
     <Sheet open={open} onClose={onClose} colors={colors} label="Helpers" coach={COACH.helpers}>
-      <Text variant="kicker">Helpers</Text>
-      {rows.map((r) => ({ ...r, off: r.off || (only != null && r.k !== only) })).map((r) => (
-        <Pressable
-          key={r.k}
-          disabled={r.off}
-          onPress={() => {
-            onClose();
-            onHelper(r.k);
-          }}
-          accessibilityRole="button"
-          accessibilityLabel={r.label ?? `${r.name}. ${r.what}${r.count != null ? ` ${r.count} left.` : ''}`}
-          accessibilityState={{ disabled: r.off }}
-          style={({ pressed }) => [
-            styles.helperRow,
-            { borderColor: pressed ? colors.ink : colors.line, opacity: r.off ? 0.4 : 1, backgroundColor: colors.soft },
-            only === r.k && { borderColor: colors.accent },
-          ]}>
-          {only === r.k ? <Glow color={colors.accent} radius={8} /> : null}
-          <View style={[styles.helperIcon, { backgroundColor: colors.bg }]}>
-            <Svg width={18} height={18} viewBox="0 0 24 24" fill="none" stroke={colors.ink} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
-              <Path d={HELPER_ICON[r.k]} />
-            </Svg>
-          </View>
-          <View style={styles.helperText}>
-            <Text style={{ fontFamily: Fonts.bold, fontSize: 15, lineHeight: 18, color: colors.ink }}>{r.name}</Text>
-            <Text variant="muted" style={styles.helperWhat}>
-              {r.what}
-            </Text>
-          </View>
-          {r.count != null ? <Text style={[styles.count, { color: colors.ink }]}>{r.count}</Text> : null}
-        </Pressable>
-      ))}
+      <SheetHeader kicker="Helpers" title="Use a helper" colors={colors} />
+      {/* A grid with no descriptions, so the panel never scrolls (T-0692):
+          a tap uses the helper, a hold says what it does in the line under
+          the grid. Screen readers hear the description in the label. */}
+      <View style={styles.helperGrid}>
+        {rows.map((r) => ({ ...r, off: r.off || (only != null && r.k !== only) })).map((r) => (
+          <Pressable
+            key={r.k}
+            onPress={() => {
+              if (r.off) return;
+              onClose();
+              onHelper(r.k);
+            }}
+            onLongPress={() => setHeld(r.k)}
+            delayLongPress={300}
+            accessibilityRole="button"
+            accessibilityLabel={r.label ?? `${r.name}. ${r.what}${r.count != null ? ` ${r.count} left.` : ''}`}
+            accessibilityHint={r.off ? undefined : 'Hold to see what it does'}
+            accessibilityState={{ disabled: r.off }}
+            style={({ pressed }) => [
+              styles.helperTile,
+              { borderColor: only === r.k || held === r.k ? colors.accent : pressed ? colors.ink : colors.line, backgroundColor: colors.soft },
+            ]}>
+            {only === r.k ? <Glow color={colors.accent} radius={6} /> : null}
+            <View style={[styles.helperFace, { opacity: r.off ? 0.4 : 1 }]}>
+              <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={colors.ink} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
+                <Path d={HELPER_ICON[r.k]} />
+              </Svg>
+              <Text style={{ fontFamily: Fonts.bold, fontSize: 14, lineHeight: 18, color: colors.ink }}>{r.name}</Text>
+            </View>
+            {r.count != null ? <Text style={[styles.helperCount, { color: colors.muted, opacity: r.off ? 0.4 : 1 }]}>{r.count}</Text> : null}
+          </Pressable>
+        ))}
+      </View>
+      <View style={[styles.helperCaption, { backgroundColor: colors.soft }]} accessibilityLiveRegion="polite">
+        {heldRow ? (
+          <>
+            <Text variant="kicker">{heldRow.count != null ? `${heldRow.name} · ${heldRow.count} left` : heldRow.name}</Text>
+            <Text style={[styles.helperCaptionText, { color: colors.ink }]}>{heldRow.what}</Text>
+          </>
+        ) : (
+          <Text style={[styles.helperCaptionText, { color: colors.muted }]}>Hold a helper to see what it does.</Text>
+        )}
+      </View>
     </Sheet>
   );
 }
@@ -426,12 +479,12 @@ export function MoreSheet({
       <Text style={[styles.menuK, { color: colors.ink }]}>More</Text>
       {confirm ? (
         <View style={{ gap: 10 }}>
-          <Text style={{ fontFamily: Fonts.bold, fontSize: 16, color: colors.ink }}>End this run?</Text>
+          <Text style={{ fontFamily: Fonts.bold, fontSize: 16, color: colors.ink }}>End this game?</Text>
           <Text variant="muted">Your score is banked as it stands.</Text>
           <View style={styles.equalButtons}>
             <CbButton label="Keep playing" onPress={close} colors={colors} style={styles.flex1} />
             <CbButton
-              label="End run"
+              label="End game"
               primary
               colors={colors}
               style={styles.flex1}
@@ -464,8 +517,8 @@ export function MoreSheet({
           {/* Outside the spotlight, so it keeps the sheet's 10pt gap (T-0601). */}
           {row({ label: 'Your scores', onPress: onScores, icon: ic('M8 21h8M12 17v4M7 4h10v5a5 5 0 0 1-10 0zM7 6H4v1a3 3 0 0 0 3 3M17 6h3v1a3 3 0 0 1-3 3') })}
           {inTutorial ? null : row({
-            label: 'End run',
-            a11y: 'End run and bank score',
+            label: 'End game',
+            a11y: 'End game and bank score',
             testID: 'combine-end',
             caution: true,
             disabled: !canEnd,
@@ -518,22 +571,22 @@ export function JourneySheet({
   onBook: () => void;
 }) {
   return (
-    <Sheet open={open} onClose={onClose} colors={colors} label="Journey" dense>
+    <Sheet open={open} onClose={onClose} colors={colors} label="Journey">
       {view.missions ? (
         <MissionJourney key={open ? 'open' : 'closed'} view={view} items={items} examples={examples} facts={facts} colors={colors} onItem={onItem} />
       ) : view.manifest ? (
         <>
-          <Text variant="heading">Today’s list</Text>
+          <SheetHeader kicker="Daily" title="Today’s list" colors={colors} />
           <ManifestGrid ids={view.manifest} found={view.manifestFound} items={items} colors={colors} onItem={onItem} />
           {view.bonus && view.bonus.length > 0 ? (
             <>
-              <Text variant="muted">Bonus · optional, harder, just for the stars</Text>
+              <SectionHead label="Bonus" value="Optional, harder, just for the stars" colors={colors} />
               <ManifestGrid ids={view.bonus} found={view.bonusFound} items={items} colors={colors} onItem={onItem} bonus />
             </>
           ) : null}
         </>
       ) : (
-        <Text variant="heading">Chapter {view.chapter + 1}</Text>
+        <SheetHeader kicker="Journey" title={`Chapter ${view.chapter + 1}`} colors={colors} />
       )}
       <CbButton label="Collection" onPress={onBook} colors={colors} testID="combine-open-book" />
     </Sheet>
@@ -542,9 +595,9 @@ export function JourneySheet({
 
 /** The web's MissionJourney (JourneySheet.tsx, T-0610), at the web's
  *  measured sizes (.cbagesheet, .cbjmission, .cbjitem, .cbjchip, .cbjnav):
- *  "This run", the level and lives, how many missions to the next level, a
- *  card per open mission, then the run's mission log and discoveries as
- *  pages inside the sheet ("‹ This run" goes back). */
+ *  the panel header (T-0692: "This game · Level N", missions to the next
+ *  level) with the lives, a card per open mission, then the game's mission
+ *  log and discoveries as pages inside the sheet ("‹ This game" goes back). */
 function MissionJourney({
   view,
   items,
@@ -571,15 +624,12 @@ function MissionJourney({
   if (page !== 'main') {
     return (
       <>
-        <Pressable onPress={() => setPage('main')} accessibilityRole="button" accessibilityLabel="Back to this run" hitSlop={10} style={styles.jBack}>
-          <Text style={[styles.jBackText, { color: colors.accent }]}>‹ This run</Text>
+        <Pressable onPress={() => setPage('main')} accessibilityRole="button" accessibilityLabel="Back to this game" hitSlop={10} style={styles.jBack}>
+          <Text style={[styles.jBackText, { color: colors.accent }]}>‹ This game</Text>
         </Pressable>
         {page === 'missions' ? (
           <>
-            <Text style={[styles.jH3, ink]}>Missions this run</Text>
-            <Text style={[styles.jP, muted]}>
-              {view.missionsDone} done{missed > 0 ? `, ${missed} missed` : ''}. Newest first.
-            </Text>
+            <SheetHeader kicker="This game" title="Missions" note={`${view.missionsDone} done${missed > 0 ? `, ${missed} missed` : ''}. Newest first.`} colors={colors} />
             <View style={styles.jLog} accessibilityRole="list">
               {[...log].reverse().map((e, i) => (
                 <View key={i} style={[styles.jLogRow, { borderColor: colors.ink }]}>
@@ -596,10 +646,12 @@ function MissionJourney({
           </>
         ) : (
           <>
-            <Text style={[styles.jH3, ink]}>Discoveries this run</Text>
-            <Text style={[styles.jP, muted]}>
-              {view.found.length} {view.found.length === 1 ? 'thing' : 'things'} made for the first time this run. Tap one for details.
-            </Text>
+            <SheetHeader
+              kicker="This game"
+              title="Discoveries"
+              note={`${view.found.length} ${view.found.length === 1 ? 'thing' : 'things'} made for the first time. Tap one for details.`}
+              colors={colors}
+            />
             <View style={styles.jChips} accessibilityRole="list">
               {[...view.found].reverse().map((id) => {
                 const it = items.get(id);
@@ -615,9 +667,14 @@ function MissionJourney({
   return (
     <>
       <View style={styles.headRow}>
-        <Text style={[styles.jH3, styles.shrink, ink]}>
-          <Text style={styles.jKicker}>This run · </Text>Level {level}
-        </Text>
+        <View style={styles.shrink}>
+          <SheetHeader
+            kicker={`This game · Level ${level}`}
+            title={`${toNext} more mission${toNext === 1 ? '' : 's'} to level ${level + 1}`}
+            note={view.lives != null ? 'Run out of turns on one and you lose a life.' : undefined}
+            colors={colors}
+          />
+        </View>
         {view.lives != null ? (
           <View style={styles.jLives} accessibilityLabel={`${view.lives} of ${START_LIVES} lives`}>
             <Lives lives={view.lives} colors={colors} size={9} />
@@ -627,16 +684,12 @@ function MissionJourney({
           </View>
         ) : null}
       </View>
-      <Text style={[styles.jP, muted]}>
-        {toNext} more mission{toNext === 1 ? '' : 's'} to Level {level + 1}.
-        {view.lives != null ? ' Run out of turns on one and you lose a life.' : ''}
-      </Text>
       <View style={styles.jList}>
         {(view.missions ?? []).map((m) => (
           <MissionCard key={m.id} m={m} view={view} items={items} examples={examples?.[String(m.id)]} fact={m.target ? facts?.[m.target] : undefined} colors={colors} onItem={onItem} />
         ))}
-        <NavRow label="Missions this run" meta={`${view.missionsDone} done${missed > 0 ? ` · ${missed} missed` : ''} ›`} disabled={log.length === 0} colors={colors} onPress={() => setPage('missions')} />
-        <NavRow label="Discoveries this run" meta={`${view.found.length} ›`} disabled={view.found.length === 0} colors={colors} onPress={() => setPage('finds')} />
+        <NavRow label="Missions this game" meta={`${view.missionsDone} done${missed > 0 ? ` · ${missed} missed` : ''} ›`} disabled={log.length === 0} colors={colors} onPress={() => setPage('missions')} />
+        <NavRow label="Discoveries this game" meta={`${view.found.length} ›`} disabled={view.found.length === 0} colors={colors} onPress={() => setPage('finds')} />
       </View>
     </>
   );
@@ -786,12 +839,13 @@ function MissionCard({
   );
 }
 
-/** The web's HistorySheet (T-0394): everything the run has had, A–Z,
- *  newest first or (endless, T-0580) by the level each was first had at,
- *  with the web's search over 16 items. Browsing is just looking: an item
- *  opens its detail card. Opened from the Pull helper (`pick`, T-0596), a
- *  tap pulls that item into the hold instead; ones that can't come back
- *  are locked. */
+/** The web's HistorySheet (T-0394): everything the game has had, under
+ *  section heads (T-0692): A–Z by letter, Newest by when it was first had
+ *  (the recorded turn), or (endless, T-0580) by the level it was first had
+ *  at. No search: the groups do that job. Browsing is just looking: an
+ *  item opens its detail card. Opened from the Pull helper (`pick`,
+ *  T-0596), a tap pulls that item into the hold instead; ones that can't
+ *  come back are locked. A long history opens full height and scrolls. */
 export function HistorySheet({
   open,
   onClose,
@@ -815,36 +869,32 @@ export function HistorySheet({
 }) {
   const [sort, setSort] = useState<'az' | 'newest' | 'level'>('az');
   const insets = useSafeAreaInsets();
-  const [query, setQuery] = useState('');
   // T-0580: the Level sort is endless only (fast has no history; the daily has no levels).
   const levels = view.mode === 'endless';
   const by = sort === 'level' && !levels ? 'az' : sort;
   const made = new Set(view.found);
-  const q = query.trim().toLowerCase();
   const list = view.history.flatMap((id) => {
     const it = items.get(id);
-    return it && (!q || it.name.toLowerCase().includes(q)) ? [{ ...it, id }] : [];
+    return it ? [{ ...it, id }] : [];
   });
-  if (by === 'newest') list.reverse();
-  else list.sort((a, b) => a.name.localeCompare(b.name));
-  const groups: { label: string | null; items: typeof list }[] =
-    by === 'level' ? groupHistoryByLevel(list, view.historyLevel) : [{ label: null, items: list }];
-  const searchable = view.history.length > 16;
+  const groups =
+    by === 'level'
+      ? groupHistoryByLevel(list, view.historyLevel)
+      : by === 'newest'
+        ? groupHistoryByTurn(list.slice().reverse(), view.historyTurn, view.moves)
+        : groupHistoryByLetter(list);
+  const long = view.history.length > HISTORY_FIT_MAX;
   const segs: readonly (readonly ['az' | 'newest' | 'level', string])[] = [
     ['az', 'A–Z'],
     ['newest', 'Newest'],
     ...(levels ? ([['level', 'Level']] as const) : []),
   ];
   const tiles = (
-    <>
+    <View style={styles.histGroups}>
       {groups.map((g) => (
-        <View key={g.label ?? 'all'}>
-          {g.label ? (
-            <Text variant="mono" accessibilityRole="header" style={[styles.histLabel, { color: colors.muted }]}>
-              {g.label}
-            </Text>
-          ) : null}
-          <ManifestTiles label={g.label ? `History items, ${g.label}` : 'History items'}>
+        <View key={g.label} style={styles.histGroup}>
+          <SectionHead label={g.label} value={`${g.items.length} ${g.items.length === 1 ? 'thing' : 'things'}`} colors={colors} />
+          <ManifestTiles label={`History items, ${g.label}`}>
             {(w) =>
               g.items.map((it) => {
                 const n = view.madeCounts[it.id] ?? 1;
@@ -865,7 +915,7 @@ export function HistorySheet({
                           : blocked
                             ? `${name}, already in play: can't be pulled`
                             : `Pull ${name} into your hold`
-                        : `${name}${wasMade ? `, made this run${n > 1 ? ` ×${n}` : ''}` : ''}. Show details`
+                        : `${name}${wasMade ? `, made this game${n > 1 ? ` ×${n}` : ''}` : ''}. Show details`
                     }
                     count={wasMade ? n : 0}
                     ring={only?.includes(it.id) ?? false}
@@ -877,51 +927,30 @@ export function HistorySheet({
           </ManifestTiles>
         </View>
       ))}
-      {list.length === 0 ? <Text variant="muted">Nothing matches.</Text> : null}
-    </>
+    </View>
   );
   return (
-    <Sheet open={open} onClose={onClose} colors={colors} label="History" coach={COACH.history} snapPoints={searchable ? ['full'] : undefined}>
-      <Text variant="mono" style={{ fontSize: 10.5, letterSpacing: 1, textTransform: 'uppercase', color: colors.accent }}>
-        {pick ? `Pull · ${view.pulls} left` : 'History'}
-      </Text>
-      <Text variant="heading">{pick ? 'Pick something to pull into your hold' : 'Everything you’ve had this game'}</Text>
-      <View style={styles.histTools}>
-        {searchable ? (
-          <TextInput
-            value={query}
-            onChangeText={setQuery}
-            placeholder={`Search ${view.history.length} items…`}
-            placeholderTextColor={colors.muted}
-            autoCorrect={false}
-            autoCapitalize="none"
-            returnKeyType="search"
-            clearButtonMode="while-editing"
-            accessibilityLabel="Search your history"
-            style={[styles.histSearch, { borderColor: colors.ink, color: colors.ink, backgroundColor: colors.surface }]}
-          />
-        ) : null}
-        <View style={[styles.seg, { borderColor: colors.ink }]} accessibilityRole="radiogroup" accessibilityLabel="Sort your history">
-          {segs.map(([k, label], i) => (
-            <Pressable
-              key={k}
-              onPress={() => setSort(k)}
-              accessibilityRole="radio"
-              accessibilityState={{ checked: by === k }}
-              style={[styles.segBtn, i > 0 && { borderLeftWidth: 1.5, borderLeftColor: colors.ink }, { backgroundColor: by === k ? colors.ink : colors.surface }]}>
-              <Text variant="mono" style={{ fontSize: 11, letterSpacing: 0.4, textTransform: 'uppercase', color: by === k ? colors.bg : colors.ink }}>
-                {label}
-              </Text>
-            </Pressable>
-          ))}
-        </View>
+    <Sheet open={open} onClose={onClose} colors={colors} label={pick ? 'Pull' : 'History'} coach={COACH.history} snapPoints={long ? ['full'] : undefined}>
+      <SheetHeader kicker={pick ? `Pull · ${view.pulls} left` : 'History'} title={pick ? 'Pick something to pull into your hold' : 'Everything you’ve had this game'} colors={colors} />
+      <View style={[styles.seg, { borderColor: colors.ink }]} accessibilityRole="radiogroup" accessibilityLabel="Sort your history">
+        {segs.map(([k, label], i) => (
+          <Pressable
+            key={k}
+            onPress={() => setSort(k)}
+            accessibilityRole="radio"
+            accessibilityState={{ checked: by === k }}
+            style={[styles.segBtn, i > 0 && { borderLeftWidth: 1.5, borderLeftColor: colors.ink }, { backgroundColor: by === k ? colors.ink : colors.surface }]}>
+            <Text variant="mono" style={{ fontSize: 11, letterSpacing: 0.4, textTransform: 'uppercase', color: by === k ? colors.bg : colors.ink }}>
+              {label}
+            </Text>
+          </Pressable>
+        ))}
       </View>
-      {/* The short list rides the sheet's own scroll (T-0626): a second,
-          fixed-height scroller under the coach card and the heading ran
-          past the bottom of the screen. The long one, in a sheet with snap
-          points, scrolls in the space left. */}
-      {searchable ? (
-        <ScrollView style={styles.fill} contentContainerStyle={{ paddingBottom: insets.bottom + 24 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+      {/* A short list rides the sheet's own scroll (T-0626); a long one, in
+          a full-height sheet, scrolls in the space left, with room past its
+          last row for the home indicator. */}
+      {long ? (
+        <ScrollView style={styles.fill} contentContainerStyle={{ paddingBottom: insets.bottom + 24 }}>
           {tiles}
         </ScrollView>
       ) : (
@@ -930,6 +959,9 @@ export function HistorySheet({
     </Sheet>
   );
 }
+
+/** Past this many things, History and Pull open full height and scroll. */
+const HISTORY_FIT_MAX = 16;
 
 /** The engine is waiting for a choice: shown over the board, not dismissable unless cancellable. */
 /** A tile's pictogram alone, small (the web's `.ic` in a chip or option). */
@@ -994,7 +1026,7 @@ export function ChoiceSheet({
   // fit (T-0648; the spec's sheet sizing, §2).
   const fitMax = useFitSheetMaxHeight();
   const rows = c ? (c.kind === 'ingredients' ? c.options.length : Math.ceil(c.options.length / 4)) : 0;
-  const long = c != null && rows * ((c.kind === 'ingredients' ? 52 : cardW) + GAP) + 120 > fitMax;
+  const long = c != null && rows * ((c.kind === 'ingredients' ? 52 : cardW) + GAP) + 170 > fitMax;
   const scroll = (grid: ReactNode) =>
     long ? (
       <ScrollView style={styles.fill} contentContainerStyle={styles.chooseScroll} showsVerticalScrollIndicator>
@@ -1025,9 +1057,13 @@ export function ChoiceSheet({
       snapPoints={long ? ['full'] : undefined}>
       {c ? (
         <>
-          <Text style={[styles.chooseK, { color: colors.ink }]}>
-            {c.kind === 'ingredients' ? 'These tiles could combine more than one way. Pick which recipe.' : 'These make more than one thing. Pick one.'}
-          </Text>
+          <SheetHeader
+            kicker="Pick one"
+            title={c.kind === 'ingredients' ? 'Which recipe?' : 'Which did you make?'}
+            note={c.kind === 'ingredients' ? 'These tiles could combine more than one way.' : 'These make more than one thing.'}
+            colors={colors}
+            center
+          />
           {scroll(
           <View
             style={[
@@ -1066,7 +1102,7 @@ export function ChoiceSheet({
                 <Pressable
                   onPress={() => onChoose(i)}
                   accessibilityRole="button"
-                  accessibilityLabel={out ? `${cap(out.name)}${made > 0 ? `, made ${made} time${made === 1 ? '' : 's'} this run` : ''}` : 'Unknown item'}
+                  accessibilityLabel={out ? `${cap(out.name)}${made > 0 ? `, made ${made} time${made === 1 ? '' : 's'} this game` : ''}` : 'Unknown item'}
                   style={({ pressed }) => [
                     styles.opt,
                     styles.optSquare,
@@ -1154,12 +1190,9 @@ export function ResultSheet({
   return (
     <BottomSheet isPresented={open} onDismiss={onClose} containerColor={colors.surface} snapPoints={['full']}>
       <RNHostView matchContents={{ vertical: false }}>
-        <ScrollView contentInsetAdjustmentBehavior="never" contentContainerStyle={[styles.sheet, styles.resSheet]} accessibilityLabel="Run over" testID="combine-result">
-          <Pressable onPress={onClose} accessibilityRole="button" accessibilityLabel="View board" hitSlop={12} style={styles.resX}>
-            <Text style={{ fontSize: 22, lineHeight: 24, color: colors.ink }}>×</Text>
-          </Pressable>
+        <ScrollView contentInsetAdjustmentBehavior="never" contentContainerStyle={[styles.sheet, styles.resSheet]} accessibilityLabel="Game over" testID="combine-result">
           <Text style={[styles.resK, { color: colors.ink }]}>
-            {daily ? `${won ? 'Daily complete' : 'Daily stopped'} · ${s.daily}` : s.daily ? `Daily game · ${s.daily}` : s.lives === 0 ? 'Out of lives' : s.board.every((b) => b != null) ? 'Board full' : s.score > 0 ? 'Run banked' : 'Run ended'}
+            {daily ? `${won ? 'Daily complete' : 'Daily stopped'} · ${s.daily}` : s.daily ? `Daily game · ${s.daily}` : s.lives === 0 ? 'Out of lives' : s.board.every((b) => b != null) ? 'Board full' : s.score > 0 ? 'Game banked' : 'Game ended'}
           </Text>
           <Text style={[styles.resBig, { color: colors.ink }]} testID="combine-result-score">
             {s.score.toLocaleString('en')}
@@ -1301,9 +1334,6 @@ const styles = StyleSheet.create({
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   missionNote: { fontSize: 12.5, lineHeight: 17.5 },
   // The web's measured sizes at 390 (T-0610): .cbagesheet, .cbjmission, .cbjitem, .cbjchip, .cbjnav.
-  jKicker: { fontFamily: Fonts.body },
-  jH3: { fontFamily: Fonts.bold, fontSize: 16, lineHeight: 24 },
-  jP: { fontFamily: Fonts.body, fontSize: 13, lineHeight: 18.2 },
   jLives: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   jLivesText: { fontFamily: Fonts.mono, fontSize: 11, lineHeight: 16.5, letterSpacing: 0.44, textTransform: 'uppercase' },
   jList: { gap: 5 },
@@ -1333,7 +1363,6 @@ const styles = StyleSheet.create({
   jMark: { width: 18, textAlign: 'center', fontFamily: Fonts.bold, fontSize: 13 },
   jLogText: { flex: 1, fontFamily: Fonts.body, fontSize: 13 },
   resSheet: { alignItems: 'center', gap: 12 },
-  resX: { position: 'absolute', top: 8, right: 8, width: 32, height: 32, alignItems: 'center', justifyContent: 'center', zIndex: 2 },
   rankRow: { flexDirection: 'row', alignItems: 'baseline', gap: 10, alignSelf: 'stretch', paddingVertical: 10, paddingHorizontal: 14, borderWidth: 1.5, borderRadius: 3 },
   rankPos: { fontFamily: Fonts.monoMedium, fontSize: 28, lineHeight: 30 },
   cb3: { flexDirection: 'row', gap: 8, alignSelf: 'stretch' },
@@ -1353,16 +1382,20 @@ const styles = StyleSheet.create({
   equalButtons: { flexDirection: 'row', gap: 8, alignSelf: 'stretch' },
   flex1: { flex: 1 },
   seg: { flexDirection: 'row', borderWidth: 1.5, borderRadius: 4, overflow: 'hidden' },
-  segBtn: { paddingVertical: 5, paddingHorizontal: 10 },
-  histLabel: { marginTop: 8, fontSize: 11, letterSpacing: 0.44, textTransform: 'uppercase' },
-  histTools: { flexDirection: 'row', alignItems: 'stretch', justifyContent: 'flex-end', gap: 8 },
-  histSearch: { flex: 1, minWidth: 0, paddingVertical: 8, paddingHorizontal: 10, fontSize: 14, borderWidth: 1.5, borderRadius: 4 },
-  helperRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, paddingVertical: 8, paddingLeft: 6, paddingRight: 10, borderWidth: 1.5, borderRadius: 8, alignSelf: 'stretch' },
-  helperIcon: { width: 32, height: 32, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
-  helperText: { flex: 1, minWidth: 0, flexShrink: 1, gap: 1 },
-  helperWhat: { fontSize: 12, lineHeight: 15, flexShrink: 1 },
+  segBtn: { flex: 1, minHeight: 36, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 10 },
+  histGroups: { gap: 16 },
+  histGroup: { gap: 10 },
+  head: { gap: 4 },
+  section: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, borderBottomWidth: StyleSheet.hairlineWidth, paddingBottom: 6 },
+  sectionK: { fontFamily: Fonts.monoMedium, fontSize: 11, lineHeight: 16, letterSpacing: 1, textTransform: 'uppercase' },
+  sectionV: { fontFamily: Fonts.body, fontSize: 12.5, lineHeight: 16 },
+  helperGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  helperTile: { flexBasis: '30%', flexGrow: 1, height: 84, borderWidth: 1.5, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  helperFace: { alignItems: 'center', gap: 6 },
+  helperCount: { position: 'absolute', top: 6, right: 8, fontFamily: Fonts.monoMedium, fontSize: 12 },
+  helperCaption: { minHeight: 64, borderRadius: 6, paddingVertical: 10, paddingHorizontal: 12, gap: 2, justifyContent: 'center' },
+  helperCaptionText: { fontFamily: Fonts.body, fontSize: 14, lineHeight: 20 },
   bare: { borderWidth: 0, backgroundColor: 'transparent', boxShadow: 'none', paddingHorizontal: 0 },
-  chooseK: { fontFamily: Fonts.monoMedium, fontSize: 10.5, lineHeight: 14, letterSpacing: 0.6, textTransform: 'uppercase', textAlign: 'center', fontWeight: '700' },
   opts: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 8, padding: 2, alignSelf: 'stretch' },
   optRows: { flexDirection: 'column', alignItems: 'stretch' },
   opt: {

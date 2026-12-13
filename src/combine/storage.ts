@@ -120,6 +120,8 @@ export interface StoredGame {
   history?: string[];
   /** T-0580: history id → level first had at. Optional for older saves. */
   historyLevel?: Record<string, number>;
+  /** T-0692: history id → turn first had on. Optional for older saves. */
+  historyTurn?: Record<string, number>;
   /** Legacy name for `history`; read-only, never written. */
   pantry?: string[];
   over: boolean;
@@ -225,6 +227,7 @@ function toStored(state: GameState): StoredGame {
     pulls: state.pulls,
     history: state.history.slice(),
     ...(state.historyLevel ? { historyLevel: { ...state.historyLevel } } : {}),
+    ...(state.historyTurn ? { historyTurn: { ...state.historyTurn } } : {}),
     over: state.over,
     newBest: state.newBest,
     moves: state.moves,
@@ -468,6 +471,7 @@ export function hydrateGame(s: StoredGame): GameState {
     // Saves from before the pantry → history rename carry `pantry`.
     history: (s.history ?? s.pantry ?? []).slice(),
     ...(s.historyLevel ? { historyLevel: { ...s.historyLevel } } : {}),
+    ...(s.historyTurn ? { historyTurn: { ...s.historyTurn } } : {}),
     over: s.over,
     newBest: s.newBest,
     moves: s.moves,

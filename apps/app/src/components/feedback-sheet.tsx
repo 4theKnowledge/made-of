@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { KeyboardAvoidingView, Modal, Platform, Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, TextInput, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
 import { Border, Fonts, Spacing } from '@/constants/theme';
@@ -7,6 +8,7 @@ import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError, type FeedbackType } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { openSignIn } from '@/lib/sign-in';
+import { Sheet, SheetHeader } from '@/screens/combine/sheets';
 
 export interface FeedbackPrefill {
   type: FeedbackType;
@@ -101,8 +103,9 @@ function reportSubject(s: FormState): { kind: 'item' | 'recipe'; label: string }
  * The web's feedback sheet (FeedbackSheet.tsx): four categories posted to
  * /api/feedback, same copy. Opened from Account ("Send feedback", the
  * footer's entry on the web) and from "Report a mistake" on item pages,
- * which seeds a report. A page sheet rather than @expo/ui's BottomSheet so
- * the system keyboard behaves in its text fields.
+ * which seeds a report. A panel like every other (T-0692): the shared
+ * full-height Sheet with its grabber, closed by a swipe down (no close
+ * button), its form scrolling clear of the keyboard.
  */
 export function FeedbackSheet({
   open,
@@ -117,6 +120,7 @@ export function FeedbackSheet({
   url?: string;
 }) {
   const c = useTheme();
+  const insets = useSafeAreaInsets();
   const signedIn = !!useSession().user;
   const [type, setType] = useState<FeedbackType>(initial?.type ?? 'suggest_item');
   const [form, setForm] = useState<FormState>(() => emptyState(initial));
@@ -124,13 +128,18 @@ export function FeedbackSheet({
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState(false);
 
-  // Reset each time the sheet opens, from the prefill.
-  function reset() {
-    setType(initial?.type ?? 'suggest_item');
-    setForm(emptyState(initial));
-    setError(null);
-    setDone(false);
-    setBusy(false);
+  // Reset each time the sheet opens, from the prefill (during render, as
+  // React advises for state that follows a prop).
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (open) {
+      setType(initial?.type ?? 'suggest_item');
+      setForm(emptyState(initial));
+      setError(null);
+      setDone(false);
+      setBusy(false);
+    }
   }
 
   async function submit() {
@@ -160,23 +169,14 @@ export function FeedbackSheet({
   const subject = type === 'report' ? reportSubject(form) : null;
 
   return (
-    <Modal
-      visible={open}
-      onShow={reset}
-      onRequestClose={onDismiss}
-      animationType="slide"
-      presentationStyle="pageSheet"
-      accessibilityViewIsModal>
-      <KeyboardAvoidingView style={{ flex: 1, backgroundColor: c.surface }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-        <View style={[styles.head, { borderBottomColor: c.line }]}>
-          <Text variant="heading" accessibilityRole="header" style={{ flex: 1 }}>
-            Feedback
-          </Text>
-          <Pressable onPress={onDismiss} accessibilityRole="button" accessibilityLabel="Close" hitSlop={8} style={styles.close}>
-            <Text style={{ fontFamily: Fonts.bold, color: c.muted, fontSize: 18 }}>✕</Text>
-          </Pressable>
-        </View>
-        <ScrollView contentContainerStyle={styles.body} keyboardShouldPersistTaps="handled">
+    <Sheet open={open} onClose={onDismiss} colors={c} label="Send feedback" snapPoints={['full']}>
+      <SheetHeader kicker="Send feedback" title="What should we know?" colors={c} />
+      <ScrollView
+        style={{ flex: 1 }}
+        contentContainerStyle={[styles.body, { paddingBottom: insets.bottom + 24 }]}
+        keyboardShouldPersistTaps="handled"
+        keyboardDismissMode="on-drag"
+        automaticallyAdjustKeyboardInsets>
           {done ? (
             <View style={{ gap: Spacing.three }}>
               <Text>Thanks — we’ll take a look.</Text>
@@ -188,15 +188,11 @@ export function FeedbackSheet({
                     setForm(emptyState());
                   }}
                 />
-                <Btn label="Close" onPress={onDismiss} />
               </View>
             </View>
           ) : (
             <>
-              <View style={{ gap: 6 }} accessibilityRole="radiogroup" accessibilityLabel="What’s this about?">
-                <Text variant="muted" style={{ fontSize: 12 }}>
-                  What’s this about?
-                </Text>
+              <View style={styles.chips} accessibilityRole="radiogroup" accessibilityLabel="What’s this about?">
                 {TYPES.map(([value, label]) => {
                   const on = type === value;
                   return (
@@ -205,9 +201,8 @@ export function FeedbackSheet({
                       onPress={() => setType(value)}
                       accessibilityRole="radio"
                       accessibilityState={{ checked: on }}
-                      style={[styles.option, { borderColor: c.ink, backgroundColor: on ? c.soft : c.surface }]}>
-                      <View style={[styles.radio, { borderColor: c.ink }]}>{on && <View style={[styles.radioDot, { backgroundColor: c.ink }]} />}</View>
-                      <Text style={{ fontSize: 14 }}>{label}</Text>
+                      style={[styles.chip, { borderColor: on ? c.ink : c.line, backgroundColor: on ? c.ink : c.surface }]}>
+                      <Text style={{ fontFamily: Fonts.medium, fontSize: 13.5, color: on ? c.bg : c.ink }}>{label}</Text>
                     </Pressable>
                   );
                 })}
@@ -222,7 +217,7 @@ export function FeedbackSheet({
                     <Btn
                       label="Sign in"
                       onPress={() => {
-                        // One sheet at a time: this page sheet goes, then sign-in opens.
+                        // One sheet at a time: this sheet goes, then sign-in opens.
                         onDismiss();
                         setTimeout(() => openSignIn(), 450);
                       }}
@@ -289,15 +284,11 @@ export function FeedbackSheet({
 
               {error && <Text style={{ color: c.bad, fontSize: 13 }}>{error}</Text>}
 
-              <View style={[styles.actions, { justifyContent: 'flex-end' }]}>
-                <Btn label="Cancel" onPress={onDismiss} />
-                <Btn label={busy ? 'Sending…' : 'Send'} primary onPress={submit} disabled={busy || blocked} />
-              </View>
+              <Btn label={busy ? 'Sending…' : 'Send'} primary onPress={submit} disabled={busy || blocked} />
             </>
           )}
-        </ScrollView>
-      </KeyboardAvoidingView>
-    </Modal>
+      </ScrollView>
+    </Sheet>
   );
 }
 
@@ -386,12 +377,9 @@ export function Btn({
 }
 
 const styles = StyleSheet.create({
-  head: { flexDirection: 'row', alignItems: 'center', paddingHorizontal: Spacing.four, paddingVertical: Spacing.three, borderBottomWidth: StyleSheet.hairlineWidth },
-  close: { minWidth: 44, minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  body: { padding: Spacing.four, gap: Spacing.three, paddingBottom: Spacing.six },
-  option: { flexDirection: 'row', alignItems: 'center', gap: 10, paddingVertical: 10, paddingHorizontal: 12, borderWidth: Border.width, borderRadius: 3, minHeight: 44 },
-  radio: { width: 18, height: 18, borderRadius: 9, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
-  radioDot: { width: 9, height: 9, borderRadius: 5 },
+  body: { gap: Spacing.three, paddingTop: Spacing.one },
+  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
+  chip: { minHeight: 36, paddingHorizontal: 12, borderWidth: Border.width, borderRadius: 6, justifyContent: 'center' },
   subject: { paddingVertical: 8, paddingHorizontal: 10, borderRadius: 3 },
   input: { borderWidth: Border.width, borderRadius: 3, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, fontFamily: Fonts.body },
   actions: { flexDirection: 'row', gap: Spacing.two, flexWrap: 'wrap' },

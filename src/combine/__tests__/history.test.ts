@@ -112,27 +112,28 @@ describe("upgradeState (pantry → history rename)", () => {
   });
 });
 
-describe("historyLevel (T-0580)", () => {
-  /** Place tray tiles on the first empty cells: a deterministic run. */
-  const play = (start: GameState, steps: number) => {
-    let s = start;
-    for (let k = 0; k < steps && !s.over; k++) {
-      const slot = s.tray.findIndex((x) => x != null);
-      const cell = s.board.findIndex((x) => x == null);
-      if (slot < 0 || cell < 0) break;
-      s = reduce(s, endlessBundle, { type: "place", slot, cell }).state;
-      if (s.choosing) s = reduce(s, endlessBundle, { type: "choose", outputIndex: 0 }).state;
-    }
-    return s;
-  };
-  /** The state without the field, including the undo snapshot's copy. */
-  const strip = (s: GameState): GameState => {
-    const { historyLevel: _hl, ...rest } = s;
-    void _hl;
-    const snap = (rest as { lastSnapshot?: GameState | null }).lastSnapshot;
-    return (snap ? { ...rest, lastSnapshot: strip(snap) } : rest) as GameState;
-  };
+/** Place tray tiles on the first empty cells: a deterministic run. */
+const play = (start: GameState, steps: number) => {
+  let s = start;
+  for (let k = 0; k < steps && !s.over; k++) {
+    const slot = s.tray.findIndex((x) => x != null);
+    const cell = s.board.findIndex((x) => x == null);
+    if (slot < 0 || cell < 0) break;
+    s = reduce(s, endlessBundle, { type: "place", slot, cell }).state;
+    if (s.choosing) s = reduce(s, endlessBundle, { type: "choose", outputIndex: 0 }).state;
+  }
+  return s;
+};
+/** The state without the recorded-only fields, including the undo snapshot's copy. */
+const strip = (s: GameState): GameState => {
+  const { historyLevel: _hl, historyTurn: _ht, ...rest } = s;
+  void _hl;
+  void _ht;
+  const snap = (rest as { lastSnapshot?: GameState | null }).lastSnapshot;
+  return (snap ? { ...rest, lastSnapshot: strip(snap) } : rest) as GameState;
+};
 
+describe("historyLevel (T-0580)", () => {
   it("records the level each item first joined the history at", () => {
     const s = endless();
     expect(Object.keys(s.historyLevel ?? {}).sort()).toEqual([...s.history].sort());
@@ -175,5 +176,39 @@ describe("historyLevel (T-0580)", () => {
     expect(a.moves).toBeGreaterThan(5);
     expect(strip(a)).toEqual(strip(b));
     for (const k of ["score", "rng", "board", "tray", "moves", "over"] as const) expect(a[k]).toEqual(b[k]);
+  });
+});
+
+describe("historyTurn (T-0692)", () => {
+  it("records turn 0 for the starting tiles", () => {
+    const s = endless();
+    expect(Object.keys(s.historyTurn ?? {}).sort()).toEqual([...s.history].sort());
+    for (const id of s.history) expect(s.historyTurn![id]).toBe(0);
+  });
+
+  it("records the turn each later item first joined the history on, once", () => {
+    const start = endless();
+    const id = start.history[0];
+    let s: GameState = { ...start, historyTurn: { ...start.historyTurn, [id]: 99 } };
+    const seen = new Set(s.history);
+    for (let k = 0; k < 20 && !s.over; k++) {
+      s = play(s, 1);
+      for (const x of s.history.filter((h) => !seen.has(h))) {
+        expect(s.historyTurn![x]).toBe(s.moves);
+        seen.add(x);
+      }
+    }
+    expect(seen.size).toBeGreaterThan(start.history.length);
+    expect(s.historyTurn![id]).toBe(99);
+  });
+
+  it("loads states saved without it and plays identically with it stripped", () => {
+    const old = strip(endless()) as GameState;
+    expect(upgradeState(old)).toBe(old);
+    const a = play(endless(), 30);
+    const b = play(old, 30);
+    expect(a.moves).toBeGreaterThan(5);
+    expect(strip(a)).toEqual(strip(b));
+    for (const id of old.history) expect(b.historyTurn?.[id]).toBeUndefined();
   });
 });

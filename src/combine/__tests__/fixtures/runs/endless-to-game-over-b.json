@@ -418,8 +418,8 @@
   }
  ],
  "expect": {
-  "initialStateHash": "84c07d2d60ed2a3c",
-  "finalStateHash": "34bb659280ed2a3c",
+  "initialStateHash": "b53ab8b760ed2a3c",
+  "finalStateHash": "5828cf9a80ed2a3c",
   "eventsHash": "5c4e4c9edcd56bfc",
   "summary": {
    "score": 6279,

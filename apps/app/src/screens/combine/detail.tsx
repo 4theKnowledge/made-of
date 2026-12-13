@@ -1,6 +1,7 @@
 import { BottomSheet, RNHostView } from '@expo/ui';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
 import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
@@ -9,7 +10,7 @@ import { combineRunApi, type Book, type CatalogItem, type ItemDetail } from './a
 import { Chip, RecipeChip } from './chips';
 import { cap } from './format';
 import { ReactionButtons } from './reactions';
-import { CbButton, COACH, Sheet, useSheetCoach } from './sheets';
+import { CbButton, COACH, Sheet, SheetHeader, useSheetCoach } from './sheets';
 import { TileFace } from './tile';
 
 /**
@@ -214,7 +215,7 @@ export function ItemDetailSheet({
                     r.used && { borderColor: colors.accent, backgroundColor: colors.soft },
                     !r.made && { opacity: 0.75 },
                   ]}
-                  accessibilityLabel={r.used ? 'Made from (used this run)' : r.made ? 'Made from (made before)' : 'Made from (not yet made)'}>
+                  accessibilityLabel={r.used ? 'Made from (used this game)' : r.made ? 'Made from (made before)' : 'Made from (not yet made)'}>
                   <RecipeChip center parts={r.all} out={d.item.id} items={withSelf(items, d)} colors={colors} onItem={onItem} />
                 </View>
               ))
@@ -291,13 +292,16 @@ export function CollectionSheet({
   const pct = b ? Math.round((100 * b.got) / Math.max(1, b.total)) : 0;
   const mastered = b ? Object.values(b.mastery).filter((m) => m.mastered).length : 0;
   const coach = useSheetCoach(COACH.book);
+  const insets = useSafeAreaInsets();
   return (
     <BottomSheet isPresented={open} onDismiss={onClose} containerColor={colors.surface} snapPoints={['full']}>
       <RNHostView matchContents={{ vertical: false }}>
-        <View style={{ flex: 1 }}>
-        <ScrollView contentInsetAdjustmentBehavior="never" contentContainerStyle={styles.sheet} accessibilityLabel="Collection" testID="combine-book">
+        {/* Sized as Sheet sizes its snap-point content (T-0691). No close
+            button: a swipe down closes it, like every panel (T-0692). */}
+        <View style={{ flexGrow: 1, height: 0 }}>
+        <ScrollView contentInsetAdjustmentBehavior="never" contentContainerStyle={[styles.sheet, { paddingBottom: insets.bottom + 32 }]} accessibilityLabel="Collection" testID="combine-book">
           {coach}
-          <Text style={[styles.bookTitle, { color: colors.ink }]}>Collection{b ? ` · ${b.theme.name}` : ''}</Text>
+          <SheetHeader kicker={b ? `Collection · ${b.theme.name}` : 'Collection'} title="Everything you’ve discovered" colors={colors} />
           {book?.error ? (
             <View style={{ gap: 8 }}>
               <Text variant="muted">Couldn’t load your collection.</Text>
@@ -320,7 +324,7 @@ export function CollectionSheet({
               ) : null}
               {!b.signedIn ? (
                 <Text variant="muted" style={{ fontSize: 12.5 }}>
-                  Sign in to keep your collection across runs and devices.
+                  Sign in to keep your collection across games and devices.
                 </Text>
               ) : null}
               <View style={[styles.tabs, { borderColor: colors.ink, backgroundColor: colors.surface }]} accessibilityRole="tablist">
@@ -342,7 +346,7 @@ export function CollectionSheet({
               </View>
               {tab === 'list' ? (
                 b.got === 0 ? (
-                  <Text variant="muted">No discoveries yet. Find combos in a run to fill this list.</Text>
+                  <Text variant="muted">No discoveries yet. Find combos in a game to fill this list.</Text>
                 ) : (
                   <>
                     <View style={styles.sortRow}>
@@ -365,7 +369,7 @@ export function CollectionSheet({
                           key={id}
                           onPress={() => onItem(id)}
                           accessibilityRole="button"
-                          accessibilityLabel={`${cap(it.name)}${thisRun.has(id) ? ', found this round' : ''}${made ? `, made ${made} this run` : ''}`}
+                          accessibilityLabel={`${cap(it.name)}${thisRun.has(id) ? ', found this round' : ''}${made ? `, made ${made} this game` : ''}`}
                           style={({ pressed }) => [styles.row, { borderColor: colors.line, backgroundColor: pressed ? colors.soft : 'transparent' }]}>
                           <TileFace item={it} size={36} label={false} />
                           <View style={{ flex: 1 }}>
@@ -423,7 +427,7 @@ export function CollectionSheet({
                             key={id}
                             onPress={() => onItem(id)}
                             accessibilityRole="button"
-                            accessibilityLabel={`${cap(it.name)}${thisRun.has(id) ? ', found this round' : ''}${made ? `, made ${made} time${made === 1 ? '' : 's'} this run` : ''}`}
+                            accessibilityLabel={`${cap(it.name)}${thisRun.has(id) ? ', found this round' : ''}${made ? `, made ${made} time${made === 1 ? '' : 's'} this game` : ''}`}
                             style={[styles.bk, { backgroundColor: TierFill[it.tier], borderColor: TileInk }, made > 0 && { boxShadow: 'inset 0 0 0 1.5px rgba(17,20,23,0.55)' }]}>
                             <TileFace item={it} size={36} label={false} style={styles.bkPic} />
                             <Text numberOfLines={1} style={[styles.bkName, { color: TileInk }]}>
@@ -457,9 +461,6 @@ export function CollectionSheet({
             </>
           )}
         </ScrollView>
-          <View style={[styles.bookFoot, { borderTopColor: colors.line }]}>
-            <CbButton label="Back to the game" onPress={onClose} colors={colors} />
-          </View>
         </View>
       </RNHostView>
     </BottomSheet>
@@ -520,8 +521,6 @@ const styles = StyleSheet.create({
   stack: { alignSelf: 'stretch', gap: 8 },
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
   big: { fontFamily: Fonts.monoMedium, fontSize: 30, lineHeight: 34 },
-  bookTitle: { fontFamily: Fonts.bold, fontSize: 16, textAlign: 'center' },
-  bookFoot: { paddingHorizontal: 20, paddingTop: 10, paddingBottom: 28, borderTopWidth: 1 },
   bar: { height: 8, borderWidth: 1.5, borderRadius: 4, overflow: 'hidden' },
   barFill: { height: '100%' },
   tabs: { flexDirection: 'row', gap: 4, padding: 3, borderWidth: 1.5, borderRadius: 4 },

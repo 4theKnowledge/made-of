@@ -44,7 +44,7 @@ export function ScoresSheet({
         !f.data ? (
           <LoadState loading={f.loading} error={f.error} retry={f.retry} />
         ) : f.data.runs.length === 0 ? (
-          <Text variant="muted">No finished runs yet. Your best scores land here.</Text>
+          <Text variant="muted">No finished games yet. Your best scores land here.</Text>
         ) : (
           <View style={{ gap: 12 }}>
             <Bests bests={f.data.bests} />
