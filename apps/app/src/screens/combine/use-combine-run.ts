@@ -6,6 +6,7 @@ import { deviceStore } from '@/lib/device-store';
 import { haptic, type HapticEvent } from '@/lib/haptics';
 import { setLastEndlessTheme } from '@/lib/last-endless';
 import { clearNowPlaying, setNowPlaying } from '@/lib/now-playing';
+import { preloadItemPictograms } from '@/lib/pictograms';
 
 import { failText } from '../../../../../packages/core/src/fail-reason';
 import {
@@ -299,6 +300,8 @@ export function useCombineRun({
     for (const k of keys) next.set(k, add[k]);
     itemsRef.current = next;
     setItems(next);
+    // T-0731: fetch their pictograms now, not when a tile first shows one.
+    preloadItemPictograms(keys.map((k) => add[k]));
   };
 
   /** For screen readers only: the web's phone layout shows no tip line. */

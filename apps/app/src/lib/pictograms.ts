@@ -69,11 +69,12 @@ function answer(bucket: 'item' | 'kind', key: string): Answer {
 function resolve(name: string, kind: string | undefined): Answer {
   const own = answer('item', name);
   if (own) return own;
-  const fallback = kind ? answer('kind', kind) : null;
-  // While the item's answer is pending, show the kind's art if we have it
-  // (as the web does); only call it "none" once both are known.
-  if (own === undefined) return fallback || undefined;
-  return fallback;
+  // T-0731: while the item's own answer is pending, show nothing rather
+  // than its kind's art: a tile drawing some other picture, then swapping
+  // it, reads as the wrong tile. The kind's art stands in only once the
+  // item is known to have none.
+  if (own === undefined) return undefined;
+  return kind ? answer('kind', kind) : null;
 }
 
 /**
@@ -98,6 +99,43 @@ export function primeItemPictograms(entries: readonly { name: string; pictogram:
  */
 export function preloadKindPictograms(codes: readonly string[]) {
   for (const code of codes) load('kind', code);
+}
+
+/** Item pictograms waiting to be fetched by `preloadItemPictograms`. */
+const queue: { bucket: 'item' | 'kind'; key: string }[] = [];
+/** Fetches a preload keeps open at once, so it never crowds out a tile on screen. */
+const PRELOAD_AT_ONCE = 4;
+let preloading = 0;
+
+function pump() {
+  while (preloading < PRELOAD_AT_ONCE && queue.length > 0) {
+    const { bucket, key } = queue.shift()!;
+    const cache = bucket === 'item' ? items : kinds;
+    const id = `${bucket}:${key}`;
+    if (cache.has(key) || inFlight.has(id)) continue;
+    load(bucket, key);
+    const p = inFlight.get(id);
+    if (!p) continue;
+    preloading++;
+    void p.finally(() => {
+      preloading--;
+      pump();
+    });
+  }
+}
+
+/**
+ * Fetch item pictograms (and their kinds') ahead of the tiles that will
+ * show them (T-0731: Combine's catalog grows with the items in play and
+ * within reach), a few at a time, so a tile dealt or made later draws at once.
+ */
+export function preloadItemPictograms(entries: readonly { name: string; kind?: string; symbol?: string | null }[]) {
+  for (const e of entries) {
+    if (e.symbol != null) continue;
+    if (!items.has(e.name)) queue.push({ bucket: 'item', key: e.name });
+    if (e.kind && !kinds.has(e.kind)) queue.push({ bucket: 'kind', key: e.kind });
+  }
+  pump();
 }
 
 /**
