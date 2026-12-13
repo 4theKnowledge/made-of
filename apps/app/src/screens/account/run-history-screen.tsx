@@ -4,27 +4,53 @@ import { Pressable, StyleSheet, View } from 'react-native';
 import { Card } from '@/components/card';
 import { LoadState } from '@/components/load-state';
 import { Screen } from '@/components/screen';
+import { BigStat, RowGroup, ScoreRow, SectionTitle, StatTile, TileRow } from '@/components/score-parts';
+import { Segmented } from '@/components/segmented';
 import { Text } from '@/components/text';
-import { Border, Fonts } from '@/constants/theme';
+import { Border } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, type AccountRunHistory, type CombineDailyTheme, type CombineLeaderboardRow, type RunHistoryRun } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { useFetch } from '@/lib/use-fetch';
-import { fmtDay, Grid, PageHead, playCombine, SignedOutNote, Stat } from '@/screens/account/page-parts';
+import { PageHead, playCombine, SignedOutNote } from '@/screens/account/page-parts';
 
 type Mode = RunHistoryRun['mode'];
+type Filter = 'all' | 'endless' | 'daily';
 const MODE_LABELS: Record<Mode, string> = { endless: 'Endless', fast: 'Fast', daily: 'Daily' };
-// No Fast chip: the mode is retired (T-0582). Old fast runs still list under
-// All, with their Fast badge, as on the web.
-const MODES: readonly (Mode | 'all')[] = ['all', 'endless', 'daily'];
+// No Fast filter: the mode is retired (T-0582). Old fast runs still list
+// under All, labelled Fast, as on the web.
+const FILTERS = [
+  { value: 'all', label: 'All' },
+  { value: 'endless', label: 'Endless' },
+  { value: 'daily', label: 'Daily' },
+] as const;
 const titleCase = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
+const n = (x: number) => x.toLocaleString('en');
+const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+const plural = (x: number, one: string) => `${n(x)} ${one}${x === 1 ? '' : 's'}`;
+
+function pairs<T>(xs: T[]): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < xs.length; i += 2) out.push(xs.slice(i, i + 2));
+  return out;
+}
+
+/** "Endless · level 7 · 64 made · 12 Dec"; a daily names its day. */
+function runLine(r: RunHistoryRun): string {
+  const parts = [r.daily ? `Daily ${r.daily}` : MODE_LABELS[r.mode]];
+  if (typeof r.chapter === 'number') parts.push(`level ${r.chapter}`);
+  parts.push(`${r.made} made`);
+  if (!r.daily) parts.push(day(r.createdAt));
+  return parts.join(' · ');
+}
 
 /**
- * The web's /account/combine, "Run history" (D12): the page head, then
- * Personal bests, the most recent daily's leaderboard, and Recent runs with
- * the Mode and Theme filters. Data from GET /api/account/combine, the loader
- * the web page renders too (finished runs only, nothing from the engine);
- * the board's rows from the public Combine leaderboard, as on the web.
+ * The web's /account/combine (D12), as "Game history" in score design A
+ * (T-0707): the best score large with theme tiles, the latest daily's board
+ * as roomy rows, then recent games under a mode switch and theme chips.
+ * Data from GET /api/account/combine, the loader the web page renders too
+ * (finished games only, nothing from the engine); the board's rows from
+ * the public Combine leaderboard, as on the web.
  */
 export function RunHistoryScreen() {
   const session = useSession();
@@ -43,19 +69,15 @@ export function RunHistoryScreen() {
 
   return (
     <Screen onRefresh={user ? refresh : undefined} refreshing={f.refreshing}>
-      <PageHead
-        kicker="Account · Combine"
-        title="Your Combine history"
-        intro="Your 50 most recent Combine runs, your personal bests per theme, and the current daily leaderboard."
-      />
+      <PageHead kicker="Account · Combine" title="Game history" intro="Your bests, the latest daily’s board and your 50 most recent games." />
       {!user ? (
-        <SignedOutNote what="your Combine history" />
+        <SignedOutNote what="your game history" />
       ) : !f.data ? (
         <LoadState loading={f.loading} error={f.error} retry={f.retry} />
       ) : f.data.runs.length === 0 ? (
         <Card>
           <Text variant="muted">
-            No Combine runs yet. Play{' '}
+            No Combine games yet. Play{' '}
             <Text variant="link" onPress={playCombine}>
               Combine
             </Text>{' '}
@@ -63,8 +85,8 @@ export function RunHistoryScreen() {
           </Text>
         </Card>
       ) : (
-        <>
-          <Bests bests={f.data.bests} />
+        <View style={{ gap: 24 }}>
+          <Bests bests={f.data.bests} themes={f.data.themes} />
           {lb && (
             <DailyBoard
               day={lb.day}
@@ -74,57 +96,36 @@ export function RunHistoryScreen() {
               state={board.data ? 'idle' : board.error ? 'error' : 'loading'}
             />
           )}
-          <Section title="Recent runs" hint="Up to 50 most recent finished runs.">
-            <RunList runs={f.data.runs} themes={f.data.themes} />
-          </Section>
-        </>
+          <RunList runs={f.data.runs} themes={f.data.themes} />
+        </View>
       )}
     </Screen>
   );
 }
 
-function Section({ title, hint, right, children }: { title: string; hint?: string; right?: ReactNode; children: ReactNode }) {
+/** The best score large (games played, total), then a tile per theme best. */
+export function Bests({ bests, themes }: { bests: AccountRunHistory['bests']; themes: AccountRunHistory['themes'] }) {
+  const label = (code: string) => themes.find((t) => t.code === code)?.label ?? titleCase(code);
+  const note = [bests.totalRuns > 0 ? plural(bests.totalRuns, 'game') : 'no games yet', `${n(bests.totalScoreEver)} in total`].join(' · ');
   return (
-    <Card style={{ gap: 12 }}>
-      <View style={styles.head}>
-        <View style={{ flex: 1, gap: 2 }}>
-          <Text variant="heading" accessibilityRole="header">
-            {title}
-          </Text>
-          {hint ? (
-            <Text variant="muted" style={{ fontSize: 13 }}>
-              {hint}
-            </Text>
-          ) : null}
-        </View>
-        {right}
-      </View>
-      {children}
-    </Card>
-  );
-}
-
-export function Bests({ bests }: { bests: AccountRunHistory['bests'] }) {
-  return (
-    <Section title="Personal bests">
-      <Grid>
-        <Stat
-          label="Best score"
-          value={bests.bestScoreEver.toLocaleString()}
-          hint={bests.totalRuns > 0 ? `across ${bests.totalRuns} runs` : 'no runs yet'}
-        />
-        <Stat label="Total score" value={bests.totalScoreEver.toLocaleString()} />
-        {bests.byTheme.map((b) => (
-          <Stat key={b.theme} label={`Best — ${titleCase(b.theme)}`} value={b.bestScore.toLocaleString()} />
-        ))}
-      </Grid>
-    </Section>
+    <View style={styles.section}>
+      <SectionTitle title="Personal bests" />
+      <BigStat label="Best score" value={n(bests.bestScoreEver)} note={note} />
+      {pairs(bests.byTheme).map((row) => (
+        <TileRow key={row[0].theme}>
+          {row.map((b) => (
+            <StatTile key={b.theme} label={label(b.theme)} value={n(b.bestScore)} note="best" />
+          ))}
+          {row.length === 1 && <View style={{ flex: 1 }} />}
+        </TileRow>
+      ))}
+    </View>
   );
 }
 
 /** The web's DailyLeaderboardCard: top ten, plus the player's own row when it's further down. */
 function DailyBoard({
-  day,
+  day: boardDay,
   themeLabel,
   me,
   rows,
@@ -136,80 +137,52 @@ function DailyBoard({
   rows: CombineLeaderboardRow[] | null;
   state: 'idle' | 'loading' | 'error';
 }) {
-  const c = useTheme();
   const myIndex = rows && me ? rows.findIndex((r) => r.handle === me) : -1;
   const top = rows?.slice(0, 10) ?? [];
   const mine = rows && myIndex >= 10 ? rows[myIndex] : null;
-  return (
-    <Section
-      title="Daily leaderboard"
-      hint={`${themeLabel} · ${day}`}
-      right={
-        myIndex >= 0 ? (
-          <Text style={{ fontFamily: Fonts.mono, fontSize: 14, color: c.ink }} accessibilityLabel={`Your rank: ${myIndex + 1}`}>
-            <Text style={{ color: c.muted, fontSize: 11, fontFamily: Fonts.mono }}>Your rank </Text>#{myIndex + 1}
-          </Text>
-        ) : null
-      }>
-      {state === 'loading' && <Text variant="muted" style={{ fontSize: 13 }}>Loading…</Text>}
-      {state === 'error' && <Text variant="muted" style={{ fontSize: 13 }}>Couldn’t load today’s leaderboard.</Text>}
-      {state === 'idle' && top.length === 0 && <Text variant="muted" style={{ fontSize: 13 }}>No scores yet for this day.</Text>}
-      {state === 'idle' && top.length > 0 && (
-        <View style={{ gap: 4 }}>
-          {top.map((row, i) => (
-            <BoardRow key={`${i}-${row.handle ?? 'anon'}`} rank={i + 1} row={row} isMe={me !== null && row.handle === me} />
-          ))}
-          {mine && (
-            <>
-              <Text variant="muted" style={{ fontSize: 11, textAlign: 'center' }} aria-hidden>
-                …
-              </Text>
-              <BoardRow rank={myIndex + 1} row={mine} isMe />
-            </>
-          )}
-        </View>
-      )}
-    </Section>
+  const row = (r: CombineLeaderboardRow, rank: number, first: boolean) => (
+    <ScoreRow
+      key={`${rank}-${r.handle ?? 'anon'}`}
+      first={first}
+      lead={String(rank)}
+      title={r.handle ?? 'anonymous'}
+      badge={me !== null && r.handle === me ? 'You' : undefined}
+      me={me !== null && r.handle === me}
+      sub={`${r.turns} ${r.turns === 1 ? 'turn' : 'turns'} · ${r.manifestFound} found`}
+      value={n(r.score)}
+    />
   );
-}
-
-function BoardRow({ rank, row, isMe }: { rank: number; row: CombineLeaderboardRow; isMe: boolean }) {
-  const c = useTheme();
   return (
-    <View
-      accessible
-      style={[styles.row, { borderColor: isMe ? c.ink : c.line, backgroundColor: isMe ? `${c.accent}1A` : c.surface }]}>
-      <Text style={{ fontFamily: Fonts.mono, fontSize: 13, color: c.muted, width: 24 }}>{rank}</Text>
-      <View style={{ flex: 1, flexDirection: 'row', alignItems: 'baseline', gap: 6, minWidth: 0 }}>
-        <Text numberOfLines={1} style={{ fontFamily: isMe ? Fonts.bold : Fonts.medium, fontSize: 13, flexShrink: 1 }}>
-          {row.handle ?? 'anonymous'}
-        </Text>
-        {isMe && <Text style={[styles.badgeText, { color: c.accent }]}>you</Text>}
-      </View>
-      <Text style={{ fontFamily: Fonts.mono, fontSize: 12, color: c.muted }}>
-        <Text style={{ fontFamily: Fonts.monoMedium, color: c.ink }}>{row.manifestFound}</Text> found · {row.turns}t ·{' '}
-        {row.score.toLocaleString()}
+    <View style={styles.section}>
+      <SectionTitle title="Daily leaderboard" right={myIndex >= 0 ? `You’re #${myIndex + 1}` : undefined} />
+      <Text variant="muted">
+        {themeLabel} · {boardDay}
       </Text>
+      {state === 'loading' && <Text variant="muted">Loading…</Text>}
+      {state === 'error' && <Text variant="muted">Couldn’t load the daily leaderboard.</Text>}
+      {state === 'idle' && top.length === 0 && <Text variant="muted">No scores yet for this day.</Text>}
+      {state === 'idle' && top.length > 0 && (
+        <RowGroup>
+          {top.map((r, i) => row(r, i + 1, i === 0))}
+          {mine && row(mine, myIndex + 1, false)}
+        </RowGroup>
+      )}
     </View>
   );
 }
 
-/** The web's RunHistoryList: Mode and Theme chips, then one row per run. */
+/** Recent games: a mode switch and theme chips, then one row per game. */
 export function RunList({ runs, themes }: { runs: RunHistoryRun[]; themes: AccountRunHistory['themes'] }) {
-  const c = useTheme();
-  const [mode, setMode] = useState<Mode | 'all'>('all');
+  const [mode, setMode] = useState<Filter>('all');
   const [theme, setTheme] = useState<string>('all');
   const shown = useMemo(
     () => runs.filter((r) => (mode === 'all' || r.mode === mode) && (theme === 'all' || r.theme === theme)),
     [runs, mode, theme],
   );
   return (
-    <View style={{ gap: 12 }}>
-      <ChipGroup label="Mode">
-        {MODES.map((m) => (
-          <Chip key={m} label={m === 'all' ? 'All' : MODE_LABELS[m]} active={mode === m} onPress={() => setMode(m)} />
-        ))}
-      </ChipGroup>
+    <View style={styles.section}>
+      <SectionTitle title="Recent games" right={`${shown.length} of ${runs.length}`} />
+      <Segmented options={FILTERS} value={mode} onChange={setMode} label="Show games" />
       {themes.length > 1 && (
         <ChipGroup label="Theme">
           <Chip label="All" active={theme === 'all'} onPress={() => setTheme('all')} />
@@ -219,28 +192,13 @@ export function RunList({ runs, themes }: { runs: RunHistoryRun[]; themes: Accou
         </ChipGroup>
       )}
       {shown.length === 0 ? (
-        <Text variant="muted">No runs match these filters.</Text>
+        <Text variant="muted">No games match these filters.</Text>
       ) : (
-        <View style={{ gap: 6 }}>
-          {shown.map((r) => (
-            <View key={r.id} accessible style={[styles.run, { borderColor: c.line, backgroundColor: c.surface }]}>
-              <View style={styles.runLeft}>
-                <Text style={{ fontFamily: Fonts.bold, fontSize: 14 }}>{r.themeLabel}</Text>
-                <Text style={[styles.badge, { color: c.muted, borderColor: c.line }]}>{MODE_LABELS[r.mode]}</Text>
-                {r.daily ? <Text variant="mono" style={{ fontSize: 11 }}>{r.daily}</Text> : null}
-                {typeof r.chapter === 'number' ? (
-                  <Text variant="muted" style={{ fontSize: 11 }}>
-                    ch. {r.chapter}
-                  </Text>
-                ) : null}
-              </View>
-              <Text style={{ fontFamily: Fonts.mono, fontSize: 13, color: c.muted }}>
-                <Text style={{ fontFamily: Fonts.monoMedium, color: c.ink }}>{r.score.toLocaleString()}</Text> · {r.made} made ·{' '}
-                {fmtDay(r.createdAt)}
-              </Text>
-            </View>
+        <RowGroup>
+          {shown.map((r, i) => (
+            <ScoreRow key={r.id} first={i === 0} title={r.themeLabel} sub={runLine(r)} value={n(r.score)} />
           ))}
-        </View>
+        </RowGroup>
       )}
     </View>
   );
@@ -275,12 +233,7 @@ export function Chip({ label, active, onPress }: { label: string; active: boolea
 }
 
 const styles = StyleSheet.create({
-  head: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
-  row: { flexDirection: 'row', alignItems: 'baseline', gap: 8, paddingHorizontal: 10, paddingVertical: 6, borderWidth: Border.width, borderRadius: 3 },
-  badgeText: { fontSize: 10, letterSpacing: 0.8, textTransform: 'uppercase', fontFamily: Fonts.mono },
-  run: { gap: 4, paddingHorizontal: 12, paddingVertical: 8, borderWidth: Border.width, borderRadius: 3 },
-  runLeft: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'baseline', gap: 8 },
-  badge: { fontSize: 10, lineHeight: 14, letterSpacing: 0.8, textTransform: 'uppercase', borderWidth: 1, borderRadius: 2, paddingHorizontal: 6, fontFamily: Fonts.mono },
+  section: { gap: 12 },
   chips: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 6 },
   chipLabel: { fontSize: 11, letterSpacing: 0.8, textTransform: 'uppercase', marginRight: 2 },
   chip: { borderWidth: Border.width, borderRadius: 3, paddingHorizontal: 10, paddingVertical: 6, minHeight: 32, justifyContent: 'center' },
