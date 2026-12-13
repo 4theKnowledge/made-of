@@ -1215,7 +1215,7 @@ export function ResultSheet({
               : result.newBest
                 ? `You reached ${progression}.`
                 : result.best > s.score
-                  ? `${(result.best - s.score).toLocaleString('en')} from best (${result.best.toLocaleString('en')}).`
+                  ? `${(result.best - s.score).toLocaleString('en')} short of your best of ${result.best.toLocaleString('en')}.`
                   : `You reached ${progression}.`}
           </Text>
           {!daily && result.newBest ? (

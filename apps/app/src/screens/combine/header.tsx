@@ -81,9 +81,10 @@ function ScoreLine({ view, best, colors }: { view: CombineView; best: number; co
   const shownBest = Math.max(best, view.over ? view.score : 0);
   const total = view.manifest?.length ?? 0;
   const found = view.manifestFound.length;
-  // D24: "1,240 · Lv 3 · ■■□" (level and lives moved up from the mission row;
-  // best lives in More → Your scores). The daily keeps its turns line.
-  void shownBest;
+  // D24: "1,240 · Lv 3 · ■■□" (level and lives moved up from the mission row).
+  // T-0719: endless adds the best after the lives ("· best 4.2k"), and an
+  // accent "new best" once this game passes it. The daily keeps its turns line.
+  const bestTag = daily || shownBest <= 0 ? null : view.score > best && best > 0 ? 'new' : 'best';
   const rest = daily
     ? `turn${turns === 1 ? '' : 's'}${total ? ` · ${found} of ${total} found` : ''}${view.coreTurns != null ? ' · done' : ''}`
     : view.missions
@@ -102,6 +103,11 @@ function ScoreLine({ view, best, colors }: { view: CombineView; best: number; co
           <Text style={[styles.scoreRest, { color: colors.muted }]}>·</Text>
           <HeaderLives lives={view.lives} colors={colors} />
         </>
+      ) : null}
+      {bestTag ? (
+        <Text style={[styles.scoreRest, { color: bestTag === 'new' ? colors.accent : colors.muted, flexShrink: 1 }]} numberOfLines={1}>
+          {bestTag === 'new' ? '· new best' : `· best ${compact(shownBest)}`}
+        </Text>
       ) : null}
     </View>
   );
@@ -135,6 +141,13 @@ function HeaderLives({ lives, colors }: { lives: number; colors: Palette }) {
   );
 }
 
+/** 4,200, then 12.3k and 1.2m: the header's short best (T-0719). */
+function compact(x: number): string {
+  if (x < 10_000) return x.toLocaleString('en');
+  const [d, u] = x < 1_000_000 ? [1_000, 'k'] : [1_000_000, 'm'];
+  return `${(Math.floor((x / d) * 10) / 10).toString()}${u}`;
+}
+
 /** What the title's score line says, for screen readers. */
 function scoreA11y(view: CombineView, best: number): string {
   if (view.mode === 'daily') {
@@ -142,10 +155,10 @@ function scoreA11y(view: CombineView, best: number): string {
     const head = view.coreTurns != null ? `Core found in ${view.coreTurns} turns` : `${view.moves} turns so far, fewer ranks higher`;
     return total ? `${head}, ${view.manifestFound.length} of ${total} found` : head;
   }
-  void best;
   const lv = view.missions ? `, level ${view.chapter + 1}` : '';
   const lives = view.lives != null ? `, ${view.lives} of ${START_LIVES} lives` : '';
-  return `Score ${view.score}${lv}${lives}`;
+  const b = best <= 0 ? '' : view.score > best ? ', a new best' : `, best ${best}`;
+  return `Score ${view.score}${lv}${lives}${b}`;
 }
 
 const SEEN_THEMES = 'combine:themes-seen';

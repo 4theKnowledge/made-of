@@ -139,6 +139,18 @@ export const FEEL = {
       { at: 980, ios: { impact: I.Soft }, android: [A.Gesture_End, A.Virtual_Key] },
     ],
   },
+  /** Passed your best score mid-game (T-0719): a quick rising sparkle that
+   *  lands on the system success. Below a level up, above a mission. */
+  newBest: {
+    ios: { impact: I.Light },
+    android: [A.Segment_Tick, A.Clock_Tick],
+    then: [
+      { at: 60, ios: { impact: I.Light }, android: [A.Segment_Tick, A.Clock_Tick] },
+      { at: 120, ios: { impact: I.Medium }, android: [A.Context_Click, A.Virtual_Key] },
+      { at: 190, ios: { impact: I.Heavy }, android: [A.Long_Press] },
+      { at: 340, ios: { notify: N.Success }, android: [A.Confirm, A.Long_Press] },
+    ],
+  },
   /** A drop that made nothing. */
   mistake: { ios: { notify: N.Warning }, android: [A.Reject, A.Long_Press] },
   /** A tile crumbled away. */

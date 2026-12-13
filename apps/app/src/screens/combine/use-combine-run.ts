@@ -156,6 +156,7 @@ const SHIP_MS = 380;
 const HEADLINE_HAPTIC = {
   complete: 'coreComplete',
   age: 'levelUp',
+  best: 'newBest',
   mission: 'mission',
   tick: 'coreItem',
   star: 'bonus',
@@ -182,7 +183,15 @@ export function useCombineRun({
   const [day] = useState(dailyKeyFor);
   /** The run's theme: the param for endless, the server's host theme for the daily. */
   const [theme, setTheme] = useState(themeParam);
-  const [best, setBest] = useState(0);
+  const [best, setBestState] = useState(0);
+  /** The best as play() sees it (its closure can be a render behind), and
+   *  whether this game has passed it yet (T-0719: the moment plays once). */
+  const bestRef = useRef(0);
+  const passedBest = useRef(false);
+  const setBest = (x: number) => {
+    bestRef.current = x;
+    setBestState(x);
+  };
   const [banner, setBanner] = useState<string | null>(null);
   const [detail, setDetail] = useState<{ id: string; data: ItemDetail | null; error: boolean } | null>(null);
   const [book, setBook] = useState<{ data: Book | null; error: boolean } | null>(null);
@@ -344,6 +353,7 @@ export function useCombineRun({
   };
 
   const load = async (restart = false) => {
+    passedBest.current = false;
     clog('load', mode, themeRef.current, restart ? '(restart)' : '');
     setPhase('loading');
     setError(null);
@@ -900,11 +910,18 @@ export function useCombineRun({
     // the list plays the fanfare, not three effects on top of each other.
     const coreNew = next.manifest ? next.manifestFound.filter((id) => !prev.manifestFound.includes(id)) : [];
     const has = (type: RunEvent['type']) => events.some((e) => e.type === type);
+    // This turn passed the player's best (T-0719): endless only, once a game.
+    const best = bestRef.current;
+    const beatBest =
+      next.mode === 'endless' && !next.daily && best > 0 && !passedBest.current && prev.score <= best && next.score > best;
+    if (beatBest) passedBest.current = true;
     const headline = has('core-complete')
       ? 'complete'
       : has('chapter-up')
         ? 'age'
-        : has('mission-done')
+        : beatBest
+          ? 'best'
+          : has('mission-done')
           ? 'mission'
           : coreNew.length
             ? 'tick'
@@ -1094,11 +1111,20 @@ export function useCombineRun({
           break;
       }
     });
+    if (beatBest) {
+      said.push(`New best: past ${best.toLocaleString('en')}`);
+      nextToasts.notice = {
+        kicker: 'New best',
+        title: `Past your best of ${best.toLocaleString('en')}`,
+        body: 'Every point from here is a new record.',
+      };
+    }
     if (headline) {
       const step = next.manifest && next.manifest.length > 1 ? Math.round((4 * (next.manifestFound.length - 1)) / (next.manifest.length - 1)) : 0;
       const feel = HEADLINE_HAPTIC[headline];
       later(headAt ?? 0, () => {
-        sfx(headline, step);
+        // A new best borrows the first-ever find's sound (T-0719).
+        sfx(headline === 'best' ? 'unlock' : headline, step);
         haptic(feel);
       });
     }
