@@ -1,5 +1,5 @@
 import { BottomSheet, RNHostView } from '@expo/ui';
-import { useContext, createContext, useState, type ReactNode } from 'react';
+import { useContext, createContext, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, useWindowDimensions, View, type StyleProp, type ViewStyle } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
@@ -211,6 +211,9 @@ function useFitSheetMaxHeight(): number {
 
 type HelperKey = 'hint' | 'swap' | 'undo' | 'wipe' | 'pull' | HelperMode;
 
+/** A helper press longer than this shows its help, not uses it (T-0729). */
+const SLOW_TAP_MS = 180;
+
 /** The web's HelpersButton icons (24-unit strokes). */
 const HELPER_ICON: Record<HelperKey, string> = {
   hint: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z',
@@ -246,6 +249,16 @@ export function HelpersSheet({
   // The helper being explained: the one held last, or the tutorial's (T-0692).
   const [heldK, setHeld] = useState<HelperKey | null>(null);
   const held = heldK ?? only ?? null;
+  // T-0729: closing forgets the explained helper, so its accent border never
+  // reads as "in use" next time the sheet opens.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (!open) setHeld(null);
+  }
+  // A press that lingers (someone reaching for the help text) explains the
+  // helper instead of using it: only a quick tap uses it (T-0729).
+  const pressedAt = useRef(0);
   const holdFull = !view.hold.some((h) => h == null);
   const boardEmpty = !view.board.some((b) => b != null);
   const wipe = view.chapter >= WIPE_UNLOCK_CHAPTER;
@@ -330,8 +343,13 @@ export function HelpersSheet({
         {row.map((r) => (
           <Pressable
             key={r.k}
+            onPressIn={() => {
+              pressedAt.current = Date.now();
+            }}
             onPress={() => {
+              if (Date.now() - pressedAt.current > SLOW_TAP_MS) return setHeld(r.k);
               if (r.off) return;
+              setHeld(null);
               onClose();
               onHelper(r.k);
             }}
