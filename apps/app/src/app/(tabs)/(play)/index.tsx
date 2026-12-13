@@ -84,6 +84,7 @@ export default function PlayScreen() {
   // The streak on each daily's line, from 2 days (T-0641); signed out, none.
   const linkStreak = streakText(h?.linkStreak?.current);
   const combineStreak = streakText(h?.combineStreak?.current);
+  const combineDone = h?.combine.finished === true || !!readDailyRecord(day);
 
   return (
     <Screen onRefresh={refresh} refreshing={home.refreshing}>
@@ -106,8 +107,17 @@ export default function PlayScreen() {
         <Row
           title={l ? `Daily Link #${l.number}` : 'Daily Link'}
           badge={linkBadge === 'solved' ? 'Solved' : linkBadge === 'gave-up' ? 'Played' : undefined}
+          done={linkBadge === 'solved' ? 'won' : linkBadge === 'gave-up' ? 'played' : undefined}
           detail={
-            l ? `${cap(l.start.name)} → ${l.goal.name} · par ${l.par}${linkStreak}` : home.error ? 'Couldn’t load today’s puzzle. Pull to retry.' : 'Loading today’s puzzle…'
+            linkBadge === 'solved' && h?.linkResult && !h.linkResult.gaveUp
+              ? `Solved in ${h.linkResult.moves} ${h.linkResult.moves === 1 ? 'move' : 'moves'} · par ${h.linkResult.par}${linkStreak}`
+              : linkBadge
+                ? `Back tomorrow with a new puzzle${linkStreak}`
+                : l
+                  ? `${cap(l.start.name)} → ${l.goal.name} · par ${l.par}${linkStreak}`
+                  : home.error
+                    ? 'Couldn’t load today’s puzzle. Pull to retry.'
+                    : 'Loading today’s puzzle…'
           }
           leading={
             l ? (
@@ -125,8 +135,13 @@ export default function PlayScreen() {
         />
         <Row
           title="Daily Combine"
-          badge={h?.combine.finished === true || readDailyRecord(day) ? 'Done' : undefined}
-          detail={`${coreSize ? `Everything · find ${coreSize} things` : 'Everything theme'}${combineStreak}`}
+          badge={combineDone ? 'Done' : undefined}
+          done={combineDone ? 'won' : undefined}
+          detail={
+            combineDone
+              ? `${coreSize ? `All ${coreSize} found` : 'List complete'} · back tomorrow${combineStreak}`
+              : `${coreSize ? `Everything · find ${coreSize} things` : 'Everything theme'}${combineStreak}`
+          }
           leading={<GlyphTile kind="combine" />}
           onPress={() => router.push({ pathname: '/combine', params: { mode: 'daily' } })}
         />
@@ -184,6 +199,7 @@ function Row({
   detail,
   leading,
   badge,
+  done,
   onPress,
   soon,
 }: {
@@ -191,6 +207,11 @@ function Row({
   detail: string;
   leading: ReactNode;
   badge?: string;
+  /**
+   * A finished daily (T-0710): `won` tints the row green with a solid badge
+   * and a check where the chevron was; `played` (gave up) a quiet tint.
+   */
+  done?: 'won' | 'played';
   onPress?: () => void;
   /** Not built in the app yet: shown, but not tappable. */
   soon?: boolean;
@@ -204,7 +225,10 @@ function Row({
       accessibilityRole="button"
       accessibilityLabel={`${title}. ${detail}${badge ? `. ${badge}` : ''}${soon ? '. Coming next' : ''}`}
       accessibilityState={{ disabled: !enabled }}
-      style={({ pressed }) => [styles.row, { backgroundColor: pressed ? c.soft : 'transparent' }]}>
+      style={({ pressed }) => [
+        styles.row,
+        { backgroundColor: pressed ? c.soft : done === 'won' ? `${c.good}24` : done === 'played' ? c.soft : 'transparent' },
+      ]}>
       <View style={[styles.leading, soon && { opacity: 0.6 }]}>{leading}</View>
       <View style={styles.rowText}>
         <View style={styles.titleLine}>
@@ -212,7 +236,16 @@ function Row({
             {title}
           </Text>
           {badge ? (
-            <Text variant="mono" style={[styles.badge, { color: c.good, borderColor: c.good }]}>
+            <Text
+              variant="mono"
+              style={[
+                styles.badge,
+                done === 'won'
+                  ? { color: c.bg, backgroundColor: c.good, borderColor: c.good }
+                  : done === 'played'
+                    ? { color: c.muted, borderColor: c.line }
+                    : { color: c.good, borderColor: c.good },
+              ]}>
               {badge}
             </Text>
           ) : null}
@@ -225,6 +258,12 @@ function Row({
         <Text variant="mono" style={styles.soon}>
           Soon
         </Text>
+      ) : done === 'won' ? (
+        <View style={[styles.check, { backgroundColor: c.good }]} aria-hidden>
+          <Svg width={16} height={16} viewBox="0 0 16 16">
+            <Path d="M3.5 8.5 6.5 11.5 12.5 4.5" fill="none" stroke={c.bg} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" />
+          </Svg>
+        </View>
       ) : (
         <Text style={[styles.chevron, { color: c.muted }]}>›</Text>
       )}
@@ -267,8 +306,9 @@ function GlyphTile({ kind }: { kind: 'link' | 'combine' | 'learn' }) {
 
 /**
  * Explore today (T-0709): the day's suggested item, the same for everyone,
- * with its one-line fact. Tap opens the item; Another steps through the
- * day's few extra picks and back round. Older servers send no picks.
+ * with its one-line fact. Tap opens the item; "Suggest a different item"
+ * steps through the day's few extra picks and back round (T-0710). Older
+ * servers send no picks.
  */
 function ExploreToday({ picks }: { picks: (ItemCard & { fact: string })[] }) {
   const c = useTheme();
@@ -288,14 +328,14 @@ function ExploreToday({ picks }: { picks: (ItemCard & { fact: string })[] }) {
           accessibilityLabel={`Explore ${it.name}`}
           accessibilityHint={it.fact}
           style={({ pressed }) => [styles.explore, pressed && { backgroundColor: c.soft }]}>
-          <ItemTile name={it.name} tier={it.tier} symbol={it.symbol} kind={it.kind} size="md" />
-          <View style={{ flex: 1, gap: 4 }}>
+          <ItemTile name={it.name} tier={it.tier} symbol={it.symbol} kind={it.kind} size="sm" />
+          <View style={{ flex: 1, gap: 2 }}>
             <Text style={styles.exploreName}>{cap(it.name)}</Text>
-            <Text variant="muted" style={{ fontSize: 15, lineHeight: 21 }}>
+            <Text variant="muted" numberOfLines={2} style={{ fontSize: 14, lineHeight: 19 }}>
               {it.fact}
             </Text>
-            <Text style={{ fontFamily: Fonts.bold, fontSize: 14, color: c.accent, marginTop: 2 }}>See what it’s made of ›</Text>
           </View>
+          <Text style={[styles.chevron, { color: c.muted }]}>›</Text>
         </Pressable>
         {picks.length > 1 && (
           <>
@@ -303,9 +343,9 @@ function ExploreToday({ picks }: { picks: (ItemCard & { fact: string })[] }) {
             <Pressable
               onPress={() => setI((n) => n + 1)}
               accessibilityRole="button"
-              accessibilityLabel="Another item"
+              accessibilityLabel="Suggest a different item"
               style={({ pressed }) => [styles.another, pressed && { backgroundColor: c.soft }]}>
-              <Text style={{ fontFamily: Fonts.bold, fontSize: 14, color: c.ink }}>Another</Text>
+              <Text style={{ fontFamily: Fonts.bold, fontSize: 14, color: c.accent }}>Suggest a different item</Text>
             </Pressable>
           </>
         )}
@@ -338,9 +378,9 @@ function Starters({ items }: { items: ItemCard[] }) {
 const styles = StyleSheet.create({
   header: { gap: 2 },
   starters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
-  explore: { flexDirection: 'row', alignItems: 'flex-start', gap: 14, padding: 16 },
-  exploreName: { fontFamily: Fonts.heavy, fontSize: 20, lineHeight: 26 },
-  another: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
+  explore: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 16 },
+  exploreName: { fontFamily: Fonts.bold, fontSize: 16, lineHeight: 21 },
+  another: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   starter: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, minHeight: 36 },
   dot: { width: 12, height: 12, borderRadius: 3, borderWidth: 1, borderColor: TileInk },
   sectionLabel: { fontSize: 11, letterSpacing: 1, textTransform: 'uppercase', paddingHorizontal: 4 },
@@ -363,7 +403,8 @@ const styles = StyleSheet.create({
   rowText: { flex: 1, minWidth: 0, gap: 2 },
   titleLine: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   title: { fontFamily: Fonts.bold, fontSize: 16, lineHeight: 21, flexShrink: 1 },
-  badge: { fontSize: 10, lineHeight: 14, borderWidth: 1, borderRadius: 999, paddingHorizontal: 6, overflow: 'hidden' },
+  badge: { fontSize: 11, lineHeight: 16, borderWidth: 1, borderRadius: 999, paddingHorizontal: 8, overflow: 'hidden' },
+  check: { width: 28, height: 28, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
   soon: { fontSize: 10, letterSpacing: 0.5, textTransform: 'uppercase' },
   chevron: { fontSize: 26, lineHeight: 28 },
 });
