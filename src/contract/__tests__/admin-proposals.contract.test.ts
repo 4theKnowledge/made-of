@@ -11,7 +11,9 @@ import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { getDb, schema } from "@/db/client";
 import {
   KbApproveResponse,
+  KbAuditTrendsResponse,
   KbBatchListResponse,
+  KbHistoryResponse,
   KbBatchResponse,
   KbProposalListResponse,
   KbProposalResponse,
@@ -229,5 +231,18 @@ describe("knowledge-base proposals", () => {
       (await admin.get("/api/admin/kb/proposals", { status: "rejected", batch: b }, MCP)).json,
     );
     expect(list.proposals[0]).toMatchObject({ id: p.id, status: "rejected", reviewNote: "Not sourced well enough." });
+    // The app's History (T-0741): the same decision, described, with whether it can be reverted.
+    const history = KbHistoryResponse.parse((await admin.get("/api/admin/kb/history", { limit: "200" })).json);
+    const row = history.proposals.find((x) => x.id === p.id);
+    expect(row).toMatchObject({ status: "rejected", reviewNote: "Not sourced well enough.", canRevert: false });
+    expect(row!.view.title.length).toBeGreaterThan(0);
+  });
+
+  it("serves History and Audits to admins only (T-0741)", async () => {
+    expect((await guest().get("/api/admin/kb/history")).status).toBe(401);
+    expect((await guest().get("/api/admin/kb/audit-trends")).status).toBe(401);
+    const trends = KbAuditTrendsResponse.parse((await admin.get("/api/admin/kb/audit-trends")).json);
+    expect(trends.trends.length).toBeGreaterThan(0);
+    for (const t of trends.trends) expect(t.total).toBe(Object.values(t.byCode).reduce((a, b) => a + b, 0));
   });
 });

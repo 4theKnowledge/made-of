@@ -137,6 +137,8 @@ export const PROXIED_SOURCES = [
   "/api/admin/kb/tokens/me",
   "/api/admin/kb/tokens/:id/revoke",
   "/api/admin/kb/theme-summary",
+  "/api/admin/kb/history",
+  "/api/admin/kb/audit-trends",
   "/api/admin/kinds",
   "/api/admin/kinds/:id",
   "/api/admin/link/daily/:day",

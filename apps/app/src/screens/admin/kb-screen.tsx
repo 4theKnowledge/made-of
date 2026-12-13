@@ -1,7 +1,7 @@
 import type * as Kb from '@made-of/contract/admin-kb';
 import { router, type Href } from 'expo-router';
 import { useEffect, useMemo, useState } from 'react';
-import { Linking, Pressable, StyleSheet, Switch, TextInput, View } from 'react-native';
+import { Alert, Linking, Pressable, StyleSheet, Switch, TextInput, View } from 'react-native';
 import Svg from 'react-native-svg';
 import type { z } from 'zod';
 
@@ -17,6 +17,7 @@ import { parsePictogram } from '@/lib/pictograms';
 import { toast } from '@/lib/toast';
 import { useFetch } from '@/lib/use-fetch';
 import { PageHead } from '@/screens/account/page-parts';
+import { Chip, ChipGroup } from '@/screens/account/run-history-screen';
 import { renderNodes } from '@/screens/combine/tile';
 
 import { failText, fmtWhen, Tag, Tags } from './queue-parts';
@@ -25,8 +26,9 @@ import { failText, fmtWhen, Tag, Tags } from './queue-parts';
  * Knowledge-base proposals on the phone (T-0740): the web's /admin/kb Inbox
  * and batch review, on the same routes. Agents (the KB MCP) never change the
  * knowledge base; they file proposals in batches, and nothing is written
- * until an admin approves it here or on the web. History, Audits, Tokens
- * and Revert stay on the web (the phone is the quick tool).
+ * until an admin approves it here or on the web. Tabs as the web's cockpit
+ * (T-0741): Inbox, History (with Revert), Audits, and Tokens to see and
+ * revoke. Minting a token stays on the web.
  */
 
 type BatchList = z.infer<typeof Kb.KbBatchListResponse>;
@@ -36,6 +38,17 @@ type Proposal = BatchRes['proposals'][number];
 type Impact = z.infer<typeof Kb.KbImpactResponse>;
 type Report = Impact['report'];
 type ApproveRes = z.infer<typeof Kb.KbApproveResponse>;
+type HistoryRes = z.infer<typeof Kb.KbHistoryResponse>;
+type TrendsRes = z.infer<typeof Kb.KbAuditTrendsResponse>;
+type Token = z.infer<typeof Kb.KbToken>;
+
+const TABS = [
+  { key: 'inbox', label: 'Inbox' },
+  { key: 'history', label: 'History' },
+  { key: 'audits', label: 'Audits' },
+  { key: 'tokens', label: 'Tokens' },
+] as const;
+type Tab = (typeof TABS)[number]['key'];
 
 const CLASS_WORD: Record<string, string> = { N: 'neutral', L: 'Link', C: 'Combine' };
 /** Proposals an admin can still decide on. */
@@ -57,9 +70,30 @@ function appliedText(res: ApproveRes): string {
   );
 }
 
+/* ------------------------------------------------------------------ cockpit */
+
+/** The cockpit (T-0741): the web's four tabs as chips over one screen. */
+export function KbInboxScreen() {
+  const [tab, setTab] = useState<Tab>('inbox');
+  const chips = (
+    <ChipGroup label="Show">
+      {TABS.map((t) => (
+        <Chip key={t.key} label={t.label} active={tab === t.key} onPress={() => setTab(t.key)} />
+      ))}
+    </ChipGroup>
+  );
+  if (tab === 'history') return <HistoryTab chips={chips} />;
+  if (tab === 'audits') return <AuditsTab chips={chips} />;
+  if (tab === 'tokens') return <TokensTab chips={chips} />;
+  return <InboxTab chips={chips} />;
+}
+
+const KB_INTRO =
+  'Agents never change the knowledge base: they file proposals here, and nothing is written until you approve it. A batch of neutral changes (facts, evidence, sources, pictograms) ends no game and can be approved from the inbox.';
+
 /* ------------------------------------------------------------------ inbox */
 
-export function KbInboxScreen() {
+function InboxTab({ chips }: { chips: React.ReactNode }) {
   const c = useTheme();
   const f = useFetch(() => adminGet<BatchList>('/api/admin/kb/batches?status=open&limit=100'), []);
   const [busy, setBusy] = useState<string | null>(null);
@@ -90,11 +124,8 @@ export function KbInboxScreen() {
   const batches = f.data?.batches ?? null;
   return (
     <Screen onRefresh={f.retry} refreshing={f.refreshing}>
-      <PageHead
-        kicker="Admin · Knowledge base"
-        title="Proposals"
-        intro="Agents never change the knowledge base: they file proposals here, and nothing is written until you approve it. A batch of neutral changes (facts, evidence, sources, pictograms) ends no game and can be approved from this list."
-      />
+      <PageHead kicker="Admin · Knowledge base" title="Proposals" intro={KB_INTRO} />
+      {chips}
       {!batches ? (
         <LoadState loading={f.loading} error={f.error} retry={f.retry} />
       ) : batches.length === 0 ? (
@@ -146,6 +177,201 @@ export function KbInboxScreen() {
               </View>
             );
           })}
+        </View>
+      )}
+    </Screen>
+  );
+}
+
+/* ---------------------------------------------------------------- history */
+
+function HistoryTab({ chips }: { chips: React.ReactNode }) {
+  const c = useTheme();
+  const f = useFetch(() => adminGet<HistoryRes>('/api/admin/kb/history?limit=100'), []);
+  const [busy, setBusy] = useState<string | null>(null);
+
+  /** Undo an applied proposal (the web's RevertButton): a neutral one is undone
+   *  at once; one that changes play is filed as a new proposal to review. */
+  function revert(p: HistoryRes['proposals'][number]) {
+    Alert.alert('Revert this change?', p.view.title, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Revert',
+        style: 'destructive',
+        onPress: async () => {
+          setBusy(p.id);
+          try {
+            const r = await adminWrite<{ applied: boolean; batchId: string }>('POST', `/api/admin/kb/proposals/${encodeURIComponent(p.id)}/revert`, {});
+            if (r.applied) {
+              toast.show('Reverted');
+              f.retry();
+            } else {
+              toast.show('Filed the undo as a new proposal: review its impact');
+              router.push(`/admin/kb/${r.batchId}` as Href);
+            }
+          } catch (e) {
+            toast.error(failText('Revert failed', e));
+          } finally {
+            setBusy(null);
+          }
+        },
+      },
+    ]);
+  }
+
+  const rows = f.data?.proposals ?? null;
+  return (
+    <Screen onRefresh={f.retry} refreshing={f.refreshing}>
+      <PageHead kicker="Admin · Knowledge base" title="Proposals" intro={KB_INTRO} />
+      {chips}
+      {!rows ? (
+        <LoadState loading={f.loading} error={f.error} retry={f.retry} />
+      ) : rows.length === 0 ? (
+        <Card>
+          <Text variant="muted">No decisions yet.</Text>
+        </Card>
+      ) : (
+        <View style={[styles.list, { borderColor: c.line }]}>
+          {rows.map((p) => (
+            <View key={p.id} style={[styles.row, { borderColor: c.line, backgroundColor: c.surface }]}>
+              <Pressable
+                onPress={() => router.push(`/admin/kb/${p.batchId}` as Href)}
+                accessibilityRole="button"
+                accessibilityLabel={`${p.view.title}, ${p.op}, ${p.status}. Open its batch`}
+                style={({ pressed }) => [{ gap: 4, opacity: pressed ? 0.6 : 1 }]}>
+                <Tags>
+                  <Tag label={p.status} tone={statusTone(p.status, c)} />
+                  <Text variant="mono" style={{ fontSize: 11, lineHeight: 14 }}>
+                    {fmtWhen(p.updatedAt)} · {p.op}
+                    {p.revertOf ? ' · a revert' : ''}
+                  </Text>
+                </Tags>
+                <Text style={{ fontFamily: Fonts.bold, fontSize: 14, lineHeight: 19 }}>{p.view.title}</Text>
+                {p.reviewNote ? <Text variant="muted" style={styles.small}>“{p.reviewNote}”</Text> : null}
+              </Pressable>
+              {p.canRevert ? (
+                <View style={styles.actions}>
+                  <Btn label={busy === p.id ? 'Reverting…' : 'Revert'} disabled={busy !== null} onPress={() => revert(p)} />
+                </View>
+              ) : null}
+            </View>
+          ))}
+        </View>
+      )}
+    </Screen>
+  );
+}
+
+/* ----------------------------------------------------------------- audits */
+
+function AuditsTab({ chips }: { chips: React.ReactNode }) {
+  const c = useTheme();
+  const f = useFetch(() => adminGet<TrendsRes>('/api/admin/kb/audit-trends'), []);
+  const rows = f.data?.trends ?? null;
+  return (
+    <Screen onRefresh={f.retry} refreshing={f.refreshing}>
+      <PageHead kicker="Admin · Knowledge base" title="Proposals" intro={KB_INTRO} />
+      {chips}
+      {!rows ? (
+        <LoadState loading={f.loading} error={f.error} retry={f.retry} />
+      ) : (
+        <View style={[styles.list, { borderColor: c.line }]}>
+          {rows.map((t) => {
+            const delta = t.weekAgo === null ? null : t.total - t.weekAgo;
+            const tone = delta === null || delta === 0 ? c.muted : delta < 0 ? c.good : c.bad;
+            const codes = Object.entries(t.byCode)
+              .map(([k, n]) => `${k} ${n}`)
+              .join(' · ');
+            return (
+              <View key={t.audit} style={[styles.row, { borderColor: c.line, backgroundColor: c.surface }]} accessible>
+                <View style={styles.auditHead}>
+                  <Text variant="mono" style={{ fontSize: 13, flex: 1 }}>
+                    {t.audit}
+                  </Text>
+                  <Text style={{ fontFamily: Fonts.bold, fontSize: 18 }}>{t.total}</Text>
+                </View>
+                <Text style={[styles.small, { color: tone }]}>
+                  {delta === null ? 'No record a week back yet' : `${delta > 0 ? '+' : ''}${delta} since ${t.weekAgoDay}`}
+                </Text>
+                {codes ? <Text variant="muted" style={styles.small}>{codes}</Text> : null}
+              </View>
+            );
+          })}
+        </View>
+      )}
+    </Screen>
+  );
+}
+
+/* ----------------------------------------------------------------- tokens */
+
+/** Tokens the KB MCP uses in production (T-0690): see and revoke. Minting
+ *  shows a secret once, so it stays on the web. */
+function TokensTab({ chips }: { chips: React.ReactNode }) {
+  const c = useTheme();
+  const f = useFetch(() => adminGet<{ tokens: Token[] }>('/api/admin/kb/tokens'), []);
+  const [rows, setRows] = useState<Token[] | null>(null);
+  const [seen, setSeen] = useState<typeof f.data>(null);
+  if (f.data !== seen) {
+    setSeen(f.data);
+    setRows(f.data?.tokens ?? null);
+  }
+
+  function revoke(t: Token) {
+    Alert.alert('Revoke this token?', `${t.label}. Anything using it stops working at once.`, [
+      { text: 'Cancel', style: 'cancel' },
+      {
+        text: 'Revoke',
+        style: 'destructive',
+        onPress: async () => {
+          try {
+            const res = await adminWrite<{ token: Token }>('POST', `/api/admin/kb/tokens/${encodeURIComponent(t.id)}/revoke`, {});
+            setRows((rs) => (rs ?? []).map((r) => (r.id === t.id ? res.token : r)));
+            toast.show('Revoked');
+          } catch (e) {
+            toast.error(failText('Revoke failed', e));
+          }
+        },
+      },
+    ]);
+  }
+
+  return (
+    <Screen onRefresh={f.retry} refreshing={f.refreshing}>
+      <PageHead kicker="Admin · Knowledge base" title="Proposals" intro={KB_INTRO} />
+      {chips}
+      <Text variant="muted" style={styles.small}>
+        Tokens let the KB MCP read and propose in production. Mint one on the website: its secret is shown once.
+      </Text>
+      {!rows ? (
+        <LoadState loading={f.loading} error={f.error} retry={f.retry} />
+      ) : rows.length === 0 ? (
+        <Card>
+          <Text variant="muted">No tokens.</Text>
+        </Card>
+      ) : (
+        <View style={[styles.list, { borderColor: c.line }]}>
+          {rows.map((t) => (
+            <View key={t.id} style={[styles.row, { borderColor: c.line, backgroundColor: c.surface, opacity: t.state === 'active' ? 1 : 0.6 }]}>
+              <Tags>
+                <Tag label={t.state} tone={t.state === 'active' ? c.good : c.muted} />
+                <Text style={{ fontFamily: Fonts.bold, fontSize: 14 }}>{t.label}</Text>
+              </Tags>
+              <Text variant="mono" style={{ fontSize: 11, lineHeight: 15 }}>
+                {t.scopes.join(' ')}
+                {t.owner ? ` · ${t.owner}` : ''}
+              </Text>
+              <Text variant="muted" style={styles.small}>
+                Made {fmtWhen(t.createdAt)} · {t.state === 'revoked' ? `revoked ${fmtWhen(t.revokedAt)}` : `expires ${fmtWhen(t.expiresAt)}`}
+                {t.lastUsedAt ? ` · last used ${fmtWhen(t.lastUsedAt)}` : ' · never used'}
+              </Text>
+              {t.state === 'active' ? (
+                <View style={styles.actions}>
+                  <Btn label="Revoke" tone="bad" onPress={() => revoke(t)} />
+                </View>
+              ) : null}
+            </View>
+          ))}
         </View>
       )}
     </Screen>
@@ -502,6 +728,7 @@ const styles = StyleSheet.create({
   actions: { flexDirection: 'row', flexWrap: 'wrap', gap: Spacing.two },
   input: { borderWidth: Border.width, borderRadius: 3, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, fontFamily: Fonts.body, minHeight: 64 },
   small: { fontSize: 13, lineHeight: 18 },
+  auditHead: { flexDirection: 'row', alignItems: 'baseline', gap: Spacing.two },
   tick: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two },
   head: { flexDirection: 'row', gap: Spacing.three, alignItems: 'flex-start' },
   box: { width: 22, height: 22, borderWidth: 1.5, borderRadius: 4, alignItems: 'center', justifyContent: 'center', marginTop: 1 },

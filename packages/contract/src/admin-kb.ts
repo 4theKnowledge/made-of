@@ -452,6 +452,26 @@ export const KbImpactResponse = z.object({ outcomes: z.array(ApplyOutcome), repo
 
 export const KbProposalListResponse = z.object({ proposals: z.array(KbProposal), cursor: z.string().nullable() });
 
+/** `GET /api/admin/kb/history`: decided proposals, newest first, described (T-0741). */
+export const KbHistoryResponse = z.object({
+  proposals: z.array(KbProposal.extend({ view: TargetView, canRevert: z.boolean() })),
+  sources: KbBatchResponse.shape.sources,
+  items: z.record(z.string(), z.object({ name: z.string(), status: z.string() })),
+});
+
+/** `GET /api/admin/kb/audit-trends`: each audit's count today and a week back (T-0741). */
+export const KbAuditTrendsResponse = z.object({
+  trends: z.array(
+    z.object({
+      audit: z.string(),
+      total: z.number().int(),
+      byCode: z.record(z.string(), z.number().int()),
+      weekAgo: z.number().int().nullable(),
+      weekAgoDay: z.string().nullable(),
+    }),
+  ),
+});
+
 /* --------------------------------------------------- admin tokens (T-0690) */
 
 /** What a KB MCP token may do (playbook 4.4): read, audit, file proposals. */

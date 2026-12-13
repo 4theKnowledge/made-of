@@ -98,6 +98,10 @@ describe("admin tokens (T-0690)", () => {
     const file = await withToken(secret, "POST", "/api/admin/kb/batches", { title: `Read token ${tag}`, taskId: "T-0690", summary: "x" });
     expect(file.status).toBe(403);
     expect(file.json).toMatchObject({ error: "token_scope" });
+
+    // History and Audits (T-0741) are for signed-in admins, not tokens.
+    expect((await withToken(secret, "GET", "/api/admin/kb/history")).status).toBe(403);
+    expect((await withToken(secret, "GET", "/api/admin/kb/audit-trends")).status).toBe(403);
   });
 
   it("a propose token files proposals but never approves, rejects or reaches other admin routes", async () => {

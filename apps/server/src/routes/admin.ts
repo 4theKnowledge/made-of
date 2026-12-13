@@ -60,6 +60,8 @@ import * as adminItemsBulk from "@/api/admin/items/bulk";
 import * as adminItemsBulkDelete from "@/api/admin/items/bulk-delete";
 import * as adminKbAuditByName from "@/api/admin/kb/audit/[name]";
 import * as adminKbThemeSummary from "@/api/admin/kb/theme-summary";
+import * as adminKbHistory from "@/api/admin/kb/history";
+import * as adminKbAuditTrends from "@/api/admin/kb/audit-trends";
 import * as adminKbItem from "@/api/admin/kb/item";
 import * as adminKbItems from "@/api/admin/kb/items";
 import * as adminKbBatches from "@/api/admin/kb/batches";
@@ -148,6 +150,8 @@ export const ADMIN_ROUTES: RouteTable = [
   ["/api/admin/kb/proposals/:id/withdraw", adminKbProposalWithdraw], // POST
   ["/api/admin/kb/proposals/:id/revert", adminKbProposalRevert], // POST
   ["/api/admin/kb/theme-summary", adminKbThemeSummary], // GET
+  ["/api/admin/kb/history", adminKbHistory], // GET
+  ["/api/admin/kb/audit-trends", adminKbAuditTrends], // GET
   ["/api/admin/kb/tokens", adminKbTokens], // GET, POST
   ["/api/admin/kb/tokens/me", adminKbTokenMe], // GET
   ["/api/admin/kb/tokens/:id/revoke", adminKbTokenRevoke], // POST
