@@ -21,6 +21,17 @@ import { Badge, ProposalChange, STATUS_COLOUR, Tile } from "../../ProposalChange
 import { ImpactPanel } from "../../ImpactPanel";
 
 const muted: React.CSSProperties = { color: "var(--muted)" };
+
+const DECIDABLE = new Set(["open", "stale", "failed"]);
+/** The batch page's status filter (T-0755). */
+const FILTERS = [
+  { key: "todo", label: "To decide", has: (s: string) => DECIDABLE.has(s) },
+  { key: "applied", label: "Applied", has: (s: string) => s === "applied" },
+  { key: "rejected", label: "Rejected", has: (s: string) => s === "rejected" },
+  { key: "withdrawn", label: "Withdrawn", has: (s: string) => s === "withdrawn" },
+  { key: "all", label: "All", has: () => true },
+] as const;
+type FilterKey = (typeof FILTERS)[number]["key"];
 const mono: React.CSSProperties = { fontFamily: "var(--mono, monospace)", fontSize: 12 };
 
 export function BatchReview({
@@ -44,6 +55,24 @@ export function BatchReview({
   const [outcomes, setOutcomes] = useState<Array<{ status: string; reason: string | null }> | null>(null);
   const [loading, setLoading] = useState(false);
   const [ticked, setTicked] = useState(false);
+  // T-0755: a status filter, defaulting to what's still to decide.
+  const [filterKey, setFilter] = useState<FilterKey | null>(null);
+  const counts = useMemo(
+    () => Object.fromEntries(FILTERS.map((x) => [x.key, proposals.filter((p) => x.has(p.status)).length])) as Record<FilterKey, number>,
+    [proposals],
+  );
+  const filter: FilterKey =
+    filterKey && (filterKey === "all" || counts[filterKey] > 0) ? filterKey : counts.todo > 0 ? "todo" : "all";
+  const shown = useMemo(() => proposals.filter((p) => FILTERS.find((x) => x.key === filter)!.has(p.status)), [proposals, filter]);
+  // A link to one proposal (#p-<id>, from the History list) shows it,
+  // whatever its status, then scrolls to it.
+  useEffect(() => {
+    const id = window.location.hash.startsWith("#p-") ? window.location.hash.slice(3) : null;
+    const p = id ? proposals.find((x) => x.id === id) : null;
+    if (!p || FILTERS.find((x) => x.key === "todo")!.has(p.status)) return;
+    setFilter("all");
+    requestAnimationFrame(() => document.getElementById(`p-${id}`)?.scrollIntoView());
+  }, [proposals]);
 
   const pickedOpen = open.filter((p) => picked.has(p.id));
   const needsReport = pickedOpen.some((p) => p.playClass !== "N");
@@ -185,7 +214,20 @@ export function BatchReview({
 
       {hasPlay && <ImpactPanel report={needsReport ? report : null} loading={loading} ticked={ticked} onTick={setTicked} outcomes={outcomes} />}
 
-      {proposals.map((p) => (
+      <div role="group" aria-label="Show" style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+        {FILTERS.filter((x) => x.key === "all" || counts[x.key] > 0).map((x) => (
+          <button
+            key={x.key}
+            type="button"
+            className={filter === x.key ? "btn primary" : "btn"}
+            aria-pressed={filter === x.key}
+            onClick={() => setFilter(x.key)}>
+            {x.label} ({counts[x.key]})
+          </button>
+        ))}
+      </div>
+
+      {shown.map((p) => (
         <section key={p.id} id={`p-${p.id}`} className="feat" style={{ flexDirection: "row", alignItems: "flex-start", gap: 12, opacity: p.status === "withdrawn" ? 0.6 : 1 }}>
           <input
             type="checkbox"

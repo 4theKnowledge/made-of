@@ -55,6 +55,17 @@ const CLASS_WORD: Record<string, string> = { N: 'neutral', L: 'Link', C: 'Combin
 /** Proposals an admin can still decide on. */
 const DECIDABLE = new Set(['open', 'stale', 'failed']);
 
+/** The batch page's status filter (T-0755): a big batch hides the one
+ *  proposal still to decide among the decided ones. */
+const FILTERS = [
+  { key: 'todo', label: 'To decide', has: (s: string) => DECIDABLE.has(s) },
+  { key: 'applied', label: 'Applied', has: (s: string) => s === 'applied' },
+  { key: 'rejected', label: 'Rejected', has: (s: string) => s === 'rejected' },
+  { key: 'withdrawn', label: 'Withdrawn', has: (s: string) => s === 'withdrawn' },
+  { key: 'all', label: 'All', has: () => true },
+] as const;
+type FilterKey = (typeof FILTERS)[number]['key'];
+
 const batchPath = (id: string) => `/api/admin/kb/batches/${encodeURIComponent(id)}`;
 
 function statusTone(s: string, c: ReturnType<typeof useTheme>): string {
@@ -395,6 +406,16 @@ export function KbBatchScreen({ id }: { id: string }) {
   // The selection the report was measured for: loading until it matches.
   const [reportFor, setReportFor] = useState<string | null>(null);
   const [ticked, setTicked] = useState(false);
+  const [filterKey, setFilter] = useState<FilterKey | null>(null);
+  const counts = useMemo(() => Object.fromEntries(FILTERS.map((x) => [x.key, proposals.filter((p) => x.has(p.status)).length])) as Record<FilterKey, number>, [proposals]);
+  // Unchosen, or the chosen one emptied (its chip goes): what's still to
+  // decide, if anything is, else everything.
+  const filter: FilterKey =
+    filterKey && (filterKey === 'all' || counts[filterKey] > 0) ? filterKey : counts.todo > 0 ? 'todo' : 'all';
+  const shown = useMemo(() => {
+    const f = FILTERS.find((x) => x.key === filter)!;
+    return proposals.filter((p) => f.has(p.status));
+  }, [proposals, filter]);
 
   // Every open proposal starts picked, as the web; a reload re-picks.
   if (data && data !== seen) {
@@ -520,7 +541,12 @@ export function KbBatchScreen({ id }: { id: string }) {
             </View>
           </Card>
           {needsReport ? <ImpactCard report={shownReport} loading={loadingReport} ticked={ticked} onTick={setTicked} /> : null}
-          {proposals.map((p) => (
+          <ChipGroup label="Show">
+            {FILTERS.filter((x) => x.key === 'all' || counts[x.key] > 0).map((x) => (
+              <Chip key={x.key} label={`${x.label} (${counts[x.key]})`} active={filter === x.key} onPress={() => setFilter(x.key)} />
+            ))}
+          </ChipGroup>
+          {shown.map((p) => (
             <ProposalCard key={p.id} p={p} data={data} picked={sel.has(p.id)} onToggle={() => toggle(p.id)} />
           ))}
         </>
