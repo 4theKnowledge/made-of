@@ -32,9 +32,10 @@ export default async function KbBatchPage({ params }: { params: Promise<{ id: st
         <p className="small">
           Nothing here is in the knowledge base until you approve it. Approving applies the selection in one go;
           a proposal whose values changed since it was filed comes back as stale for the agent to revise.
+          Proposals that change play (class L or C) are approved against their impact report.
         </p>
       </section>
-      <BatchReview batch={batch} proposals={data.proposals} sources={data.sources} />
+      <BatchReview batch={batch} proposals={data.proposals} sources={data.sources} items={data.items} />
       <Footer />
     </main>
   );

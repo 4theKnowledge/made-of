@@ -7,8 +7,9 @@
  */
 
 import { sanitisePictogram } from "@made-of/core/pictograms/sanitise";
-import type { SourceView } from "@/lib/kb-proposals/describe";
+import type { ItemName, SourceView } from "@/lib/kb-proposals/describe";
 import type { ProposalView } from "./data";
+import { PLAY_OPS, PlayChange } from "./PlayChange";
 
 const mono: React.CSSProperties = { fontFamily: "var(--mono, monospace)", fontSize: 12 };
 const muted: React.CSSProperties = { color: "var(--muted)" };
@@ -161,8 +162,17 @@ function FieldDiff({ p, sources }: { p: ProposalView; sources: Record<string, So
   );
 }
 
-export function ProposalChange({ p, sources }: { p: ProposalView; sources: Record<string, SourceView> }) {
+export function ProposalChange({
+  p,
+  sources,
+  items = {},
+}: {
+  p: ProposalView;
+  sources: Record<string, SourceView>;
+  items?: Record<string, ItemName>;
+}) {
   if (p.op.endsWith(".pictogram")) return <PictogramDiff p={p} />;
+  if (PLAY_OPS.has(p.op)) return <PlayChange p={p} items={items} />;
   if (p.op === "evidence.add") {
     return (
       <div style={{ fontSize: 14 }}>

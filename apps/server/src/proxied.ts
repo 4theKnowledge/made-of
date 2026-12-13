@@ -124,6 +124,7 @@ export const PROXIED_SOURCES = [
   "/api/admin/kb/batches",
   "/api/admin/kb/batches/:id",
   "/api/admin/kb/batches/:id/approve",
+  "/api/admin/kb/batches/:id/impact",
   "/api/admin/kb/batches/:id/proposals",
   "/api/admin/kb/batches/:id/reject",
   "/api/admin/kb/item",

@@ -1,10 +1,11 @@
 # Knowledge-base MCP server: playbook
 
-Status: building (T-0682). Phases 1 to 3 are done: reads and audits, and
-since 13 Dec 2026 (T-0689) the proposal model for neutral changes. Agents
-never write to the knowledge base; every change is a proposal an admin
-approves at `/admin/kb` (section 5). Next is Phase 4, play-affecting
-proposals with the impact report (T-0695). Phase 0's API gaps are closed
+Status: building (T-0682). Phases 1 to 4 are done: reads and audits, the
+proposal model for neutral changes (T-0689), and since 13 Dec 2026
+play-affecting proposals approved against the play-impact report (T-0695).
+Agents never write to the knowledge base; every change is a proposal an
+admin approves at `/admin/kb` (section 5). Next is Phase 5, production
+through a propose-only token (T-0690). Phase 0's API gaps are closed
 except G2's draft default (waits on decision 2 in section 12).
 
 **Decisions (13 Dec 2026):**
@@ -418,11 +419,19 @@ Named after what they do, mapped onto the admin routes' logic:
 | Class | Operations |
 | --- | --- |
 | N | `item.text` (fact, firstAppeared, symbol, tags), `item.rename`, `item.pictogram`, `kind.pictogram`, `theme.pictogram`, `link.note`, `recipe.label`, `evidence.add`, `evidence.edit`, `source.add`, `source.edit` |
-| L | `link.add` (item-level n or s), `link.remove` (item-level only), `link.confidence` (with the evidence that justifies it), `canary.*` (owner only) |
+| L | `link.add` (item-level n or s), `link.remove` (item-level only), `link.confidence` (with the evidence that justifies it), `canary.*` (owner only; not built: canaries stay out of proposals) |
 | C | `item.add` (always `draft`, UUIDv5 id), `item.publish`, `item.archive`, `item.structure` (tier, kind, isCombineExcluded), `recipe.add`, `recipe.parts` (add or remove parts in place), `recipe.reorder`, `theme.members` (add or remove; removal shows player counts) |
 
 There is no delete operation for items, recipes, kinds or themes, and no
 `force: true` past the T-0222 confirm.
+
+As built (T-0695): items are named by id or by slug, so a batch can add an
+item and then give it a recipe, links, membership and publishing before it
+exists (its id is the slug's UUIDv5). `link.add`, `link.confidence`,
+`recipe.add` and `recipe.parts` must cite sources (the proposal's
+`sources`, checked to exist or be added earlier in the batch). No op
+touches a canary link or item. `theme.members` runs the theme's closure
+through the same code as the theme builder (`src/lib/kb-ops/theme-members.ts`).
 
 ### 5.4 Lifecycle
 
@@ -473,8 +482,10 @@ Approval runs the **apply engine** on the server:
    invalidation scoped to the union of themes touched by C operations. N
    and L batches end no run.
 6. Write one `admin_audit` row per applied proposal with the approving
-   admin, `client = kb-proposal` and the proposal id (gap G6), and queue the
-   Combine daily difficulty re-measure for items whose chain changed.
+   admin, `client = kb-proposal` and the proposal id (gap G6). A changed
+   Combine daily difficulty is re-measured where it always is, at the next
+   schedule build (nightly, or Regenerate), for changed chains only;
+   approval doesn't start it, since a cold compute takes minutes of CPU.
 
 An admin can approve part of a batch; the rest stay open.
 
@@ -514,10 +525,12 @@ The native app's admin screens could show the inbox later; not planned.
 
 ### 5.7 The play-impact report
 
-Computed for L and C proposals when they are filed or revised, and again
-at approval, by applying the batch inside a transaction, measuring, and
-rolling back (the bulk uploader's `DryRunRollback` pattern in
-`src/lib/bulk-upload/apply.ts`). It answers, before and after:
+Computed for L and C proposals on demand (`GET
+/api/admin/kb/batches/[id]/impact`, the cockpit and `kb_batch_impact`) and
+again at approval, by applying the selection inside a transaction,
+measuring, and rolling back (`src/lib/kb-proposals/impact.ts`). It is not
+stored when a proposal is filed: it depends on the whole selection and
+goes stale as the knowledge base moves. It answers, before and after:
 
 The **play-impact report** answers, before and after:
 
@@ -533,10 +546,25 @@ The **play-impact report** answers, before and after:
 | Outside the app | Item names or pictograms that appear in share/OG output: link to `/admin/share` and `/admin/pictograms` | ways of working, admin previews |
 
 **Blocking results** (approval is disabled): any new invariant problem;
-today's Combine daily or today's Link daily broken; a theme member made
-unbuildable. **Warning results** (the admin ticks them): runs that would
-end, completion drops, scheduled future days broken (fix with Regenerate
-on `/admin/combine/daily` after apply), difficulty re-measure needed.
+today's Combine daily or today's Link daily broken; a member of a
+published theme made unbuildable; archiving an item players have found
+(until the owner settles decision 6 in section 12). **Warning results**
+(the admin ticks them): runs that would end, completion drops, scheduled
+future days broken (fix with Regenerate on `/admin/combine/daily` after
+apply), difficulty re-measure needed, a Daily link par change, evidence
+deleted with a removed link, a member of an unpublished theme made
+unbuildable.
+
+The report has a key; approval names the key of the report the admin
+ticked, and is refused (409 `impact_changed`, with the new report) if the
+warnings changed since. A blocking result refuses approval (409
+`impact_blocked`) and leaves the proposals open.
+
+**Which runs end.** Only runs in themes whose playable bundle changes
+(recipes, base ingredients, ages, and item tier and kind; never names,
+text or pictograms), whose membership changes, or that hold an item whose
+recipes were reordered. That is tighter than the per-item invalidation the
+admin routes do: a C op that changes nothing Combine plays ends no run.
 
 ### 5.8 Staging
 
@@ -627,7 +655,7 @@ most 50 findings per page; the summary counts findings per code.
 | `kb_proposals_list` | Proposals by batch, status, op or target (open, stale, failed, rejected with notes, applied) |
 | `kb_proposal_revise` | Change an open, stale or failed proposal's payload or rationale; recaptures expected values |
 | `kb_proposal_withdraw` | Withdraw an open proposal (agents' own only) |
-| `kb_batch_impact` | The play-impact report for a batch's L and C proposals (read-only; Phase 4) |
+| `kb_batch_impact` | The play-impact report for a batch's open proposals, or the named ones: which would apply, and what that does to play (read-only, a rolled-back dry run; built in Phase 4) |
 
 ### 6.4 Propose tools
 
@@ -645,14 +673,14 @@ and `rationale`, filing a proposal instead of calling the route.
 | `kb_propose_evidence` (add with `linkId`, edit with `evidenceId`; built) | `evidence.add`, `evidence.edit` | N |
 | `kb_propose_source` (`action` add or edit, by code; built) | `source.add`, `source.edit` | N |
 | `kb_propose_pictogram` (dry-run sanitiser first; built) | `item.pictogram`, `kind.pictogram`, `theme.pictogram` | N |
-| `kb_propose_link` | `link.add`, `link.remove` (item-level) | L |
-| `kb_propose_confidence` | `link.confidence`, citing evidence | L |
-| `kb_propose_item` | `item.add` (draft, UUIDv5 id) | C |
-| `kb_propose_publish`, `kb_propose_archive` | `item.publish`, `item.archive` | C |
-| `kb_propose_item_structure` | `item.structure` | C |
-| `kb_propose_recipe` | `recipe.add`, `recipe.parts`, `recipe.reorder` | C |
-| `kb_propose_theme_members` | `theme.members`, with the closure preview | C |
-| `kb_propose_canary` | canary links (owner only to approve) | L |
+| `kb_propose_link` (`action` add, citing sources, or remove; built) | `link.add`, `link.remove` (item-level) | L |
+| `kb_propose_confidence` (citing sources; built) | `link.confidence` | L |
+| `kb_propose_item` (target is the slug; built) | `item.add` (draft, UUIDv5 id) | C |
+| `kb_propose_publish`, `kb_propose_archive` (built) | `item.publish`, `item.archive` | C |
+| `kb_propose_item_structure` (built) | `item.structure` | C |
+| `kb_propose_recipe` (`action` add, parts or reorder; add and parts cite sources; built) | `recipe.add`, `recipe.parts`, `recipe.reorder` | C |
+| `kb_propose_theme_members` (the closure applies; the report shows the result; built) | `theme.members` | C |
+| `kb_propose_canary` (not built: canaries stay with the owner) | canary links | L |
 
 ### 6.5 Local only: approve
 
@@ -825,9 +853,9 @@ and free play (class L). Raising needs new evidence in the same change.
 | G2 (runs done, T-0631; draft default waits on section 12, decision 2) | `bulk/apply` calls `invalidateAllActiveRuns()` for any pack, and inserts new items as `live` and into the Everything theme | An evidence-only pack ends every run in every theme, against the hard rule; new items skip review | Invalidate only the themes of items whose recipes, links or membership changed; insert new items as `draft` (or make it an option) |
 | G3 (done, T-0684) | `POST /api/admin/items` lets Postgres mint a random id; bulk apply uses `randomUUID()` | Ways of working: item ids are UUIDv5s; non-v5 ids are what the reseed prune once wiped (`scripts/reconcile-uuidv5-item-ids.ts`) | Use `itemIdForSlug(slug)` on both paths |
 | G4 (done, T-0685) | `PATCH /api/admin/links/[id]` doesn't reload the snapshot for `confidence`, and ends runs when the canary flag flips | Link generation reads confidence from the snapshot, so the edit lags until the next reload; Combine never reads the canary flag | Reload on `confidence` and `isCanary`; end no run |
-| G5 | No impact preview | Section 5.7 | The report for a batch, computed in a rolled-back transaction (Phase 4) |
+| G5 (done, T-0695) | No impact preview | Section 5.7 | The report for a batch, computed in a rolled-back transaction: `src/lib/kb-proposals/impact.ts`, `GET /api/admin/kb/batches/[id]/impact` |
 | G6 (done, T-0689; `token_id` waits for Phase 5) | `admin_audit` can't tell MCP writes from web writes | Review and revert | `client` (from `x-made-of-client`: `app`, `kb-mcp`; `kb-proposal` for an approval) and `proposal_id` columns; `token_id` in Phase 5 |
-| G11 (N ops done, T-0689) | Route handlers mix HTTP and the change itself | The apply engine must run the same logic as the routes, in one transaction | `src/lib/kb-ops/fields.ts` (normalisers and the pictogram sanitiser) and the evidence and source writers in `src/lib/kb-evidence.ts` back both the admin routes and the ops in `src/lib/kb-ops/ops.ts`; L and C ops in Phase 4 |
+| G11 (done: N ops T-0689, L and C ops T-0695) | Route handlers mix HTTP and the change itself | The apply engine must run the same logic as the routes, in one transaction | `src/lib/kb-ops/fields.ts` (normalisers and the pictogram sanitiser) and the evidence and source writers in `src/lib/kb-evidence.ts` back both the admin routes and the ops in `src/lib/kb-ops/ops.ts`; the L and C ops are in `src/lib/kb-ops/play-ops.ts`, and theme membership is shared with the theme builder's route in `src/lib/kb-ops/theme-members.ts` |
 | G7 (done, T-0686) | `validateTheme` lives in `src/app/admin/...` | Server-side audits need it | Move to `packages/core` |
 | G8 (done, T-0632) | Link routes end Combine runs even for item-level links (`invalidateRunsForItems` on any link POST/DELETE) | Item-level links never enter Combine, so this ends runs for no play change | Invalidate only when the link is recipe-scoped (or its canary flag flips on a recipe-scoped link) |
 | G9 (done, T-0693) | Cosmetic edits (item fact, name, pictogram, firstAppeared, symbol, tags; recipe label; theme label, description, pictogram) never reloaded the snapshot | Item pages, bundles and share images kept the old text until some other reload | Every such PATCH reloads the snapshot and ends no run |
@@ -941,7 +969,40 @@ The plan as written:
   `/admin/kb`, it is applied in one transaction with no run ended, and
   nothing reaches the knowledge base without approval.
 
-### Phase 4: play-affecting proposals and the impact report
+### Phase 4: play-affecting proposals and the impact report [DONE]
+
+Built in T-0695:
+
+- `src/lib/kb-ops/play-ops.ts`: the L ops (`link.add`, `link.remove`,
+  `link.confidence`) and C ops (`item.add`, `item.publish`,
+  `item.archive`, `item.structure`, `recipe.add`, `recipe.parts`,
+  `recipe.reorder`, `theme.members`) of 5.3; no canary ops. Shared types
+  and helpers moved to `src/lib/kb-ops/spec.ts`; the closure graph loader
+  to `src/combine/closure-graph-db.ts`; theme membership writes to
+  `src/lib/kb-ops/theme-members.ts`, which the theme builder's members
+  route now uses too.
+- `src/lib/kb-proposals/impact.ts`: the report (5.7). The engine applies
+  and measures in one transaction, for the dry run (always rolled back) and
+  for approval (refused on a blocking result or an unseen warning). Runs
+  end only in the themes the report says change.
+- `GET /api/admin/kb/batches/[id]/impact`; approve takes `impactKey`;
+  revert of an L or C proposal files the inverse for review instead of
+  applying it. Contract: `KbImpactReport`, `KbImpactResponse`.
+- `/admin/kb`: the impact panel over a batch with L or C proposals,
+  following the selection; cards for the new ops (`PlayChange.tsx`).
+- MCP: `kb_batch_impact`, `kb_propose_link`, `kb_propose_confidence`,
+  `kb_propose_item`, `kb_propose_publish`, `kb_propose_archive`,
+  `kb_propose_item_structure`, `kb_propose_recipe`,
+  `kb_propose_theme_members`; the local approve takes `impactKey`.
+- Tests: `src/contract/__tests__/admin-impact.contract.test.ts` (a promote
+  made a real recipe ends runs only in its theme and is put back; an
+  item-level link cites sources and ends no run; a new item, its recipe
+  and publishing in one batch; a member removed shows its counts; breaking
+  today's dailies blocks and writes nothing; canaries refused; the theme
+  builder's members route still writes); the stdio test approves an L
+  batch with its report's key.
+
+The plan as written:
 
 - G5 and G11 for the L and C operations; the impact report (5.7) computed
   on filing and at approval; blocking and warning results in the cockpit;
@@ -1016,3 +1077,5 @@ Open:
    discovered drops it from the live snapshot, so it can vanish from their
    collection views (their discovery rows stay). Allowed with confirmation,
    or never for items with discoveries (use `isCombineExcluded` instead)?
+   Until you decide, the impact report blocks archiving an item players
+   have found (T-0695).

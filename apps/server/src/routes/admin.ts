@@ -67,6 +67,7 @@ import * as adminKbBatchById from "@/api/admin/kb/batches/[id]";
 import * as adminKbBatchProposals from "@/api/admin/kb/batches/[id]/proposals";
 import * as adminKbBatchApprove from "@/api/admin/kb/batches/[id]/approve";
 import * as adminKbBatchReject from "@/api/admin/kb/batches/[id]/reject";
+import * as adminKbBatchImpact from "@/api/admin/kb/batches/[id]/impact";
 import * as adminKbProposals from "@/api/admin/kb/proposals";
 import * as adminKbProposalById from "@/api/admin/kb/proposals/[id]";
 import * as adminKbProposalWithdraw from "@/api/admin/kb/proposals/[id]/withdraw";
@@ -138,6 +139,7 @@ export const ADMIN_ROUTES: RouteTable = [
   ["/api/admin/kb/batches/:id/proposals", adminKbBatchProposals], // POST
   ["/api/admin/kb/batches/:id/approve", adminKbBatchApprove], // POST
   ["/api/admin/kb/batches/:id/reject", adminKbBatchReject], // POST
+  ["/api/admin/kb/batches/:id/impact", adminKbBatchImpact], // GET
   ["/api/admin/kb/proposals", adminKbProposals], // GET
   ["/api/admin/kb/proposals/:id", adminKbProposalById], // GET, PATCH
   ["/api/admin/kb/proposals/:id/withdraw", adminKbProposalWithdraw], // POST

@@ -6,6 +6,7 @@
 
 import { inArray } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
+import { itemIdForSlug } from "@/data/rows";
 import { KB_OPS } from "@/lib/kb-ops/ops";
 
 export interface TargetView {
@@ -33,7 +34,33 @@ export interface SourceView {
   proposed: boolean;
 }
 
-type P = { op: string; target: string; payload: unknown };
+/** An item a proposal's payload names (a part, a member, a link's end). */
+export interface ItemName {
+  name: string;
+  /** live, draft or review; `new` when an item.add in the batch creates it. */
+  status: string;
+}
+
+type P = { op: string; target: string; payload: unknown; expected?: unknown };
+
+/** Item ids a proposal's payload or expected values name. */
+function payloadItems(p: P): string[] {
+  const v = (p.payload ?? {}) as Record<string, unknown>;
+  const e = (p.expected ?? {}) as Record<string, unknown>;
+  const ids: string[] = [];
+  const strs = (x: unknown) => (Array.isArray(x) ? x.filter((y): y is string => typeof y === "string") : []);
+  const parts = (x: unknown) => (Array.isArray(x) ? x.map((y) => (y as { item?: string }).item).filter((y): y is string => !!y) : []);
+  if (typeof v.to === "string") ids.push(v.to);
+  ids.push(...parts(v.parts), ...parts(v.add), ...strs(v.remove), ...strs(v.add));
+  if (typeof e.from === "string") ids.push(e.from);
+  if (typeof e.to === "string") ids.push(e.to);
+  if (typeof e.item === "string") ids.push(e.item);
+  for (const sig of [...strs(e.parts), ...strs(e.recipes).flatMap((r) => r.split("+"))]) {
+    const id = sig.split(":")[1];
+    if (id) ids.push(id);
+  }
+  return ids;
+}
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const uuids = (xs: string[]) => [...new Set(xs.filter((x) => UUID.test(x)))];
@@ -44,7 +71,7 @@ const LINK_WORD: Record<string, string> = { f: "made from", w: "made with", n: "
 /** Views keyed `<target kind>:<target>`, plus every cited source by code. */
 export async function describeProposals(
   proposals: P[],
-): Promise<{ targets: Record<string, TargetView>; sources: Record<string, SourceView> }> {
+): Promise<{ targets: Record<string, TargetView>; sources: Record<string, SourceView>; items: Record<string, ItemName> }> {
   const db = getDb();
   const want: Record<string, string[]> = { item: [], link: [], recipe: [], evidence: [], kind: [], theme: [], source: [] };
   const cited = new Set<string>();
@@ -94,7 +121,14 @@ export async function describeProposals(
         .where(inArray(schema.links.recipeId, recipeIds))
     : [];
   const recipeOwner = new Map(recipes.map((r) => [r.id, r.itemId]));
+  // Items an item.add in these proposals creates, by the id later ones use.
+  const created = new Map<string, string>();
+  for (const p of proposals) {
+    if (p.op === "item.add") created.set(itemIdForSlug(p.target), String((p.payload as { name?: unknown }).name ?? p.target));
+  }
+  const named = proposals.flatMap(payloadItems);
   const itemIds = uuids([
+    ...named,
     ...want.item,
     ...recipes.map((r) => r.itemId),
     ...links.flatMap((l) => [l.targetItemId, ...(l.itemId ? [l.itemId] : [])]),
@@ -126,6 +160,11 @@ export async function describeProposals(
 
   for (const id of want.item) {
     const i = item.get(id);
+    const made = created.get(UUID.test(id) ? id : itemIdForSlug(id));
+    if (!i && made) {
+      targets[key("item", id)] = { title: made, detail: "new item, created as a draft by this batch", href: null, tile: null };
+      continue;
+    }
     targets[key("item", id)] = i
       ? {
           title: i.name,
@@ -221,7 +260,13 @@ export async function describeProposals(
       tile: null,
     };
   }
-  return { targets, sources };
+  const names: Record<string, ItemName> = {};
+  for (const id of uuids(named)) {
+    const i = item.get(id);
+    if (i) names[id] = { name: i.name, status: i.status };
+    else if (created.has(id)) names[id] = { name: created.get(id)!, status: "new" };
+  }
+  return { targets, sources, items: names };
 }
 
 /** The target key a proposal's view is filed under. */

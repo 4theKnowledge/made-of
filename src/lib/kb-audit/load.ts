@@ -5,12 +5,14 @@
  */
 
 import { getDb, schema } from "@/db/client";
+import type { Exec } from "@/lib/kb-evidence";
 import { auditDb } from "@/data/invariants";
 import { itemIdForSlug } from "@/data/rows";
 import type { AuditInput } from "./audits";
 
-export async function loadAuditInput(): Promise<AuditInput> {
-  const db = getDb();
+/** Reads through `db`: pass a transaction to audit uncommitted writes (the
+ *  impact report, T-0695). */
+export async function loadAuditInput(db: Exec = getDb()): Promise<AuditInput> {
   const [items, recipes, links, evidence, evidenceSources, sources, themes, members, kinds, invariants] =
     await Promise.all([
       db

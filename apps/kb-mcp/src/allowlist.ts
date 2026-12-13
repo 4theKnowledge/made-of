@@ -42,13 +42,15 @@ const ROUTES: Route[] = [
   r("GET", new RegExp(`^/api/admin/kb/batches/${UUID}$`)),
   r("GET", /^\/api\/admin\/kb\/proposals$/),
   r("GET", new RegExp(`^/api/admin/kb/proposals/${UUID}$`)),
+  // The impact report is a dry run: applied in a transaction that always rolls back.
+  r("GET", new RegExp(`^/api/admin/kb/batches/${UUID}/impact$`)),
   r("POST", /^\/api\/admin\/kb\/batches$/, ["title", "taskId", "summary"]),
   r("POST", new RegExp(`^/api/admin/kb/batches/${UUID}/proposals$`), ["op", "target", "payload", "rationale", "sources"]),
   r("PATCH", new RegExp(`^/api/admin/kb/proposals/${UUID}$`), ["target", "payload", "rationale", "sources"]),
   r("POST", new RegExp(`^/api/admin/kb/proposals/${UUID}/withdraw$`), []),
 
   // Approval: local tests only. In production only a signed-in admin approves, at /admin/kb.
-  r("POST", new RegExp(`^/api/admin/kb/batches/${UUID}/approve$`), ["proposals"], true),
+  r("POST", new RegExp(`^/api/admin/kb/batches/${UUID}/approve$`), ["proposals", "impactKey"], true),
 ];
 
 export function isAllowed(method: string, path: string, body?: unknown, target: TargetName = "local"): boolean {

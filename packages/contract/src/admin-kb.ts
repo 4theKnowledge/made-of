@@ -288,6 +288,9 @@ export const KbProposalRevise = z
 /** `POST /api/admin/kb/batches/:id/approve`: each proposal at the revision the reviewer saw. */
 export const KbApprove = z.object({
   proposals: z.array(z.object({ id: z.uuid(), revision: z.number().int().min(1) })).min(1).max(200),
+  /** The key of the impact report the admin approved (needed when a class
+   *  L or C selection's report has warnings, T-0695). */
+  impactKey: z.string().max(64).nullable().optional(),
 });
 
 /** `POST /api/admin/kb/batches/:id/reject`. */
@@ -372,12 +375,79 @@ export const KbBatchResponse = z.object({
       proposed: z.boolean(),
     }),
   ),
+  /** Names of the items payloads name (parts, members, link ends); `new`
+   *  for one an item.add in the batch creates (T-0695). */
+  items: z.record(z.string(), z.object({ name: z.string(), status: z.string() })).optional(),
 });
 
-export const KbApproveResponse = z.object({
-  outcomes: z.array(
-    z.object({ id: z.uuid(), status: z.enum(["applied", "stale", "failed"]), reason: z.string().nullable() }),
+const ImpactFinding = z.object({
+  code: z.string(),
+  message: z.string(),
+  theme: z.string().optional(),
+  day: z.string().optional(),
+});
+
+/** The play-impact report (T-0695, playbook 5.7). */
+export const KbImpactReport = z.object({
+  key: z.string(),
+  blocking: z.array(ImpactFinding),
+  warnings: z.array(ImpactFinding),
+  notes: z.array(z.string()),
+  invariants: z.object({ orphans: z.array(z.string()), deadEndRaws: z.array(z.string()) }),
+  themes: z.array(
+    z.object({
+      theme: z.string(),
+      label: z.string(),
+      published: z.boolean(),
+      changed: z.boolean(),
+      members: z.object({ before: z.number().int(), after: z.number().int() }),
+      recipes: z.object({
+        before: z.number().int(),
+        after: z.number().int(),
+        added: z.array(z.string()),
+        removed: z.array(z.string()),
+      }),
+      promotes: z.object({ before: z.number().int(), after: z.number().int() }),
+      base: z.object({ added: z.array(z.string()), removed: z.array(z.string()) }),
+      ages: z.object({ before: z.number().int(), after: z.number().int() }),
+      unbuildable: z.array(z.string()),
+    }),
+  ),
+  runs: z.array(z.object({ theme: z.string(), mode: z.string(), count: z.number().int() })),
+  activeRuns: z.number().int(),
+  completion: z.array(z.object({ theme: z.string(), completedUsers: z.number().int(), discoveryUsers: z.number().int() })),
+  combineDaily: z
+    .object({
+      theme: z.string(),
+      difficultyChanged: z.boolean(),
+      itemsToRemeasure: z.number().int(),
+      days: z.array(z.object({ day: z.string(), open: z.boolean(), unreachable: z.array(z.string()) })),
+    })
+    .nullable(),
+  dailyLink: z.array(
+    z.object({
+      day: z.string(),
+      open: z.boolean(),
+      start: z.string(),
+      goal: z.string(),
+      storedPar: z.number().int(),
+      parBefore: z.number().int().nullable(),
+      parAfter: z.number().int().nullable(),
+    }),
   ),
 });
+
+const ApplyOutcome = z.object({ id: z.uuid(), status: z.enum(["applied", "stale", "failed"]), reason: z.string().nullable() });
+
+export const KbApproveResponse = z.object({
+  outcomes: z.array(ApplyOutcome),
+  /** For a selection with a class L or C proposal. */
+  report: KbImpactReport.nullable(),
+  /** Combine runs ended (banked first) in the themes the report says change. */
+  invalidatedRuns: z.number().int(),
+});
+
+/** `GET /api/admin/kb/batches/:id/impact`: the dry run. */
+export const KbImpactResponse = z.object({ outcomes: z.array(ApplyOutcome), report: KbImpactReport });
 
 export const KbProposalListResponse = z.object({ proposals: z.array(KbProposal), cursor: z.string().nullable() });

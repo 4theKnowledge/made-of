@@ -5,15 +5,20 @@
  * proposal showing the change in place, checkboxes, approve or reject the
  * selection (rejection takes a note the agent reads), or approve every
  * open one. Approval names each proposal's revision, so an agent's later
- * revise can't slip through unseen.
+ * revise can't slip through unseen. A selection with class L or C
+ * proposals (T-0695) shows its impact report first and is approved against
+ * it: blocking results disable approval, warnings need a tick, and approval
+ * names the report's key.
  */
 
 import { useRouter } from "next/navigation";
-import { useMemo, useState } from "react";
-import type { SourceView } from "@/lib/kb-proposals/describe";
+import { useEffect, useMemo, useState } from "react";
+import type { ItemName, SourceView } from "@/lib/kb-proposals/describe";
+import type { ImpactReport } from "@/lib/kb-proposals/impact";
 import { useAdminToast } from "../../../_toast";
 import type { BatchJson, ProposalView } from "../../data";
 import { Badge, ProposalChange, STATUS_COLOUR } from "../../ProposalChange";
+import { ImpactPanel } from "../../ImpactPanel";
 
 const muted: React.CSSProperties = { color: "var(--muted)" };
 const mono: React.CSSProperties = { fontFamily: "var(--mono, monospace)", fontSize: 12 };
@@ -22,10 +27,12 @@ export function BatchReview({
   batch,
   proposals,
   sources,
+  items,
 }: {
   batch: BatchJson;
   proposals: ProposalView[];
   sources: Record<string, SourceView>;
+  items: Record<string, ItemName>;
 }) {
   const router = useRouter();
   const toast = useAdminToast();
@@ -33,6 +40,41 @@ export function BatchReview({
   const [picked, setPicked] = useState<Set<string>>(() => new Set(open.map((p) => p.id)));
   const [note, setNote] = useState("");
   const [busy, setBusy] = useState(false);
+  const [report, setReport] = useState<ImpactReport | null>(null);
+  const [outcomes, setOutcomes] = useState<Array<{ status: string; reason: string | null }> | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [ticked, setTicked] = useState(false);
+
+  const pickedOpen = open.filter((p) => picked.has(p.id));
+  const needsReport = pickedOpen.some((p) => p.playClass !== "N");
+  const hasPlay = open.some((p) => p.playClass !== "N");
+  const selectionKey = pickedOpen.map((p) => `${p.id}:${p.revision}`).join(",");
+
+  // The report follows the selection: approving a subset is measured as that subset.
+  useEffect(() => {
+    if (!needsReport) {
+      setReport(null);
+      return;
+    }
+    let live = true;
+    setLoading(true);
+    const ids = selectionKey
+      .split(",")
+      .map((x) => x.split(":")[0])
+      .join(",");
+    fetch(`/api/admin/kb/batches/${batch.id}/impact?ids=${ids}`)
+      .then((r) => r.json())
+      .then((json: { report?: ImpactReport; outcomes?: Array<{ status: string; reason: string | null }> }) => {
+        if (!live) return;
+        setReport(json.report ?? null);
+        setOutcomes(json.outcomes ?? null);
+        setTicked(false);
+      })
+      .finally(() => live && setLoading(false));
+    return () => {
+      live = false;
+    };
+  }, [batch.id, needsReport, selectionKey]);
 
   const toggle = (id: string) =>
     setPicked((s) => {
@@ -62,16 +104,40 @@ export function BatchReview({
     }
   }
 
-  const approve = (ids: string[]) =>
-    send(
-      `/api/admin/kb/batches/${batch.id}/approve`,
-      { proposals: open.filter((p) => ids.includes(p.id)).map((p) => ({ id: p.id, revision: p.revision })) },
-      (json) => {
-        const outcomes = (json as { outcomes: Array<{ status: string }> }).outcomes;
-        const n = (s: string) => outcomes.filter((o) => o.status === s).length;
-        return `Applied ${n("applied")}` + (n("stale") ? `, ${n("stale")} stale` : "") + (n("failed") ? `, ${n("failed")} failed` : "");
-      },
-    );
+  async function approve(ids: string[]) {
+    setBusy(true);
+    try {
+      const res = await fetch(`/api/admin/kb/batches/${batch.id}/approve`, {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          proposals: open.filter((p) => ids.includes(p.id)).map((p) => ({ id: p.id, revision: p.revision })),
+          impactKey: report?.key ?? null,
+        }),
+      });
+      const json = (await res.json().catch(() => null)) as
+        | { outcomes?: Array<{ status: string }>; invalidatedRuns?: number; report?: ImpactReport; message?: string }
+        | null;
+      if (!res.ok) {
+        // The report changed under us (or blocks): show the new one, untick.
+        if (json?.report) {
+          setReport(json.report);
+          setTicked(false);
+        }
+        toast.push(json?.message ?? `Failed (${res.status})`);
+      } else {
+        const done = json?.outcomes ?? [];
+        const n = (s: string) => done.filter((o) => o.status === s).length;
+        const runs = json?.invalidatedRuns ? `; ${json.invalidatedRuns} runs ended` : "";
+        toast.push(`Applied ${n("applied")}` + (n("stale") ? `, ${n("stale")} stale` : "") + (n("failed") ? `, ${n("failed")} failed` : "") + runs, "info");
+      }
+      router.refresh();
+    } finally {
+      setBusy(false);
+    }
+  }
+
+  const reportBlocks = needsReport && (!report || loading || report.blocking.length > 0 || (report.warnings.length > 0 && !ticked));
 
   const reject = () =>
     send(`/api/admin/kb/batches/${batch.id}/reject`, { proposals: [...picked], note }, (json) => {
@@ -80,18 +146,29 @@ export function BatchReview({
     });
 
   const revert = (id: string) =>
-    send(`/api/admin/kb/proposals/${id}/revert`, {}, () => "Reverted");
+    send(`/api/admin/kb/proposals/${id}/revert`, {}, (json) => {
+      const r = json as { applied: boolean; batchId: string };
+      if (r.applied) return "Reverted";
+      router.push(`/admin/kb/batches/${r.batchId}`);
+      return "Filed the undo as a new proposal: review its impact";
+    });
 
-  const pickedOpen = open.filter((p) => picked.has(p.id));
   const rejectable = proposals.filter((p) => picked.has(p.id) && ["open", "stale", "failed"].includes(p.status));
 
   return (
     <div style={{ display: "flex", flexDirection: "column", gap: 14 }}>
       <section className="feat" style={{ flexDirection: "row", flexWrap: "wrap", gap: 10, alignItems: "center", position: "sticky", top: 0, zIndex: 2 }}>
-        <button type="button" className="btn primary" disabled={busy || !open.length} onClick={() => approve(open.map((p) => p.id))}>
-          Approve all open ({open.length})
-        </button>
-        <button type="button" className="btn" disabled={busy || !pickedOpen.length} onClick={() => approve(pickedOpen.map((p) => p.id))}>
+        {!hasPlay && (
+          <button type="button" className="btn primary" disabled={busy || !open.length} onClick={() => approve(open.map((p) => p.id))}>
+            Approve all open ({open.length})
+          </button>
+        )}
+        <button
+          type="button"
+          className={hasPlay ? "btn primary" : "btn"}
+          disabled={busy || !pickedOpen.length || reportBlocks}
+          onClick={() => approve(pickedOpen.map((p) => p.id))}
+        >
           Approve selected ({pickedOpen.length})
         </button>
         <input
@@ -105,6 +182,8 @@ export function BatchReview({
           Reject selected ({rejectable.length})
         </button>
       </section>
+
+      {hasPlay && <ImpactPanel report={needsReport ? report : null} loading={loading} ticked={ticked} onTick={setTicked} outcomes={outcomes} />}
 
       {proposals.map((p) => (
         <section key={p.id} id={`p-${p.id}`} className="feat" style={{ flexDirection: "row", alignItems: "flex-start", gap: 12, opacity: p.status === "withdrawn" ? 0.6 : 1 }}>
@@ -126,7 +205,7 @@ export function BatchReview({
               {p.revision > 1 && <span style={{ ...mono, ...muted }}>revision {p.revision}</span>}
             </div>
             {p.view.detail && <div style={{ ...muted, fontSize: 13 }}>{p.view.detail}</div>}
-            <ProposalChange p={p} sources={sources} />
+            <ProposalChange p={p} sources={sources} items={items} />
             <div style={{ fontSize: 13 }}>
               <span style={muted}>Why: </span>
               {p.rationale}

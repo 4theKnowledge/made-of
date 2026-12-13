@@ -4,7 +4,7 @@
  */
 
 import { getBatch, listProposals } from "@/lib/kb-proposals/engine";
-import { describeProposals, targetKey, type SourceView, type TargetView } from "@/lib/kb-proposals/describe";
+import { describeProposals, targetKey, type ItemName, type SourceView, type TargetView } from "@/lib/kb-proposals/describe";
 import { KB_OPS } from "@/lib/kb-ops/ops";
 import { batchJson, proposalJson } from "@/api/admin/kb/_proposals";
 
@@ -18,18 +18,18 @@ export interface ProposalView extends ProposalJson {
 const blank = (target: string): TargetView => ({ title: target, detail: null, href: null, tile: null });
 
 async function withViews(rows: Parameters<typeof proposalJson>[0][]) {
-  const { targets, sources } = await describeProposals(rows);
+  const { targets, sources, items } = await describeProposals(rows);
   const proposals: ProposalView[] = rows.map((p) => ({
     ...proposalJson(p),
     view: targets[targetKey(p)] ?? blank(p.target),
     canRevert: p.status === "applied" && !!KB_OPS.get(p.op)?.inverse,
   }));
-  return { proposals, sources };
+  return { proposals, sources, items };
 }
 
 export async function loadBatchView(
   id: string,
-): Promise<{ batch: BatchJson; proposals: ProposalView[]; sources: Record<string, SourceView> } | null> {
+): Promise<{ batch: BatchJson; proposals: ProposalView[]; sources: Record<string, SourceView>; items: Record<string, ItemName> } | null> {
   const found = await getBatch(id);
   if (!found) return null;
   return { batch: batchJson(found.batch), ...(await withViews(found.proposals)) };

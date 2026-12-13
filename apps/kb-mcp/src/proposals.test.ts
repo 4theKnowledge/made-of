@@ -1,9 +1,11 @@
 /**
- * Phase 3 exit check (playbook section 10): over stdio against the local
- * stack, an agent files a batch of neutral proposals and nothing changes;
- * approving it (the local-only tool) applies all of it with the player's
- * Combine run still active. Restores what it changed and removes what it
- * added. Skipped when the stack is down.
+ * Phase 3 and 4 exit checks (playbook section 10): over stdio against the
+ * local stack, an agent files a batch of neutral proposals and nothing
+ * changes; approving it (the local-only tool) applies all of it with the
+ * player's Combine run still active. A play-affecting batch is filed, its
+ * impact report read, and it is approved with the report's key. Restores
+ * what it changed and removes what it added. Skipped when the stack is
+ * down.
  */
 
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
@@ -111,6 +113,15 @@ describe.skipIf(!up)("proposals over stdio (local stack)", () => {
       "kb_propose_source",
       "kb_propose_pictogram",
       "kb_proposal_approve",
+      "kb_batch_impact",
+      "kb_propose_link",
+      "kb_propose_confidence",
+      "kb_propose_item",
+      "kb_propose_publish",
+      "kb_propose_archive",
+      "kb_propose_item_structure",
+      "kb_propose_recipe",
+      "kb_propose_theme_members",
     ]) {
       expect(names).toContain(n);
     }
@@ -163,5 +174,51 @@ describe.skipIf(!up)("proposals over stdio (local stack)", () => {
       arguments: { batchId, target: "item", id: item.id, svg: "<script>alert(1)</script>", dryRun: false, rationale: "should be refused" },
     })) as { isError?: boolean };
     expect(r.isError).toBe(true);
+  });
+
+  it("a play-affecting batch: its impact report over stdio, approved with the report's key", async () => {
+    const [[source]] = sql("select code from sources order by code limit 1");
+    // Two live items with no item-level link between them.
+    const [[from, to]] = sql(
+      `select a.id, b.id from items a, items b where a.status = 'live' and b.status = 'live' and not a.is_canary and not b.is_canary and a.id < b.id
+       and not exists (select 1 from links l where l.item_id = a.id and l.target_item_id = b.id) order by a.name, b.name limit 1`,
+    );
+    const play = (await call("kb_batch_new", { title: `kb-mcp play test ${tag}`, taskId: "T-0695" })).batch.id as string;
+    const missing = (await mcp.callTool({
+      name: "kb_propose_link",
+      arguments: { batchId: play, action: "add", from, type: "n", to, rationale: `kb-mcp play test ${tag}` },
+    })) as { isError?: boolean };
+    expect(missing.isError).toBe(true);
+    const { proposal } = await call("kb_propose_link", {
+      batchId: play,
+      action: "add",
+      from,
+      type: "n",
+      to,
+      rationale: `kb-mcp play test ${tag}`,
+      sources: [source],
+    });
+    expect(proposal.playClass).toBe("L");
+
+    const { report, outcomes } = await call("kb_batch_impact", { batchId: play });
+    expect(outcomes[0].status).toBe("applied");
+    expect(report.blocking).toEqual([]);
+    expect(report.runs).toEqual([]);
+    expect(sql(`select count(*) from links where item_id = ${lit(from)} and target_item_id = ${lit(to)}`)[0][0]).toBe("0");
+
+    const done = await call("kb_proposal_approve", {
+      batchId: play,
+      proposals: [{ id: proposal.id, revision: proposal.revision }],
+      impactKey: report.key,
+    });
+    expect(done.invalidatedRuns).toBe(0);
+    const [[linkId]] = sql(`select id from links where item_id = ${lit(from)} and target_item_id = ${lit(to)} and type = 'n'`);
+
+    // And take it out again the same way.
+    const undo = (await call("kb_propose_link", { batchId: play, action: "remove", linkId, rationale: `kb-mcp play test undo ${tag}` })).proposal;
+    const undoReport = (await call("kb_batch_impact", { batchId: play, proposalIds: [undo.id] })).report;
+    await call("kb_proposal_approve", { batchId: play, proposals: [{ id: undo.id, revision: undo.revision }], impactKey: undoReport.key });
+    expect(sql(`select count(*) from links where id = ${lit(linkId)}`)[0][0]).toBe("0");
+    expect(sql(`select status from combine_runs where id = ${lit(runId)}`)[0][0]).toBe("active");
   });
 });

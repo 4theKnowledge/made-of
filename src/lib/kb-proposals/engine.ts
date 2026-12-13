@@ -4,15 +4,21 @@
  * approves or rejects them at /admin/kb. Approval applies through the ops
  * in @/lib/kb-ops, in one transaction, with one snapshot reload.
  *
- * Phase 3 carries class N ops only, so approval ends no Combine run.
+ * Class N ops (Phase 3) end no Combine run. Class L and C ops (T-0695)
+ * are approved against the play-impact report (./impact): approval
+ * recomputes it in its own transaction, refuses on a blocking result, and
+ * needs the key of the report the admin saw when it has warnings. Runs end
+ * only in the themes the report says change.
  */
 
 import { and, asc, desc, eq, inArray, lt, max, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import type { KbProposalStatus } from "@/db/schema";
 import { reloadSnapshot } from "@/graph/live";
-import type { Tx } from "@/lib/kb-evidence";
+import { invalidateRunsForThemes } from "@/combine/run-store";
+import { resolveSourceCodes, type Tx } from "@/lib/kb-evidence";
 import { KB_OPS, emptyContext, isOpError, sameValues, type OpContext, type OpError, type Values } from "@/lib/kb-ops/ops";
+import { buildImpactReport, measureGraph, measurePreApply, type ImpactReport } from "./impact";
 
 type Proposal = typeof schema.kbProposals.$inferSelect;
 type Batch = typeof schema.kbProposalBatches.$inferSelect;
@@ -127,22 +133,29 @@ export async function getBatch(id: string): Promise<{ batch: Batch; proposals: P
 
 /* -------------------------------------------------------------- proposals */
 
-/** What open proposals before `seq` in the batch will add. */
+/** What open proposals before `seq` in the batch will add: sources, and
+ *  items (by id). */
 async function contextBefore(db: Tx | ReturnType<typeof getDb>, batchId: string, seq: number | null): Promise<OpContext> {
   const ctx = emptyContext();
   const rows = await db
-    .select({ target: schema.kbProposals.target, seq: schema.kbProposals.seq })
+    .select({ op: schema.kbProposals.op, target: schema.kbProposals.target, payload: schema.kbProposals.payload, seq: schema.kbProposals.seq })
     .from(schema.kbProposals)
     .where(
       and(
         eq(schema.kbProposals.batchId, batchId),
-        eq(schema.kbProposals.op, "source.add"),
+        inArray(schema.kbProposals.op, ["source.add", ...CREATING_OPS]),
         inArray(schema.kbProposals.status, REVISABLE),
       ),
     );
-  for (const r of rows) if (seq === null || r.seq < seq) ctx.pendingSources.add(r.target);
+  for (const r of rows) {
+    if (seq !== null && r.seq >= seq) continue;
+    if (r.op === "source.add") ctx.pendingSources.add(r.target);
+    for (const id of KB_OPS.get(r.op)?.creates?.(r.target, r.payload as Values) ?? []) ctx.pendingItems.add(id);
+  }
   return ctx;
 }
+
+const CREATING_OPS = [...KB_OPS.values()].filter((o) => o.creates).map((o) => o.op);
 
 export interface FileInput {
   op: string;
@@ -154,11 +167,19 @@ export interface FileInput {
 
 async function validate(
   db: ReturnType<typeof getDb>,
-  input: { op: string; target: string; payload: unknown },
+  input: { op: string; target: string; payload: unknown; sources?: string[] },
   ctx: OpContext,
-): Promise<Result<{ payload: Values; expected: Values; playClass: Proposal["playClass"] }>> {
+): Promise<Result<{ payload: Values; expected: Values; target: string; playClass: Proposal["playClass"] }>> {
   const spec = KB_OPS.get(input.op);
   if (!spec) return fail("unknown_op", `unknown op ${input.op}`, 400);
+  if (spec.needsSources && !input.sources?.length) {
+    return fail("sources_required", `${input.op} must cite the sources behind it (sources: [codes])`, 400);
+  }
+  if (input.sources?.length) {
+    const { missing } = await resolveSourceCodes(db, input.sources);
+    const unknown = missing.filter((c) => !ctx.pendingSources.has(c));
+    if (unknown.length) return fail("unknown_source", `unknown sources: ${unknown.join(", ")}`, 400);
+  }
   const parsed = spec.payload.safeParse(input.payload);
   if (!parsed.success) {
     return fail(
@@ -169,7 +190,7 @@ async function validate(
   }
   const checked = await spec.check(db, input.target, parsed.data, ctx);
   if (isOpError(checked)) return checked;
-  return { ...checked, playClass: spec.playClass };
+  return { payload: checked.payload, expected: checked.expected, target: checked.target ?? input.target, playClass: spec.playClass };
 }
 
 export async function fileProposal(actor: Actor, batchId: string, input: FileInput): Promise<Result<Proposal>> {
@@ -203,7 +224,7 @@ export async function fileProposal(actor: Actor, batchId: string, input: FileInp
           batchId,
           seq: (top ?? 0) + 1,
           op: input.op,
-          target: input.target,
+          target: v.target,
           payload: v.payload,
           expected: v.expected,
           playClass: v.playClass,
@@ -249,9 +270,13 @@ export async function reviseProposal(
   if (p.client !== actor.client) return fail("not_yours", `only ${p.client} may revise this proposal`, 403);
   if (!REVISABLE.includes(p.status)) return fail("not_revisable", `the proposal is ${p.status}`, 409);
   const db = getDb();
-  const target = input.target ?? p.target;
-  const v = await validate(db, { op: p.op, target, payload: input.payload ?? p.payload }, await contextBefore(db, p.batchId, p.seq));
+  const v = await validate(
+    db,
+    { op: p.op, target: input.target ?? p.target, payload: input.payload ?? p.payload, sources: input.sources ?? p.sources },
+    await contextBefore(db, p.batchId, p.seq),
+  );
   if (isOpError(v)) return v;
+  const target = v.target;
   const [row] = await db
     .update(schema.kbProposals)
     .set({
@@ -317,126 +342,242 @@ export interface ApplyOutcome {
   reason: string | null;
 }
 
+/** Thrown to roll a transaction back with an answer. */
+class Rollback extends Error {
+  constructor(readonly value: unknown) {
+    super("rollback");
+  }
+}
+
+/** Apply proposal rows in seq order inside `tx`, recording each outcome.
+ *  Per proposal: a value that changed since it was filed marks it `stale`;
+ *  a rule that now refuses it (a source or item it relies on was not
+ *  added, the link became a canary) marks it `failed`; the rest are
+ *  written, each with an audit row. */
+async function applyRows(tx: Tx, actor: Actor, rows: Proposal[], now: Date): Promise<ApplyOutcome[]> {
+  const outcomes: ApplyOutcome[] = [];
+  for (const p of rows) {
+    const spec = KB_OPS.get(p.op);
+    let outcome: ApplyOutcome;
+    if (!spec) {
+      outcome = { id: p.id, status: "failed", reason: `unknown op ${p.op}` };
+    } else {
+      const payload = p.payload as Values;
+      const current = await spec.current(tx, p.target, payload);
+      if (!current) outcome = { id: p.id, status: "failed", reason: "its target no longer exists, or what it relies on wasn't applied" };
+      else if (!sameValues(current, p.expected)) {
+        outcome = { id: p.id, status: "stale", reason: "changed since it was filed; revise it to pick up the new values" };
+      } else {
+        // Earlier proposals are written by now, so the database itself is the context.
+        const checked = await spec.check(tx, p.target, payload, emptyContext());
+        if (isOpError(checked)) outcome = { id: p.id, status: "failed", reason: checked.message };
+        else {
+          await spec.apply(tx, p.target, payload);
+          outcome = { id: p.id, status: "applied", reason: null };
+        }
+      }
+    }
+    outcomes.push(outcome);
+    await tx
+      .update(schema.kbProposals)
+      .set({
+        status: outcome.status,
+        statusReason: outcome.reason,
+        reviewedBy: actor.userId,
+        reviewedAt: now,
+        appliedAt: outcome.status === "applied" ? now : null,
+        updatedAt: now,
+      })
+      .where(eq(schema.kbProposals.id, p.id));
+    if (outcome.status === "applied") {
+      await tx.insert(schema.adminAudit).values({
+        userId: actor.userId,
+        method: "APPLY",
+        path: `kb:${p.op}`,
+        targetId: p.target,
+        status: 200,
+        client: "kb-proposal",
+        proposalId: p.id,
+      });
+    }
+  }
+  return outcomes;
+}
+
+/** Apply `rows` and measure what that does to play, all inside `tx`. */
+async function applyAndMeasure(
+  tx: Tx,
+  actor: Actor,
+  rows: Proposal[],
+  now: Date,
+): Promise<{ outcomes: ApplyOutcome[]; report: ImpactReport }> {
+  const asApplied = (r: Proposal) => ({ op: r.op, target: r.target, payload: r.payload as Values });
+  const [before, pre] = await Promise.all([measureGraph(tx), measurePreApply(tx, rows.map(asApplied))]);
+  const outcomes = await applyRows(tx, actor, rows, now);
+  const applied = rows.filter((r) => outcomes.find((o) => o.id === r.id)?.status === "applied").map(asApplied);
+  const after = await measureGraph(tx);
+  const report = await buildImpactReport(tx, before, after, applied, pre);
+  return { outcomes, report };
+}
+
+export interface ApproveResult {
+  outcomes: ApplyOutcome[];
+  /** For a selection with any class L or C proposal. */
+  report: ImpactReport | null;
+  invalidatedRuns: number;
+}
+
+export type ImpactRefusal = OpError & { report: ImpactReport };
+export const isImpactRefusal = (e: unknown): e is ImpactRefusal => isOpError(e) && "report" in e;
+
 /**
  * Apply the named proposals of one batch, in batch order, in one
  * transaction. Each must be open at the revision the admin saw; otherwise
- * nothing is applied (409 `changed`). Per proposal: a value that changed
- * since it was filed marks it `stale`; a rule that now refuses it (a
- * source it cites was not added, the link became a canary) marks it
- * `failed`; the rest are written. One snapshot reload after, if anything
- * was written. No run ends: Phase 3 ops are all class N.
+ * nothing is applied (409 `changed`). With any class L or C proposal, the
+ * impact report is computed on the result before it commits: a blocking
+ * result rolls everything back (409 `impact_blocked`), and so does a report
+ * with warnings whose key isn't the `impactKey` the admin approved (409
+ * `impact_changed`, with the new report). After commit: one snapshot
+ * reload and runs ended in the themes the report says change (banked
+ * first). A changed daily difficulty is re-measured where it always is:
+ * the next schedule build (nightly, or Regenerate), for the changed items
+ * only.
  */
 export async function approveProposals(
   actor: Actor,
   batchId: string,
   picks: Array<{ id: string; revision: number }>,
-): Promise<Result<{ outcomes: ApplyOutcome[] }>> {
+  opts: { impactKey?: string | null } = {},
+): Promise<Result<ApproveResult> | ImpactRefusal> {
   if (!picks.length) return fail("nothing_selected", "name at least one proposal", 400);
   const db = getDb();
   const want = new Map(picks.map((p) => [p.id, p.revision]));
 
-  const result = await db.transaction(async (tx) => {
-    const rows = await tx
-      .select()
-      .from(schema.kbProposals)
-      .where(and(eq(schema.kbProposals.batchId, batchId), inArray(schema.kbProposals.id, [...want.keys()])))
-      .orderBy(asc(schema.kbProposals.seq))
-      .for("update");
-    const changed = picks
-      .filter((p) => {
-        const r = rows.find((x) => x.id === p.id);
-        return !r || r.status !== "open" || r.revision !== p.revision;
-      })
-      .map((p) => p.id);
-    if (changed.length) return fail("changed", `changed since you looked: ${changed.join(", ")}`, 409);
+  let result: Result<{ outcomes: ApplyOutcome[]; report: ImpactReport | null }> | ImpactRefusal;
+  try {
+    result = await db.transaction(async (tx) => {
+      const rows = await tx
+        .select()
+        .from(schema.kbProposals)
+        .where(and(eq(schema.kbProposals.batchId, batchId), inArray(schema.kbProposals.id, [...want.keys()])))
+        .orderBy(asc(schema.kbProposals.seq))
+        .for("update");
+      const changed = picks
+        .filter((p) => {
+          const r = rows.find((x) => x.id === p.id);
+          return !r || r.status !== "open" || r.revision !== p.revision;
+        })
+        .map((p) => p.id);
+      if (changed.length) return fail("changed", `changed since you looked: ${changed.join(", ")}`, 409);
 
-    const outcomes: ApplyOutcome[] = [];
-    const now = new Date();
-    for (const p of rows) {
-      const spec = KB_OPS.get(p.op);
-      let outcome: ApplyOutcome;
-      if (!spec || spec.playClass !== "N") {
-        outcome = { id: p.id, status: "failed", reason: `op ${p.op} can't be applied yet` };
+      const now = new Date();
+      let outcomes: ApplyOutcome[];
+      let report: ImpactReport | null = null;
+      if (rows.every((r) => r.playClass === "N")) {
+        outcomes = await applyRows(tx, actor, rows, now);
       } else {
-        const payload = p.payload as Values;
-        const current = await spec.current(tx, p.target, payload);
-        if (!current) outcome = { id: p.id, status: "failed", reason: "its target no longer exists" };
-        else if (!sameValues(current, p.expected)) {
-          outcome = { id: p.id, status: "stale", reason: "changed since it was filed; revise it to pick up the new values" };
-        } else {
-          const checked = await spec.check(tx, p.target, payload, emptyContext());
-          if (isOpError(checked)) outcome = { id: p.id, status: "failed", reason: checked.message };
-          else {
-            await spec.apply(tx, p.target, payload);
-            outcome = { id: p.id, status: "applied", reason: null };
-          }
+        ({ outcomes, report } = await applyAndMeasure(tx, actor, rows, now));
+        if (report.blocking.length) {
+          throw new Rollback({ ...fail("impact_blocked", report.blocking.map((b) => b.message).join("; "), 409), report });
+        }
+        if (report.warnings.length && opts.impactKey !== report.key) {
+          throw new Rollback({
+            ...fail("impact_changed", "the impact report has warnings you haven't approved, or it changed; review it and approve again", 409),
+            report,
+          });
         }
       }
-      outcomes.push(outcome);
-      await tx
-        .update(schema.kbProposals)
-        .set({
-          status: outcome.status,
-          statusReason: outcome.reason,
-          reviewedBy: actor.userId,
-          reviewedAt: now,
-          appliedAt: outcome.status === "applied" ? now : null,
-          updatedAt: now,
-        })
-        .where(eq(schema.kbProposals.id, p.id));
-      if (outcome.status === "applied") {
-        await tx.insert(schema.adminAudit).values({
-          userId: actor.userId,
-          method: "APPLY",
-          path: `kb:${p.op}`,
-          targetId: p.target,
-          status: 200,
-          client: "kb-proposal",
-          proposalId: p.id,
-        });
-      }
-    }
-    await tx
-      .update(schema.kbProposalBatches)
-      .set({ updatedAt: now })
-      .where(eq(schema.kbProposalBatches.id, batchId));
-    return { outcomes };
-  });
+      await tx.update(schema.kbProposalBatches).set({ updatedAt: now }).where(eq(schema.kbProposalBatches.id, batchId));
+      return { outcomes, report };
+    });
+  } catch (e) {
+    if (e instanceof Rollback) return e.value as ImpactRefusal;
+    throw e;
+  }
+  if (isOpError(result)) return result;
 
-  if (!isOpError(result) && result.outcomes.some((o) => o.status === "applied")) await reloadSnapshot();
-  return result;
+  let invalidatedRuns = 0;
+  if (result.outcomes.some((o) => o.status === "applied")) {
+    await reloadSnapshot();
+    const themes = result.report?.themes.filter((t) => t.changed).map((t) => t.theme) ?? [];
+    invalidatedRuns = await invalidateRunsForThemes(themes);
+  }
+  return { ...result, invalidatedRuns };
 }
 
 /**
- * Undo an applied edit: files the inverse (the values it replaced) in a
- * batch of its own and applies it at once, as the admin's own action.
- * Refuses when the values changed since, so it never clobbers a later
- * edit, and for ops with no inverse (adding evidence or a source).
+ * The impact report for a batch's open proposals (or the named ones), as
+ * approving them now would make it: applied in a transaction that is
+ * always rolled back. Also says which would apply, go stale or fail.
  */
-export async function revertProposal(actor: Actor, id: string): Promise<Result<{ batchId: string; proposal: Proposal }>> {
+export async function previewImpact(
+  actor: Actor,
+  batchId: string,
+  ids?: string[],
+): Promise<Result<{ outcomes: ApplyOutcome[]; report: ImpactReport }>> {
+  const db = getDb();
+  try {
+    await db.transaction(async (tx) => {
+      const rows = await tx
+        .select()
+        .from(schema.kbProposals)
+        .where(
+          and(
+            eq(schema.kbProposals.batchId, batchId),
+            eq(schema.kbProposals.status, "open"),
+            ids?.length ? inArray(schema.kbProposals.id, ids) : undefined,
+          ),
+        )
+        .orderBy(asc(schema.kbProposals.seq));
+      throw new Rollback(await applyAndMeasure(tx, actor, rows, new Date()));
+    });
+  } catch (e) {
+    if (e instanceof Rollback) return e.value as { outcomes: ApplyOutcome[]; report: ImpactReport };
+    throw e;
+  }
+  throw new Error("unreachable");
+}
+
+/**
+ * Undo an applied proposal with its inverse (the values it replaced, or
+ * the opposite op: archive for publish). A neutral one is filed in a batch
+ * of its own and applied at once, as the admin's own action. A class L or
+ * C one is only filed, so its own impact report is reviewed before it is
+ * approved. Refuses when things changed since, so it never clobbers a later
+ * edit, and for ops with no inverse (adding evidence, a source, a link, a
+ * recipe or an item).
+ */
+export async function revertProposal(
+  actor: Actor,
+  id: string,
+): Promise<Result<{ batchId: string; proposal: Proposal; applied: boolean }>> {
   const p = await loadProposal(id);
   if (!p) return fail("not_found", "proposal not found", 404);
   if (p.status !== "applied") return fail("not_applied", `the proposal is ${p.status}`, 409);
   const spec = KB_OPS.get(p.op);
   if (!spec?.inverse) return fail("no_inverse", `${p.op} can't be reverted; propose a correction instead`, 409);
   const db = getDb();
-  const current = await spec.current(db, p.target, p.payload as Values);
-  if (!current || !sameValues(current, p.payload)) {
+  const payload = p.payload as Values;
+  const current = await spec.current(db, p.target, payload);
+  const after = spec.applied ? spec.applied(payload) : payload;
+  if (!current || !sameValues(current, after)) {
     return fail("changed_since", "it has changed since this was applied; revert by hand", 409);
   }
   const batch = await createBatch(actor, { title: `Revert: ${p.op} on ${p.target}`, summary: `Undoes proposal ${p.id}` });
   const filed = await fileProposal(actor, batch.id, {
-    op: p.op,
+    op: spec.inverseOp ?? p.op,
     target: p.target,
-    payload: spec.inverse(p.payload as Values, p.expected as Values),
+    payload: spec.inverse(payload, p.expected as Values),
     rationale: `Revert of ${p.id}`,
+    sources: p.sources,
   });
   if (isOpError(filed)) return filed;
   await db.update(schema.kbProposals).set({ revertOf: p.id }).where(eq(schema.kbProposals.id, filed.id));
+  if (filed.playClass !== "N") return { batchId: batch.id, proposal: { ...filed, revertOf: p.id }, applied: false };
   const applied = await approveProposals(actor, batch.id, [{ id: filed.id, revision: filed.revision }]);
   if (isOpError(applied)) return applied;
-  const after = (await loadProposal(filed.id))!;
-  return { batchId: batch.id, proposal: after };
+  const done = (await loadProposal(filed.id))!;
+  return { batchId: batch.id, proposal: done, applied: true };
 }
 
 /** Proposals by status, op, batch or target, newest first. */

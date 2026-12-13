@@ -22,7 +22,6 @@
 import { and, eq, ne } from "drizzle-orm";
 import { z } from "zod";
 import { schema } from "@/db/client";
-import type { KbPlayClass } from "@/db/schema";
 import { EvidenceCreate, EvidencePatch, SourceCreate, SourcePatch } from "@made-of/contract/admin-kb";
 import {
   evidenceSourceCodes,
@@ -31,111 +30,27 @@ import {
   resolveSourceCodes,
   updateEvidence,
   type Exec,
-  type Tx,
 } from "@/lib/kb-evidence";
 import { firstAppearedFields, normaliseName, pictogramValue, trimOrNull } from "./fields";
+import { PLAY_OPS } from "./play-ops";
+import {
+  byUuid,
+  err,
+  fieldEdit,
+  itemRef,
+  nonEmpty,
+  notFound,
+  pick,
+  sameValues,
+  type OpContext,
+  type OpError,
+  type OpSpec,
+  type Values,
+} from "./spec";
 
-export type Values = Record<string, unknown>;
+export * from "./spec";
 
-export interface OpError {
-  error: string;
-  message: string;
-  status: number;
-}
 
-/** What earlier open proposals in the same batch will add, so a later one
- *  may rely on it (evidence citing a source added before it). */
-export interface OpContext {
-  pendingSources: Set<string>;
-}
-
-export const emptyContext = (): OpContext => ({ pendingSources: new Set() });
-
-export type TargetKind = "item" | "link" | "recipe" | "evidence" | "kind" | "theme" | "source";
-
-export interface OpSpec {
-  op: string;
-  playClass: KbPlayClass;
-  target: TargetKind;
-  /** One line for tool descriptions and the cockpit. */
-  summary: string;
-  payload: z.ZodType<Values>;
-  check(db: Exec, target: string, payload: Values, ctx: OpContext): Promise<{ payload: Values; expected: Values } | OpError>;
-  current(db: Exec, target: string, payload: Values): Promise<Values | null>;
-  apply(tx: Tx, target: string, payload: Values): Promise<void>;
-  inverse?(payload: Values, expected: Values): Values;
-  /** Source codes the payload cites (for dependency checks). */
-  cites?(payload: Values): string[];
-}
-
-const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
-
-export const isOpError = (v: unknown): v is OpError =>
-  !!v && typeof v === "object" && "error" in v && "status" in v;
-
-const err = (error: string, message: string, status = 400): OpError => ({ error, message, status });
-const notFound = (what: string) => err("not_found", `${what} not found`, 404);
-
-/** Order-insensitive for object keys, order-sensitive for arrays. */
-export function sameValues(a: unknown, b: unknown): boolean {
-  return stable(a) === stable(b);
-}
-function stable(v: unknown): string {
-  if (v === undefined) return "null";
-  if (v === null || typeof v !== "object") return JSON.stringify(v);
-  if (Array.isArray(v)) return `[${v.map(stable).join(",")}]`;
-  const o = v as Record<string, unknown>;
-  return `{${Object.keys(o)
-    .sort()
-    .map((k) => `${JSON.stringify(k)}:${stable(o[k])}`)
-    .join(",")}}`;
-}
-
-/** The keys of `row` that `payload` sets. */
-const pick = (row: Values, payload: Values): Values =>
-  Object.fromEntries(Object.keys(payload).map((k) => [k, row[k] ?? null]));
-
-const nonEmpty = (p: object) => Object.keys(p).length > 0;
-
-/** An edit op over one row's plain fields: check = normalise + exists + changes something. */
-function fieldEdit(opts: {
-  op: string;
-  target: TargetKind;
-  summary: string;
-  payload: z.ZodType<Values>;
-  normalise?: (p: Values) => Values | OpError;
-  load: (db: Exec, target: string) => Promise<Values | null>;
-  what: string;
-  extra?: (db: Exec, target: string, p: Values) => Promise<OpError | null>;
-  write: (tx: Tx, target: string, p: Values) => Promise<void>;
-}): OpSpec {
-  const current = async (db: Exec, target: string, payload: Values) => {
-    const row = await opts.load(db, target);
-    return row ? pick(row, payload) : null;
-  };
-  return {
-    op: opts.op,
-    playClass: "N",
-    target: opts.target,
-    summary: opts.summary,
-    payload: opts.payload,
-    current,
-    async check(db, target, raw) {
-      const payload = opts.normalise ? opts.normalise(raw) : raw;
-      if (isOpError(payload)) return payload;
-      const expected = await current(db, target, payload);
-      if (!expected) return notFound(opts.what);
-      if (sameValues(expected, payload)) return err("no_change", "it already has these values", 409);
-      const bad = opts.extra ? await opts.extra(db, target, payload) : null;
-      return bad ?? { payload, expected };
-    },
-    apply: opts.write,
-    inverse: (_payload, expected) => expected,
-  };
-}
-
-const byUuid = <T>(target: string, run: () => Promise<T | null>): Promise<T | null> =>
-  UUID.test(target) ? run() : Promise.resolve(null);
 
 async function loadItem(db: Exec, id: string): Promise<Values | null> {
   return byUuid(id, async () => {
@@ -211,6 +126,7 @@ const OPS: OpSpec[] = [
       return out;
     },
     load: loadItem,
+    canonical: itemRef,
     write: async (tx, id, p) => {
       const patch: Partial<typeof schema.items.$inferInsert> = { updatedAt: new Date() };
       if ("fact" in p) patch.fact = p.fact as string;
@@ -228,6 +144,7 @@ const OPS: OpSpec[] = [
     payload: z.object({ name: z.string().trim().min(1).max(80) }).strict() as z.ZodType<Values>,
     normalise: (p) => ({ name: normaliseName(p.name as string) }),
     load: loadItem,
+    canonical: itemRef,
     extra: async (db, id, p) => {
       const [taken] = await db
         .select({ id: schema.items.id })
@@ -248,6 +165,7 @@ const OPS: OpSpec[] = [
     payload: Pictogram as z.ZodType<Values>,
     normalise: normalisePictogram,
     load: loadItem,
+    canonical: itemRef,
     write: async (tx, id, p) => {
       await tx
         .update(schema.items)
@@ -441,5 +359,6 @@ const OPS: OpSpec[] = [
   }),
 ];
 
-export const KB_OPS: ReadonlyMap<string, OpSpec> = new Map(OPS.map((o) => [o.op, o]));
-export const KB_OP_NAMES = OPS.map((o) => o.op);
+const ALL = [...OPS, ...PLAY_OPS];
+export const KB_OPS: ReadonlyMap<string, OpSpec> = new Map(ALL.map((o) => [o.op, o]));
+export const KB_OP_NAMES = ALL.map((o) => o.op);

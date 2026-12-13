@@ -1,19 +1,13 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import { requireAdminFor } from "@/lib/admin-guard";
-import {
-  isClosureEnabled,
-  reconcileClosureMembers,
-  type ClosureConfig,
-} from "@/combine/closure";
 import { invalidateRunsForTheme } from "@/combine/run-store";
-import { bumpCollectionVersion } from "@/combine/theme-version";
 import {
   countUsersAffectedByItemRemoval,
   countUsersCompletedAtVersion,
 } from "@/combine/completion-impact";
 import { reloadSnapshot } from "@/graph/live";
-import { loadGraphForClosure } from "@/api/admin/combine-themes/_lib";
+import { planMembership, writeMembership } from "@/lib/kb-ops/theme-members";
 
 /**
  * POST /api/admin/combine-themes/[id]/members
@@ -134,59 +128,12 @@ export async function POST(
     }
   }
 
-  // Compute the effective add set. If the theme has closure enabled and the
-  // caller didn't opt out, expand the add set to include every dependency
-  // pulled in by the closure. Everything in addRaw is tagged source=manual;
-  // everything added by the closure is source=closure.
-  //
-  // T-0288: closure seeds come from the *manual* set, not the full existing
-  // membership. Using existing rows as seeds re-ingests old closure items
-  // and defeats pruning: removing a manual seed would leave its closure
-  // descendants behind, and tightening the config would never prune. Also
-  // compute closure rows to prune (items that fell out of the new closure)
-  // alongside the explicit `remove` list.
-  const manualAdd = new Set(addRaw);
-  const closureAdd = new Set<string>();
-  const closureRemove = new Set<string>();
-
-  if (
-    applyClosure &&
-    isClosureEnabled(theme.closureConfig as ClosureConfig | null)
-  ) {
-    const graph = await loadGraphForClosure();
-    const existing = await db
-      .select({
-        itemId: schema.itemCombineThemes.itemId,
-        source: schema.itemCombineThemes.source,
-      })
-      .from(schema.itemCombineThemes)
-      .where(eq(schema.itemCombineThemes.themeCode, themeCode));
-    const removeSet = new Set(remove);
-    // Manual seeds after this op: (existing manuals − explicit removes) ∪ addRaw.
-    const manualSeeds = new Set<string>();
-    for (const r of existing) {
-      if (r.source === "manual" && !removeSet.has(r.itemId)) manualSeeds.add(r.itemId);
-    }
-    for (const id of addRaw) manualSeeds.add(id);
-    // Current closure rows minus the explicit removes (those are going anyway).
-    const currentClosure = existing
-      .filter((r) => r.source === "closure" && !removeSet.has(r.itemId))
-      .map((r) => r.itemId);
-    const reconciled = reconcileClosureMembers({
-      items: graph.items,
-      recipes: graph.recipes,
-      manualSeeds,
-      currentClosure,
-      config: theme.closureConfig as ClosureConfig,
-    });
-    for (const id of reconciled.toAdd) {
-      if (manualAdd.has(id)) continue; // author-added wins, source=manual
-      closureAdd.add(id);
-    }
-    for (const id of reconciled.toRemove) closureRemove.add(id);
-  }
-
-  const add = [...manualAdd, ...closureAdd];
+  // Compute the effective add set: with the closure enabled and not opted
+  // out, adds expand to every dependency the closure pulls in (source
+  // closure), and closure rows that fell out of it are pruned (T-0288).
+  // Shared with the knowledge-base theme.members op (T-0695).
+  const plan = await planMembership(db, { code: themeCode, closureConfig: theme.closureConfig }, addRaw, remove, applyClosure);
+  const add = [...plan.manualAdd, ...plan.closureAdd];
   if (add.length) {
     const known = await db
       .select({ id: schema.items.id })
@@ -199,65 +146,7 @@ export async function POST(
     }
   }
 
-  await db.transaction(async (tx) => {
-    if (remove.length) {
-      await tx
-        .delete(schema.itemCombineThemes)
-        .where(
-          and(
-            eq(schema.itemCombineThemes.themeCode, themeCode),
-            inArray(schema.itemCombineThemes.itemId, remove),
-          ),
-        );
-    }
-    // T-0288: prune closure rows that fell out of the new closure. Guarded
-    // on source='closure' so a row that happens to share an id with a
-    // manual stays safe.
-    if (closureRemove.size) {
-      await tx
-        .delete(schema.itemCombineThemes)
-        .where(
-          and(
-            eq(schema.itemCombineThemes.themeCode, themeCode),
-            eq(schema.itemCombineThemes.source, "closure"),
-            inArray(schema.itemCombineThemes.itemId, [...closureRemove]),
-          ),
-        );
-    }
-    // Insert manual items as source=manual; closure items as source=closure.
-    // onConflictDoUpdate so re-adding a closure-sourced item via a manual
-    // add promotes it (and vice versa — a manual add shouldn't be
-    // demoted by a subsequent closure pass).
-    const rows = [
-      ...[...manualAdd].map((itemId) => ({ itemId, themeCode, source: "manual" })),
-      ...[...closureAdd].map((itemId) => ({ itemId, themeCode, source: "closure" })),
-    ];
-    if (rows.length) {
-      // Split by source so closure additions don't demote existing manuals.
-      const manualRows = rows.filter((r) => r.source === "manual");
-      const closureRows = rows.filter((r) => r.source === "closure");
-      if (manualRows.length) {
-        await tx
-          .insert(schema.itemCombineThemes)
-          .values(manualRows)
-          .onConflictDoUpdate({
-            target: [schema.itemCombineThemes.itemId, schema.itemCombineThemes.themeCode],
-            set: { source: "manual" },
-          });
-      }
-      if (closureRows.length) {
-        await tx
-          .insert(schema.itemCombineThemes)
-          .values(closureRows)
-          .onConflictDoNothing(); // keep whatever source already there (manual stays manual)
-      }
-    }
-    // Any membership mutation changes the discoverable set. See T-0217.
-    const wroteSomething = remove.length > 0 || rows.length > 0 || closureRemove.size > 0;
-    if (wroteSomething) {
-      await bumpCollectionVersion(tx, themeCode);
-    }
-  });
+  await db.transaction((tx) => writeMembership(tx, themeCode, plan));
 
   const finalRows = await db
     .select({ itemId: schema.itemCombineThemes.itemId, source: schema.itemCombineThemes.source })
@@ -271,10 +160,10 @@ export async function POST(
     members: finalRows.map((r) => r.itemId),
     memberSources: Object.fromEntries(finalRows.map((r) => [r.itemId, r.source])),
     applied: {
-      manual: [...manualAdd],
-      closure: [...closureAdd],
+      manual: plan.manualAdd,
+      closure: plan.closureAdd,
       remove,
-      closureRemove: [...closureRemove],
+      closureRemove: plan.closureRemove,
     },
     invalidatedRuns,
   });

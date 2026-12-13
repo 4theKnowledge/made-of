@@ -1,12 +1,14 @@
 /**
- * Proposal tools (Phase 3, playbook 6.3 to 6.5). Agents never write to the
+ * Proposal tools (Phases 3 and 4, playbook 6.3 to 6.5). Agents never write to the
  * knowledge base: every change is filed as a proposal in a batch, and an
  * admin approves or rejects it at /admin/kb. Filing writes nothing; the
  * server checks the proposal (target exists, sources exist, the pictogram
  * sanitises, it changes something) and records the values it replaces.
  *
  * Each propose tool takes the batch, the change and a rationale. Revise and
- * withdraw act only on proposals this client filed.
+ * withdraw act only on proposals this client filed. Class L and C tools
+ * (T-0695) change play: the reviewer approves them against the batch's
+ * impact report, which kb_batch_impact shows the agent too.
  */
 
 import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
@@ -24,6 +26,23 @@ const STATUS = z.enum(["open", "withdrawn", "rejected", "applied", "stale", "fai
 const BATCH = UUID.describe("The batch from kb_batch_new");
 const RATIONALE = z.string().min(10).max(2000).describe("Why, in plain words: what you read and why this is better");
 const READ = z.array(SOURCE_CODE).max(20).optional().describe("Source codes you read for this (optional)");
+const CITED = z.array(SOURCE_CODE).min(1).max(20).describe("Source codes behind this change (required): existing, or proposed earlier in the batch");
+const ITEM = z.string().min(1).max(120).describe("Item uuid, or slug (a slug can name an item kb_propose_item adds earlier in the batch)");
+const CONFIDENCE = z.enum(["established", "strong", "debated", "hypothesis"]);
+const PART = z.object({
+  type: z.enum(["f", "w", "n", "e"]).describe("f made from, w made with (a tool), n depends on, e evolved from"),
+  item: ITEM,
+  confidence: CONFIDENCE.optional(),
+  note: z.string().max(500).nullable().optional(),
+});
+
+/** The slug the server derives from a name (src/data/load.ts). */
+const slugOf = (name: string) =>
+  name
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-|-$/g, "");
 
 /** Filing a proposal changes nothing in the knowledge base. */
 const PROPOSE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
@@ -309,6 +328,201 @@ export function registerProposeTools(server: McpServer, api: AdminClient): void 
     },
   );
 
+  /* ---------------------------------------------- impact and play-affecting (Phase 4) */
+
+  server.registerTool(
+    "kb_batch_impact",
+    {
+      title: "Impact of a batch on play",
+      description: [
+        "The play-impact report for a batch's open proposals (or the ones named): the server applies them in a transaction, measures, and rolls back, so nothing changes.",
+        "Says which would apply, go stale or fail, and per theme the recipes and promotes added or removed, base ingredients, members made unbuildable, runs that would end, completion drops, and the Combine daily and Daily link days touched.",
+        "Blocking results stop the reviewer from approving: fix them (revise or withdraw) before asking for review. Warnings the reviewer must accept; say in the batch summary why they are worth it.",
+      ].join("\n"),
+      inputSchema: { batchId: UUID, proposalIds: z.array(UUID).max(200).optional() },
+      annotations: READ_ONLY,
+    },
+    ({ batchId, proposalIds }) =>
+      run(() => api.request("GET", `/api/admin/kb/batches/${batchId}/impact`, { query: { ids: proposalIds?.join(",") } })),
+  );
+
+  server.registerTool(
+    "kb_propose_link",
+    {
+      title: "Propose an item-level link",
+      description: [
+        "Class L (can change the Daily link; ends no Combine run). add: an item-level link from one item to another: n (depends on) or s (comes from). remove: an item-level link by id; its evidence goes with it.",
+        "Recipe parts (f, w, e, and n inside a recipe) change through kb_propose_recipe. Canary links and items stay with the owner.",
+      ].join("\n"),
+      inputSchema: {
+        batchId: BATCH,
+        action: z.enum(["add", "remove"]),
+        from: ITEM.optional(),
+        type: z.enum(["n", "s"]).optional(),
+        to: ITEM.optional(),
+        confidence: CONFIDENCE.optional(),
+        note: z.string().max(500).nullable().optional(),
+        linkId: UUID.optional().describe("For remove"),
+        rationale: RATIONALE,
+        sources: CITED.optional().describe("Required for add"),
+      },
+      annotations: PROPOSE,
+    },
+    ({ batchId, action, from, type, to, confidence, note, linkId, rationale, sources }) => {
+      if (action === "remove") {
+        if (!linkId) return out("Error: remove needs linkId", true);
+        return file(batchId, "link.remove", linkId, {}, rationale, sources);
+      }
+      if (!from || !type || !to) return out("Error: add needs from, type and to", true);
+      if (!sources?.length) return out("Error: add needs the sources behind the link", true);
+      return file(batchId, "link.add", from, defined({ type, to, confidence, note }), rationale, sources);
+    },
+  );
+
+  server.registerTool(
+    "kb_propose_confidence",
+    {
+      title: "Propose a link's confidence",
+      description:
+        "Class L. Change a link's confidence, citing the sources that justify it (add the evidence with kb_propose_evidence in the same batch). The Daily link walks only established and strong links, so lowering one can lengthen or break a day: check kb_batch_impact.",
+      inputSchema: { batchId: BATCH, linkId: UUID, confidence: CONFIDENCE, rationale: RATIONALE, sources: CITED },
+      annotations: PROPOSE,
+    },
+    ({ batchId, linkId, confidence, rationale, sources }) => file(batchId, "link.confidence", linkId, { confidence }, rationale, sources),
+  );
+
+  server.registerTool(
+    "kb_propose_item",
+    {
+      title: "Propose a new item",
+      description: [
+        "Class C. A new item, created as a draft (never live): it reaches no player until kb_propose_publish, in the same batch or a later one.",
+        "Its slug comes from the name and is its address for later proposals in the batch (recipes, links, members, publishing). Search first (kb_items_search): never a second item for the same thing. Names are lowercase.",
+      ].join("\n"),
+      inputSchema: {
+        batchId: BATCH,
+        name: z.string().min(1).max(80),
+        tier: z.enum(["F", "N", "M", "C", "P", "S"]),
+        kind: CODE.describe("A kind code from kb_kinds"),
+        fact: z.string().min(10).max(600),
+        firstAppeared: z.string().max(40).nullable().optional(),
+        symbol: z.string().max(8).nullable().optional(),
+        tags: z.array(z.string().max(40)).max(20).optional(),
+        rationale: RATIONALE,
+        read: READ,
+      },
+      annotations: PROPOSE,
+    },
+    ({ batchId, rationale, read, ...fields }) => {
+      const slug = slugOf(fields.name);
+      if (!slug) return out("Error: the name makes no slug", true);
+      return file(batchId, "item.add", slug, defined(fields), rationale, read);
+    },
+  );
+
+  for (const [tool, op, title, what] of [
+    ["kb_propose_publish", "item.publish", "Propose publishing an item", "Publish a draft (status live): it enters item pages, Combine bundles and the Daily link. Usually the last proposal of a batch that adds the item, its recipe and its theme membership."],
+    ["kb_propose_archive", "item.archive", "Propose archiving an item", "Archive a live item (status draft): it leaves the graph; its rows stay. Blocked while players have found it (the owner hasn't decided that yet): propose isCombineExcluded with kb_propose_item_structure instead."],
+  ] as const) {
+    server.registerTool(
+      tool,
+      {
+        title,
+        description: `Class C. ${what}`,
+        inputSchema: { batchId: BATCH, item: ITEM, rationale: RATIONALE, read: READ },
+        annotations: PROPOSE,
+      },
+      ({ batchId, item, rationale, read }) => file(batchId, op, item, {}, rationale, read),
+    );
+  }
+
+  server.registerTool(
+    "kb_propose_item_structure",
+    {
+      title: "Propose an item's tier, kind or Combine exclusion",
+      description:
+        "Class C. An item's tier, kind or isCombineExcluded (true keeps it out of Combine bundles but on item pages and in the Daily link). Ends runs only in themes whose bundle actually changes.",
+      inputSchema: {
+        batchId: BATCH,
+        item: ITEM,
+        tier: z.enum(["F", "N", "M", "C", "P", "S"]).optional(),
+        kind: CODE.optional(),
+        isCombineExcluded: z.boolean().optional(),
+        rationale: RATIONALE,
+        read: READ,
+      },
+      annotations: PROPOSE,
+    },
+    ({ batchId, item, rationale, read, ...fields }) => {
+      const payload = defined(fields);
+      if (!Object.keys(payload).length) return out("Error: nothing to change", true);
+      return file(batchId, "item.structure", item, payload, rationale, read);
+    },
+  );
+
+  server.registerTool(
+    "kb_propose_recipe",
+    {
+      title: "Propose a recipe change",
+      description: [
+        "Class C (Combine plays recipes). add: a new recipe for item, with its parts. parts: add or remove parts of recipeId in place (remove names part items; a recipe keeps at least one part). reorder: item's recipes in a new order (order lists every recipe id).",
+        "Turning a promote (one-part recipe) into a real recipe is the main job (playbook 8.1): add the missing ingredients from the sources. Cite the sources behind every add and parts change.",
+        "Check kb_batch_impact before asking for review: a part made from the recipe's own output closes a cycle and the report blocks it.",
+      ].join("\n"),
+      inputSchema: {
+        batchId: BATCH,
+        action: z.enum(["add", "parts", "reorder"]),
+        item: ITEM.optional().describe("For add and reorder"),
+        recipeId: UUID.optional().describe("For parts"),
+        parts: z.array(PART).max(12).optional().describe("add: the recipe's parts; parts: parts to add"),
+        remove: z.array(ITEM).max(12).optional().describe("parts: part items to remove"),
+        order: z.array(UUID).max(50).optional().describe("reorder: every recipe id of the item"),
+        label: z.string().max(80).nullable().optional(),
+        rationale: RATIONALE,
+        sources: CITED.optional().describe("Required for add and parts"),
+      },
+      annotations: PROPOSE,
+    },
+    ({ batchId, action, item, recipeId, parts, remove, order, label, rationale, sources }) => {
+      if (action === "reorder") {
+        if (!item || !order) return out("Error: reorder needs item and order", true);
+        return file(batchId, "recipe.reorder", item, { order }, rationale, sources);
+      }
+      if (!sources?.length) return out(`Error: ${action} needs the sources behind it`, true);
+      if (action === "add") {
+        if (!item || !parts?.length) return out("Error: add needs item and parts", true);
+        return file(batchId, "recipe.add", item, defined({ parts, label }), rationale, sources);
+      }
+      if (!recipeId) return out("Error: parts needs recipeId", true);
+      if (!parts?.length && !remove?.length) return out("Error: nothing to change", true);
+      return file(batchId, "recipe.parts", recipeId, defined({ add: parts, remove }), rationale, sources);
+    },
+  );
+
+  server.registerTool(
+    "kb_propose_theme_members",
+    {
+      title: "Propose a theme's members",
+      description: [
+        "Class C. Add or remove members of a Combine theme (the theme's closure applies, as in the theme builder). Every membership change bumps the theme's collection version, so players at 100% drop below it: the report counts them.",
+        "Put a new item's membership in the batch that publishes it, so the version bumps once.",
+      ].join("\n"),
+      inputSchema: {
+        batchId: BATCH,
+        theme: CODE,
+        add: z.array(ITEM).max(200).optional(),
+        remove: z.array(ITEM).max(200).optional(),
+        rationale: RATIONALE,
+        read: READ,
+      },
+      annotations: PROPOSE,
+    },
+    ({ batchId, theme, add, remove, rationale, read }) => {
+      if (!add?.length && !remove?.length) return out("Error: nothing to change", true);
+      return file(batchId, "theme.members", theme, defined({ add, remove }), rationale, read);
+    },
+  );
+
   /* -------------------------------------------------- approve: local only (6.5) */
 
   if (api.target.name === "local") {
@@ -321,11 +535,12 @@ export function registerProposeTools(server: McpServer, api: AdminClient): void 
         inputSchema: {
           batchId: UUID,
           proposals: z.array(z.object({ id: UUID, revision: z.number().int().min(1) })).min(1).max(200),
+          impactKey: z.string().max(64).optional().describe("The key of the kb_batch_impact report, needed when it has warnings"),
         },
         annotations: { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false },
       },
-      ({ batchId, proposals }) =>
-        run(() => api.request("POST", `/api/admin/kb/batches/${batchId}/approve`, { body: { proposals } })),
+      ({ batchId, proposals, impactKey }) =>
+        run(() => api.request("POST", `/api/admin/kb/batches/${batchId}/approve`, { body: defined({ proposals, impactKey }) })),
     );
   }
 }

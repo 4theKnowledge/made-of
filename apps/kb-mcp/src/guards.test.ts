@@ -35,13 +35,23 @@ describe("route allowlist", () => {
     expect(isAllowed("POST", `/api/admin/kb/proposals/${id}/withdraw`)).toBe(true);
     expect(isAllowed("POST", `/api/admin/kb/proposals/${id}/revert`)).toBe(false);
     expect(isAllowed("POST", `/api/admin/kb/batches/${id}/reject`, { proposals: [id], note: "n" })).toBe(false);
+    // The impact report is a read (a rolled-back dry run).
+    expect(isAllowed("GET", `/api/admin/kb/batches/${id}/impact`)).toBe(true);
+    expect(isAllowed("POST", `/api/admin/kb/batches/${id}/impact`, {})).toBe(false);
+    // Play routes stay closed: play changes are proposals too.
+    expect(isAllowed("POST", "/api/admin/links", { type: "n" })).toBe(false);
+    expect(isAllowed("POST", "/api/admin/recipes", { itemId: id })).toBe(false);
+    expect(isAllowed("POST", `/api/admin/items/${id}/publish`)).toBe(false);
+    expect(isAllowed("POST", "/api/admin/combine-themes/everything/members", { add: [id] })).toBe(false);
   });
 
   it("approves only against the local stack", () => {
     const id = "3b2fa387-868a-5f48-81c2-ecd4f0e37b3b";
     const body = { proposals: [{ id, revision: 1 }] };
     expect(isAllowed("POST", `/api/admin/kb/batches/${id}/approve`, body, "local")).toBe(true);
+    expect(isAllowed("POST", `/api/admin/kb/batches/${id}/approve`, { ...body, impactKey: "abc" }, "local")).toBe(true);
     expect(isAllowed("POST", `/api/admin/kb/batches/${id}/approve`, body, "prod")).toBe(false);
+    expect(isAllowed("POST", `/api/admin/kb/batches/${id}/approve`, { ...body, impactKey: "abc" }, "prod")).toBe(false);
   });
 
   it("the client refuses an unlisted route before sending anything", async () => {

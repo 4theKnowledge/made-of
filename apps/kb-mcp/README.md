@@ -31,7 +31,7 @@ the host.
 | 1 (built) | Reads: `kb_item_search`, `kb_item_get`, `kb_link_evidence_get`, `kb_source_search`, `kb_kinds_list`, `kb_themes_list`, `kb_theme_summary`, `kb_pictogram_style`. Audits: `kb_audit` (evidence, confidence, promotions, reachability, orphans, duplicates, pictograms, canaries, recipe-shape, ids). |
 | 2 (retired) | Neutral write tools; replaced by Phase 3. |
 | 3 (built) | Agents only propose. Batches and proposals: `kb_batch_new`, `kb_batches_list`, `kb_batch_get`, `kb_proposals_list`, `kb_proposal_revise`, `kb_proposal_withdraw`. Propose (class N): `kb_propose_item_text`, `kb_propose_item_rename`, `kb_propose_link_note`, `kb_propose_recipe_label`, `kb_propose_evidence`, `kb_propose_source`, `kb_propose_pictogram`. Local only: `kb_proposal_approve`. |
-| 4 | Play-affecting proposals and the play-impact report. |
+| 4 (built) | Play-affecting proposals, approved against the play-impact report. `kb_batch_impact` (a rolled-back dry run). Class L: `kb_propose_link`, `kb_propose_confidence`. Class C: `kb_propose_item`, `kb_propose_publish`, `kb_propose_archive`, `kb_propose_item_structure`, `kb_propose_recipe`, `kb_propose_theme_members`. Recipe and link changes cite sources; new items are drafts; nothing touches canaries. |
 | 5 | Production through a propose-only token. |
 
 Agents never write to the knowledge base. Every change is filed as a
