@@ -61,7 +61,8 @@ function show(text: string, opts: ToastOptions = {}): number {
   current = { id, text, action: opts.action };
   emit();
   AccessibilityInfo.announceForAccessibility(text);
-  if (!opts.sticky && !opts.action) timer = setTimeout(() => dismiss(id), opts.ms ?? TOAST_MS);
+  // An action toast stays until acted on, unless it names its own time (an Undo, T-0759).
+  if (!opts.sticky && (!opts.action || opts.ms)) timer = setTimeout(() => dismiss(id), opts.ms ?? TOAST_MS);
   return id;
 }
 

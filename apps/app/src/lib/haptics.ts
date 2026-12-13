@@ -176,6 +176,14 @@ export const FEEL = {
   scrub: { ios: 'select', android: [A.Segment_Tick, A.Clock_Tick], gapMs: 30 },
   /** A different option picked in a chooser (sound tiles, segmented choices). */
   pick: { ios: 'select', android: [A.Segment_Tick, A.Clock_Tick] },
+
+  // Admin
+  /** A swipe passed its threshold and will act on release (T-0759). */
+  swipe: { ios: { impact: I.Medium }, android: [A.Gesture_Start, A.Context_Click] },
+  /** KB proposals approved (T-0759). */
+  approve: { ios: { notify: N.Success }, android: [A.Confirm, A.Long_Press] },
+  /** KB proposals rejected, or a change reverted (T-0759). */
+  reject: { ios: { notify: N.Warning }, android: [A.Reject, A.Long_Press] },
 } satisfies Record<string, Feel>;
 
 export type HapticEvent = keyof typeof FEEL;
