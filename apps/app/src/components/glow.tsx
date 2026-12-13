@@ -31,9 +31,12 @@ export function Glow({
   blur = 12,
   inset = 0,
   breathe = true,
+  pace = 1100,
   level,
   style,
 }: {
+  /** Half a breath, in ms: lower shimmers faster (a challenge, T-0737). */
+  pace?: number;
   color: string;
   radius?: number;
   /** The crisp halo's width, drawn outside the edge. */
@@ -62,12 +65,12 @@ export function Glow({
             withTiming(1, { duration: 180 }),
             withDelay(
               200,
-              withRepeat(withSequence(withTiming(0.55, { duration: 1100, easing: ease }), withTiming(1, { duration: 1100, easing: ease })), -1, false),
+              withRepeat(withSequence(withTiming(0.55, { duration: pace, easing: ease }), withTiming(1, { duration: pace, easing: ease })), -1, false),
             ),
           )
         : withTiming(1, { duration: 180 }),
     );
-  }, [o, s, reduce, breathe]);
+  }, [o, s, reduce, breathe, pace]);
   const anim = useAnimatedStyle(() => ({
     opacity: o.get() * (level ? level.get() : 1),
     transform: [{ scale: s.get() }],

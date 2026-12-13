@@ -31,6 +31,7 @@ import { DragName } from './drag-name';
 import { cap } from './format';
 import { TileFace } from './tile';
 import type { CellFx, Fx, HelperMode, Trace } from './use-combine-run';
+import { CHALLENGE_PACE } from './hud';
 
 /**
  * The grid (the web's `.cbboard`). Each cell is a tap target (tap to place
@@ -125,6 +126,7 @@ export function Board({
         // A challenge (T-0724) frames the board in the warning colour on a tinted ground.
         { width: size, height: size, borderColor: challenge ? colors.bad : 'transparent', backgroundColor: challenge ? `${colors.bad}24` : colors.soft },
       ]}>
+      {challenge ? <Glow color={colors.bad} radius={4} ring={1.5} blur={18} pace={CHALLENGE_PACE} /> : null}
       {view.board.map((id, i) => {
         const ghost = fx.ghosts[i]?.id;
         const member = fx.trace && !fx.trace.solo && fx.trace.members.includes(i) ? TierFill[fx.trace.tier] : null;

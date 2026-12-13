@@ -10,6 +10,10 @@ import { STREAK_MAX, STREAK_STEP } from './core';
 import { MISSIONS_PER_LEVEL, missionLabel, missionReward, START_LIVES, turnsLeft, URGENT_TURNS } from './format';
 import { TileFace } from './tile';
 import type { HelperMode } from './use-combine-run';
+import { Glow } from '@/components/glow';
+
+/** The challenge glow's half-breath (T-0737): quicker than a focus glow. */
+export const CHALLENGE_PACE = 650;
 
 /**
  * The board's heads-up rows, in the web's order (D12): the top bar (score
@@ -112,16 +116,29 @@ export function Progress({
               accessibilityRole="button"
               accessibilityLabel={`${ch ? 'Challenge' : 'Mission'}: ${label}. ${m.have} of ${m.need}.${left != null ? ` ${left} turns left.` : ''} Reward ${missionReward(m)}.`}
               style={[styles.mission, { borderColor: pick ? colors.accent : colors.ink, borderStyle: pick ? 'dashed' : 'solid', backgroundColor: ch ? colors.ink : colors.surface }]}>
+              {ch ? <Glow color={colors.bad} radius={5} ring={2} blur={14} pace={CHALLENGE_PACE} /> : null}
               {ch ? (
-                <Text maxFontSizeMultiplier={PILL_MAX_SCALE} style={[styles.challengeK, { color: colors.bg }]}>
-                  CHALLENGE
+                // T-0737: kicker and reward over the target, the count on its
+                // own, so nothing wraps out of the 40pt row.
+                <View style={styles.challengeBody}>
+                  <Text numberOfLines={1} maxFontSizeMultiplier={PILL_MAX_SCALE} style={[styles.challengeK, { color: ink }]}>
+                    CHALLENGE · {missionReward(m)}
+                  </Text>
+                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} maxFontSizeMultiplier={PILL_MAX_SCALE} style={[styles.missionText, { color: ink }]}>
+                    {label}
+                  </Text>
+                </View>
+              ) : (
+                <Text numberOfLines={2} maxFontSizeMultiplier={PILL_MAX_SCALE} style={[styles.missionText, { color: ink }]}>
+                  {label}
+                  {m.need > 1 ? <Text style={styles.missionCount}> {m.have}/{m.need}</Text> : null}
+                </Text>
+              )}
+              {ch && m.need > 1 ? (
+                <Text maxFontSizeMultiplier={PILL_MAX_SCALE} style={[styles.challengeCount, { color: ink }]}>
+                  {m.have}/{m.need}
                 </Text>
               ) : null}
-              <Text numberOfLines={2} maxFontSizeMultiplier={PILL_MAX_SCALE} style={[styles.missionText, { color: ink }]}>
-                {label}
-                {m.need > 1 ? <Text style={styles.missionCount}> {m.have}/{m.need}</Text> : null}
-                {ch ? <Text style={styles.missionCount}> · {missionReward(m)}</Text> : null}
-              </Text>
               {left != null ? (
                 <View style={[styles.turns, { backgroundColor: urgent ? colors.bad : colors.soft }]}>
                   <Text maxFontSizeMultiplier={PILL_MAX_SCALE} style={[styles.turnsText, { color: urgent ? '#FFFFFF' : colors.ink }]}>
@@ -327,7 +344,9 @@ const styles = StyleSheet.create({
   },
   missionText: { flex: 1, minWidth: 0, fontFamily: Fonts.bold, fontSize: 11, lineHeight: 13 },
   missionCount: { fontFamily: Fonts.mono, fontSize: 10 },
-  challengeK: { fontFamily: Fonts.monoMedium, fontSize: 9, letterSpacing: 1 },
+  challengeK: { fontFamily: Fonts.monoMedium, fontSize: 9, lineHeight: 11, letterSpacing: 1 },
+  challengeBody: { flex: 1, minWidth: 0, gap: 1 },
+  challengeCount: { fontFamily: Fonts.monoMedium, fontSize: 13 },
   turns: { minWidth: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
   turnsText: { fontFamily: Fonts.monoMedium, fontSize: 10 },
   bar: {
