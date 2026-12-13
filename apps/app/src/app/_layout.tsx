@@ -5,7 +5,7 @@ import { ChivoMono_400Regular, ChivoMono_500Medium } from '@expo-google-fonts/ch
 import { useFonts } from 'expo-font';
 import { DarkTheme, DefaultTheme, Stack, ThemeProvider } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 import { SafeAreaProvider } from 'react-native-safe-area-context';
@@ -17,9 +17,19 @@ import { ToastHost } from '@/components/toast';
 import { Welcome } from '@/components/welcome';
 import { Colors, Fonts } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
+import { prefetchHome } from '@/lib/home-prefetch';
 import { useSettings } from '@/lib/settings';
 
 SplashScreen.preventAutoHideAsync();
+
+// Play's data starts loading behind the splash (T-0673). The splash waits for
+// it, but never longer than SPLASH_WAIT_MS, so a slow or missing connection
+// opens the app as before and Play fills in when the answer lands.
+const SPLASH_WAIT_MS = 1500;
+let homeSettled = false;
+const homeWait = Promise.race([prefetchHome(), new Promise<void>((r) => setTimeout(r, SPLASH_WAIT_MS))]).then(() => {
+  homeSettled = true;
+});
 
 /**
  * Last resort for a screen that throws while rendering: a calm message and
@@ -58,9 +68,18 @@ export default function RootLayout() {
     ChivoMono_500Medium,
   });
 
+  const [homeReady, setHomeReady] = useState(homeSettled);
   useEffect(() => {
-    if (loaded || error) SplashScreen.hideAsync();
-  }, [loaded, error]);
+    if (homeReady) return;
+    let live = true;
+    void homeWait.then(() => live && setHomeReady(true));
+    return () => {
+      live = false;
+    };
+  }, [homeReady]);
+  useEffect(() => {
+    if ((loaded || error) && homeReady) SplashScreen.hideAsync();
+  }, [loaded, error, homeReady]);
   if (!loaded && !error) return null;
 
   const base = scheme === 'dark' ? DarkTheme : DefaultTheme;

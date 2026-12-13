@@ -10,11 +10,12 @@ import { SearchField } from '@/components/search-field';
 import { Text } from '@/components/text';
 import { Border, Fonts, Spacing, TierFill, TileInk } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
-import { api, type ItemCard } from '@/lib/api';
+import { type ItemCard } from '@/lib/api';
 import { deviceStore } from '@/lib/device-store';
 import { useSession } from '@/lib/session';
 import { useFetch } from '@/lib/use-fetch';
 import { gameKey, localDayKey } from '@/screens/link/game';
+import { takeHome } from '@/lib/home-prefetch';
 import { useTutorialSeen } from '@/screens/combine/tutorial';
 import { readDailyRecord } from '@/screens/combine/use-combine-run';
 
@@ -51,7 +52,8 @@ export default function PlayScreen() {
   // Everything Play shows, in one request (GET /api/home, T-0578): today's
   // Link (never its path), the Combine daily's host theme, status and list
   // size, the themes and the starter items.
-  const home = useFetch(() => api.home(day), [day]);
+  // The first load takes the answer the splash waited on (T-0673).
+  const home = useFetch(() => takeHome(day), [day]);
   const h = home.data;
   // Until the Combine tutorial is seen (finished, exited or turned down in
   // the game), Play offers it as a row (T-0637). Re-read on each focus, so
