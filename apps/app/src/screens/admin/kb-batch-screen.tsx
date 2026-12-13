@@ -18,13 +18,13 @@ import { PageHead } from '@/screens/account/page-parts';
 import {
   batchPath,
   DECIDABLE,
-  HeaderText,
   KbGroup,
   KbRow,
   kbStyles,
   Lead,
   proposalHref,
   SelectMark,
+  SelectToggle,
   statusTone,
   useDecide,
   useRefetchOnFocus,
@@ -115,8 +115,8 @@ export function KbBatchScreen({ id }: { id: string }) {
           headerRight:
             data && counts.todo > 0
               ? () => (
-                  <HeaderText
-                    label={selecting ? 'Done' : 'Select'}
+                  <SelectToggle
+                    on={selecting}
                     onPress={() => {
                       setSelecting((v) => !v);
                       setPicked(new Set());

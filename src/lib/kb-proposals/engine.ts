@@ -80,6 +80,8 @@ export interface BatchListing {
   classes: Record<string, number>;
   /** Every open proposal is class N: the inbox may approve it unopened. */
   allNeutral: boolean;
+  /** Proposals still to decide (open, stale, failed) by op (T-0760). */
+  ops: Record<string, number>;
 }
 
 /** Batches newest first. `open`: those with a proposal still to decide
@@ -97,16 +99,18 @@ export async function listBatches(opts: { open: boolean; limit: number; before?:
     .limit(opts.limit);
   if (!batches.length) return [];
   const rows = await db
-    .select({ batchId: p.batchId, status: p.status, playClass: p.playClass, n: sql<number>`count(*)::int` })
+    .select({ batchId: p.batchId, status: p.status, playClass: p.playClass, op: p.op, n: sql<number>`count(*)::int` })
     .from(p)
     .where(inArray(p.batchId, batches.map((x) => x.id)))
-    .groupBy(p.batchId, p.status, p.playClass);
+    .groupBy(p.batchId, p.status, p.playClass, p.op);
   return batches.map((x) => {
     const counts = { open: 0, withdrawn: 0, rejected: 0, applied: 0, stale: 0, failed: 0 } as Record<KbProposalStatus, number>;
     const classes: Record<string, number> = {};
+    const ops: Record<string, number> = {};
     let openNonNeutral = 0;
     for (const r of rows.filter((r) => r.batchId === x.id)) {
       counts[r.status] += r.n;
+      if (r.status === "open" || r.status === "stale" || r.status === "failed") ops[r.op] = (ops[r.op] ?? 0) + r.n;
       if (r.status === "open") {
         classes[r.playClass] = (classes[r.playClass] ?? 0) + r.n;
         if (r.playClass !== "N") openNonNeutral += r.n;
@@ -123,6 +127,7 @@ export async function listBatches(opts: { open: boolean; limit: number; before?:
       counts,
       classes,
       allNeutral: counts.open > 0 && openNonNeutral === 0,
+      ops,
     };
   });
 }

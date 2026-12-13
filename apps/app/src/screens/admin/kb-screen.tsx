@@ -1,4 +1,6 @@
 import type * as Kb from '@made-of/contract/admin-kb';
+// The shared op words, by path until the app depends on @made-of/core (as previews-screen does).
+import { waitingText } from '../../../../../packages/core/src/kb/op-words';
 import { router, type Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
 import { Alert, View } from 'react-native';
@@ -130,22 +132,29 @@ function InboxTab({ head }: { head: ReactNode }) {
           <KbGroup>
             {batches.map((b, i) => {
               const pending = (b.counts.open ?? 0) + (b.counts.stale ?? 0) + (b.counts.failed ?? 0);
-              const classes = Object.entries(b.classes).map(([k, n]) => `${n} ${CLASS_WORD[k] ?? k}`);
-              const meta = [...classes, b.client, fmtWhen(b.createdAt)];
+              // What's waiting, in words (T-0760); an older server sends no ops.
+              const what = b.ops ? waitingText(b.ops) : Object.entries(b.classes).map(([k, n]) => `${n} ${CLASS_WORD[k] ?? k}`).join(', ');
+              const plays = (b.classes.L ?? 0) + (b.classes.C ?? 0);
+              const meta = [b.client, fmtWhen(b.createdAt)];
               const quick = b.allNeutral && (b.counts.open ?? 0) > 0 && busy === null;
               return (
                 <KbRow
                   key={b.id}
                   first={i === 0}
                   onPress={() => router.push(`/admin/kb/${b.id}` as Href)}
-                  label={`${b.title}. ${pending} to decide. ${meta.join(', ')}`}
+                  label={`${b.title}. ${pending} to decide: ${what}.${plays ? ` ${plays} change play.` : ''} ${meta.join(', ')}`}
                   left={quick ? { label: `Approve ${b.counts.open}`, color: c.good, run: () => confirmApprove(b) } : null}>
                   <View style={{ flex: 1, minWidth: 0, gap: 2 }}>
                     <Text numberOfLines={2} style={kbStyles.rowTitle}>
                       {b.title}
                     </Text>
+                    <Text style={[kbStyles.small, { color: c.accent }]}>
+                      <Text style={[kbStyles.small, { fontFamily: Fonts.bold, color: c.accent }]}>{busy === b.id ? 'Applying…' : `${pending} to decide`}</Text>
+                      {busy === b.id || !what ? '' : `: ${what}`}
+                      {plays && busy !== b.id ? <Text style={[kbStyles.small, { color: c.warn }]}>{` · ${plays} change${plays === 1 ? 's' : ''} play`}</Text> : null}
+                    </Text>
                     <Text variant="mono" numberOfLines={1} style={kbStyles.rowMeta}>
-                      {busy === b.id ? 'Applying…' : meta.join(' · ')}
+                      {meta.join(' · ')}
                     </Text>
                     {b.summary ? (
                       <Text variant="muted" numberOfLines={2} style={kbStyles.small}>
@@ -153,7 +162,6 @@ function InboxTab({ head }: { head: ReactNode }) {
                       </Text>
                     ) : null}
                   </View>
-                  <Text style={{ fontFamily: Fonts.bold, fontSize: 18, color: pending ? c.accent : c.muted }}>{pending}</Text>
                 </KbRow>
               );
             })}

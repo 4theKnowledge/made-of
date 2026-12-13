@@ -3,7 +3,7 @@ import { useFocusEffect } from 'expo-router';
 import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { Linking, Platform, Pressable, StyleSheet, Switch, TextInput, View } from 'react-native';
 import ReanimatedSwipeable, { SwipeDirection, type SwipeableMethods } from 'react-native-gesture-handler/ReanimatedSwipeable';
-import Svg from 'react-native-svg';
+import Svg, { Path } from 'react-native-svg';
 import type { z } from 'zod';
 
 import { Card } from '@/components/card';
@@ -206,15 +206,29 @@ export function SelectMark({ on, disabled }: { on: boolean; disabled?: boolean }
   );
 }
 
-/** A text button for a header bar: Select, Done. */
-export function HeaderText({ label, onPress }: { label: string; onPress: () => void }) {
+/** Select mode's header button (T-0760): a checked box to start, a filled
+ *  check to finish. The ring is the item header's icon button (44pt). */
+export function SelectToggle({ on, onPress }: { on: boolean; onPress: () => void }) {
   const c = useTheme();
   return (
-    <Pressable onPress={onPress} hitSlop={10} accessibilityRole="button" style={{ marginRight: Platform.OS === 'web' ? Spacing.three : 0 }}>
-      <Text style={{ fontFamily: Fonts.bold, fontSize: 16, color: c.accent }}>{label}</Text>
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={on ? 'Done selecting' : 'Select proposals'}
+      hitSlop={4}
+      style={({ pressed }) => [
+        styles.iconBtn,
+        { marginRight: Platform.OS === 'web' ? Spacing.three : 0 },
+        { borderColor: on ? c.ink : c.line, backgroundColor: on ? c.ink : pressed ? c.soft : 'transparent' },
+      ]}>
+      <Svg width={20} height={20} viewBox="0 0 24 24" aria-hidden>
+        <Path d={on ? DONE_ICON : SELECT_ICON} fill="none" stroke={on ? c.bg : c.ink} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
+      </Svg>
     </Pressable>
   );
 }
+const SELECT_ICON = 'M9 11l3 3 8-8M20 12v6a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h9';
+const DONE_ICON = 'M5 12.5l4.5 4.5L19 7';
 
 /* --------------------------------------------------------------- decisions */
 
@@ -582,6 +596,7 @@ const styles = StyleSheet.create({
   lead: { width: 60, alignItems: 'center', justifyContent: 'center' },
   pair: { flexDirection: 'row', gap: 2 },
   opBox: { width: 36, height: 36, borderWidth: 1, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
+  iconBtn: { width: 44, height: 44, borderRadius: 22, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
   mark: { width: 22, height: 22, borderWidth: 1.5, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
   input: { borderWidth: Border.width, borderRadius: 3, paddingHorizontal: 12, paddingVertical: 10, fontSize: 15, fontFamily: Fonts.body, minHeight: 96, textAlignVertical: 'top' },
   small: { fontSize: 13, lineHeight: 18 },

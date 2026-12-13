@@ -340,6 +340,8 @@ export const KbBatchListResponse = z.object({
       counts: z.record(KbProposalStatus, z.number().int()),
       classes: z.record(z.string(), z.number().int()),
       allNeutral: z.boolean(),
+      /** Proposals still to decide by op (T-0760); optional for an older server. */
+      ops: z.record(z.string(), z.number().int()).optional(),
     }),
   ),
 });

@@ -121,7 +121,7 @@ describe("knowledge-base proposals", () => {
 
     const inbox = KbBatchListResponse.parse((await admin.get("/api/admin/kb/batches")).json);
     const listed = inbox.batches.find((x) => x.id === b);
-    expect(listed).toMatchObject({ allNeutral: true, counts: { open: 1 } });
+    expect(listed).toMatchObject({ allNeutral: true, counts: { open: 1 }, ops: { "item.text": 1 } });
 
     const view = KbBatchResponse.parse((await admin.get(`/api/admin/kb/batches/${b}`)).json);
     expect(view.proposals[0].view.title).toBe(item.name);

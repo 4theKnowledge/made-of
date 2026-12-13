@@ -9,6 +9,7 @@ import { InboxApprove } from "./InboxApprove";
 import { RevertButton } from "./RevertButton";
 import { Badge, STATUS_COLOUR } from "./ProposalChange";
 import { listTokens, tokenJson } from "@/lib/admin-tokens";
+import { waitingText } from "@made-of/core/kb/op-words";
 import { Tokens } from "./Tokens";
 
 export const dynamic = "force-dynamic";
@@ -46,7 +47,8 @@ async function Inbox() {
                 {b.taskId && <span style={mono}>{b.taskId}</span>}
               </div>
               <div style={{ ...muted, fontSize: 13 }}>
-                {b.counts.open} open
+                <strong>{pending} to decide</strong>
+                {waitingText(b.ops) ? `: ${waitingText(b.ops)}` : ""}
                 {Object.entries(b.classes).map(([c, n]) => ` · ${n} ${CLASS_WORD[c] ?? c}`)}
                 {b.counts.stale ? ` · ${b.counts.stale} stale` : ""}
                 {b.counts.failed ? ` · ${b.counts.failed} failed` : ""}
