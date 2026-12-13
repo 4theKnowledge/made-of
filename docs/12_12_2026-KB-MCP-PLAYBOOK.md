@@ -106,7 +106,7 @@ admin previews), `pm/ways_of_working.md`.
 
 | Reader | What it uses | Where |
 | --- | --- | --- |
-| Combine bundle | For each in-theme item, each recipe's **recipe-scoped f, w, n and e** links (item-level links never enter Combine). 1-part recipes become promotes; >7 parts and self-ref collapses are dropped (`isPlayableRecipe`, `src/combine/parts.ts`). A recipe whose parts aren't all in the theme is dropped. | `src/combine/data.ts` |
+| Combine bundle | For each in-theme item, each recipe's **recipe-scoped f, w, n and e** links (item-level links never enter Combine). 1-part recipes become promotes; self-ref collapses and recipes bigger than the board (36 parts) are dropped (`isPlayableRecipe`, `src/combine/parts.ts`). Over 7 parts a recipe plays only as an endgame tile, when nothing else in the theme uses its output; otherwise it is dropped and the validator reports `oversized-ingredient` (`dropOversizedIngredients`, `packages/core/src/combine/recipe-size.ts`, T-0736). A recipe whose parts aren't all in the theme is dropped. | `src/combine/data.ts` |
 | Promote | A 1-part recipe never fires on placement (`r.all.length < 2`, `src/combine/match.ts`); the player uses the explicit `promote` action, which costs a turn | `src/combine/engine.ts` (`case "promote"`) |
 | Missions | Item `kind` (ship missions count `object`, `food`, `tool`, `part`, `information` as finished things) | `src/combine/missions.ts` (`FINISHED_KINDS`) |
 | Ages | Recipe count per theme; `combine_season.numAges` only grows, so an edit can announce "a new age" | `src/combine/data.ts`, `combineSeason` |
@@ -670,7 +670,7 @@ is in `src/lib/kb-audit/audits.ts` (pure, unit-tested).
 | `kb_audit_duplicates` | Near-duplicate names (normalised, plural/singular, hyphen/space) and items sharing identical recipe sets | Reuse `normaliseKey` (`src/lib/bulk-upload/validate.ts`), the bulk planner's `fuzzy_match` key |
 | `kb_audit_pictograms` | Items and kinds with no pictogram; items falling back to a generic kind; sanitiser failures | Extends `GET /api/admin/pictograms/missing` |
 | `kb_audit_canaries` | Canary count, each canary's endpoints still live, any canary that is recipe-scoped (would enter Combine), any canary with evidence or on a public surface | See 8.4 |
-| `kb_audit_recipe_shape` | Recipes over 7 parts (dropped from play), self-ref recipes, recipe-scoped `s` links, item-level f/w/e links | Mirrors `isPlayableRecipe` and the f/w/e vs n/s split the UI enforces |
+| `kb_audit_recipe_shape` | Over 7 parts: `endgame_recipe` (info) for an end product, `oversized_ingredient` (error) when another recipe uses the item; over 36 `too_many_parts`; self-ref recipes, recipe-scoped `s` links, item-level f/w/e links | Mirrors `isPlayableRecipe`, `dropOversizedIngredients` and the f/w/e vs n/s split the UI enforces |
 | `kb_audit_ids` | Items whose id is not `itemIdForSlug(slug)` | Admin-created items today (section 9) |
 
 Audits return `{ audit, theme, summary, total, findings, cursor }`, at
@@ -773,8 +773,13 @@ for a real process with a missing ingredient.
 5. **Keep the partner in the same themes.** A recipe drops out of a theme
    if any part is outside it (`src/combine/data.ts`). If the partner is new
    to the theme, the membership change goes in the same batch.
-6. **Stay at 2 to 4 parts where the science allows.** Over 7 the recipe is
-   dropped from play; long recipes are hard to find on the board.
+6. **Stay at 2 to 4 parts where the science allows.** Long recipes are
+   hard to find on the board. Over 7 parts is an **endgame tile**: it plays
+   only for an end product (nothing else in the theme uses the item), stays
+   out of generated daily lists, and suits completionist items like car or
+   smartphone. An ingredient over 7 parts is dropped and dealt as a raw tile
+   nobody can make: split it with an intermediate item instead (T-0733's
+   patterned wafer).
 7. **Prefer common partners sparingly.** If every fix uses `fire` or
    `water`, those tiles become universal keys and the board gets easier
    but duller. The promotions audit reports partner frequency.

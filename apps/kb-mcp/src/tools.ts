@@ -66,7 +66,7 @@ export function registerTools(server: McpServer, api: AdminClient): void {
     {
       title: "Read one item",
       description:
-        "Read-only. One item's neighbourhood: fields, Combine themes, each recipe with its named parts and how Combine sees it (playable, promote), item-level links out, links in, and per link its confidence, canary flag and evidence count. Canary links are flagged isCanary: never cite one as fact.",
+        "Read-only. One item's neighbourhood: fields, Combine themes, each recipe with its named parts and how Combine sees it (playable, promote, endgame: over 7 parts, plays only while nothing uses the item), item-level links out, links in, and per link its confidence, canary flag and evidence count. Canary links are flagged isCanary: never cite one as fact.",
       inputSchema: { id: UUID.optional(), slug: z.string().max(200).optional() },
       annotations: READ,
     },
@@ -169,12 +169,12 @@ export function registerTools(server: McpServer, api: AdminClient): void {
         "evidence: links with no evidence, one source only, evidence citing no source, cited sources with no url (canaries left out).",
         "confidence: debated/hypothesis links; established/strong links with contradicting evidence.",
         "promotions: one-ingredient recipes (promotes), items only made by promoting, promote chains, most-used promote partners. With theme, counts as that theme's bundle does.",
-        "reachability: theme validator per published theme (or the one given): unbuildable members, dealt-but-unused orphans, members not live.",
+        "reachability: theme validator per published theme (or the one given): unbuildable members, members dealt raw because their over-7-part recipe is dropped (oversized_ingredient), dealt-but-unused orphans, members not live.",
         "orphans: items not reaching big bang, dead-end raws, live items in no theme.",
         "duplicates: near-duplicate names (case, punctuation, plurals) and items made by an identical recipe.",
         "pictograms: missing pictograms, kind fallbacks, kinds without one, markup the sanitiser rejects.",
         "canaries: canary counts and any recipe-scoped, evidenced or inert canary. Never copy canary details into public text.",
-        "recipe-shape: recipes Combine drops (over 7 parts, empty, collapsed self-reference), recipe-scoped s links, item-level f/w/e links.",
+        "recipe-shape: recipe sizes: over 7 parts plays only for an end product (endgame_recipe, info) and is dropped when another recipe uses the item (oversized_ingredient, error); over 36 never fits the board. Also empty recipes, collapsed self-references, recipe-scoped s links, item-level f/w/e links.",
         "ids: items whose id isn't the UUIDv5 of their slug.",
       ].join("\n"),
       inputSchema: {

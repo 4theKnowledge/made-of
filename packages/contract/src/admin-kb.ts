@@ -241,7 +241,7 @@ export const KbItemResponse = z.object({
       id: z.uuid(),
       position: z.number().int(),
       label: z.string().nullable(),
-      combine: z.object({ parts: z.number().int(), playable: z.boolean(), promote: z.boolean() }),
+      combine: z.object({ parts: z.number().int(), playable: z.boolean(), promote: z.boolean(), endgame: z.boolean().optional() }),
       parts: z.array(KbLinkView),
     }),
   ),

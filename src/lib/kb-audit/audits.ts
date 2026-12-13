@@ -12,7 +12,7 @@
  * src/data/invariants.ts, pictogram rules from the sanitiser.
  */
 
-import { collectRecipeParts, isPlayableRecipe } from "@/combine/parts";
+import { BOARD_CELLS, collectRecipeParts, isEndgameSize, isPlayableRecipe, MAX_INGREDIENT_PARTS } from "@/combine/parts";
 import { validateTheme } from "@made-of/core/combine/theme-validator";
 import { sanitisePictogram } from "@made-of/core/pictograms/sanitise";
 import type { GraphAudit } from "@/data/invariants";
@@ -424,13 +424,20 @@ export function auditReachability(input: AuditInput, opts: AuditOptions = {}): A
       notLive: all.size - liveMembers.size,
     });
     for (const b of res.broken) {
+      const r = b.reason;
       findings.push({
-        code: b.reason.kind === "unreachable" ? "unbuildable_member" : "excluded_member",
-        severity: b.reason.kind === "unreachable" ? "error" : "warning",
-        message: `${t.code}: ${b.name} ${b.reason.kind === "unreachable" ? "can't be built in the theme" : "is excluded from Combine but a member"}`,
+        code: r.kind === "unreachable" ? "unbuildable_member" : r.kind === "oversized-ingredient" ? "oversized_ingredient" : "excluded_member",
+        severity: r.kind === "excluded-and-member" ? "warning" : "error",
+        message:
+          r.kind === "unreachable"
+            ? `${t.code}: ${b.name} can't be built in the theme`
+            : r.kind === "oversized-ingredient"
+              ? `${t.code}: ${b.name} has a ${r.parts}-part recipe but other recipes use it, so Combine drops the recipe and deals ${b.name} as a raw tile`
+              : `${t.code}: ${b.name} is excluded from Combine but a member`,
         theme: t.code,
         ...withItem(idx, b.itemId),
-        ...(b.reason.kind === "unreachable" ? { detail: { missingDeps: b.reason.missingDeps } } : {}),
+        ...(r.kind === "unreachable" ? { detail: { missingDeps: r.missingDeps } } : {}),
+        ...(r.kind === "oversized-ingredient" ? { detail: { parts: r.parts, maxIngredientParts: MAX_INGREDIENT_PARTS } } : {}),
       });
     }
     for (const w of res.warnings) {
@@ -599,17 +606,37 @@ export function auditCanaries(input: AuditInput): AuditResult {
   };
 }
 
-/** Recipes Combine drops (over 7 parts, collapsed self-refs, empty) and
- *  links on the wrong side of the recipe/item split. */
+/** Recipe sizes Combine can't play or plays only as endgame tiles
+ *  (T-0736), collapsed self-refs, empty recipes, and links on the wrong
+ *  side of the recipe/item split. Over 7 parts a recipe plays only when
+ *  its output is an end product; whether it is one is judged against the
+ *  live recipes in scope (the theme's when one is given), as the bundle
+ *  judges it against the theme's. */
 export function auditRecipeShape(input: AuditInput, opts: AuditOptions = {}): AuditResult {
   const idx = index(input);
   const findings: Finding[] = [];
+  const usedAsPart = new Map<string, string>();
+  for (const r of input.recipes) {
+    if (!idx.live.has(r.itemId) || !inTheme(idx, opts, r.itemId)) continue;
+    for (const p of recipeParts(idx, r).all) if (!usedAsPart.has(p)) usedAsPart.set(p, r.itemId);
+  }
   for (const r of input.recipes) {
     if (!idx.live.has(r.itemId) || !inTheme(idx, opts, r.itemId)) continue;
     const parts = recipeParts(idx, r);
     const base = { recipeId: r.id, ...withItem(idx, r.itemId) };
-    if (parts.all.length > 7) {
-      findings.push({ code: "too_many_parts", severity: "warning", message: `${parts.all.length} parts, dropped from Combine: ${idx.item.get(r.itemId)?.name}`, ...base });
+    const name = idx.item.get(r.itemId)?.name;
+    const user = usedAsPart.get(r.itemId);
+    if (parts.all.length > BOARD_CELLS) {
+      findings.push({ code: "too_many_parts", severity: "warning", message: `${parts.all.length} parts, more than the board's ${BOARD_CELLS} cells, dropped from Combine: ${name}`, ...base });
+    } else if (isEndgameSize(parts.all.length) && user) {
+      findings.push({
+        code: "oversized_ingredient",
+        severity: "error",
+        message: `${parts.all.length} parts, but ${idx.item.get(user)?.name ?? "another recipe"} uses ${name}, so Combine drops this recipe (ingredients max ${MAX_INGREDIENT_PARTS}): ${name}`,
+        ...base,
+      });
+    } else if (isEndgameSize(parts.all.length)) {
+      findings.push({ code: "endgame_recipe", severity: "info", message: `${parts.all.length} parts, plays as an endgame tile (nothing uses ${name}): ${name}`, ...base });
     } else if (parts.all.length === 0) {
       findings.push({ code: "empty_recipe", severity: "warning", message: `Recipe has no parts: ${idx.item.get(r.itemId)?.name}`, ...base });
     } else if (parts.hadSelfRef) {

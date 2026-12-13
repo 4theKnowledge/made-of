@@ -27,13 +27,13 @@ describe("buildThemeBundle", () => {
     );
   });
 
-  it("every recipe has 1..7 ingredients", () => {
+  it("every recipe has 1..7 ingredients, or more only for an end product", () => {
     // 1-input recipes exist for authored chains like star → supernova; they
     // only fire through the explicit `promote` action, never auto-fire via
-    // matchAt/matchOn.
+    // matchAt/matchOn. Over 7 parts is an endgame tile (T-0736).
     for (const r of everything.recipes) {
       expect(r.all.length).toBeGreaterThanOrEqual(1);
-      expect(r.all.length).toBeLessThanOrEqual(7);
+      if (r.all.length > 7) expect(everything.terminal.has(r.out)).toBe(true);
     }
   });
 

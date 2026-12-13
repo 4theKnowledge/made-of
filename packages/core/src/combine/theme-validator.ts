@@ -23,6 +23,8 @@
  * page and the server-side KB audits (/api/admin/kb/*) share it.
  */
 
+import { dropOversizedIngredients } from "./recipe-size";
+
 export interface ValidatorItem {
   id: string;
   name: string;
@@ -48,7 +50,11 @@ export interface BrokenItem {
   name: string;
   reason:
     | { kind: "unreachable"; missingDeps: string[] }
-    | { kind: "excluded-and-member" };
+    | { kind: "excluded-and-member" }
+    /** Its only in-theme recipes are endgame-sized (over 7 parts) but
+     *  another theme recipe uses it, so Combine drops them and deals the
+     *  item as a raw tile that can never be made (T-0736). */
+    | { kind: "oversized-ingredient"; parts: number };
 }
 
 export interface ValidatorResult {
@@ -67,9 +73,20 @@ export function validateTheme(input: ValidatorInput): ValidatorResult {
   // the theme survive. This matches `recipesForTheme` in src/combine/data.ts.
   // Non-member recipes don't produce in-theme items — the game never fires
   // them.
-  const inThemeRecipes = input.recipes.filter(
-    (r) => input.themeMembers.has(r.itemId) && r.parts.every((p) => input.themeMembers.has(p)),
+  // Endgame-sized recipes (over 7 parts) survive only for end products,
+  // as in the bundle builder (T-0736). Remember what that drops.
+  const sized = dropOversizedIngredients(
+    input.recipes.filter(
+      (r) => input.themeMembers.has(r.itemId) && r.parts.every((p) => input.themeMembers.has(p)),
+    ),
+    (r) => r.itemId,
+    (r) => r.parts,
   );
+  const inThemeRecipes = sized.kept;
+  const droppedForSize = new Map<string, number>();
+  for (const r of sized.dropped) {
+    droppedForSize.set(r.itemId, Math.max(droppedForSize.get(r.itemId) ?? 0, r.parts.length));
+  }
 
   const recipesByItem = new Map<string, ValidatorRecipe[]>();
   for (const r of inThemeRecipes) {
@@ -112,8 +129,16 @@ export function validateTheme(input: ValidatorInput): ValidatorResult {
   }
 
   // Which members are actually usable by the runtime? Dealable base OR
-  // producible by a surviving recipe. Anything else = broken.
+  // producible by a surviving recipe. Anything else = broken. A member
+  // dealt as base only because its endgame-sized recipe was dropped is
+  // broken too: it reaches the board but can never be made.
   const usable = new Set<string>([...buildable]);
+  const oversized = new Map<string, number>();
+  for (const [itemId, parts] of droppedForSize) {
+    if (!input.themeMembers.has(itemId) || recipesByItem.has(itemId)) continue;
+    oversized.set(itemId, parts);
+    usable.delete(itemId);
+  }
 
   // For each member not already in `usable`, pick the "closest" recipe
   // (fewest missing parts) using ALL known playable recipes (not just
@@ -135,6 +160,11 @@ export function validateTheme(input: ValidatorInput): ValidatorResult {
       continue;
     }
     if (usable.has(itemId)) continue;
+    const parts = oversized.get(itemId);
+    if (parts != null) {
+      broken.push({ itemId, name: item.name, reason: { kind: "oversized-ingredient", parts } });
+      continue;
+    }
 
     const recipes = allRecipesByItem.get(itemId) ?? [];
     let bestMissing: string[] | null = null;

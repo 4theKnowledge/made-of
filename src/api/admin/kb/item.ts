@@ -1,7 +1,7 @@
 import { eq, inArray, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import { requireAdminFor } from "@/lib/admin-guard";
-import { collectRecipeParts, isPlayableRecipe } from "@/combine/parts";
+import { collectRecipeParts, isEndgameSize, isPlayableRecipe } from "@/combine/parts";
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
@@ -86,6 +86,10 @@ export async function GET(req: Request) {
   });
 
   const recipeSet = new Set(recipeIds);
+  // Another item's recipe uses this one as a part (recipe-scoped f/w/n/e).
+  const usedAsPart = links.some(
+    (l) => l.targetItemId === item.id && l.recipeId != null && !recipeSet.has(l.recipeId) && ["f", "w", "n", "e"].includes(l.type),
+  );
   return Response.json({
     item: {
       id: item.id,
@@ -106,12 +110,15 @@ export async function GET(req: Request) {
     recipes: recipes.map((r) => {
       const own = links.filter((l) => l.recipeId === r.id);
       const parts = collectRecipeParts(own.map((l) => ({ type: l.type, targetId: l.targetItemId })), item.id);
-      const playable = isPlayableRecipe(parts);
+      // Over 7 parts plays only while nothing uses the item (T-0736). Judged
+      // on every recipe here; the theme bundle judges it per theme.
+      const endgame = isEndgameSize(parts.all.length);
+      const playable = isPlayableRecipe(parts) && !(endgame && usedAsPart);
       return {
         id: r.id,
         position: r.position,
         label: r.label,
-        combine: { parts: parts.all.length, playable, promote: playable && parts.all.length === 1 },
+        combine: { parts: parts.all.length, playable, promote: playable && parts.all.length === 1, endgame },
         parts: own.map((l) => view(l, l.targetItemId)),
       };
     }),

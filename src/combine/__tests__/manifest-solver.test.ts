@@ -9,11 +9,13 @@ import {
   difficultyKey,
   type DifficultyMap,
   effectiveTurns,
+  endgameOnlyOutputs,
   isReachable,
   isSolvable,
   kNeighbourhood,
   poolStats,
   precursorDistance,
+  prepareManifestPool,
   precursorOverlap,
   reachableOutputs,
   resolveManifestPool,
@@ -275,3 +277,24 @@ describe("poolStats", () => {
     expect(stats.coreBand + stats.bonusBand).toBe(stats.solvable);
   }, 300_000);
 });
+
+describe("endgame tiles stay out of generated daily lists (T-0736)", () => {
+  const endgame = endgameOnlyOutputs(bundle);
+  it("finds the items made only by a recipe over 7 parts", () => {
+    expect(endgame.size).toBeGreaterThan(0);
+    for (const id of endgame) {
+      const sizes = bundle.recipes.filter((r) => r.out === id).map((r) => r.all.length);
+      expect(Math.min(...sizes)).toBeGreaterThan(7);
+    }
+  });
+  it("leaves them out of both bands, even when every item is solvable", () => {
+    const pool = reachableOutputs(bundle);
+    const difficulty: DifficultyMap = new Map(pool.map((id) => [id, { seeds: 4, solved: 4, turns: 10 }]));
+    const { core, bonus } = prepareManifestPool({ bundle, config: { size: 8 }, pool, difficulty });
+    for (const id of endgame) {
+      expect(core).not.toContain(id);
+      expect(bonus).not.toContain(id);
+    }
+  });
+});
+

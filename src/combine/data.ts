@@ -11,7 +11,7 @@ import type { GraphNode } from "../graph/types";
 import type { DailyConfig } from "./daily-config";
 import { THEMES, inCombineTheme, themeAgePool, themeMetaFromRow } from "./filters";
 import { computeRefine } from "./levels";
-import { isPlayableRecipe } from "./parts";
+import { dropOversizedIngredients, isPlayableRecipe } from "./parts";
 import type { ThemeBundle } from "./types";
 import type {
   CombineItem,
@@ -95,8 +95,8 @@ function recipesForTheme(
         recipe.id,
       );
       // Shared rule — keep 1-input recipes (surfaced as "promote"), drop
-      // >7-part recipes, drop self-ref collapses. Kept in src/combine/parts
-      // so the admin theme validator stays in sync.
+      // recipes too big for the board, drop self-ref collapses. Kept in
+      // src/combine/parts so the admin theme validator stays in sync.
       if (!isPlayableRecipe({ all, hadSelfRef })) continue;
       if (all.some((partId) => partId === node.id)) continue;
 
@@ -119,7 +119,10 @@ function recipesForTheme(
       });
     }
   }
-  return out;
+  // Endgame-sized recipes (over 7 parts) play only for end products; one
+  // whose output another theme recipe uses is dropped (T-0736). The theme
+  // validator applies the same rule and reports what it drops.
+  return dropOversizedIngredients(out, (r) => r.out, (r) => r.all).kept;
 }
 
 /**

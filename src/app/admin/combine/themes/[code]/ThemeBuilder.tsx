@@ -548,6 +548,12 @@ function ValidatorStrip({ report }: { report: ValidatorResult }) {
                           {b.reason.missingDeps.length ? b.reason.missingDeps.join(", ") : "(no recipes)"}
                         </span>
                       </>
+                    ) : b.reason.kind === "oversized-ingredient" ? (
+                      <>
+                        Its recipe has {b.reason.parts} parts, but other recipes use it. Over 7 parts only plays for
+                        an end product, so the game deals it as a raw tile nobody can make. Split the recipe so it
+                        has 7 parts or fewer.
+                      </>
                     ) : (
                       <>
                         Flagged <code>isCombineExcluded</code>. The game would skip it; either remove from this theme

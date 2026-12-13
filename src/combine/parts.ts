@@ -12,9 +12,23 @@
  *  - A recipe's output cannot be one of its own parts. Self-refs are
  *    dropped from the parts list (`hadSelfRef` is set for callers that
  *    want to reject the collapsed recipe).
- *  - A playable recipe has 1–7 unique parts, none equal to the output,
- *    and is not a self-ref that collapsed to <2 parts.
+ *  - A playable recipe has 1 to BOARD_CELLS unique parts, none equal to
+ *    the output, and is not a self-ref that collapsed to <2 parts.
+ *  - Size against role (T-0736): a recipe over MAX_INGREDIENT_PARTS (7)
+ *    plays only when its output is an end product in the theme. That
+ *    needs the whole theme's recipe set, so it lives in
+ *    `@made-of/core/combine/recipe-size` (`dropOversizedIngredients`),
+ *    applied after this per-recipe check.
  */
+
+import { BOARD_CELLS } from "@made-of/core/combine/recipe-size";
+
+export {
+  BOARD_CELLS,
+  MAX_INGREDIENT_PARTS,
+  dropOversizedIngredients,
+  isEndgameSize,
+} from "@made-of/core/combine/recipe-size";
 
 export type RecipePartType = "f" | "w" | "n" | "e";
 
@@ -43,17 +57,19 @@ export function collectRecipeParts(
   return { all: [...set], hadSelfRef };
 }
 
-/** Would Combine's bundle builder keep this recipe?
+/** Is this recipe's shape playable on its own?
  *
  *  - 1 part is allowed (surfaced as a "promote" action).
- *  - 8+ parts is rejected (too wide for the board).
+ *  - More parts than the board has cells is rejected: no group can hold it.
+ *    Endgame sizes (8 and up) pass here; whether they play depends on the
+ *    output's role in the theme (`dropOversizedIngredients`).
  *  - A recipe that only survived by dropping a self-ref AND ends up with
  *    <2 parts is rejected — collapsed 1-input ("recycled paper from water")
  *    reads as nonsense.
  */
 export function isPlayableRecipe(input: { all: string[]; hadSelfRef: boolean }): boolean {
   const n = input.all.length;
-  if (n < 1 || n > 7) return false;
+  if (n < 1 || n > BOARD_CELLS) return false;
   if (input.hadSelfRef && n < 2) return false;
   return true;
 }

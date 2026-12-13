@@ -23,6 +23,7 @@ import type { CombineRecipe, ThemeKey } from "@made-of/core/combine/types";
 import { DEFAULT_MANIFEST_SIZE, type DailyConfig } from "./daily-config";
 import { ENGINE_VERSION, newGame, reduce, type GameState } from "./engine";
 import { matchAt } from "./match";
+import { isEndgameSize } from "@made-of/core/combine/recipe-size";
 
 /* ========================================================================
  * Static reachability (transitive closure)
@@ -788,9 +789,20 @@ export interface ManifestBuild {
   reducedFrom?: number;
 }
 
+/** Outputs made only by an endgame-sized recipe (over 7 parts, T-0736).
+ *  They are completionist tiles for endless play, so generated daily lists
+ *  leave them out; an admin can still pin one. */
+export function endgameOnlyOutputs(bundle: ThemeBundle): Set<string> {
+  const small = new Set<string>();
+  const big = new Set<string>();
+  for (const r of bundle.recipes) (isEndgameSize(r.all.length) ? big : small).add(r.out);
+  for (const id of small) big.delete(id);
+  return big;
+}
+
 /** Validate pins, then filter the pool into the sampler's core and bonus
- *  bands (pins removed from both). Shared by the schedule builder, the
- *  per-day edit route and the preview. */
+ *  bands (pins removed from both, endgame-only items left out). Shared by
+ *  the schedule builder, the per-day edit route and the preview. */
 export function prepareManifestPool(args: {
   bundle: ThemeBundle;
   config: ManifestConfig;
@@ -801,8 +813,9 @@ export function prepareManifestPool(args: {
   const pins = config.pins ?? [];
   for (const p of pins) if (!isReachable(p, bundle)) throw new UnreachablePin(p);
   const pinSet = new Set(pins);
+  const endgame = endgameOnlyOutputs(bundle);
   const bands = splitBands(
-    pool.filter((id) => !pinSet.has(id) && isReachable(id, bundle)),
+    pool.filter((id) => !pinSet.has(id) && !endgame.has(id) && isReachable(id, bundle)),
     difficulty,
   );
   return bands;

@@ -154,4 +154,54 @@ describe("validateTheme", () => {
     expect(result.baseCount).toBe(1); // carbon
     expect(result.buildableCount).toBe(2);
   });
+
+  describe("recipe size (T-0736)", () => {
+    const item = (id: string) => ({ id, name: id, isCombineExcluded: false });
+    const parts = (k: number) => Array.from({ length: k }, (_, i) => `p${i}`);
+
+    it("accepts an end product made by an endgame-sized recipe", () => {
+      const ps = parts(9);
+      const result = run({
+        items: [...ps.map(item), item("car")],
+        recipes: [{ id: "r1", itemId: "car", parts: ps }],
+        themeMembers: new Set([...ps, "car"]),
+      });
+      expect(result.broken).toHaveLength(0);
+      expect(result.buildableCount).toBe(10);
+    });
+
+    it("flags an ingredient whose only recipe is endgame-sized (dealt raw, never made)", () => {
+      const ps = parts(9);
+      const result = run({
+        items: [...ps.map(item), item("wafer"), item("saw"), item("die")],
+        recipes: [
+          { id: "r1", itemId: "wafer", parts: ps },
+          { id: "r2", itemId: "die", parts: ["wafer", "saw"] },
+        ],
+        themeMembers: new Set([...ps, "wafer", "saw", "die"]),
+      });
+      // (The nine parts, used only by the dropped recipe, are reported
+      // unreachable as any unused member is.)
+      expect(result.broken.filter((b) => b.reason.kind === "oversized-ingredient")).toEqual([
+        { itemId: "wafer", name: "wafer", reason: { kind: "oversized-ingredient", parts: 9 } },
+      ]);
+      // die still builds: the game deals wafer raw.
+      expect(result.broken.some((b) => b.itemId === "die")).toBe(false);
+    });
+
+    it("doesn't flag an ingredient that also has a recipe of 7 parts or fewer", () => {
+      const ps = parts(9);
+      const result = run({
+        items: [...ps.map(item), item("wafer"), item("saw"), item("die")],
+        recipes: [
+          { id: "r1", itemId: "wafer", parts: ps },
+          { id: "r1b", itemId: "wafer", parts: ["p0", "p1"] },
+          { id: "r2", itemId: "die", parts: ["wafer", "saw"] },
+        ],
+        themeMembers: new Set([...ps, "wafer", "saw", "die"]),
+      });
+      expect(result.broken.filter((b) => b.reason.kind === "oversized-ingredient")).toHaveLength(0);
+      expect(result.broken.some((b) => b.itemId === "wafer")).toBe(false);
+    });
+  });
 });
