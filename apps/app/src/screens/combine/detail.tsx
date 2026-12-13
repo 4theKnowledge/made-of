@@ -5,9 +5,11 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { Text } from '@/components/text';
 import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
+import { haptic } from '@/lib/haptics';
 
-import { combineRunApi, type Book, type CatalogItem, type ItemDetail } from './api';
+import { combineRunApi, type Book, type CardEvidence, type CatalogItem, type ItemDetail } from './api';
 import { Chip, RecipeChip } from './chips';
+import { CardViewSwitch, EvidenceView, type EvidenceState } from './evidence-view';
 import { cap } from './format';
 import { ReactionButtons } from './reactions';
 import { CbButton, COACH, Sheet, SheetHeader, useSheetCoach } from './sheets';
@@ -41,6 +43,7 @@ export function ItemDetailSheet({
   onReport,
   onSignIn,
   actions,
+  loadEvidence,
 }: {
   open: boolean;
   onClose: () => void;
@@ -59,8 +62,30 @@ export function ItemDetailSheet({
   /** What the player can do to this tile, when the card was opened from a
    *  board tile (T-0628). Each closes the card and plays the action. */
   actions?: TileAction[];
+  /** The card's Evidence view for an item (T-0762); null in the tutorial. */
+  loadEvidence?: ((id: string) => Promise<CardEvidence>) | null;
 }) {
   const d = detail?.data ?? null;
+  // How it's made, or its evidence (T-0762): per card, fetched when asked for.
+  const [viewFor, setViewFor] = useState<{ id: string; view: 'made' | 'evidence' } | null>(null);
+  const view = viewFor && viewFor.id === detail?.id ? viewFor.view : 'made';
+  // Only the open card's: what's withheld changes as the player finds more.
+  const [evidence, setEvidence] = useState<{ id: string; state: EvidenceState } | null>(null);
+  const fetchEvidence = (id: string) => {
+    if (!loadEvidence) return;
+    setEvidence({ id, state: { data: null, error: false } });
+    loadEvidence(id).then(
+      (data) => setEvidence((cur) => (cur?.id === id ? { id, state: { data, error: false } } : cur)),
+      () => setEvidence((cur) => (cur?.id === id ? { id, state: { data: null, error: true } } : cur)),
+    );
+  };
+  const showView = (v: 'made' | 'evidence') => {
+    if (!detail) return;
+    haptic('pick');
+    setViewFor({ id: detail.id, view: v });
+    if (v === 'evidence' && (evidence?.id !== detail.id || evidence.state.error)) fetchEvidence(detail.id);
+  };
+  const canEvidence = !!loadEvidence && !!d && d.known && !d.item.id.startsWith('tut-');
   const head = d ? d.item : detail ? items.get(detail.id) : undefined;
   const label = head ? cap(head.name) : 'Item';
   const [pickerFor, setPickerFor] = useState<{ id: string; action: 'down' | 'report' } | null>(null);
@@ -206,7 +231,17 @@ export function ItemDetailSheet({
         ) : (
           <>
             {d.item.fact ? <Text style={[styles.fact, { color: colors.ink }]}>{d.item.fact}</Text> : null}
-            {d.recipes.length > 0 ? (
+            {canEvidence ? <CardViewSwitch value={view} onChange={showView} colors={colors} /> : null}
+            {canEvidence && view === 'evidence' ? (
+              <EvidenceView
+                state={evidence?.id === d.item.id ? evidence.state : null}
+                out={d.item.id}
+                items={withSelf(items, d)}
+                colors={colors}
+                onItem={onItem}
+                onRetry={() => fetchEvidence(d.item.id)}
+              />
+            ) : d.recipes.length > 0 ? (
               d.recipes.map((r) => (
                 <View
                   key={r.all.join('+')}
@@ -224,7 +259,7 @@ export function ItemDetailSheet({
             ) : !d.item.fact ? (
               <Text style={[styles.fact, { color: colors.ink }]}>{d.known ? 'A raw thing.' : 'You haven’t made this yet.'}</Text>
             ) : null}
-            {d.goesInto.length > 0 || d.goesIntoMore > 0 ? (
+            {!(canEvidence && view === 'evidence') && (d.goesInto.length > 0 || d.goesIntoMore > 0) ? (
               <View style={[styles.goes, { marginTop: 4 }]} accessibilityLabel="Goes into">
                 <Text style={{ fontFamily: Fonts.bold, fontSize: 12.5, color: colors.ink, marginRight: 6 }}>Goes into:</Text>
                 {d.goesInto.map((o) => {

@@ -25,6 +25,7 @@ import * as runsStaleDaily from "@/api/combine/runs/stale-daily";
 import * as runsStart from "@/api/combine/runs/start";
 import * as runBook from "@/api/combine/runs/[id]/book";
 import * as runCheckpoint from "@/api/combine/runs/[id]/checkpoint";
+import * as runEvidence from "@/api/combine/runs/[id]/evidence";
 import * as runFinalizeLegacy from "@/api/combine/runs/[id]/finalize-legacy";
 import * as runFinalizeStale from "@/api/combine/runs/[id]/finalize-stale";
 import * as runFinish from "@/api/combine/runs/[id]/finish";
@@ -46,6 +47,7 @@ export const COMBINE_ROUTES: RouteTable = [
   ["/api/combine/runs/start", runsStart], // POST
   ["/api/combine/runs/:id/book", runBook], // GET, dev-gated
   ["/api/combine/runs/:id/checkpoint", runCheckpoint], // POST
+  ["/api/combine/runs/:id/evidence", runEvidence], // GET (T-0762)
   ["/api/combine/runs/:id/finalize-legacy", runFinalizeLegacy], // POST
   ["/api/combine/runs/:id/finalize-stale", runFinalizeStale], // POST
   ["/api/combine/runs/:id/finish", runFinish], // POST

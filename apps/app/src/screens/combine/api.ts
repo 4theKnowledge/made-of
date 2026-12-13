@@ -363,6 +363,32 @@ export interface ItemDetail {
   items: Record<string, CatalogItem>;
 }
 
+/** One link in the card's Evidence view (T-0762). Text that names
+ *  something the player hasn't found comes as null. */
+export interface CardLink {
+  item: string;
+  word: string;
+  confidence: 'established' | 'strong' | 'debated' | 'hypothesis';
+  note: string | null;
+  evidence: {
+    type: string;
+    stance: string;
+    summary: string | null;
+    sources: { title: string; authors: string | null; year: number | null; url: string | null; kind: string }[];
+  }[];
+}
+
+/** The card's Evidence view (GET /runs/[id]/evidence, T-0762): the
+ *  recipes the card shows, link by link, and the item's own links. */
+export interface CardEvidence {
+  item: string;
+  known: boolean;
+  recipes: { recipeId: string; all: string[]; used: boolean; links: CardLink[] }[];
+  links: CardLink[];
+  withheld: number;
+  items: Record<string, CatalogItem>;
+}
+
 /** The collection book for a run's theme (GET /runs/[id]/book). */
 export interface Book {
   theme: { code: string; name: string };
@@ -487,6 +513,7 @@ export const combineRunApi = {
     call<{ finalized?: true; alreadyEnded?: true }>('POST', run(runId, 'finalize-legacy'), {}),
   item: (runId: string, item: string) => call<ItemDetail>('GET', `${run(runId, 'item')}?item=${encodeURIComponent(item)}`),
   book: (runId: string) => call<Book>('GET', run(runId, 'book')),
+  evidence: (runId: string, item: string) => call<CardEvidence>('GET', `${run(runId, 'evidence')}?item=${encodeURIComponent(item)}`),
   /** Signed-in endless bests per theme, this score season (null signed out). */
   serverBests: () =>
     call<{ combine?: { bestByTheme?: Record<string, { bestScore: number }>; levelByTheme?: Record<string, number> } }>('GET', '/api/account/stats').then(

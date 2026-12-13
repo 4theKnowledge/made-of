@@ -168,3 +168,81 @@ export function collectionBook(
     items: catalog(bundle, collectables),
   };
 }
+
+/* ---------- the card's Evidence view (T-0762) ---------- */
+
+/** One link as the database holds it, with its evidence and sources, for
+ *  `cardEvidence`. Canary links never get here (`loadCardLinks` drops them). */
+export interface CardLinkRow {
+  recipeId: string | null;
+  itemId: string | null;
+  type: "f" | "w" | "n" | "s" | "e";
+  targetItemId: string;
+  confidence: string;
+  note: string | null;
+  evidence: {
+    type: string;
+    stance: string;
+    summary: string;
+    sources: { title: string; authors: string | null; year: number | null; url: string | null; kind: string }[];
+  }[];
+}
+
+const WORD: Record<CardLinkRow["type"], string> = { f: "made from", w: "made with", n: "depends on", s: "comes from", e: "evolved from" };
+
+const escape = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+
+/** A test for text that names any of `names` as a whole word, case-insensitive. */
+function namesAny(names: string[]): (text: string) => boolean {
+  const words = names.map((n) => n.trim().toLowerCase()).filter((n) => n.length >= 3);
+  if (words.length === 0) return () => false;
+  words.sort((a, b) => b.length - a.length);
+  const re = new RegExp(`(^|[^\\p{L}\\p{N}])(${words.map(escape).join("|")})s?(?=$|[^\\p{L}\\p{N}])`, "iu");
+  return (text) => re.test(text);
+}
+
+/**
+ * The card's Evidence view (T-0762): what the knowledge base says about how
+ * a known item is made, for the recipes the card already shows (`detail`,
+ * from `itemDetail`) and the item's own links (depends on, comes from) to
+ * things the player has found. Text that names a theme item the player
+ * hasn't found is withheld (`summary` / `note` null), so evidence never
+ * spoils a discovery. Nothing for an item the player doesn't know.
+ */
+export function cardEvidence(
+  bundle: ThemeBundle,
+  state: GameState,
+  detail: NonNullable<ReturnType<typeof itemDetail>>,
+  collection: { found: ReadonlyMap<string, number> },
+  rows: readonly CardLinkRow[],
+) {
+  const id = detail.item.id;
+  const known = new Set<string>([...state.found, ...collection.found.keys(), ...bundle.base]);
+  const spoils = namesAny([...bundle.items.values()].filter((i) => !known.has(i.id)).map((i) => i.name));
+  let withheld = 0;
+  const part = (r: CardLinkRow) => ({
+    item: r.targetItemId,
+    word: WORD[r.type],
+    confidence: r.confidence,
+    note: r.note && !spoils(r.note) ? r.note : null,
+    evidence: r.evidence.map((e) => {
+      const hide = spoils(e.summary);
+      if (hide) withheld++;
+      return {
+        type: e.type,
+        stance: e.stance,
+        summary: hide ? null : e.summary,
+        sources: e.sources.map((s) => ({ title: s.title, authors: s.authors, year: s.year, url: s.url, kind: s.kind })),
+      };
+    }),
+  });
+  const shown = (r: CardLinkRow) => known.has(r.targetItemId) && bundle.items.has(r.targetItemId);
+  const recipes = detail.known
+    ? detail.recipes
+        .filter((r): r is typeof r & { recipeId: string } => !!r.recipeId)
+        .map((r) => ({ recipeId: r.recipeId, all: r.all, used: r.used, links: rows.filter((x) => x.recipeId === r.recipeId && shown(x)).map(part) }))
+    : [];
+  const links = detail.known ? rows.filter((x) => x.itemId === id && (x.type === "n" || x.type === "s") && shown(x)).map(part) : [];
+  const refs = new Set<string>([id, ...recipes.flatMap((r) => [...r.all, ...r.links.map((l) => l.item)]), ...links.map((l) => l.item)]);
+  return { item: id, known: detail.known, recipes, links, withheld, items: catalog(bundle, refs) };
+}

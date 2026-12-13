@@ -5,7 +5,7 @@
  * the pure views are in thin-view.ts.
  */
 
-import { and, eq, inArray } from "drizzle-orm";
+import { and, asc, eq, inArray, or } from "drizzle-orm";
 import { bundleForRun, isEngineVersionCurrent, type ServerMode } from "@/combine/server-engine";
 import { upgradeState, type GameState } from "@/combine/engine";
 import type { ThemeBundle } from "@/combine/types";
@@ -15,6 +15,7 @@ import { scopeForRun } from "@/combine/discoveries-writer";
 import { requestRunOwner } from "@/api/combine/request";
 import { getDb, schema } from "@/db/client";
 import { getLiveSnapshot } from "@/graph/live";
+import type { CardLinkRow } from "@/combine/thin-view";
 
 /** Bundles by live snapshot + mode + theme. Keyed on the snapshot object,
  *  so an admin edit (which swaps the snapshot) drops the cache. */
@@ -109,4 +110,52 @@ export async function scopeKnownFor(userId: string | null, dailyKey: string | nu
     .from(d)
     .where(and(eq(d.userId, userId), eq(d.scope, scopeForRun(dailyKey))));
   return rows.map((r) => r.itemId);
+}
+
+/**
+ * The links behind a card's Evidence view (T-0762): those of the given
+ * recipes, and the item's own, with their evidence and sources in order.
+ * Never a canary. Three queries, whatever the count.
+ */
+export async function loadCardLinks(recipeIds: string[], itemId: string): Promise<CardLinkRow[]> {
+  const db = getDb();
+  const l = schema.links;
+  const links = await db
+    .select()
+    .from(l)
+    .where(and(eq(l.isCanary, false), recipeIds.length ? or(inArray(l.recipeId, recipeIds), eq(l.itemId, itemId)) : eq(l.itemId, itemId)));
+  if (links.length === 0) return [];
+  const ev = schema.linkEvidence;
+  const evidence = await db
+    .select()
+    .from(ev)
+    .where(inArray(ev.linkId, links.map((x) => x.id)))
+    .orderBy(asc(ev.position));
+  const es = schema.evidenceSources;
+  const cites = evidence.length
+    ? await db
+        .select({ evidenceId: es.evidenceId, position: es.position, source: schema.sources })
+        .from(es)
+        .innerJoin(schema.sources, eq(es.sourceId, schema.sources.id))
+        .where(inArray(es.evidenceId, evidence.map((e) => e.id)))
+        .orderBy(asc(es.position))
+    : [];
+  return links.map((x) => ({
+    recipeId: x.recipeId,
+    itemId: x.itemId,
+    type: x.type,
+    targetItemId: x.targetItemId,
+    confidence: x.confidence,
+    note: x.note,
+    evidence: evidence
+      .filter((e) => e.linkId === x.id)
+      .map((e) => ({
+        type: e.type,
+        stance: e.stance,
+        summary: e.summary,
+        sources: cites
+          .filter((c) => c.evidenceId === e.id)
+          .map((c) => ({ title: c.source.title, authors: c.source.authors, year: c.source.year, url: c.source.url, kind: c.source.kind })),
+      })),
+  }));
 }

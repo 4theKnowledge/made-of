@@ -7,7 +7,7 @@ import { describe, expect, it } from "vitest";
 import { newGame, type GameState } from "../engine";
 import { isFinishedThing, type Mission } from "../missions";
 import { HIDDEN_FIELDS } from "@made-of/core/combine/move-view";
-import { catalog, collectionBook, itemDetail, itemIds, thinClientView, thinView, wantsThinView } from "../thin-view";
+import { cardEvidence, catalog, collectionBook, itemDetail, itemIds, thinClientView, thinView, wantsThinView, type CardLinkRow } from "../thin-view";
 import { loadBundle, loadFixtures } from "./run-fixtures/format";
 
 const fixture = loadFixtures().find((f) => f.name === "endless-returning-large")!;
@@ -296,5 +296,84 @@ describe("collection book", () => {
     state.mode = "daily";
     state.daily = "2026-12-10";
     expect(collectionBook(bundle, state, none).theme.name).toBe("Daily");
+  });
+});
+
+describe("card evidence (T-0762)", () => {
+  const known = () => {
+    const state = fresh();
+    state.found = [simple.out];
+    return state;
+  };
+  /** Something in the theme the player hasn't found, to name in text. */
+  const unfound = () => [...bundle.items.values()].find((i) => i.name.length >= 4 && !base.has(i.id) && i.id !== simple.out && !simple.all.includes(i.id))!;
+  const link = (over: Partial<CardLinkRow> = {}): CardLinkRow => ({
+    recipeId: simple.id,
+    itemId: null,
+    type: "f",
+    targetItemId: simple.all[0],
+    confidence: "established",
+    note: null,
+    evidence: [{ type: "text", stance: "supports", summary: "A plain account.", sources: [{ title: "A review", authors: null, year: 2020, url: "https://example.org", kind: "paper" }] }],
+    ...over,
+  });
+
+  it("gives nothing for an item the player doesn't know", () => {
+    const d = itemDetail(bundle, fresh(), simple.out, none)!;
+    const e = cardEvidence(bundle, fresh(), d, none, [link()]);
+    expect(e).toMatchObject({ known: false, recipes: [], links: [], withheld: 0 });
+  });
+
+  it("shows a shown recipe's links with their evidence and sources, in words", () => {
+    const state = known();
+    const d = itemDetail(bundle, state, simple.out, none)!;
+    const e = cardEvidence(bundle, state, d, none, [link()]);
+    const r = e.recipes.find((x) => x.recipeId === simple.id)!;
+    expect(r.links).toHaveLength(1);
+    expect(r.links[0]).toMatchObject({ item: simple.all[0], word: "made from", confidence: "established" });
+    expect(r.links[0].evidence[0]).toMatchObject({ summary: "A plain account.", sources: [{ title: "A review", year: 2020 }] });
+    expect(e.items[simple.all[0]]).toBeTruthy();
+  });
+
+  it("drops links to things the player hasn't found, and item links that aren't depends-on or comes-from", () => {
+    const state = known();
+    const other = unfound();
+    const d = itemDetail(bundle, state, simple.out, none)!;
+    const e = cardEvidence(bundle, state, d, none, [
+      link({ targetItemId: other.id }),
+      link({ recipeId: null, itemId: simple.out, type: "s", targetItemId: other.id }),
+      link({ recipeId: null, itemId: simple.out, type: "f", targetItemId: simple.all[0] }),
+      link({ recipeId: null, itemId: simple.out, type: "s", targetItemId: simple.all[0] }),
+    ]);
+    expect(e.recipes.flatMap((r) => r.links)).toEqual([]);
+    expect(e.links.map((l) => [l.word, l.item])).toEqual([["comes from", simple.all[0]]]);
+    expect(e.items[other.id]).toBeUndefined();
+  });
+
+  it("ignores links of recipes the card doesn't show", () => {
+    const state = known();
+    const d = itemDetail(bundle, state, simple.out, none)!;
+    const e = cardEvidence(bundle, state, d, none, [link({ recipeId: "some-other-recipe" })]);
+    expect(e.recipes.flatMap((r) => r.links)).toEqual([]);
+  });
+
+  it("withholds text that names something the player hasn't found, until they find it", () => {
+    const state = known();
+    const other = unfound();
+    const text = `Mostly ${other.name.toUpperCase()}s, by weight.`;
+    const row = link({ note: `See ${other.name}.`, evidence: [{ ...link().evidence[0], summary: text }] });
+    const d = itemDetail(bundle, state, simple.out, none)!;
+    const hidden = cardEvidence(bundle, state, d, none, [row]);
+    const l = hidden.recipes.find((x) => x.recipeId === simple.id)!.links[0];
+    expect(l.evidence[0].summary).toBeNull();
+    expect(l.evidence[0].sources).toHaveLength(1);
+    expect(l.note).toBeNull();
+    expect(hidden.withheld).toBe(1);
+    expect(JSON.stringify(hidden)).not.toContain(other.name);
+
+    state.found.push(other.id);
+    const shown = cardEvidence(bundle, state, itemDetail(bundle, state, simple.out, none)!, none, [row]);
+    expect(shown.recipes.find((x) => x.recipeId === simple.id)!.links[0].evidence[0].summary).toBe(text);
+    expect(shown.withheld).toBe(0);
   });
 });

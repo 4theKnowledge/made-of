@@ -846,6 +846,7 @@ function Game({
         }}
         actions={tileActions}
         detail={g.detail}
+        loadEvidence={g.loadEvidence}
         items={g.items}
         colors={c}
         signedIn={signedIn}

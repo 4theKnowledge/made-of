@@ -1605,6 +1605,19 @@ export function useCombineRun({
     openItem,
     cellAction,
     closeItem: () => setDetail(null),
+    /** The card's Evidence view for one item (T-0762); none in the tutorial. */
+    loadEvidence: tutorial
+      ? null
+      : (id: string) => {
+          const rid = runId.current;
+          if (!rid) return Promise.reject(new Error('no run'));
+          return settled()
+            .then(() => combineRunApi.evidence(rid, id))
+            .then((e) => {
+              if (alive.current) mergeItems(e.items);
+              return e;
+            });
+        },
     book,
     openBook,
     closeBook: () => setBook(null),

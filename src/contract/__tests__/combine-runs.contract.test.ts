@@ -1088,6 +1088,36 @@ describe("thin view: ?view=thin on start and finish, item and book (T-0557)", ()
     expectError(await intruder.get(at(run.runId, "item"), { item: tile }, dev()), 404);
   });
 
+  it("evidence: owner only; nothing for what the player hasn't found (T-0762)", async () => {
+    const c = guest();
+    const run = await start(c, { mode: "endless", theme: "everything" });
+    const tiles = [...run.state.board, ...run.state.tray, ...run.state.hold].filter((t): t is string => t != null);
+    const res = await c.get(at(run.runId, "evidence"), { item: tiles[0] }, dev());
+    const none = expectContract("GET /api/combine/runs/[id]/evidence", res);
+    expect(none).toMatchObject({ item: tiles[0], known: false, recipes: [], links: [], withheld: 0 });
+    noSecrets(res, ['"rng"', '"initialSeed"', '"lastSnapshot"', '"seed"', '"lifetimeKnown"']);
+    expectError(await c.get(at(run.runId, "evidence"), undefined, dev()), 400);
+    expectError(await c.get(at(run.runId, "evidence"), { item: "contract-no-such-item" }, dev()), 404);
+    const intruder = guest();
+    await start(intruder, { mode: "endless", theme: "everything" });
+    expectError(await intruder.get(at(run.runId, "evidence"), { item: tiles[0] }, dev()), 404);
+
+    // Once everything on the table is found, each card's evidence names only
+    // items it sends, and only for recipes the card itself shows.
+    const db = getDb();
+    const [row] = await db.select().from(schema.combineRuns).where(eq(schema.combineRuns.id, run.runId));
+    const state = row.stateJson as unknown as GameState;
+    await db.update(schema.combineRuns).set({ stateJson: { ...state, found: [...new Set([...state.found, ...tiles])] } as never }).where(eq(schema.combineRuns.id, run.runId));
+    for (const t of tiles.slice(0, 6)) {
+      const card = expectContract("GET /api/combine/runs/[id]/item", await c.get(at(run.runId, "item"), { item: t }, dev()));
+      const ev = expectContract("GET /api/combine/runs/[id]/evidence", await c.get(at(run.runId, "evidence"), { item: t }, dev()));
+      expect(ev.known).toBe(true);
+      const shown = new Set(card.recipes.flatMap((r) => (r.recipeId ? [r.recipeId] : [])));
+      for (const r of ev.recipes) expect(shown.has(r.recipeId)).toBe(true);
+      for (const l of [...ev.recipes.flatMap((r) => r.links), ...ev.links]) expect(ev.items[l.item], l.item).toBeTruthy();
+    }
+  });
+
   it("book: every collectable by kind, finds counted, no recipes", async () => {
     const c = guest();
     const run = await start(c, { mode: "endless", theme: "everything" });

@@ -577,6 +577,44 @@ export const RunItemDetail = {
   }),
 };
 
+const CardLink = z.strictObject({
+  /** The far item: a recipe's part, or what the item depends on or comes from. */
+  item: z.string().min(1),
+  /** "made from", "made with", "depends on", "comes from", "evolved from". */
+  word: z.string().min(1),
+  confidence: z.enum(["established", "strong", "debated", "hypothesis"]),
+  /** Withheld (null) when it names something the player hasn't found. */
+  note: z.string().nullable(),
+  evidence: z.array(
+    z.strictObject({
+      type: z.string(),
+      stance: z.string(),
+      /** Withheld (null) when it names something the player hasn't found. */
+      summary: z.string().nullable(),
+      sources: z.array(
+        z.strictObject({ title: z.string(), authors: z.string().nullable(), year: z.number().int().nullable(), url: z.string().nullable(), kind: z.string() }),
+      ),
+    }),
+  ),
+});
+
+/** T-0762: the detail card's Evidence view for one item in a run, by the card's rules (only
+ *  recipes it shows, only links to found things, never a canary; text that names an unfound
+ *  item withheld). */
+export const RunItemEvidence = {
+  query: z.object({ item: z.string().min(1) }),
+  response: z.strictObject({
+    item: z.string().min(1),
+    known: z.boolean(),
+    recipes: z.array(z.strictObject({ recipeId: z.string().min(1), all: z.array(z.string()), used: z.boolean(), links: z.array(CardLink) })),
+    /** The item's own links (depends on, comes from) to found items. */
+    links: z.array(CardLink),
+    /** How many summaries were withheld. */
+    withheld: NonNegInt,
+    items: z.record(z.string(), MoveItem),
+  }),
+};
+
 /** Open since T-0586 (was dev only, T-0557): the collection book for a run's theme. Finds are
  *  named; the rest are only counted. */
 export const RunBook = {
@@ -692,6 +730,12 @@ export const combineRunRoutes = {
     ...RunItemDetail,
     notes:
       "Open since T-0586. The detail card for one item in the caller's run: recipes and neighbours only as far as the player has found them. 400 without ?item, 404 for an item outside the theme, 409 on an invalidated run or stale engine.",
+  },
+  "GET /api/combine/runs/[id]/evidence": {
+    auth: "player",
+    ...RunItemEvidence,
+    notes:
+      "T-0762. The detail card's Evidence view: for an item the player knows, the links of the recipes the card shows and the item's own depends-on and comes-from links to found items, with evidence and sources. Never a canary. A summary or note that names an unfound theme item is null. 400 without ?item, 404 for an item outside the theme or someone else's run, 409 on an invalidated run or stale engine.",
   },
   "GET /api/combine/runs/[id]/book": {
     auth: "player",

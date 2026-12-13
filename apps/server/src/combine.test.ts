@@ -115,7 +115,7 @@ describe("combine route table", () => {
   it("covers every route file and method, every one served and proxied", () => {
     const table = COMBINE_ROUTES.flatMap(([p, mod]) => methodsOf(mod).map((m) => `${m} ${p}`)).sort();
     expect(table).toEqual(nextCombineRoutes());
-    expect(COMBINE_ROUTES).toHaveLength(19);
+    expect(COMBINE_ROUTES).toHaveLength(20);
     const served = new Set(app.routes.map((r) => `${r.method} ${r.path}`));
     for (const route of table) expect(served, route).toContain(route);
     for (const [pattern] of COMBINE_ROUTES) expect(PROXIED_SOURCES).toContain(pattern);
@@ -140,6 +140,7 @@ describe("thin-client routes (open since T-0586)", () => {
     ["GET", `/api/combine/runs/${RUN}/move`],
     ["POST", `/api/combine/runs/${RUN}/move`],
     ["GET", `/api/combine/runs/${RUN}/item?item=x`],
+    ["GET", `/api/combine/runs/${RUN}/evidence?item=x`],
     ["GET", `/api/combine/runs/${RUN}/book`],
     ["POST", "/api/combine/tutorial"],
   ];

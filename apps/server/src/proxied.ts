@@ -45,6 +45,7 @@ export const PROXIED_SOURCES = [
   "/api/combine/runs/start",
   "/api/combine/runs/:id/book",
   "/api/combine/runs/:id/checkpoint",
+  "/api/combine/runs/:id/evidence",
   "/api/combine/runs/:id/finalize-legacy",
   "/api/combine/runs/:id/finalize-stale",
   "/api/combine/runs/:id/finish",
