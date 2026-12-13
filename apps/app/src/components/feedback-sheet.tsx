@@ -9,6 +9,7 @@ import { api, ApiError, type FeedbackType } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { openSignIn } from '@/lib/sign-in';
 import { Sheet, SheetHeader } from '@/screens/combine/sheets';
+import { failText } from '../../../../packages/core/src/fail-reason';
 
 export interface FeedbackPrefill {
   type: FeedbackType;
@@ -158,7 +159,7 @@ export function FeedbackSheet({
       if (err instanceof ApiError && err.status === 429) setError('You’ve sent a lot of feedback — please try again in an hour.');
       else if (msg === 'auth_required') setError('Please sign in to suggest a recipe.');
       else if (msg === 'invalid_payload') setError('Please fill in the fields.');
-      else setError(msg ?? 'Couldn’t send that. Check your connection and try again.');
+      else setError(msg ?? failText(err, { lead: 'Couldn’t send that.' }));
     } finally {
       setBusy(false);
     }

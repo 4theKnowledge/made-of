@@ -14,7 +14,9 @@ import {
   isStealthPublic,
   originLockRejection,
   stealthModeOn,
+  stealthRefusalNote,
   STEALTH_API_DENIED,
+  type StealthCheck,
   stealthSignInTarget,
 } from "@/lib/request-rules";
 import { isProduction } from "@/lib/runtime";
@@ -39,12 +41,21 @@ export const gates: MiddlewareHandler = async (c, next) => {
   if (stealthModeOn() && !isStealthPublic(pathname)) {
     // Only a full, non-anonymous session counts (T-0577): anyone can make
     // an anonymous account, so it must not open the site.
-    const session = getSessionCookie(headers, { cookiePrefix: "madeof" })
-      ? await getAuth()
-          .api.getSession({ headers })
-          .catch(() => null)
-      : null;
+    // With a cookie, ask Better Auth; a failure still refuses (fails
+    // closed) but is logged with what went wrong (T-0715).
+    let check: StealthCheck | null = null;
+    if (getSessionCookie(headers, { cookiePrefix: "madeof" })) {
+      check = await getAuth()
+        .api.getSession({ headers })
+        .then(
+          (session): StealthCheck => ({ kind: "session", session }),
+          (e: unknown): StealthCheck => ({ kind: "threw", name: e instanceof Error ? e.name : typeof e }),
+        );
+    }
+    const session = check?.kind === "session" ? check.session : null;
     if (!isFullSession(session)) {
+      const note = check && stealthRefusalNote(c.req.method, pathname, check);
+      if (note) console.warn(note);
       // Relative Location: when Next proxies to us its middleware has
       // already run this same gate, so this only fires on direct hits, and
       // the browser resolves it against whichever host it asked.

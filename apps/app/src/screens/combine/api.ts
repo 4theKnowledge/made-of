@@ -16,6 +16,7 @@
  */
 import { apiBase } from '@/lib/api';
 import { apiFetch } from '@/lib/cookies';
+import { signInRequired } from '@/lib/sign-in';
 import type { Tier } from '@/constants/theme';
 
 import type { DailyIntroRecord } from './core';
@@ -436,6 +437,9 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Pr
   clearTimeout(timer);
   if (!res.ok) {
     clog(method, path, res.status, json?.error ?? '', `${Date.now() - t0}ms`);
+    // The server no longer knows this device (T-0715): offer sign-in, as
+    // lib/api.ts does for the other screens.
+    if (res.status === 401 && json?.error === 'sign_in_required') signInRequired();
     throw new CombineApiError(res.status, json);
   }
   return json as T;

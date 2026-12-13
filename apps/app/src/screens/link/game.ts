@@ -2,6 +2,7 @@
  * The Link daily's local state and the pure helpers around it, mirroring
  * the web's src/components/link/types.ts, LinkBoard.tsx and share-card.ts.
  */
+import { failText } from '../../../../../packages/core/src/fail-reason';
 import type { MoveDelta } from './api';
 
 export interface PathStep {
@@ -87,11 +88,10 @@ export function formatDuration(ms: number): string {
   return `${s}s`;
 }
 
-/** What to tell the player when a request fails (the web's failMsg). */
+/** What to tell the player when a request fails (T-0715: the shared
+ *  failText, so a refused session doesn't read as a bad connection). */
 export function failMsg(status: number): string {
-  if (status === 429) return 'That was a lot of moves at once. Wait a few seconds and try again.';
-  if (status === 0) return 'Couldn’t reach Made Of. Check your connection and try again.';
-  return 'Something went wrong. Try again.';
+  return failText({ status });
 }
 
 /** The result sheet's headline (LinkResultSheet). */

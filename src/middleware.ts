@@ -10,8 +10,10 @@ import {
   itemPreviewPath,
   originLockRejection,
   stealthModeOn,
+  stealthRefusalNote,
   STEALTH_API_DENIED,
   stealthSignInTarget,
+  type StealthCheck,
 } from "@/lib/request-rules";
 
 /**
@@ -61,7 +63,13 @@ export function middleware(req: NextRequest): NextResponse | Promise<NextRespons
     const slug = req.method === "GET" || req.method === "HEAD" ? itemPageSlug(pathname) : null;
     const notSignedIn = slug ? () => toItemPreview(req, slug) : toSignIn;
     if (!getSessionCookie(req, { cookiePrefix: "madeof" })) return notSignedIn();
-    return fetchSession(req).then((session) => (isFullSession(session) ? NextResponse.next() : notSignedIn()));
+    return fetchSession(req).then((check) => {
+      if (check.kind === "session" && isFullSession(check.session)) return NextResponse.next();
+      // A refused request that carried a cookie gets a log line (T-0715).
+      const note = stealthRefusalNote(req.method, pathname, check);
+      if (note) console.warn(note);
+      return notSignedIn();
+    });
   }
 
   return NextResponse.next();
@@ -89,9 +97,10 @@ function toItemPreview(req: NextRequest, slug: string): NextResponse {
  * apps/server when Next proxies auth to it, else this Next server. The
  * cookie, origin-lock header and client IP go along so the origin lock and
  * rate limits see the visitor. Any failure counts as no session (fails
- * closed). Only runs in stealth mode, for requests carrying a session cookie.
+ * closed), and comes back as what went wrong so the gate can log it
+ * (T-0715). Only runs in stealth mode, for requests carrying a session cookie.
  */
-async function fetchSession(req: NextRequest): Promise<unknown> {
+async function fetchSession(req: NextRequest): Promise<StealthCheck> {
   const base = (process.env.SERVER_ORIGIN ?? `http://127.0.0.1:${process.env.PORT ?? 3000}`).replace(/\/$/, "");
   const headers = new Headers({ accept: "application/json" });
   for (const h of ["cookie", "x-origin-lock", clientIpHeader()]) {
@@ -100,8 +109,9 @@ async function fetchSession(req: NextRequest): Promise<unknown> {
   }
   try {
     const res = await fetch(`${base}/api/auth/get-session`, { headers, cache: "no-store" });
-    return res.ok ? await res.json() : null;
-  } catch {
-    return null;
+    if (!res.ok) return { kind: "status", status: res.status };
+    return { kind: "session", session: await res.json() };
+  } catch (e) {
+    return { kind: "threw", name: e instanceof Error ? e.name : typeof e };
   }
 }

@@ -197,6 +197,34 @@ export function isFullSession(session: unknown): boolean {
   return !!user && !user.isAnonymous;
 }
 
+/** How the stealth gate's session check went for a request carrying a cookie. */
+export type StealthCheck =
+  | { kind: "status"; status: number }
+  | { kind: "threw"; name: string }
+  | { kind: "session"; session: unknown };
+
+/**
+ * The log line for a stealth refusal of a request that carried a session
+ * cookie (T-0715), or null when there's nothing to look into. The gate fails
+ * closed, so a broken check (a 429 from get-session, T-0714; a database
+ * error) used to look exactly like a signed-out visitor, with no trace.
+ * Anonymous sessions are expected to be refused and stay quiet. Only the
+ * method, path and outcome are logged: never the cookie, IP or user.
+ */
+export function stealthRefusalNote(method: string, pathname: string, check: StealthCheck): string | null {
+  const what =
+    check.kind === "status"
+      ? `get-session answered ${check.status}`
+      : check.kind === "threw"
+        ? `get-session threw ${check.name}`
+        : isFullSession(check.session)
+          ? null
+          : (check.session as { user?: unknown } | null)?.user
+            ? null
+            : "the cookie's session is gone (expired or signed out)";
+  return what ? `[stealth-gate] refused ${method} ${pathname}: ${what}` : null;
+}
+
 /**
  * What a signed-out stealth request to the API gets: a JSON 401, not a
  * redirect to the sign-in page. A client that follows the redirect reads the

@@ -7,6 +7,7 @@ import { haptic, type HapticEvent } from '@/lib/haptics';
 import { setLastEndlessTheme } from '@/lib/last-endless';
 import { clearNowPlaying, setNowPlaying } from '@/lib/now-playing';
 
+import { failText } from '../../../../../packages/core/src/fail-reason';
 import {
   clog,
   CombineApiError,
@@ -452,8 +453,8 @@ export function useCombineRun({
       tutLog.current = [...tutLog.current, entry];
       if (!r.complete) setTut(r.tutorial);
       return r;
-    } catch {
-      if (alive.current) warn('Couldn’t reach the server. Try again.');
+    } catch (e) {
+      if (alive.current) warn(failText(e));
       return null;
     }
   };
@@ -475,7 +476,7 @@ export function useCombineRun({
     setTutDone((d) => new Set(d).add(t.lesson));
     if (t.lesson + 1 < t.lessons.length) {
       tutLog.current = [];
-      await loadLesson(t.lesson + 1, []).catch(() => warn('Couldn’t reach the server. Try again.'));
+      await loadLesson(t.lesson + 1, []).catch((e: unknown) => warn(failText(e)));
     } else onTutorialEnd?.(true);
   };
 
@@ -486,7 +487,7 @@ export function useCombineRun({
     if (!t || wanted >= t.step || inFlight.current) return;
     const target = t.back[Math.max(0, wanted)] ?? 0;
     const at = tutStarts.current.get(target) ?? 0;
-    void loadLesson(t.lesson, tutLog.current.slice(0, at)).catch(() => warn('Couldn’t reach the server. Try again.'));
+    void loadLesson(t.lesson, tutLog.current.slice(0, at)).catch((e: unknown) => warn(failText(e)));
   };
 
   /** Lesson `i` from the top (also the current one, to replay it). */
@@ -494,7 +495,7 @@ export function useCombineRun({
     if (inFlight.current) return;
     tutStarts.current = new Map();
     tutRef.current = null;
-    void loadLesson(i, []).catch(() => warn('Couldn’t reach the server. Try again.'));
+    void loadLesson(i, []).catch((e: unknown) => warn(failText(e)));
   };
 
   /** Re-read the run's view from the server. `quiet` skips the notice on a
@@ -505,7 +506,7 @@ export function useCombineRun({
     if (!id || phaseRef.current !== 'ready' || finishingRef.current || banked.current) return;
     if (inFlight.current) return;
     if (tutorial) {
-      await loadLesson(tutLesson.current, tutLog.current).catch(() => quiet || warn('Couldn’t reach the server. Pull down to try again.'));
+      await loadLesson(tutLesson.current, tutLog.current).catch((e: unknown) => quiet || warn(failText(e, { retry: 'pull' })));
       return;
     }
     clog('resync', id, 'seq', seq.current);
@@ -520,7 +521,7 @@ export function useCombineRun({
     } catch (e) {
       if (!alive.current) return;
       if (e instanceof CombineApiError && e.status === 409) return void onConflict(e);
-      if (!quiet) warn('Couldn’t reach the server. Pull down to try again.');
+      if (!quiet) warn(failText(e, { retry: 'pull' }));
     }
   };
 
@@ -554,7 +555,7 @@ export function useCombineRun({
       adoptView(await combineRunApi.view(id, true));
     } catch (err) {
       if (err instanceof CombineApiError && err.status === 409) return void onConflict(err);
-      warn('Couldn’t reach the server. Pull down to try again.');
+      warn(failText(err, { retry: 'pull' }));
     }
   };
 
@@ -715,11 +716,7 @@ export function useCombineRun({
             if (e instanceof CombineApiError && e.status === 409) {
               await onConflict(e);
             } else {
-              warn(
-                e instanceof CombineApiError && e.status === 429
-                  ? 'Too many moves at once. Give it a second.'
-                  : 'Couldn’t reach the server, so your last moves didn’t happen. Try again.',
-              );
+              warn(failText(e, { lead: 'Your last moves didn’t happen.' }));
               later(1500, () => void resync(true));
             }
             break;
@@ -800,10 +797,8 @@ export function useCombineRun({
       if (e instanceof CombineApiError && e.status === 409) {
         // Another device moved this run, it ended, or the engine changed.
         await onConflict(e);
-      } else if (e instanceof CombineApiError && e.status === 429) {
-        warn('Too many moves at once. Give it a second.');
       } else {
-        warn('Couldn’t reach the server, so that move didn’t happen. Try again.');
+        warn(failText(e, { lead: 'That move didn’t happen.' }));
         // The move may still have landed: re-read the view once things settle.
         later(1500, () => void resync(true));
       }
@@ -1349,8 +1344,8 @@ export function useCombineRun({
     try {
       const r = await combineRunApi.startDaily(runId.current);
       setStartedAt(r.startedAt ?? new Date().toISOString());
-    } catch {
-      warn('Couldn’t start the clock. Try again.');
+    } catch (e) {
+      warn(failText(e, { lead: 'Couldn’t start the clock.' }));
     }
   };
 
@@ -1446,7 +1441,7 @@ export function useCombineRun({
       clog('finish failed', e instanceof CombineApiError ? e.status : String(e));
       // Let the player try again (End run, or the Results button).
       banked.current = false;
-      warn('Couldn’t bank your score. Check your connection and try again.');
+      warn(failText(e, { lead: 'Couldn’t bank your score.' }));
     } finally {
       finishingRef.current = false;
       if (alive.current) setFinishing(false);
@@ -1612,7 +1607,6 @@ export function readDailyRecord(day: string): DailyShareSummary | null {
 
 function loadError(e: unknown): string {
   if (e instanceof CombineApiError) {
-    if (e.status === 0) return 'Couldn’t reach the server. Check your connection.';
     if (e.status === 404) {
       console.warn('[combine] the move endpoint answered 404: it is dev-gated; set DEV_LOGIN_KEY in apps/app/.env.local and restart Metro.');
       return 'Combine isn’t available on this server yet.';
@@ -1620,5 +1614,5 @@ function loadError(e: unknown): string {
     if (e.body?.reason === 'empty_manifest') return 'Today’s daily isn’t ready yet.';
     if (e.body?.error === 'day_not_open') return 'That day’s daily is closed.';
   }
-  return 'Couldn’t start the game. Try again.';
+  return failText(e, { lead: 'Couldn’t start the game.' });
 }
