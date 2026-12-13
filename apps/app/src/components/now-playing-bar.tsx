@@ -208,8 +208,10 @@ export function NowPlayingOverlay() {
           <Animated.View
             pointerEvents="box-none"
             style={[
+              // One layout for both forms (T-0708): switching the dock's own
+              // layout under its transform transition left the bar at the
+              // chip's width after a reload. The keyed view below places itself.
               styles.dock,
-              entry.minimised && styles.dockChip,
               {
                 transform: [{ translateY: -offset }],
                 transitionProperty: 'transform',
@@ -222,7 +224,7 @@ export function NowPlayingOverlay() {
               entering={enter}
               exiting={exit}
               pointerEvents="box-none"
-              style={entry.minimised ? null : styles.full}>
+              style={entry.minimised ? styles.chipSlot : styles.full}>
               {entry.minimised ? <SwipeChip entry={entry} /> : <SwipeBar entry={entry} />}
             </Animated.View>
           </Animated.View>
@@ -491,7 +493,7 @@ const styles = StyleSheet.create({
   accessoryMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 44 },
   accessoryButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   dock: { position: 'absolute', left: Spacing.three, right: Spacing.three, bottom: 0, alignItems: 'center' },
-  dockChip: { left: undefined, alignItems: 'flex-end' },
+  chipSlot: { alignSelf: 'flex-end' },
   full: { width: '100%', alignItems: 'center' },
   shadow: { width: '100%', maxWidth: MaxContentWidth, borderRadius: Border.radius * 2, boxShadow: '0 4px 14px rgba(0, 0, 0, 0.16)' },
   bar: {
