@@ -34,6 +34,7 @@ import {
   dailySummary,
   endlessShareText,
   recordShareSummary,
+  startLevels,
   type DailyIntroRecord,
   type DailyShareSummary,
 } from './core';
@@ -188,6 +189,9 @@ export function useCombineRun({
    *  whether this game has passed it yet (T-0719: the moment plays once). */
   const bestRef = useRef(0);
   const passedBest = useRef(false);
+  /** The best endless level reached in this theme (T-0723), signed in
+   *  only: the head starts on offer. 1 = none. */
+  const [bestLevel, setBestLevel] = useState(1);
   const setBest = (x: number) => {
     bestRef.current = x;
     setBestState(x);
@@ -344,15 +348,17 @@ export function useCombineRun({
     const key = bestKey(t, mode, season.current);
     const local = Number(deviceStore.get(key) ?? 0) || 0;
     setBest(local);
-    void signedIn.current.then((yes) => (yes ? combineRunApi.serverBests() : null)).then((bests) => {
-      const server = bests?.[t]?.bestScore ?? 0;
-      if (!alive.current || server <= local) return;
+    void signedIn.current.then((yes) => (yes ? combineRunApi.serverBests() : null)).then((r) => {
+      if (!alive.current) return;
+      setBestLevel(r?.levels[t] ?? 1);
+      const server = r?.bests[t]?.bestScore ?? 0;
+      if (server <= local) return;
       deviceStore.set(key, String(server));
       setBest(server);
     });
   };
 
-  const load = async (restart = false) => {
+  const load = async (restart = false, startLevel = 1) => {
     passedBest.current = false;
     clog('load', mode, themeRef.current, restart ? '(restart)' : '');
     setPhase('loading');
@@ -406,7 +412,7 @@ export function useCombineRun({
         },
         () => {},
       );
-      const started = await combineRunApi.start(mode, t, mode === 'daily' ? day : null, restart);
+      const started = await combineRunApi.start(mode, t, mode === 'daily' ? day : null, restart, startLevel);
       if (!alive.current) return;
       // A board that closed may still be sending its last moves.
       await Promise.race([lastPump, new Promise((r) => setTimeout(r, 5000))]);
@@ -1458,6 +1464,11 @@ export function useCombineRun({
         const summary = dailySummary(final.daily!, final, catalog());
         deviceStore.set(dailyRecordKey(final.daily!), JSON.stringify(summary));
       }
+      // A missions game that went further opens more head starts (T-0723).
+      if (final.missions && final.mode === 'endless') {
+        const reached = final.chapter + 1;
+        void signedIn.current.then((yes) => yes && alive.current && setBestLevel((b) => Math.max(b, reached)));
+      }
       setResult({
         final,
         best: Math.max(before, final.score),
@@ -1595,6 +1606,10 @@ export function useCombineRun({
     /** Bank a run that ended but didn't bank (a failed finish). */
     bank: () => void finishRun(false),
     playAgain: () => void load(true),
+    /** Head starts on offer (T-0723): levels above 1 the player may begin at. */
+    headStarts: mode === 'endless' ? startLevels(bestLevel).filter((l) => l > 1) : [],
+    /** A new game from a level reached (T-0723). */
+    playFrom: (level: number) => void load(true, level),
     /** Restart: a scored run is banked first (C43), an empty one just replaced. */
     restartRun: () => void (view && !view.over && view.score > 0 ? finishRun(true, true) : load(true)),
     retry: () => void load(),

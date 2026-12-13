@@ -2,6 +2,7 @@ import { requestIsAdmin, requestRunOwnerMinting, type RunOwner } from "@/api/com
 import {
   bundleForRun,
   dailyManifestForRun,
+  loadBestLevel,
   loadLifetimeKnown,
   mintSeed,
   newServerGame,
@@ -15,6 +16,7 @@ import { thinView, wantsThinView } from "@/combine/thin-view";
 import { cachedBundle, scopeKnownFor } from "@/combine/thin-view-db";
 import { upgradeState, type GameState } from "@/combine/engine";
 import { SCORE_SEASON } from "@/combine/score-season";
+import { startLevels } from "@/combine/missions";
 
 /**
  * Start (or resume) a server-authoritative Combine run. The client
@@ -56,6 +58,7 @@ async function start(req: Request, owner: RunOwner): Promise<Response> {
     theme?: unknown;
     dailyKey?: unknown;
     restart?: unknown;
+    startLevel?: unknown;
   };
   try {
     body = await req.json();
@@ -83,6 +86,19 @@ async function start(req: Request, owner: RunOwner): Promise<Response> {
   }
   const dailyKey = mode === "daily" ? (rawDaily ?? utcDayKey()) : null;
   const restart = body.restart === true;
+  // A head start (T-0723): endless, signed in, a checkpoint the player has
+  // reached. Checked here so a client can't skip levels it never played.
+  let startLevel: number | undefined;
+  if (body.startLevel != null && body.startLevel !== 1) {
+    const want = body.startLevel;
+    if (mode !== "endless" || typeof want !== "number" || !Number.isInteger(want) || want < 1) {
+      return Response.json({ error: "invalid startLevel" }, { status: 400 });
+    }
+    if (owner.kind !== "user" || !startLevels(await loadBestLevel(owner.id, theme)).includes(want)) {
+      return Response.json({ error: "start_level_locked", message: "You haven't reached that level yet." }, { status: 403 });
+    }
+    startLevel = want;
+  }
 
   // Resume path: an active run already exists for this slot.
   const existing = await getActiveRun(owner, mode, theme, dailyKey);
@@ -166,6 +182,7 @@ async function start(req: Request, owner: RunOwner): Promise<Response> {
     manifestPartnerBias: manifestInfo?.partnerBias ?? null,
     bonus: manifestInfo?.bonus ?? null,
     lifetimeKnown,
+    startLevel,
   });
 
   // Admin flag shadows onto the row via the state field; non-admin

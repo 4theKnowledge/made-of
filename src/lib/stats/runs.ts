@@ -22,6 +22,8 @@ export type CombineRunHistoryRow = {
   made: number;
   mode: CombineRunMode;
   chapter: number | null;
+  /** A head start's level (T-0723); null = began at level 1. */
+  startLevel: number | null;
   season: number | null;
   daily: string | null;
   engineVersion: number | null;
@@ -67,6 +69,7 @@ export async function loadCombineRunHistory(
         season: number;
         daily: string;
         engineVersion: number;
+        startLevel: number;
       }>;
       if (typeof result.score !== "number") return null;
       const mode = normalizeMode(result.mode);
@@ -85,6 +88,7 @@ export async function loadCombineRunHistory(
         made: typeof result.made === "number" ? result.made : 0,
         mode,
         chapter,
+        startLevel: typeof result.startLevel === "number" && result.startLevel > 1 ? result.startLevel : null,
         season: typeof result.season === "number" ? result.season : null,
         daily: typeof result.daily === "string" ? result.daily : null,
         engineVersion:

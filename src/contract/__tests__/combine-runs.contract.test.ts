@@ -188,6 +188,29 @@ describe("POST /api/combine/runs/start", () => {
     expectError(await c.post(START, { mode: "daily", theme: "everything", dailyKey: "x" }), 400);
   });
 
+  it("a head start only to a level the player has reached (T-0723)", async () => {
+    // Signed out: no history, so no head start.
+    const anon = await guest().post(START, { mode: "endless", theme: "everything", startLevel: 5 });
+    expectError(anon, 403);
+    expect(JSON.parse(anon.text)).toMatchObject({ error: "start_level_locked" });
+    const c = await user("runs-head-start");
+    expectError(await c.post(START, { mode: "endless", theme: "everything", startLevel: 5 }), 403);
+    expectError(await c.post(START, { mode: "daily", theme: "everything", dailyKey: utcToday(), startLevel: 5 }), 400);
+    // A finished missions game that reached level 12 opens levels 5 and 10.
+    const [u] = await getDb().select({ id: schema.authUser.id }).from(schema.authUser).where(eq(schema.authUser.email, c.email!));
+    await getDb().insert(schema.progress).values({
+      id: randomUUID(),
+      userId: u.id,
+      kind: "combine",
+      ref: "everything",
+      result: { score: 1000, made: 10, chapter: 11, mode: "endless", scoreSeason: 2 },
+    });
+    expectError(await c.post(START, { mode: "endless", theme: "everything", startLevel: 7 }), 403);
+    expectError(await c.post(START, { mode: "endless", theme: "everything", startLevel: 15 }), 403);
+    const run = await start(c, { mode: "endless", theme: "everything", startLevel: 10, restart: true });
+    expect(run.state).toMatchObject({ chapter: 9, startLevel: 10, score: 0 });
+  });
+
   it("fast is retired: a clear 400, no run made (T-0582)", async () => {
     const c = guest();
     const res = await c.post(START, { mode: "fast", theme: "everything" });

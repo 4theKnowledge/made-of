@@ -64,6 +64,7 @@ export {
 export { affordances, catalog, itemIds, thinClientView } from '../../../../../packages/core/src/combine/engine/thin';
 export {
   ESCALATE_NEED_EVERY,
+  startLevels,
   ESCALATE_REWARD_STEP,
   HELPER_CHANCE,
   MISSION_FLAT_REWARD,

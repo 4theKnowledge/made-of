@@ -886,6 +886,11 @@ function Game({
           if (mode === 'daily') pickMode('endless', lastEndlessTheme() ?? 'everything');
           else g.playAgain();
         }}
+        headStarts={mode === 'endless' ? g.headStarts : []}
+        onPlayFrom={(l) => {
+          sheets.closeAll();
+          g.playFrom(l);
+        }}
       />
     </View>
     </SheetCoach.Provider>

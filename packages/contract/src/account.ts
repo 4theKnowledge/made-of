@@ -74,6 +74,8 @@ export const CombineStats = z.strictObject({
   bestByTheme: z.record(z.string(), ThemeBest),
   bestByFastTheme: z.record(z.string(), ThemeBest),
   legacyBestByTheme: z.record(z.string(), ThemeBest),
+  /** Best endless level reached, by theme (T-0723): the head starts on offer. */
+  levelByTheme: z.record(z.string(), z.number().int().positive()).optional(),
   totalRuns: NonNegInt,
   bestScoreEver: z.number(),
   totalScoreEver: z.number(),
@@ -153,6 +155,8 @@ export const AccountCombine = {
           /** The daily's day key, for daily runs. */
           daily: z.string().nullable(),
           chapter: z.number().int().nullable(),
+          /** A head start's level (T-0723); absent = began at level 1. */
+          startLevel: z.number().int().positive().optional(),
           score: z.number(),
           made: NonNegInt,
           createdAt: IsoDate,

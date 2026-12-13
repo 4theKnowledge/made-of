@@ -170,6 +170,8 @@ export const ThinState = z.looseObject({
   /** Points by source (T-0716): sums to `score` for games started since.
    *  Absent on runs saved before it. */
   scoreBy: z.record(z.string(), z.number().int()).optional(),
+  /** The level a head-start game began at (T-0723). Absent = 1. */
+  startLevel: z.number().int().positive().optional(),
   /** Missions finished in a row (T-0722). Absent before engine 17. */
   missionStreak: z.number().int().nonnegative().optional(),
   /** Level-up rewards on offer (T-0720): pick one with `pick-reward`. */
@@ -227,6 +229,9 @@ export const RunStart = {
     dailyKey: DayKey.optional(),
     /** End the slot's active run and mint a fresh one. */
     restart: z.boolean().optional(),
+    /** Endless only, signed in (T-0723): begin at this level, one of
+     *  `startLevels(best)`. Beyond the player's best is 403 `start_level_locked`. */
+    startLevel: z.number().int().positive().optional(),
   }),
   response: z.union([
     z.strictObject({

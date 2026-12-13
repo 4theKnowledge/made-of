@@ -40,6 +40,7 @@ import {
   MISSIONS_PER_LEVEL,
   ROOT_KIND_WEIGHT,
   ROOT_KINDS,
+  START_LEVEL_EVERY,
   START_LIVES,
   advanceMission,
   drawMission,
@@ -156,9 +157,10 @@ export const ENGINE_VERSION = 17;
  *
  * Revisions: 1 = T-0580, `historyLevel` (the level each history item was
  * first had at). 2 = T-0692, `historyTurn` (the turn it was first had on).
- * 3 = T-0716, `scoreBy` (points by source).
+ * 3 = T-0716, `scoreBy` (points by source). 4 = T-0723, `startLevel`
+ * (a head start's level) and the `startLevel` new-game option.
  */
-export const ENGINE_REVISION = 3;
+export const ENGINE_REVISION = 4;
 
 export { SCORE_SEASON } from "./score-season";
 
@@ -439,6 +441,9 @@ export interface GameState {
    *  `pick-reward`. Null or missing = nothing to pick. Replaced, never
    *  mutated, so clones can share it. */
   levelReward?: LevelReward[] | null;
+  /** The level a head-start game began at (T-0723), 1-based. Missing = 1.
+   *  Recorded only: the reducer never reads it. */
+  startLevel?: number;
 }
 
 /** One level-up reward on offer (T-0720). */
@@ -1481,6 +1486,9 @@ export function newGame(
     /** Mission turn budgets + lives (T-0459). Defaults to on whenever
      *  missions are. */
     lives?: boolean;
+    /** Begin an endless missions game at this level, 1-based (T-0723).
+     *  The caller checks the player has reached it (`startLevels`). */
+    startLevel?: number;
   } = {},
 ): ReduceResult {
   const daily = opts.daily ?? null;
@@ -1710,6 +1718,23 @@ export function newGame(
       if (at < 0) continue;
       state.board[free[at]] = x;
       free.splice(at, 1);
+    }
+  }
+
+  // A head start (T-0723): the level, its hold, and a helper of each kind
+  // per START_LEVEL_EVERY levels skipped (up to the cap) for the rewards
+  // the skipped levels would have offered. Before the missions are dealt,
+  // so they come at the level's difficulty.
+  const startLevel = state.missions && opts.startLevel && opts.startLevel > 1 ? Math.floor(opts.startLevel) : 1;
+  if (startLevel > 1) {
+    state.chapter = startLevel - 1;
+    state.startLevel = startLevel;
+    state.hold = Array(holdCapacity(state.chapter)).fill(null);
+    const extra = Math.floor(startLevel / START_LEVEL_EVERY);
+    for (const k of Object.keys(HELPER_FIELD) as Array<keyof HelperGrants>) {
+      if (k === "pull" && !hasHistory(mode)) continue;
+      const f = HELPER_FIELD[k];
+      state[f] = Math.max(state[f], Math.min(HELPER_CAP, state[f] + extra));
     }
   }
 

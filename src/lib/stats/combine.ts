@@ -34,7 +34,21 @@ export type CombineRunResult = {
   mode?: "endless" | "daily" | "fast" | "classic";
   /** Endless score season (T-0459). Absent = season 1 (before missions). */
   scoreSeason?: number;
+  /** The level a head-start game began at (T-0723). Absent = 1. */
+  startLevel?: number;
 };
+
+/** The first score season with mission levels (T-0459). */
+const MISSIONS_SEASON = 2;
+
+/** The level an endless game reached (T-0723), 1-based, or null for games
+ *  without mission levels (dailies, Fast, season-1 games, whose chapter
+ *  meant something else). */
+export function endlessLevelOf(r: CombineRunResult): number | null {
+  const endless = r.mode === "endless" || r.mode === "classic";
+  if (!endless || (r.scoreSeason ?? 1) < MISSIONS_SEASON || typeof r.chapter !== "number") return null;
+  return Math.max(1, Math.floor(r.chapter) + 1);
+}
 
 export type CombineRun = {
   ref: string;           // theme key: "everything"
@@ -85,6 +99,9 @@ export type CombineStats = {
   /** Endless bests from earlier score seasons (T-0459), keyed by theme.
    *  Kept as history; they don't count toward `bestScoreEver`. */
   legacyBestByTheme: Record<string, CombineThemeBest>;
+  /** The best endless level reached, by theme (T-0723): which head starts
+   *  the player may take. Only themes with a missions game appear. */
+  levelByTheme: Record<string, number>;
   totalRuns: number;
   bestScoreEver: number;
   // Combine is a high-score game — the collection is a progression aid
@@ -132,8 +149,11 @@ export function computeCombineStats(
   const legacyBestByTheme: Record<string, CombineThemeBest> = {};
   let bestScoreEver = 0;
   let totalScoreEver = 0;
+  const levelByTheme: Record<string, number> = {};
 
   for (const run of runs) {
+    const level = endlessLevelOf(run.result);
+    if (level != null && level > (levelByTheme[run.ref] ?? 0)) levelByTheme[run.ref] = level;
     const { score } = run.result;
     totalScoreEver += score;
     const mode = run.result.mode;
@@ -165,6 +185,7 @@ export function computeCombineStats(
     bestByTheme,
     bestByFastTheme,
     legacyBestByTheme,
+    levelByTheme,
     totalRuns: runs.length,
     bestScoreEver,
     totalScoreEver,

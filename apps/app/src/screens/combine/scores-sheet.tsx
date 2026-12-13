@@ -29,10 +29,11 @@ const n = (x: number) => x.toLocaleString('en');
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 const titleCase = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 
-/** "Endless · level 7 · 64 made · 12 Dec". */
+/** "Endless · level 7 · 64 made · 12 Dec", "level 12 from 10" for a head
+ *  start (T-0723). `chapter` is 0-based: level 1 is chapter 0. */
 function runLine(r: RunHistoryRun): string {
   const parts = [MODE_LABEL[r.mode]];
-  if (typeof r.chapter === 'number') parts.push(`level ${r.chapter}`);
+  if (typeof r.chapter === 'number' && r.mode !== 'daily') parts.push(`level ${r.chapter + 1}${r.startLevel ? ` from ${r.startLevel}` : ''}`);
   parts.push(`${r.made} made`, day(r.createdAt));
   return parts.join(' · ');
 }

@@ -167,6 +167,8 @@ export interface StoredGame {
   /** T-0722 / T-0720. Absent on older saves. */
   missionStreak?: number;
   levelReward?: GameState["levelReward"];
+  /** T-0723. Absent = 1. */
+  startLevel?: number;
 }
 
 export interface DailyResult {
@@ -261,6 +263,7 @@ function toStored(state: GameState): StoredGame {
     missionLog: state.missionLog.map((e) => ({ ...e })),
     missionStreak: state.missionStreak ?? 0,
     levelReward: state.levelReward ? state.levelReward.map((r) => ({ ...r })) : null,
+    ...(state.startLevel ? { startLevel: state.startLevel } : {}),
   };
 }
 
@@ -520,6 +523,7 @@ export function hydrateGame(s: StoredGame): GameState {
     missionLog: s.missionLog ? s.missionLog.map((e) => ({ ...e })) : [],
     missionStreak: s.missionStreak ?? 0,
     levelReward: s.levelReward ? s.levelReward.map((r) => ({ ...r })) : null,
+    ...(s.startLevel ? { startLevel: s.startLevel } : {}),
   };
 }
 

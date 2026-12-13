@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest";
 import { SCORE_SEASON } from "@/combine/score-season";
 import {
   computeCombineStats,
+  endlessLevelOf,
   type CombineRow,
   type CombineRun,
 } from "./combine";
@@ -158,5 +159,22 @@ describe("computeCombineStats", () => {
     expect(stats.bestByTheme.everything.bestScore).toBe(1200);
     expect(stats.bestScoreEver).toBe(1200);
     expect(stats.totalScoreEver).toBe(11000);
+  });
+});
+
+describe("best endless level (T-0723)", () => {
+  it("counts endless missions games only", () => {
+    const run = (result: Record<string, unknown>) => ({ ref: "everything", createdAt: new Date(0), result: { score: 1, made: 1, ...result } });
+    const stats = computeCombineStats(
+      [],
+      [
+        run({ mode: "endless", scoreSeason: 2, chapter: 6 }),
+        run({ mode: "endless", scoreSeason: 2, chapter: 3 }),
+        run({ mode: "endless", chapter: 20 }),
+        run({ mode: "daily", scoreSeason: 2, chapter: 30 }),
+      ],
+    );
+    expect(stats.levelByTheme).toEqual({ everything: 7 });
+    expect(endlessLevelOf({ score: 0, made: 0, mode: "classic", scoreSeason: 2, chapter: 0 })).toBe(1);
   });
 });

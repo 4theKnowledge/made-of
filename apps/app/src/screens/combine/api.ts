@@ -130,6 +130,8 @@ export interface CombineView {
   missionLog?: MissionLogEntry[];
   levelProgress: number;
   lives: number | null;
+  /** The level a head-start game began at (T-0723). Absent = 1. */
+  startLevel?: number;
   /** Missions finished in a row (T-0722). Absent before engine 17. */
   missionStreak?: number;
   /** Level-up rewards on offer (T-0720): the sheet makes the player pick. */
@@ -457,12 +459,14 @@ const run = (id: string, what: string) => `/api/combine/runs/${encodeURIComponen
 
 export const combineRunApi = {
   /** Start, or resume the slot's active run, with its client view. */
-  start: (mode: RunMode, theme: string, dailyKey: string | null, restart = false) =>
+  start: (mode: RunMode, theme: string, dailyKey: string | null, restart = false, startLevel = 1) =>
     call<RunStartResponse>('POST', '/api/combine/runs/start?view=thin', {
       mode,
       theme,
       ...(mode === 'daily' && dailyKey ? { dailyKey } : {}),
       ...(restart ? { restart: true } : {}),
+      // A head start (T-0723); the server checks the player reached it.
+      ...(startLevel > 1 ? { startLevel } : {}),
     }),
   /** The run's view; `predict` adds what the app predicts moves from (T-0647). */
   view: (runId: string, predict = false) => call<MoveViewResponse>('GET', `${run(runId, 'move')}${predict ? '?predict=1' : ''}`),
@@ -478,8 +482,8 @@ export const combineRunApi = {
   book: (runId: string) => call<Book>('GET', run(runId, 'book')),
   /** Signed-in endless bests per theme, this score season (null signed out). */
   serverBests: () =>
-    call<{ combine?: { bestByTheme?: Record<string, { bestScore: number }> } }>('GET', '/api/account/stats').then(
-      (r) => r.combine?.bestByTheme ?? {},
+    call<{ combine?: { bestByTheme?: Record<string, { bestScore: number }>; levelByTheme?: Record<string, number> } }>('GET', '/api/account/stats').then(
+      (r) => ({ bests: r.combine?.bestByTheme ?? {}, levels: r.combine?.levelByTheme ?? {} }),
       () => null,
     ),
   /** Starts the daily's server clock (idempotent). */

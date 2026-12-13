@@ -105,6 +105,17 @@ export const ESCALATE_REWARD_STEP = 0.1;
 /** Make targets lose their lean to small recipes over this many levels. */
 const ESCALATE_SIZE_LEVELS = 10;
 
+/** Head starts (T-0723): a new endless game can begin at every this many
+ *  levels, up to the best level the player has reached. */
+export const START_LEVEL_EVERY = 5;
+/** The levels a player who has reached `best` (1-based) may start at:
+ *  1, then 5, 10, 15… up to `best`. */
+export function startLevels(best: number): number[] {
+  const out = [1];
+  for (let l = START_LEVEL_EVERY; l <= best; l += START_LEVEL_EVERY) out.push(l);
+  return out;
+}
+
 /** Extra needed on a count mission at `level` (0-based). */
 export function extraNeed(level: number): number {
   return Math.min(ESCALATE_NEED_MAX, Math.floor(Math.max(0, level) / ESCALATE_NEED_EVERY));

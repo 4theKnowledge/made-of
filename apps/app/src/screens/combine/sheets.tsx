@@ -1157,7 +1157,12 @@ export function ResultSheet({
   colors,
   onShare,
   onPlayAgain,
+  headStarts = [],
+  onPlayFrom,
 }: {
+  /** Levels above 1 a new endless game may start at (T-0723). */
+  headStarts?: number[];
+  onPlayFrom?: (level: number) => void;
   open: boolean;
   onClose: () => void;
   result: Result | null;
@@ -1184,7 +1189,8 @@ export function ResultSheet({
   const shownFound = known.slice(-8).reverse();
   const hiddenFound = known.length - shownFound.length;
   const rank = result.rank;
-  const progression = levels ? `Level ${s.chapter + 1} with ${s.missionsDone} mission${s.missionsDone === 1 ? '' : 's'} done` : `Chapter ${s.chapter + 1}`;
+  const from = s.startLevel && s.startLevel > 1 ? `, from level ${s.startLevel},` : '';
+  const progression = levels ? `Level ${s.chapter + 1}${from} with ${s.missionsDone} mission${s.missionsDone === 1 ? '' : 's'} done` : `Chapter ${s.chapter + 1}`;
   const turns = (n: number) => `${n} turn${n === 1 ? '' : 's'}`;
   const rankPos = !signedIn || !result.handle ? 'Sign in' : rank === 'loading' ? '…' : rank && typeof rank === 'object' ? `#${rank.position}` : '—';
   const rankText = !signedIn || !result.handle
@@ -1307,6 +1313,16 @@ export function ResultSheet({
             <CbButton label="Share" onPress={onShare} colors={colors} style={styles.flex1} />
             <CbButton label={s.daily ? 'Play endless' : 'Play again'} onPress={onPlayAgain} colors={colors} style={styles.flex1} testID="combine-play-again" />
           </View>
+          {!s.daily && levels && headStarts.length > 0 && onPlayFrom ? (
+            <>
+              <Text style={[styles.resSub, { color: colors.muted, marginTop: 4 }]}>Or start at a level you’ve reached</Text>
+              <View style={styles.equalButtons}>
+                {headStarts.slice(-3).map((l) => (
+                  <CbButton key={l} label={`Level ${l}`} a11y={`New game from level ${l}`} onPress={() => onPlayFrom(l)} colors={colors} style={styles.flex1} />
+                ))}
+              </View>
+            </>
+          ) : null}
         </ScrollView>
       </RNHostView>
     </BottomSheet>

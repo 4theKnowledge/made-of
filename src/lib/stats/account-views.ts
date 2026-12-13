@@ -107,6 +107,7 @@ export async function loadRunHistoryView(userId: string): Promise<RunHistoryView
       mode: r.mode === "classic" ? "endless" : r.mode,
       daily: r.daily,
       chapter: r.chapter,
+      ...(r.startLevel ? { startLevel: r.startLevel } : {}),
       score: r.score,
       made: r.made,
       createdAt: r.createdAt.toISOString(),

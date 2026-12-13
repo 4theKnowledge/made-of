@@ -79,6 +79,8 @@ export async function finalizeFromStoredState(
   };
   // T-0459: endless bests restart with each score season.
   if (run.mode === "endless") base.scoreSeason = SCORE_SEASON;
+  // T-0723: a head start's level, for history and leaderboards.
+  if (stored.startLevel && stored.startLevel > 1) base.startLevel = stored.startLevel;
   if (opts.legacy) base.legacyFinalize = true;
 
   const resultValue =

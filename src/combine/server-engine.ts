@@ -26,6 +26,7 @@
 import { randomInt } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
+import { endlessLevelOf, type CombineRunResult } from "@/lib/stats/combine";
 import { buildThemeBundle } from "./data";
 import { getActiveDaily } from "./daily-config-db";
 import { getDailyPayload } from "./daily-schedule-db";
@@ -123,6 +124,8 @@ export function newServerGame(opts: {
   /** Endless lifetime collection (T-0457). Feeds the novelty dealer and,
    *  like the client, the starter pool. */
   lifetimeKnown?: string[];
+  /** A head start (T-0723), already checked against `loadBestLevel`. */
+  startLevel?: number;
 }): GameState {
   const lifetime = opts.mode === "endless" ? opts.lifetimeKnown ?? [] : [];
   const midSet = new Set(opts.bundle.mid);
@@ -136,8 +139,25 @@ export function newServerGame(opts: {
     bonus: opts.bonus ?? null,
     lifetimeKnown: lifetime,
     starterPool: lifetime.length > 0 ? lifetime.filter((id) => midSet.has(id)) : undefined,
+    startLevel: opts.mode === "endless" ? opts.startLevel : undefined,
   });
   return state;
+}
+
+/** The best endless level a signed-in player has reached in `theme`
+ *  (T-0723), from their finished games; 1 with none. Head starts are
+ *  offered up to it, and /runs/start refuses any beyond it. */
+export async function loadBestLevel(userId: string, theme: string): Promise<number> {
+  const rows = await getDb()
+    .select({ result: schema.progress.result })
+    .from(schema.progress)
+    .where(and(eq(schema.progress.userId, userId), eq(schema.progress.kind, "combine"), eq(schema.progress.ref, theme)));
+  let best = 1;
+  for (const r of rows) {
+    const level = r.result && typeof r.result === "object" ? endlessLevelOf(r.result as CombineRunResult) : null;
+    if (level != null && level > best) best = level;
+  }
+  return best;
 }
 
 /** A signed-in player's endless collection, as item ids (T-0457).

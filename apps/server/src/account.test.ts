@@ -123,6 +123,7 @@ describe(COMBINE, () => {
     made: 10,
     mode: "endless",
     chapter: 2,
+    startLevel: null,
     season: 3,
     daily: null,
     engineVersion: 9,

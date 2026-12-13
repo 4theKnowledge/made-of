@@ -3,8 +3,8 @@ import { loadKnowledgeBase } from "../../data/load";
 import { toRows } from "../../data/rows";
 import { buildSnapshot } from "../../graph/snapshot";
 import { buildThemeBundle } from "../data";
-import { HELPER_CAP, newGame, reduce, streakBonus, type GameState } from "../engine";
-import { MISSION_SLOTS, MISSIONS_PER_LEVEL, ROOT_KINDS, advanceMission, drawMission, type Mission } from "../missions";
+import { HELPER_CAP, holdCapacity, newGame, reduce, streakBonus, type GameState } from "../engine";
+import { MISSION_SLOTS, MISSIONS_PER_LEVEL, ROOT_KINDS, advanceMission, drawMission, startLevels, type Mission } from "../missions";
 
 const everything = buildThemeBundle(buildSnapshot(toRows(loadKnowledgeBase())), "everything");
 
@@ -274,6 +274,47 @@ describe("endless missions (T-0458)", () => {
       return;
     }
     throw new Error("no seed with a finishable mission");
+  });
+
+  it("a head start begins at the level, with its hold, helpers and missions (T-0723)", () => {
+    expect(startLevels(1)).toEqual([1]);
+    expect(startLevels(12)).toEqual([1, 5, 10]);
+    const base = fresh(7);
+    const s = fresh(7, { startLevel: 10 });
+    expect(s.chapter).toBe(9);
+    expect(s.startLevel).toBe(10);
+    expect(s.hold.length).toBe(holdCapacity(9));
+    expect(s.hints).toBe(Math.max(base.hints, Math.min(HELPER_CAP, base.hints + 2)));
+    for (const m of s.missions!) if (m.kind !== "make") expect(m.need).toBe(m.kind === "fresh" ? 4 : 3);
+    // Ignored outside endless missions games, and level 1 is a normal game.
+    expect(fresh(7, { startLevel: 10, mode: "fast" }).chapter).toBe(0);
+    expect(fresh(7, { startLevel: 1 })).toEqual(base);
+  });
+
+  it("a head start's recorded level is never read for play (T-0723)", () => {
+    let a = fresh(11, { startLevel: 5 });
+    let b: GameState = { ...a };
+    delete b.startLevel;
+    for (let i = 0; i < 40 && !a.over; i++) {
+      const slot = a.tray.findIndex((x) => x != null);
+      const cell = a.board.findIndex((x) => x == null);
+      if (slot < 0 || cell < 0) break;
+      const act = { type: "place" as const, slot, cell };
+      a = reduce(a, everything, act).state;
+      b = reduce(b, everything, act).state;
+      if (a.levelReward?.length) {
+        a = reduce(a, everything, { type: "pick-reward", index: 0 }).state;
+        b = reduce(b, everything, { type: "pick-reward", index: 0 }).state;
+      }
+      // The undo snapshot carries the recorded level too.
+      const strip = (x: GameState | null): unknown => {
+        if (!x) return x;
+        const { startLevel: _s, lastSnapshot, ...rest } = x;
+        void _s;
+        return { ...rest, lastSnapshot: strip(lastSnapshot) };
+      };
+      expect(strip(b)).toEqual(strip(a));
+    }
   });
 
   it("wipe keeps the level and mission progress (T-0564)", () => {
