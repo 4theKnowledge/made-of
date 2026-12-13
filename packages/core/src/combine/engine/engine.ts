@@ -82,10 +82,13 @@ export const STREAK_STEP = 0.1;
 /** …counting at most this many (so at most +100%). */
 export const STREAK_MAX = 10;
 /** Level-up reward choice (T-0720): "more time" adds this many turns to
- *  every mission on show. */
-export const REWARD_TURNS = 10;
-/** Helper charges a helper reward gives (up to HELPER_CAP). */
-export const REWARD_HELPERS = 2;
+ *  every mission on show. Rewards come only after a challenge level
+ *  (T-0742), so each is about three times what a per-level one was. */
+export const REWARD_TURNS = 30;
+/** Helper (and redraw) charges a reward gives, up to HELPER_CAP. */
+export const REWARD_HELPERS = 4;
+/** A points reward pays this many level-ups' worth of points. */
+export const REWARD_POINTS_LEVELS = 3;
 /** Redraw charges an endless missions game starts with (T-0725). */
 export const REDRAW_START = 1;
 
@@ -145,7 +148,7 @@ export function repeatScoreFactor(n: number): number {
  * It is fine (and expected) to skip bumping for pure refactors that
  * leave the reducer's output-for-input identical.
  */
-export const ENGINE_VERSION = 20;
+export const ENGINE_VERSION = 21;
 
 /**
  * Combine engine changes come in two kinds (CLAUDE.md):
@@ -716,8 +719,9 @@ export function canWipe(state: GameState): boolean {
   return state.chapter >= WIPE_UNLOCK_CHAPTER && helperCharges(state) > 0;
 }
 
-/** No helper type goes above this many charges (T-0466). */
-export const HELPER_CAP = 3;
+/** In a missions game, no helper type (nor redraws) goes above this many
+ *  charges (T-0466; 5 since rewards became rarer and bigger, T-0742). */
+export const HELPER_CAP = 5;
 
 /** GameState field for each helper grant key. */
 const HELPER_FIELD = {
@@ -793,7 +797,7 @@ function drawLevelRewards(state: GameState): LevelReward[] {
   const extras: LevelReward[] = [];
   if (rest.length) extras.push(helperOf(rest[Math.floor(rand(state.rng) * rest.length)]));
   if (state.lives != null && state.missions?.some((m) => m.turns != null)) extras.push({ kind: "time", turns: REWARD_TURNS });
-  extras.push({ kind: "points", points: LEVEL_POINTS * state.chapter });
+  extras.push({ kind: "points", points: REWARD_POINTS_LEVELS * LEVEL_POINTS * state.chapter });
   if (state.lives != null && state.lives < START_LIVES) extras.push({ kind: "life" });
   const redraws = state.redraws ?? 0;
   if (state.missions && redraws < HELPER_CAP) extras.push({ kind: "redraw", n: Math.min(REWARD_HELPERS, HELPER_CAP - redraws) });
@@ -813,7 +817,8 @@ function takeReward(state: GameState, r: LevelReward, events: Event[]): void {
   } else if (r.kind === "redraw") {
     state.redraws = Math.min(HELPER_CAP, (state.redraws ?? 0) + r.n);
   } else if (state.lives != null) {
-    state.lives = Math.min(START_LIVES, state.lives + 1);
+    // T-0742: every life back.
+    state.lives = START_LIVES;
   }
   state.levelReward = null;
   events.push({ type: "reward", reward: r });
@@ -1294,10 +1299,16 @@ function afterMove(
     // chapters get richer grants, clamped by HELPER_MAX.
     let grants: HelperGrants;
     if (state.missions) {
-      // T-0720: a choice instead of a top-up. One still on offer from the
-      // last level up is taken as its first option.
-      if (state.levelReward?.length) takeReward(state, state.levelReward[0], events);
-      state.levelReward = drawLevelRewards(state);
+      // A missions level up deals the next level's cards or challenge: the
+      // server's to draw, so the device never predicts one (T-0647, T-0742).
+      if (state.rng.blind) throw new BlindRngError();
+      // T-0720: a choice instead of a top-up, offered only on leaving a
+      // challenge level, beaten or not (T-0742). One still on offer from
+      // the last time is taken as its first option.
+      if (isChallengeLevel(state.chapter - 1)) {
+        if (state.levelReward?.length) takeReward(state, state.levelReward[0], events);
+        state.levelReward = drawLevelRewards(state);
+      }
       grants = { mv: 0, swap: 0, clear: 0, hint: 0, shore: 0, pluck: 0, pull: 0 };
       // T-0724: every fifth level is a challenge; after one, fresh cards.
       if (isChallengeLevel(state.chapter)) startChallenge(state, bundle, events);

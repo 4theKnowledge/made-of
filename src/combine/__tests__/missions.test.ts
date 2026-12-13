@@ -4,7 +4,7 @@ import { toRows } from "../../data/rows";
 import { buildSnapshot } from "../../graph/snapshot";
 import { buildThemeBundle } from "../data";
 import { HELPER_CAP, holdCapacity, newGame, reduce, streakBonus, type GameState } from "../engine";
-import { MISSION_SLOTS, MISSIONS_PER_LEVEL, ROOT_KINDS, advanceMission, drawMission, isChallengeLevel, startLevels, type Mission } from "../missions";
+import { CHALLENGE_EVERY, MISSION_SLOTS, MISSIONS_PER_LEVEL, ROOT_KINDS, advanceMission, drawMission, isChallengeLevel, startLevels, type Mission } from "../missions";
 
 const everything = buildThemeBundle(buildSnapshot(toRows(loadKnowledgeBase())), "everything");
 
@@ -141,7 +141,7 @@ describe("endless missions (T-0458)", () => {
     }
   });
 
-  it("level up offers a choice of rewards, more of the scarcest helper first (T-0720)", () => {
+  it("an ordinary level up gives a life back and offers no reward (T-0742)", () => {
     for (let seed = 1; seed <= 200; seed++) {
       const s = fresh(seed);
       const m = s.missions!.find((x) => x.kind === "make");
@@ -152,6 +152,29 @@ describe("endless missions (T-0458)", () => {
       s.board[0] = r.all[0];
       s.tray = [r.all[1], null, null];
       s.levelProgress = MISSIONS_PER_LEVEL - 1;
+      s.lives = 1;
+      const res = reduce(s, everything, { type: "place", slot: 0, cell: 1 });
+      if (!res.events.some((e) => e.type === "chapter-up")) continue;
+      expect(res.state.chapter).toBe(1);
+      expect(res.state.lives).toBe(2);
+      expect(res.state.levelReward ?? null).toBeNull();
+      return;
+    }
+    throw new Error("no seed with a 2-part make mission");
+  });
+
+  it("leaving a challenge level offers a choice of rewards, more of the scarcest helper first (T-0720, T-0742)", () => {
+    for (let seed = 1; seed <= 200; seed++) {
+      const s = fresh(seed);
+      const m = s.missions!.find((x) => x.kind === "make");
+      const r = m && everything.recipes.find((x) => x.out === m.target && x.all.length === 2);
+      if (!m || !r) continue;
+      s.board.fill(null);
+      s.crumb.fill(null);
+      s.board[0] = r.all[0];
+      s.tray = [r.all[1], null, null];
+      s.levelProgress = MISSIONS_PER_LEVEL - 1;
+      s.chapter = CHALLENGE_EVERY - 1;
       // Everything full except hints (0) and swaps (2).
       Object.assign(s, { mv: HELPER_CAP, clears: HELPER_CAP, shore: HELPER_CAP, pluck: HELPER_CAP, pulls: HELPER_CAP, hints: 0, swaps: 2 });
       m.helper = null;
@@ -162,12 +185,12 @@ describe("endless missions (T-0458)", () => {
       expect(res.state.hints).toBe(0);
       const offer = res.state.levelReward!;
       expect(offer.length).toBe(3);
-      expect(offer[0]).toEqual({ kind: "helpers", helper: "hint", n: 2 });
+      expect(offer[0]).toEqual({ kind: "helpers", helper: "hint", n: 4 });
       expect(new Set(offer.map((o) => JSON.stringify(o))).size).toBe(3);
-      // Swaps sit at 2, so a swap reward gives only one (capped).
-      for (const o of offer) if (o.kind === "helpers" && o.helper === "swap") expect(o.n).toBe(1);
+      // Swaps sit at 2, so a swap reward gives only three (capped at 5).
+      for (const o of offer) if (o.kind === "helpers" && o.helper === "swap") expect(o.n).toBe(HELPER_CAP - 2);
       const picked = reduce(res.state, everything, { type: "pick-reward", index: 0 });
-      expect(picked.state.hints).toBe(2);
+      expect(picked.state.hints).toBe(4);
       expect(picked.state.levelReward).toBeNull();
       expect(picked.events).toEqual([{ type: "reward", reward: offer[0] }]);
       // Out of range does nothing.
@@ -187,10 +210,10 @@ describe("endless missions (T-0458)", () => {
     expect(pts.score).toBe(base.score + 300);
     expect(pts.scoreBy?.levels).toBe((base.scoreBy?.levels ?? 0) + 300);
     const life = reduce({ ...base, levelReward: [{ kind: "life" }] }, everything, { type: "pick-reward", index: 0 }).state;
-    expect(life.lives).toBe(2);
+    expect(life.lives).toBe(3);
   });
 
-  it("a reward left unpicked is taken as its first option at the next level up (T-0720)", () => {
+  it("a reward left unpicked is taken as its first option at the next reward (T-0720)", () => {
     for (let seed = 1; seed <= 200; seed++) {
       const s = fresh(seed);
       const m = s.missions!.find((x) => x.kind === "make");
@@ -201,6 +224,7 @@ describe("endless missions (T-0458)", () => {
       s.board[0] = r.all[0];
       s.tray = [r.all[1], null, null];
       s.levelProgress = MISSIONS_PER_LEVEL - 1;
+      s.chapter = CHALLENGE_EVERY - 1;
       s.levelReward = [{ kind: "points", points: 777 }];
       const res = reduce(s, everything, { type: "place", slot: 0, cell: 1 });
       if (!res.events.some((e) => e.type === "chapter-up")) continue;

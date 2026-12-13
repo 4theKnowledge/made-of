@@ -45,7 +45,7 @@ export function RewardSheet({
   };
   return (
     <Sheet open={open && offer.length > 0} onClose={onClose} colors={colors} label={`Level ${view.chapter + 1}. Pick a reward`}>
-      <SheetHeader kicker="Level up · pick one" title={`Level ${view.chapter + 1}`} note={view.chapter > 0 && isChallengeLevel(view.chapter - 1) ? `Level ${view.chapter} done. Take a reward.` : 'Three missions done. Take a reward.'} colors={colors} center />
+      <SheetHeader kicker="Level up · pick one" title={`Level ${view.chapter + 1}`} note={view.chapter > 0 && isChallengeLevel(view.chapter - 1) ? `Challenge level ${view.chapter} done. Take a reward.` : 'Take a reward.'} colors={colors} center />
       <ActionGroup>
         {offer.map((r, i) => (
           <ActionRow key={`${r.kind}:${i}`} first={i === 0} label={rewardTitle(r)} detail={detail(r)} onPress={() => onPick(i)} />
