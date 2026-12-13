@@ -21,7 +21,7 @@ import { matchOn } from "@/combine/match";
 import { findHint as pureFindHint, type HintResult } from "@/combine/hint";
 import { ensureContext, suspend as suspendAudio, hasContext } from "@/combine/audio/core";
 import { fadeOutMusic, startMusic } from "@/combine/audio/music";
-import { fx as playFx } from "@/combine/audio/sfx";
+import { fx as playFx, type SfxKind } from "@/combine/audio/sfx";
 import { dailySeed, freshEndlessSeed } from "@/combine/rng";
 import { useRouter } from "next/navigation";
 import { dailyForDay, localDayKey, type DailyDayInfo } from "@made-of/core/combine/daily-window";
@@ -142,6 +142,16 @@ import { TopBar } from "@/components/combine/board-parts/board/TopBar";
 import { Tray } from "@/components/combine/board-parts/board/Tray";
 
 const DEBUG_TOOLS_KEY = "madeof:cbdebugtools";
+
+/** The buzz under each turn headline (T-0674; Android browsers only). */
+const HEADLINE_VIBRATE: Partial<Record<SfxKind, number[]>> = {
+  complete: [30, 60, 20, 40, 20, 80, 50],
+  age: [15, 30, 15, 30, 30],
+  mission: [20, 40, 30],
+  tick: [20, 50, 10],
+  star: [8, 30, 8, 30, 20],
+  unlock: [20, 60, 45],
+};
 
 interface Props {
   /** Endless/classic bundles keyed by theme code. Server ships only the
@@ -1123,7 +1133,7 @@ export function CombineBoard({
   }, []);
 
   const applyEvents = useCallback(
-    (events: Event[]) => {
+    (events: Event[], prev: GameState, next: GameState) => {
       // Combine events animate in two phases per step: a fuse pulse on the
       // ingredient cells (300ms), then a pop/burst on the output cell
       // (420ms). Chain steps queue after each other, so we build a timeline
@@ -1142,6 +1152,32 @@ export function CombineBoard({
       // when the matching combine pops. (Discovery event precedes its combine
       // in the engine's event order.)
       const discoveredOuts = new Set<string>();
+      // One headline per turn (T-0674): the biggest moment gets the sound
+      // (and the buzz), so a find that's also a list item that completes the
+      // list plays the fanfare, not three effects on top of each other. The
+      // app ranks the same way (apps/app use-combine-run.ts).
+      const coreNew = next.manifest
+        ? next.manifestFound.filter((id) => !prev.manifestFound.includes(id))
+        : [];
+      const has = (type: Event["type"]) => events.some((e) => e.type === type);
+      const firstEver = events.some((e) => e.type === "discovery" && !collection.has(e.out));
+      const headline: SfxKind | null = has("core-complete")
+        ? "complete"
+        : has("chapter-up")
+          ? "age"
+          : has("mission-done")
+            ? "mission"
+            : coreNew.length
+              ? "tick"
+              : has("bonus-found")
+                ? "star"
+                : firstEver
+                  ? "unlock"
+                  : has("discovery")
+                    ? "discover"
+                    : null;
+      // It lands with the first find's flash, else at once.
+      let headAt: number | null = null;
 
       // Immediate (non-combine) patch — placed/nope/crumble/discovery/chapter-up.
       const immediate: Fx = {};
@@ -1267,6 +1303,7 @@ export function CombineBoard({
           // pulse on the forming cell right after the pop lands.
           if (discoveredOuts.has(e.out)) {
             const discoverAt = popAt + POP_MS;
+            headAt ??= discoverAt;
             schedule.push({
               at: discoverAt,
               patch: { discover: e.at },
@@ -1358,23 +1395,15 @@ export function CombineBoard({
             firstLifetime,
           };
           discoveredOuts.add(e.out);
-          // Separate sound grammar: age-find plays "discover", lifetime
-          // unlock plays the louder "unlock" so the two moments feel
-          // different even before the modal toast appears.
-          window.setTimeout(
-            () => playFx(firstLifetime ? "unlock" : "discover"),
-            250,
-          );
+          // Its sound is the turn's headline: a lifetime unlock plays the
+          // louder "unlock", an age-find "discover".
         } else if (e.type === "chapter-up") {
           latestChapterUp = { chapter: e.chapter, sample: e.sample, grants: e.grants };
-          playFx("age");
-          vibrate([15, 30, 15, 30, 30]);
         } else if (e.type === "core-complete") {
           latestDailyNotice = {
             title: `Daily complete in ${e.turns} turns`,
             body: "Your turn count is locked in. Bonus items are just for the stars: keep going as long as you like, or tap End run in the ⋯ menu.",
           };
-          playFx("age");
         } else if (e.type === "mission-done") {
           // T-0458: one notice per batch; the latest mission wins.
           latestDailyNotice = {
@@ -1382,7 +1411,6 @@ export function CombineBoard({
             title: cap(missionLabel(e.mission, bundle)),
             body: `${missionReward(e.mission)}.${e.next ? ` Next: ${missionLabel(e.next, bundle)}.` : ""}`,
           };
-          playFx("discover");
         } else if (e.type === "mission-failed") {
           // T-0459: out of turns, a life lost.
           latestDailyNotice = {
@@ -1399,7 +1427,21 @@ export function CombineBoard({
           latestDailyNotice ??= { title: `Bonus: ${cap(name)} ★`, body: "Found a bonus item." };
         } else if (e.type === "over") {
           playFx("over");
+          vibrate([30, 60, 60]);
         }
+      }
+
+      if (headline) {
+        const step =
+          next.manifest && next.manifest.length > 1
+            ? Math.round((4 * (next.manifestFound.length - 1)) / (next.manifest.length - 1))
+            : 0;
+        const buzz = HEADLINE_VIBRATE[headline];
+        const id = window.setTimeout(() => {
+          playFx(headline, step);
+          if (buzz) vibrate(buzz);
+        }, headAt ?? 0);
+        timers.current.push(id);
       }
 
       // Only surface the modal discovery toast for lifetime-new unlocks —
@@ -1508,7 +1550,7 @@ export function CombineBoard({
       }
       const r = reduce(state, bundle, action);
       setState(r.state);
-      applyEvents(r.events);
+      applyEvents(r.events, state, r.state);
       setSelectedSlot(null);
       if (onRails) {
         const next = advanceStep(tut, r.state);

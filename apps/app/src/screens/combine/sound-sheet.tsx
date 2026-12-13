@@ -7,11 +7,11 @@ import Svg, { Circle, Ellipse, G, Line, Path, Polygon, Polyline, Rect } from 're
 
 import { Text } from '@/components/text';
 import { Fonts, TierFill, TileInk, type Palette, type Tier } from '@/constants/theme';
-import { haptic } from '@/lib/haptics';
+import { haptic, type HapticEvent } from '@/lib/haptics';
 import { parsePictogram, type PictoNode, type PictoTag } from '@/lib/pictograms';
 import { setSetting, useSettings } from '@/lib/settings';
 
-import { closeSoundSheet, previewPack, releaseSound, soundChoices, syncSound, useSoundSheetOpen, type MusicTrack, type SfxPack } from './sound';
+import { closeSoundSheet, previewPack, releaseSound, sfx, soundChoices, syncSound, useSoundSheetOpen, type MusicTrack, type Sfx, type SfxPack } from './sound';
 
 /**
  * The web's Sound menu (SoundMenu.tsx) as a native bottom sheet (D21,
@@ -141,9 +141,51 @@ function SoundSheet({ open, onClose, colors }: { open: boolean; onClose: () => v
               })
             }
           />
+          {choices.on && choices.sfxPack !== 'off' ? <Moments colors={colors} /> : null}
         </View>
       </RNHostView>
     </BottomSheet>
+  );
+}
+
+/**
+ * The big moments in the current pack, with their haptics (T-0674), so a
+ * player can hear what a list item or the daily's finish sounds like. A
+ * repeat tap on List item climbs, as it does through a daily.
+ */
+const MOMENTS: { k: string; label: string; sfx: Sfx; feel: HapticEvent }[] = [
+  { k: 'discover', label: 'Find', sfx: 'discover', feel: 'discovery' },
+  { k: 'unlock', label: 'First find', sfx: 'unlock', feel: 'unlock' },
+  { k: 'tick', label: 'List item', sfx: 'tick', feel: 'coreItem' },
+  { k: 'star', label: 'Bonus ★', sfx: 'star', feel: 'bonus' },
+  { k: 'mission', label: 'Mission', sfx: 'mission', feel: 'mission' },
+  { k: 'complete', label: 'Daily done', sfx: 'complete', feel: 'coreComplete' },
+];
+
+function Moments({ colors }: { colors: Palette }) {
+  const [step, setStep] = useState(0);
+  return (
+    <View style={styles.moments}>
+      <Text style={[styles.k, { color: colors.ink }]} accessibilityRole="header">
+        Hear the moments
+      </Text>
+      <View style={styles.momentRow}>
+        {MOMENTS.map((m) => (
+          <Pressable
+            key={m.k}
+            accessibilityRole="button"
+            accessibilityLabel={`Play ${m.label}`}
+            onPress={() => {
+              sfx(m.sfx, m.sfx === 'tick' ? step : 1);
+              haptic(m.feel);
+              if (m.sfx === 'tick') setStep((n) => (n + 1) % 5);
+            }}
+            style={({ pressed }) => [styles.moment, { borderColor: colors.ink, backgroundColor: pressed ? colors.soft : colors.surface }]}>
+            <Text style={[styles.momentText, { color: colors.ink }]}>{m.label}</Text>
+          </Pressable>
+        ))}
+      </View>
+    </View>
   );
 }
 
@@ -335,6 +377,10 @@ const styles = StyleSheet.create({
   kValue: { fontFamily: Fonts.mono, fontSize: 11, lineHeight: 14, flexShrink: 1 },
   grid: { gap: GAP, alignSelf: 'center' },
   gridRow: { flexDirection: 'row', gap: GAP },
+  moments: { marginTop: 18, gap: 8 },
+  momentRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  moment: { height: 32, paddingHorizontal: 10, borderRadius: 6, borderWidth: 1.5, justifyContent: 'center' },
+  momentText: { fontFamily: Fonts.bold, fontSize: 13 },
   // Width and height come from `size` (one computed box), never from flex or the text: no grow, no shrink.
   cell: { flexGrow: 0, flexShrink: 0 },
   // One size for all twelve tiles; the selected tile keeps the same 2pt border, its shadow and press-in

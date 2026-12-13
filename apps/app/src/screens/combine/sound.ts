@@ -39,7 +39,10 @@ import { SFX_SOURCES } from './sound-sources';
  */
 
 /** The web's effect names (SfxKind). */
-export type Sfx = 'place' | 'fuse' | 'discover' | 'unlock' | 'age' | 'ship' | 'nope' | 'crumble' | 'over';
+export type Sfx =
+  | 'place' | 'fuse' | 'discover' | 'unlock' | 'age' | 'ship' | 'nope' | 'crumble' | 'over'
+  // The daily's and the missions' moments (T-0674).
+  | 'tick' | 'complete' | 'star' | 'mission';
 
 export const MUSIC_TRACKS = ['drift', 'hearth', 'piano', 'rainfall', 'chimes', 'off'] as const;
 export type MusicTrack = (typeof MUSIC_TRACKS)[number];
@@ -59,6 +62,7 @@ const SAMPLES = [
   'place-0', 'place-1', 'place-2', 'place-3', 'place-4',
   'fuse-1', 'fuse-2', 'fuse-3', 'fuse-4',
   'discover', 'unlock', 'age', 'ship', 'nope', 'crumble', 'over',
+  'tick-0', 'tick-1', 'tick-2', 'tick-3', 'tick-4', 'complete', 'star', 'mission',
 ] as const;
 type Sample = (typeof SAMPLES)[number];
 
@@ -150,9 +154,13 @@ function duckFor(kind: Sfx): { db: number; hold: number; release: number } {
   switch (kind) {
     case 'unlock':
       return { db: 6, hold: 400, release: 500 };
+    case 'complete':
+      return { db: 7, hold: 900, release: 700 };
     case 'discover':
     case 'age':
     case 'over':
+    case 'mission':
+    case 'star':
       return { db: 5, hold: 300, release: 400 };
     case 'fuse':
       return { db: 5, hold: 200, release: 320 };
@@ -163,7 +171,7 @@ function duckFor(kind: Sfx): { db: number; hold: number; release: number } {
   }
 }
 
-/** Play one effect. `arg` is the chain multiplier for `fuse`. */
+/** Play one effect. `arg` is the chain multiplier for `fuse`, the list's progress step (0..4) for `tick`. */
 export function sfx(kind: Sfx, arg = 1): void {
   const c = soundChoices();
   if (!c.on || c.sfxPack === 'off') return;
@@ -184,7 +192,9 @@ function playEffect(pack: Exclude<SfxPack, 'off'>, palette: Palette, kind: Sfx, 
       ? (`place-${Math.floor(Math.random() * 5)}` as Sample)
       : kind === 'fuse'
         ? (`fuse-${Math.max(1, Math.min(4, Math.round(arg)))}` as Sample)
-        : kind;
+        : kind === 'tick'
+          ? (`tick-${Math.max(0, Math.min(4, Math.round(arg)))}` as Sample)
+          : kind;
   safe(() => {
     playSample(loadFx(pack, palette), sample, MIX);
     const d = duckFor(kind);

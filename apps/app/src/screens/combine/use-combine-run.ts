@@ -3,7 +3,7 @@ import { AccessibilityInfo, Alert, AppState, Platform, Share } from 'react-nativ
 
 import type { Tier } from '@/constants/theme';
 import { deviceStore } from '@/lib/device-store';
-import { haptic } from '@/lib/haptics';
+import { haptic, type HapticEvent } from '@/lib/haptics';
 import { setLastEndlessTheme } from '@/lib/last-endless';
 import { clearNowPlaying, setNowPlaying } from '@/lib/now-playing';
 
@@ -150,6 +150,17 @@ const POP_MS = 420;
 const DISCOVER_MS = 720;
 const CHAIN_FADE_MS = 900;
 const SHIP_MS = 380;
+
+/** The haptic under each turn headline (T-0674). */
+const HEADLINE_HAPTIC = {
+  complete: 'coreComplete',
+  age: 'levelUp',
+  mission: 'mission',
+  tick: 'coreItem',
+  star: 'bonus',
+  unlock: 'unlock',
+  discover: 'discovery',
+} as const satisfies Record<string, HapticEvent>;
 
 export function useCombineRun({
   mode,
@@ -889,6 +900,28 @@ export function useCombineRun({
     const tierOf = (id: string): Tier => itemsRef.current.get(id)?.tier ?? 'M';
     // Discovery precedes its combine in the engine's events.
     const discovered = new Set(events.flatMap((e) => (e.type === 'discovery' ? [e.out] : [])));
+    // One headline per turn (T-0674): the biggest moment in it gets the
+    // sound and the haptic, so a find that's also a list item that completes
+    // the list plays the fanfare, not three effects on top of each other.
+    const coreNew = next.manifest ? next.manifestFound.filter((id) => !prev.manifestFound.includes(id)) : [];
+    const has = (type: RunEvent['type']) => events.some((e) => e.type === type);
+    const headline = has('core-complete')
+      ? 'complete'
+      : has('chapter-up')
+        ? 'age'
+        : has('mission-done')
+          ? 'mission'
+          : coreNew.length
+            ? 'tick'
+            : has('bonus-found')
+              ? 'star'
+              : [...discovered].some((id) => discoveries?.[id]?.firstLifetime)
+                ? 'unlock'
+                : discovered.size
+                  ? 'discover'
+                  : null;
+    // It lands with the first find's flash, else at once.
+    let headAt: number | null = null;
     // Group consecutive combines into chains (mult rises within a chain).
     const groupOf = new Map<number, { start: number; end: number }>();
     {
@@ -954,10 +987,8 @@ export function useCombineRun({
             }
           });
           if (discovered.has(e.out)) {
-            later(popAt + POP_MS, () => {
-              setCellFx([e.at], 'discover', DISCOVER_MS);
-              haptic('discovery');
-            });
+            headAt ??= popAt + POP_MS;
+            later(popAt + POP_MS, () => setCellFx([e.at], 'discover', DISCOVER_MS));
           }
           // The chain overlay: arcs from ingredients to output, every step
           // of the group drawn on one trace.
@@ -985,8 +1016,7 @@ export function useCombineRun({
         case 'discovery': {
           said.push(`New discovery: ${name(e.out)}`);
           const info = discoveries?.[e.out];
-          // The web's grammar: a first-ever find "unlocks", a run find "discovers".
-          later(250, () => sfx(info?.firstLifetime ? 'unlock' : 'discover'));
+          // Its sound is the turn's headline (a first-ever find "unlocks", a run find "discovers").
           if (info) nextToasts.discovery = { out: e.out, recipe: e.recipe ?? [], firstLifetime: info.firstLifetime, fact: info.fact, recipeId: e.recipeId };
           break;
         }
@@ -1023,10 +1053,6 @@ export function useCombineRun({
           said.push('A held tile crumbled');
           break;
         case 'mission-done':
-          later(0, () => {
-            haptic('mission');
-            sfx('discover');
-          });
           said.push(`Mission done: ${missionLabel(e.mission, itemsRef.current)}`);
           nextToasts.notice = {
             kicker: 'Mission done',
@@ -1050,18 +1076,12 @@ export function useCombineRun({
           };
           break;
         case 'chapter-up':
-          haptic('levelUp');
-          sfx('age');
           said.push(next.missions ? `Level ${e.chapter + 1}` : `Chapter ${e.chapter + 1}`);
           if ((next.mode === 'endless' || next.mode === 'tutorial') && !next.daily) {
             nextToasts.chapter = { chapter: e.chapter, levels: next.missions != null, grants: e.grants ?? {} };
           }
           break;
         case 'core-complete':
-          later(0, () => {
-            haptic('mission');
-            sfx('age');
-          });
           said.push(`Core list found in ${e.turns} turns. Keep going for the bonus, or finish.`);
           nextToasts.notice = {
             title: `Daily complete in ${e.turns} turns`,
@@ -1074,10 +1094,19 @@ export function useCombineRun({
           break;
         case 'over':
           sfx('over');
+          haptic('gameOver');
           said.push('Game over');
           break;
       }
     });
+    if (headline) {
+      const step = next.manifest && next.manifest.length > 1 ? Math.round((4 * (next.manifestFound.length - 1)) / (next.manifest.length - 1)) : 0;
+      const feel = HEADLINE_HAPTIC[headline];
+      later(headAt ?? 0, () => {
+        sfx(headline, step);
+        haptic(feel);
+      });
+    }
     // Only a first-ever find gets the card, as on the web.
     if (nextToasts.discovery && !nextToasts.discovery.firstLifetime) nextToasts.discovery = null;
     if (nextToasts.chapter || nextToasts.discovery || nextToasts.notice) {

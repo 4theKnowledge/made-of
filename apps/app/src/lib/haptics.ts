@@ -33,6 +33,11 @@ interface Feel {
   android: AndroidHaptics[];
   /** Drop repeats closer together than this, so fast chains don't buzz continuously. */
   gapMs?: number;
+  /**
+   * More taps after the first, each `at` ms after it (T-0674), so the big
+   * moments land as a little pattern rather than one buzz.
+   */
+  then?: { at: number; ios: IosFeel; android: AndroidHaptics[] }[];
 }
 
 const I = ImpactFeedbackStyle;
@@ -63,10 +68,45 @@ export const FEEL = {
   made: { ios: { impact: I.Medium }, android: [A.Confirm, A.Context_Click] },
   /** Made something new to the collection. */
   discovery: { ios: { notify: N.Success }, android: [A.Confirm, A.Long_Press] },
+  /** A first-ever find (the "unlock"): the success, then a heavier thump (T-0674). */
+  unlock: {
+    ios: { notify: N.Success },
+    android: [A.Confirm, A.Long_Press],
+    then: [{ at: 220, ios: { impact: I.Heavy }, android: [A.Long_Press] }],
+  },
   /** Each step of a chain, rising: pass the step number (1, 2, 3...). */
   chain: { ios: [{ impact: I.Light }, { impact: I.Medium }, { impact: I.Heavy }], android: [A.Segment_Tick, A.Clock_Tick], gapMs: 70 },
-  /** A mission complete. */
-  mission: { ios: { notify: N.Success }, android: [A.Confirm, A.Long_Press] },
+  /** A mission complete: success, then a firm tap (T-0674). */
+  mission: {
+    ios: { notify: N.Success },
+    android: [A.Confirm, A.Long_Press],
+    then: [{ at: 180, ios: { impact: I.Medium }, android: [A.Context_Click, A.Virtual_Key] }],
+  },
+  /** A daily core item found: success, then a light tick (T-0674). */
+  coreItem: {
+    ios: { notify: N.Success },
+    android: [A.Confirm, A.Long_Press],
+    then: [{ at: 140, ios: { impact: I.Light }, android: [A.Segment_Tick, A.Clock_Tick] }],
+  },
+  /** The daily's core list complete: a roll that lands on success (T-0674). */
+  coreComplete: {
+    ios: { impact: I.Heavy },
+    android: [A.Long_Press],
+    then: [
+      { at: 110, ios: { impact: I.Medium }, android: [A.Context_Click, A.Virtual_Key] },
+      { at: 220, ios: { impact: I.Medium }, android: [A.Context_Click, A.Virtual_Key] },
+      { at: 420, ios: { notify: N.Success }, android: [A.Confirm, A.Long_Press] },
+    ],
+  },
+  /** A daily bonus item found: a light, light, medium sparkle (T-0674). */
+  bonus: {
+    ios: { impact: I.Light },
+    android: [A.Segment_Tick, A.Clock_Tick],
+    then: [
+      { at: 70, ios: { impact: I.Light }, android: [A.Segment_Tick, A.Clock_Tick] },
+      { at: 150, ios: { impact: I.Medium }, android: [A.Context_Click, A.Virtual_Key] },
+    ],
+  },
   /** Reached a new level or chapter. */
   levelUp: { ios: { impact: I.Heavy }, android: [A.Long_Press] },
   /** A drop that made nothing. */
@@ -75,6 +115,8 @@ export const FEEL = {
   crumble: { ios: { impact: I.Soft }, android: [A.Segment_Frequent_Tick, A.Clock_Tick], gapMs: 150 },
   /** Lost a life. */
   lifeLost: { ios: { notify: N.Error }, android: [A.Reject, A.Long_Press] },
+  /** The run is over: a soft warning under the sound (T-0674). */
+  gameOver: { ios: { notify: N.Warning }, android: [A.Reject, A.Long_Press] },
 
   // Lists
   /** Explore's letter index moved to another letter (T-0563). */
@@ -104,11 +146,16 @@ export function haptic(event: HapticEvent, step = 1): void {
   if (feel.gapMs && now - (lastAt.get(event) ?? -Infinity) < feel.gapMs) return;
   lastAt.set(event, now);
 
+  const ios = Array.isArray(feel.ios) ? feel.ios[Math.min(Math.max(step, 1), feel.ios.length) - 1] : feel.ios;
+  buzz(ios, feel.android);
+  for (const t of feel.then ?? []) setTimeout(() => buzz(t.ios, t.android), t.at);
+}
+
+function buzz(ios: IosFeel, android: AndroidHaptics[]): void {
   if (Platform.OS === 'android') {
-    void playAndroid(feel.android.filter((t) => !unsupported.has(t)));
+    void playAndroid(android.filter((t) => !unsupported.has(t)));
     return;
   }
-  const ios = Array.isArray(feel.ios) ? feel.ios[Math.min(Math.max(step, 1), feel.ios.length) - 1] : feel.ios;
   const done =
     ios === 'select'
       ? Haptics.selectionAsync()

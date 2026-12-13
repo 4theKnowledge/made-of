@@ -65,6 +65,9 @@ const KINDS = [
   ...[0, 1, 2, 3, 4].map((i) => ({ file: `place-${i}`, kind: 'place', pick: i })),
   ...[1, 2, 3, 4].map((m) => ({ file: `fuse-${m}`, kind: 'fuse', arg: m })),
   ...['discover', 'unlock', 'age', 'ship', 'nope', 'crumble', 'over'].map((k) => ({ file: k, kind: k })),
+  // The daily's and the missions' moments (T-0674): tick climbs 0..4 with the list's progress.
+  ...[0, 1, 2, 3, 4].map((i) => ({ file: `tick-${i}`, kind: 'tick', arg: i })),
+  ...['complete', 'star', 'mission'].map((k) => ({ file: k, kind: k })),
 ];
 const JOBS = PACKS.flatMap((pack) =>
   Object.entries(PALETTES).flatMap(([palette, music]) => KINDS.map((k) => ({ ...k, pack, palette, music }))),

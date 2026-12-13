@@ -37,7 +37,15 @@ export type SfxKind =
   | "ship"
   | "nope"
   | "crumble"
-  | "over";
+  | "over"
+  /** A daily core item found (T-0674). `arg` 0..4 climbs with the list's progress. */
+  | "tick"
+  /** The daily's core list complete: the biggest moment in a daily. */
+  | "complete"
+  /** A daily bonus item found: a high glint, the ★. */
+  | "star"
+  /** An endless mission done. */
+  | "mission";
 
 /** Pick the scale for the current music track. Piano + Hearth share the
  *  diatonic piano palette; the other tracks use the D Kurd scale so the
@@ -55,9 +63,13 @@ function duckFor(kind: SfxKind): { db: number; hold: number; release: number } {
   switch (kind) {
     case "unlock":
       return { db: 6, hold: 400, release: 500 };
+    case "complete":
+      return { db: 7, hold: 900, release: 700 };
     case "discover":
     case "age":
     case "over":
+    case "mission":
+    case "star":
       return { db: 5, hold: 300, release: 400 };
     case "fuse":
       return { db: 5, hold: 200, release: 320 };
@@ -70,7 +82,7 @@ function duckFor(kind: SfxKind): { db: number; hold: number; release: number } {
   }
 }
 
-/** Play one effect. `arg` is used by `fuse` to size the run (chain mult). */
+/** Play one effect. `arg` sizes `fuse` (the chain mult) and places `tick` (0..4, the daily list's progress). */
 export function fx(kind: SfxKind, arg?: number): void {
   const core = getContext();
   if (!core) return;
@@ -113,6 +125,7 @@ function playClassic(
 ): void {
   const strikeOn = (freq: number, when: number, vel: number, len?: number) =>
     strike(core, freq, when, vel, bus, len);
+  if (isMoment(kind)) return playMoment(kind, t, 1, strikeOn, arg);
   switch (kind) {
     case "place":
       strikeOn(pick(S.slice(5)), t, 0.32, 0.6);
@@ -232,6 +245,8 @@ function playWood(
   const low = S.slice(0, 7);
   const knock = (freq: number, when: number, vel: number, len = 0.2) =>
     playKnock(core, freq, when, vel, bus, len);
+  // Knocks don't ring, so the held notes are re-struck instead (len is short).
+  if (isMoment(kind)) return playMoment(kind, t, 1, (f, w, v, l) => knock(f, w, v, Math.min(0.3, l * 0.2)), arg);
   switch (kind) {
     case "place":
       knock(pick(low), t, 0.45, 0.14);
@@ -298,6 +313,7 @@ function playChime(
   const high = S.map((f) => f * 2);
   const ring = (freq: number, when: number, vel: number, len = 1.6) =>
     playHandpan(core, freq, when, vel, bus, len);
+  if (isMoment(kind)) return playMoment(kind, t, 2, ring, arg);
   switch (kind) {
     case "place":
       // A single, delicate top-end ring.
@@ -365,6 +381,7 @@ function playKalimbaPack(
   const high = S.map((f) => f * 2);
   const pluck = (freq: number, when: number, vel: number, len = 1) =>
     playKalimba(core, freq, when, vel, bus, len);
+  if (isMoment(kind)) return playMoment(kind, t, 2, pluck, arg);
   switch (kind) {
     case "place":
       pluck(pick(high.slice(3, 8)), t, 0.42, 0.8);
@@ -420,6 +437,7 @@ function playGlassPack(
   const high = S.map((f) => f * 2);
   const ting = (freq: number, when: number, vel: number, len = 1) =>
     playGlass(core, freq, when, vel, bus, len);
+  if (isMoment(kind)) return playMoment(kind, t, 2, ting, arg);
   switch (kind) {
     case "place":
       ting(pick(high.slice(5)), t, 0.3, 0.9);
@@ -453,6 +471,62 @@ function playGlassPack(
     case "over":
       ting(high[0], t, 0.4, 2.6);
       [9, 7, 5, 3, 0].forEach((s, k) => ting(high[s], t + k * 0.22, 0.36, 1.6));
+      return;
+  }
+}
+
+/* ========================================================================
+ * The daily's and the missions' moments (T-0674), written once and played
+ * in each pack's own voice. They're built on D, the tonic of both palettes
+ * (D major pentatonic and D Kurd), from intervals both scales hold (the
+ * root, the fifth, the octave, and the D major pentatonic's notes for the
+ * climbing tick), so they sit inside whichever music is playing. Rarer
+ * moments are longer and louder: tick < star < mission < complete.
+ * ====================================================================== */
+type Moment = "tick" | "complete" | "star" | "mission";
+type Voice = (freq: number, when: number, vel: number, len: number) => void;
+
+function isMoment(kind: SfxKind): kind is Moment {
+  return kind === "tick" || kind === "complete" || kind === "star" || kind === "mission";
+}
+
+/** D4, and the D major pentatonic above it as ratios (D E F# A B D E F# A). */
+const D4 = 293.66;
+const UP = [1, 9 / 8, 5 / 4, 3 / 2, 5 / 3, 2, 9 / 4, 5 / 2, 3];
+
+function playMoment(kind: Moment, t: number, oct: number, voice: Voice, arg?: number): void {
+  const D = D4 * oct;
+  const at = (f: number, dt: number, vel: number, len: number) => voice(f, t + dt, vel, len);
+  switch (kind) {
+    case "tick": {
+      // A bright two-note check, a step higher for each item found.
+      const step = Math.max(0, Math.min(4, Math.round(arg ?? 0)));
+      at(D * UP[step + 1], 0, 0.42, 0.9);
+      at(D * UP[step + 3], 0.085, 0.5, 1.2);
+      return;
+    }
+    case "star":
+      // A quick glint at the top, over a soft fifth for body.
+      at(D * 1.5, 0, 0.22, 1.4);
+      at(D * 4, 0.02, 0.3, 1.2);
+      at(D * 5, 0.08, 0.32, 1.2);
+      at(D * 6, 0.14, 0.36, 1.6);
+      return;
+    case "mission":
+      // Root, fifth, octave, then the fifth and octave together.
+      at(D, 0, 0.45, 0.9);
+      at(D * 1.5, 0.11, 0.5, 0.9);
+      at(D * 2, 0.22, 0.55, 1.6);
+      at(D * 1.5, 0.22, 0.3, 1.6);
+      return;
+    case "complete":
+      // A run up the scale that lands on a held D chord with a high glint.
+      [0, 2, 3, 5, 7].forEach((i, k) => at(D * UP[i], k * 0.1, 0.45 + k * 0.03, 1));
+      at(D, 0.55, 0.5, 2.6);
+      at(D * 1.5, 0.55, 0.42, 2.6);
+      at(D * 2, 0.55, 0.55, 2.8);
+      at(D * 2.5, 0.57, 0.36, 2.6);
+      at(D * 4, 0.75, 0.3, 2.2);
       return;
   }
 }
