@@ -286,40 +286,31 @@ export function Progress({
           );
         })}
       </View>
+        {/* T-0750: during a challenge the card's border and count already
+            show its progress, so the row stays empty (its height kept, so
+            the board doesn't move). */}
         <View style={styles.levelRow}>
-          <Pressable
-            onPress={onOpen}
-            accessibilityRole="progressbar"
-            accessibilityLabel={
-              chal
-                ? `Challenge: ${chal.have} of ${chal.need}. Beat it for the next level.`
-                : `Level ${level}. ${toNext} mission${toNext === 1 ? '' : 's'} to the next level.`
-            }
-            accessibilityValue={chal ? { min: 0, max: chal.need, now: chal.have } : { min: 0, max: MISSIONS_PER_LEVEL, now: view.levelProgress }}
-            hitSlop={6}
-            style={[styles.levelBar, { backgroundColor: colors.line }]}>
-            {/* T-0738: during a challenge the bar is the challenge's own progress. */}
-            <View
-              style={[
-                styles.levelFill,
-                chal
-                  ? { width: `${Math.round((Math.min(chal.have, chal.need) / chal.need) * 100)}%`, backgroundColor: colors.bad }
-                  : { width: `${Math.round((view.levelProgress / MISSIONS_PER_LEVEL) * 100)}%`, backgroundColor: colors.ink },
-              ]}
-            />
-          </Pressable>
-          {chal ? (
-            <Text maxFontSizeMultiplier={PILL_MAX_SCALE} importantForAccessibility="no" style={[styles.streak, { color: colors.bad }]}>
-              challenge {chal.have}/{chal.need}
-            </Text>
-          ) : streak > 0 ? (
-            <Text
-              maxFontSizeMultiplier={PILL_MAX_SCALE}
-              accessibilityLabel={`${streak} mission${streak === 1 ? '' : 's'} in a row. The next one pays ${streakPct}% more.`}
-              style={[styles.streak, { color: streak >= 2 ? colors.accent : colors.muted }]}>
-              {streak}-mission streak · +{streakPct}% pay
-            </Text>
-          ) : null}
+          {chal ? null : (
+            <>
+              <Pressable
+                onPress={onOpen}
+                accessibilityRole="progressbar"
+                accessibilityLabel={`Level ${level}. ${toNext} mission${toNext === 1 ? '' : 's'} to the next level.`}
+                accessibilityValue={{ min: 0, max: MISSIONS_PER_LEVEL, now: view.levelProgress }}
+                hitSlop={6}
+                style={[styles.levelBar, { backgroundColor: colors.line }]}>
+                <View style={[styles.levelFill, { width: `${Math.round((view.levelProgress / MISSIONS_PER_LEVEL) * 100)}%`, backgroundColor: colors.ink }]} />
+              </Pressable>
+              {streak > 0 ? (
+                <Text
+                  maxFontSizeMultiplier={PILL_MAX_SCALE}
+                  accessibilityLabel={`${streak} mission${streak === 1 ? '' : 's'} in a row. The next one pays ${streakPct}% more.`}
+                  style={[styles.streak, { color: streak >= 2 ? colors.accent : colors.muted }]}>
+                  {streak}-mission streak · +{streakPct}% pay
+                </Text>
+              ) : null}
+            </>
+          )}
         </View>
       </View>
     );
