@@ -18,7 +18,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { Text } from '@/components/text';
 import { Fonts, TierFill, type Palette, type Tier } from '@/constants/theme';
 
-import { CHALLENGE_EVERY, ESCALATE_NEED_EVERY, ESCALATE_REWARD_STEP, HELPER_CHANCE, MISSION_FLAT_REWARD, MISSION_MAKE_REWARD, SCORE_RULES } from './core';
+import { CHALLENGE_CRUMBLE, CHALLENGE_EVERY, CHALLENGE_NEED_EXTRA, CHALLENGE_REWARD, CHALLENGE_TURNS, ESCALATE_NEED_EVERY, ESCALATE_REWARD_STEP, HELPER_CHANCE, MISSION_FLAT_REWARD, MISSION_MAKE_REWARD, SCORE_RULES } from './core';
 import { CbButton, Sheet } from './sheets';
 
 /**
@@ -97,7 +97,12 @@ export function combineHowToPlay(mode: 'endless' | 'daily', missions: boolean): 
       {
         glyph: (c) => <GlyphLevel c={c} />,
         title: 'Three missions, one level',
-        body: `Every three missions you finish takes you up a level, and you pick a reward: helpers, more time, points or a life. Each level, missions pay ${Math.round(ESCALATE_REWARD_STEP * 100)}% more, and every ${ESCALATE_NEED_EVERY} levels they ask for a little more. Every ${CHALLENGE_EVERY}th level is a challenge: one big card, a faster board and its own music. Beat it for a big reward and the next level; miss it and you lose a life. Don't like a mission? Redraw trades it for a new one.`,
+        body: `Every three missions you finish takes you up a level, and you pick a reward: helpers, redraws, more time, points or a life. Each level, missions pay ${Math.round(ESCALATE_REWARD_STEP * 100)}% more, and every ${ESCALATE_NEED_EVERY} levels they ask for a little more. Don't like a mission? Redraw trades it for a new one.`,
+      },
+      {
+        glyph: (c) => <GlyphLevel c={c} />,
+        title: `A challenge every ${CHALLENGE_EVERY} levels`,
+        body: `Levels ${CHALLENGE_EVERY}, ${CHALLENGE_EVERY * 2}, ${CHALLENGE_EVERY * 3} and so on open with a challenge instead of three missions: one dark card asking for more than usual (${CHALLENGE_NEED_EXTRA} more new things, things of a kind or finished things) with ${Math.round((CHALLENGE_TURNS - 1) * 100)}% more turns to do it. While it's on, the board is framed in red, tiles crumble ${CHALLENGE_CRUMBLE === 1 ? 'a turn' : `${CHALLENGE_CRUMBLE} turns`} sooner and the challenge music plays. Beat it for ${CHALLENGE_REWARD}× a mission's reward and the next level straight away. Miss it and you lose a life, then play the level out with three missions as usual. A challenge can't be redrawn.`,
       },
       {
         glyph: (c) => <GlyphLives c={c} />,
@@ -137,6 +142,7 @@ function pointsStep(missions: boolean): Step {
       ? ([
           ['A “make” mission', `${MISSION_MAKE_REWARD} × tier × parts`],
           ['Any other mission', `+${MISSION_FLAT_REWARD}`],
+          ['A challenge', `${CHALLENGE_REWARD} × its mission's reward`],
           ['Missions in a row', `+${Math.round(r.streakStep * 100)}% each, to +${Math.round(r.streakStep * r.streakMax * 100)}%`],
           ['A level up', `+${r.level} × level`],
         ] as [string, string][])

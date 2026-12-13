@@ -63,7 +63,12 @@ export {
 } from '../../../../../packages/core/src/combine/engine/kit';
 export { affordances, catalog, itemIds, thinClientView } from '../../../../../packages/core/src/combine/engine/thin';
 export {
+  CHALLENGE_CRUMBLE,
   CHALLENGE_EVERY,
+  CHALLENGE_NEED_EXTRA,
+  CHALLENGE_REWARD,
+  CHALLENGE_TURNS,
+  isChallengeLevel,
   ESCALATE_NEED_EVERY,
   startLevels,
   ESCALATE_REWARD_STEP,

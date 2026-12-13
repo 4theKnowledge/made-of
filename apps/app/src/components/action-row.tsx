@@ -62,6 +62,8 @@ const styles = StyleSheet.create({
     borderTopWidth: StyleSheet.hairlineWidth,
   },
   first: { borderTopWidth: 0 },
-  rowText: { flex: 1, gap: Spacing.half },
+  // flexBasis 0 and minWidth 0, so the text wraps at the row's width even
+  // in a native sheet that lays out before it knows its width (T-0732).
+  rowText: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, gap: Spacing.half },
   rowLabel: { fontFamily: Fonts.bold, fontSize: 16, lineHeight: 22 },
 });
