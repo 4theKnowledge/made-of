@@ -7,7 +7,7 @@ import Svg, { Path } from 'react-native-svg';
 
 import { reportTabBarHeight } from '@/components/now-playing-bar';
 import { Text } from '@/components/text';
-import { Border, Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
+import { Fonts, MaxContentWidth, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { haptic } from '@/lib/haptics';
 
@@ -15,8 +15,8 @@ import { haptic } from '@/lib/haptics';
  * The tab bar, drawn by the app (T-0639), not the system's: on iOS 26 the
  * system bar is a floating glass pill that only takes colours and icons,
  * and it read as the App Store rather than Made Of. This one is the web
- * header's nav turned into a bottom bar: a full-width strip on the page
- * colour with an ink rule on top, our own line icons, Chivo labels, and
+ * header's nav turned into a bottom bar: a full-width strip on the raised
+ * surface colour with no rule on top (T-0702), our own line icons, Chivo labels, and
  * the current tab's icon on an ink pill.
  *
  * Content stops above the bar (it's opaque), so pages inside the tabs get
@@ -77,7 +77,7 @@ function Bar(props: TabListProps) {
       onLayout={(e) => !keyboardUp && reportTabBarHeight(Math.round(e.nativeEvent.layout.height))}
       style={[
         styles.bar,
-        { backgroundColor: c.bg, borderTopColor: c.ink, paddingBottom: Math.max(insets.bottom, Spacing.two) },
+        { backgroundColor: c.surface, paddingBottom: Math.max(insets.bottom, Spacing.two) },
         // Hidden, not unmounted: the tabs read their routes from these triggers.
         keyboardUp && styles.hidden,
       ]}>
@@ -147,7 +147,9 @@ function Glyph({ icon, color }: { icon: TabIcon; color: string }) {
 const styles = StyleSheet.create({
   fill: { flex: 1 },
   hidden: { display: 'none' },
-  bar: { borderTopWidth: Border.width, paddingTop: Spacing.two, alignItems: 'center' },
+  // No top rule (T-0702): the raised surface fill is the edge; an ink
+  // rule read as a bright stripe in dark mode.
+  bar: { paddingTop: Spacing.two, alignItems: 'center' },
   inner: { width: '100%', maxWidth: MaxContentWidth, flexDirection: 'row', paddingHorizontal: Spacing.two },
   tab: { flex: 1, alignItems: 'center', gap: Spacing.one, minHeight: 48 },
   pill: { width: 52, height: 30, borderRadius: 15, alignItems: 'center', justifyContent: 'center' },
