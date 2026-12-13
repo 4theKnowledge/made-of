@@ -51,7 +51,10 @@ const SRC = execFileSync(
   },
 );
 const OUT = join(ROOT, 'apps/app/assets/sounds/music') + '/';
-rmSync(OUT, { recursive: true, force: true });
+/** `ONLY=challenge node scripts/render-combine-music.mjs` renders one track
+ *  and leaves the others' files alone (T-0724). */
+const ONLY = process.env.ONLY ?? null;
+if (!ONLY) rmSync(OUT, { recursive: true, force: true });
 mkdirSync(OUT, { recursive: true });
 const TMP = mkdtempSync(join(tmpdir(), 'combine-music-'));
 
@@ -73,6 +76,8 @@ const TRACKS = {
   drift: 2 * 6.2 * 6, // 74.4 s
   chimes: 16 * 0.39 * 12, // 74.88 s
   rainfall: 14 * 6, // 84 s
+  // T-0724: the challenge track, 16 eighths of 0.36 s per chord.
+  challenge: 16 * 0.36 * 13, // 74.88 s
 };
 
 const browser = await chromium.launch();
@@ -80,6 +85,7 @@ const page = await browser.newPage();
 await page.goto('about:blank');
 let total = 0;
 for (const [track, beats] of Object.entries(TRACKS)) {
+  if (ONLY && track !== ONLY) continue;
   // A whole number of AAC frames (1024 samples), so no decoder has end
   // padding to guess at: at most 16 ms off the beat grid.
   const loop = (Math.round((beats * SR) / 1024) * 1024) / SR;

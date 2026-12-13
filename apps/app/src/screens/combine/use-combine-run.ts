@@ -1073,6 +1073,16 @@ export function useCombineRun({
         case 'mission-done':
           said.push(`Mission done: ${missionLabel(e.mission, itemsRef.current)}`);
           // T-0722: a streak of two or more says so, with its bonus.
+          if (e.mission.challenge) {
+            // T-0724: the level's challenge beaten; the level up follows.
+            said.push('Challenge beaten');
+            nextToasts.notice = {
+              kicker: 'Challenge beaten',
+              title: cap(missionLabel(e.mission, itemsRef.current)),
+              body: `${missionReward(e.mission)}${e.bonus ? ` · streak +${e.bonus}` : ''}, and the next level.`,
+            };
+            break;
+          }
           nextToasts.notice = {
             kicker: (e.streak ?? 0) >= 2 ? `Mission done · ${e.streak} in a row` : 'Mission done',
             title: cap(missionLabel(e.mission, itemsRef.current)),
@@ -1084,7 +1094,16 @@ export function useCombineRun({
             haptic('lifeLost');
             sfx('crumble');
           });
-          said.push(`Mission missed: a life lost, ${e.lives} left`);
+          said.push(`${e.mission.challenge ? 'Challenge' : 'Mission'} missed: a life lost, ${e.lives} left`);
+          if (e.mission.challenge) {
+            // T-0724: back to the usual three cards at this level.
+            nextToasts.notice = {
+              kicker: 'Challenge missed',
+              title: cap(missionLabel(e.mission, itemsRef.current)),
+              body: e.lives > 0 ? `Out of turns. ${e.lives} ${e.lives === 1 ? 'life' : 'lives'} left. Back to missions.` : 'Out of turns, and out of lives.',
+            };
+            break;
+          }
           nextToasts.notice = {
             kicker: 'Mission missed',
             title: cap(missionLabel(e.mission, itemsRef.current)),
@@ -1104,6 +1123,18 @@ export function useCombineRun({
         case 'reward':
           said.push(`Took ${rewardTitle(e.reward)}`);
           break;
+        case 'challenge': {
+          // T-0724: it lands after the level up's own moment.
+          later(900, () => haptic('challenge'));
+          const m = e.mission;
+          said.push(`Challenge: ${missionLabel(m, itemsRef.current)}${m.turns != null ? ` in ${m.turns} turns` : ''}`);
+          nextToasts.notice = {
+            kicker: `Challenge · level ${next.chapter + 1}`,
+            title: cap(missionLabel(m, itemsRef.current)),
+            body: `${m.turns != null ? `${m.turns} turns. ` : ''}Beat it for +${m.reward.toLocaleString('en')} and the next level. Miss it and lose a life.`,
+          };
+          break;
+        }
         case 'core-complete':
           said.push(`Core list found in ${e.turns} turns. Keep going for the bonus, or finish.`);
           nextToasts.notice = {

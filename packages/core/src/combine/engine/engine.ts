@@ -40,9 +40,11 @@ import {
   MISSIONS_PER_LEVEL,
   ROOT_KIND_WEIGHT,
   ROOT_KINDS,
+  CHALLENGE_CRUMBLE,
   START_LEVEL_EVERY,
   START_LIVES,
   advanceMission,
+  isChallengeLevel,
   drawMission,
   missionTargets,
   type Mission,
@@ -141,7 +143,7 @@ export function repeatScoreFactor(n: number): number {
  * It is fine (and expected) to skip bumping for pure refactors that
  * leave the reducer's output-for-input identical.
  */
-export const ENGINE_VERSION = 17;
+export const ENGINE_VERSION = 18;
 
 /**
  * Combine engine changes come in two kinds (CLAUDE.md):
@@ -512,6 +514,8 @@ export type Event =
   | { type: "mission-done"; mission: Mission; next: Mission | null; streak: number; bonus: number }
   /** A level-up reward taken (T-0720). */
   | { type: "reward"; reward: LevelReward }
+  /** A challenge level began (T-0724): `mission` is its one card. */
+  | { type: "challenge"; mission: Mission }
   /** A mission ran out of turns and cost a life (T-0459). */
   | { type: "mission-failed"; mission: Mission; next: Mission | null; lives: number }
   | { type: "over" };
@@ -1090,7 +1094,7 @@ function finishResolve(
 }
 
 /** Deal a mission into the run (T-0458). */
-function dealMission(state: GameState, bundle: ThemeBundle): Mission | null {
+function dealMission(state: GameState, bundle: ThemeBundle, challenge = false): Mission | null {
   // Predicted on the device (T-0647): the next mission is the server's to draw.
   if (state.rng.blind) return null;
   const m = drawMission({
@@ -1105,9 +1109,39 @@ function dealMission(state: GameState, bundle: ThemeBundle): Mission | null {
     nextId: state.nextMissionId,
     deadlines: state.lives != null,
     level: state.chapter,
+    ...(challenge ? { challenge: true } : {}),
   });
   if (m) state.nextMissionId++;
   return m;
+}
+
+/** A challenge level begins (T-0724): the cards on show give way to one
+ *  challenge. Nothing fits (or a blind prediction): the usual three. */
+function startChallenge(state: GameState, bundle: ThemeBundle, events: Event[]): void {
+  state.missions = [];
+  state.levelProgress = 0;
+  const m = dealMission(state, bundle, true);
+  if (m) {
+    state.missions.push(m);
+    events.push({ type: "challenge", mission: { ...m } });
+  } else {
+    dealMissions(state, bundle);
+  }
+}
+
+/** Fill the mission row with fresh cards. */
+function dealMissions(state: GameState, bundle: ThemeBundle): void {
+  if (!state.missions) return;
+  while (state.missions.length < MISSION_SLOTS) {
+    const m = dealMission(state, bundle);
+    if (!m) break;
+    state.missions.push(m);
+  }
+}
+
+/** Is a challenge on (T-0724)? */
+export function challengeOn(state: Pick<GameState, "missions">): boolean {
+  return !!state.missions?.some((m) => m.challenge);
 }
 
 /** Advance missions by one combine; pay out and replace finished ones. */
@@ -1134,6 +1168,13 @@ function tickMissions(
     logMission(state, m, true);
     const done = { ...m };
     missions.splice(i, 1);
+    if (m.challenge) {
+      // Beaten (T-0724): that's the level. The new level deals its cards.
+      state.levelProgress = Math.max(state.levelProgress, MISSIONS_PER_LEVEL);
+      missions.length = 0;
+      events.push({ type: "mission-done", mission: done, next: null, streak: streak + 1, bonus });
+      break;
+    }
     const next = dealMission(state, bundle);
     if (next) missions.splice(i, 0, next);
     else i--;
@@ -1243,6 +1284,9 @@ function afterMove(
       if (state.levelReward?.length) takeReward(state, state.levelReward[0], events);
       state.levelReward = drawLevelRewards(state);
       grants = { mv: 0, swap: 0, clear: 0, hint: 0, shore: 0, pluck: 0, pull: 0 };
+      // T-0724: every fifth level is a challenge; after one, fresh cards.
+      if (isChallengeLevel(state.chapter)) startChallenge(state, bundle, events);
+      else if (state.missions.length === 0) dealMissions(state, bundle);
     } else {
       grants = helperGrants(helperMilestoneIndex(state.found.length));
       applyHelperGrants(state, grants);
@@ -1263,6 +1307,18 @@ function afterMove(
       state.missionStreak = 0;
       logMission(state, m, false);
       state.missions.splice(i, 1);
+      if (m.challenge) {
+        // Missed (T-0724): back to the usual cards at this level.
+        state.missions.length = 0;
+        if (state.lives > 0) dealMissions(state, bundle);
+        events.push({ type: "mission-failed", mission: { ...m }, next: state.missions[0] ?? null, lives: state.lives });
+        if (state.lives <= 0) {
+          state.over = true;
+          events.push({ type: "over" });
+          return;
+        }
+        break;
+      }
       const next = state.lives > 0 ? dealMission(state, bundle) : null;
       if (next) state.missions.splice(i, 0, next);
       else i--;
@@ -1286,7 +1342,10 @@ function afterMove(
   let filled = 0;
   for (const v of state.board) if (v) filled++;
   const occupancy = state.board.length > 0 ? filled / state.board.length : 0;
-  const ttl = effectiveCrumbleTtl(occupancy);
+  // A challenge crumbles sooner (T-0724).
+  const ttl = challengeOn(state)
+    ? Math.max(2, effectiveCrumbleTtl(occupancy) - CHALLENGE_CRUMBLE)
+    : effectiveCrumbleTtl(occupancy);
   for (let i = 0; i < state.board.length; i++) {
     const v = state.board[i];
     if (!v) { state.crumb[i] = null; continue; }
@@ -1738,12 +1797,11 @@ export function newGame(
     }
   }
 
-  // Missions are dealt after the starting board so they can use it.
+  // Missions are dealt after the starting board so they can use it. A
+  // head start to a challenge level begins with its challenge (T-0724).
   if (state.missions) {
-    for (let i = 0; i < MISSION_SLOTS; i++) {
-      const m = dealMission(state, bundle);
-      if (m) state.missions.push(m);
-    }
+    if (startLevel > 1 && isChallengeLevel(state.chapter)) startChallenge(state, bundle, events);
+    else dealMissions(state, bundle);
   }
 
   dealTray(dealerViewFromState(state, bundle));

@@ -151,6 +151,17 @@ export const FEEL = {
       { at: 340, ios: { notify: N.Success }, android: [A.Confirm, A.Long_Press] },
     ],
   },
+  /** A challenge level begins (T-0724): a low, heavy build that ends on a
+   *  warning. Ominous where a level up is bright. */
+  challenge: {
+    ios: { impact: I.Heavy },
+    android: [A.Long_Press],
+    then: [
+      { at: 180, ios: { impact: I.Heavy }, android: [A.Long_Press] },
+      { at: 360, ios: { impact: I.Rigid }, android: [A.Context_Click, A.Virtual_Key] },
+      { at: 640, ios: { notify: N.Warning }, android: [A.Reject, A.Long_Press] },
+    ],
+  },
   /** A drop that made nothing. */
   mistake: { ios: { notify: N.Warning }, android: [A.Reject, A.Long_Press] },
   /** A tile crumbled away. */

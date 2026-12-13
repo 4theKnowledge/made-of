@@ -93,16 +93,25 @@ export function Progress({
           const left = turnsLeft(m, view.moves);
           const urgent = left != null && left <= URGENT_TURNS;
           const label = missionLabel(m, items);
+          // A challenge (T-0724): the one card, inverted, with its kicker.
+          const ch = !!m.challenge;
+          const ink = ch ? colors.bg : colors.ink;
           return (
             <Pressable
               key={m.id}
               onPress={onOpen}
               accessibilityRole="button"
-              accessibilityLabel={`Mission: ${label}. ${m.have} of ${m.need}.${left != null ? ` ${left} turns left.` : ''} Reward ${missionReward(m)}.`}
-              style={[styles.mission, { borderColor: colors.ink, backgroundColor: colors.surface }]}>
-              <Text numberOfLines={2} maxFontSizeMultiplier={PILL_MAX_SCALE} style={[styles.missionText, { color: colors.ink }]}>
+              accessibilityLabel={`${ch ? 'Challenge' : 'Mission'}: ${label}. ${m.have} of ${m.need}.${left != null ? ` ${left} turns left.` : ''} Reward ${missionReward(m)}.`}
+              style={[styles.mission, { borderColor: colors.ink, backgroundColor: ch ? colors.ink : colors.surface }]}>
+              {ch ? (
+                <Text maxFontSizeMultiplier={PILL_MAX_SCALE} style={[styles.challengeK, { color: colors.bg }]}>
+                  CHALLENGE
+                </Text>
+              ) : null}
+              <Text numberOfLines={2} maxFontSizeMultiplier={PILL_MAX_SCALE} style={[styles.missionText, { color: ink }]}>
                 {label}
                 {m.need > 1 ? <Text style={styles.missionCount}> {m.have}/{m.need}</Text> : null}
+                {ch ? <Text style={styles.missionCount}> · {missionReward(m)}</Text> : null}
               </Text>
               {left != null ? (
                 <View style={[styles.turns, { backgroundColor: urgent ? colors.bad : colors.soft }]}>
@@ -309,6 +318,7 @@ const styles = StyleSheet.create({
   },
   missionText: { flex: 1, minWidth: 0, fontFamily: Fonts.bold, fontSize: 11, lineHeight: 13 },
   missionCount: { fontFamily: Fonts.mono, fontSize: 10 },
+  challengeK: { fontFamily: Fonts.monoMedium, fontSize: 9, letterSpacing: 1 },
   turns: { minWidth: 20, height: 20, borderRadius: 10, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 3 },
   turnsText: { fontFamily: Fonts.monoMedium, fontSize: 10 },
   bar: {

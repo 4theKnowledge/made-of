@@ -12,7 +12,9 @@
 
 /** Snapshot of the sound settings the audio graph reads from. */
 export interface AudioSettings {
-  music: "piano" | "chimes" | "drift" | "hearth" | "rainfall" | "off";
+  /** `challenge` is the app's challenge-level track (T-0724): rendered
+   *  from here, never offered as a setting. */
+  music: "piano" | "chimes" | "drift" | "hearth" | "rainfall" | "challenge" | "off";
   /** Which sfx voice palette to use. `"off"` silences all effects — the
    *  pack name doubles as the on/off switch, so a boolean isn't needed. */
   sfxPack: "classic" | "wood" | "chime" | "kalimba" | "glass" | "off";
@@ -672,6 +674,7 @@ export function musicBusGain(track: AudioSettings["music"]): number {
   // Rainfall is a continuous noise bed; it has to sit well below the
   // chord-based voices or it dominates and masks everything.
   if (track === "rainfall") return 0.08;
+  if (track === "challenge") return 0.17;
   return 0.16;
 }
 

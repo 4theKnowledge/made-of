@@ -115,11 +115,16 @@ export function Board({
       ],
     };
   });
+  const challenge = !!view.missions?.some((m) => m.challenge);
   return (
     <Animated.View
       ref={boardRef}
-      accessibilityLabel="Board"
-      style={[styles.board, { width: size, height: size, borderColor: 'transparent', backgroundColor: colors.soft }]}>
+      accessibilityLabel={challenge ? 'Board, challenge' : 'Board'}
+      style={[
+        styles.board,
+        // A challenge (T-0724) frames the board in the warning colour on a tinted ground.
+        { width: size, height: size, borderColor: challenge ? colors.bad : 'transparent', backgroundColor: challenge ? `${colors.bad}24` : colors.soft },
+      ]}>
       {view.board.map((id, i) => {
         const ghost = fx.ghosts[i]?.id;
         const member = fx.trace && !fx.trace.solo && fx.trace.members.includes(i) ? TierFill[fx.trace.tier] : null;

@@ -57,6 +57,8 @@ export interface Mission {
   helper: 'swaps' | 'hints' | 'pulls' | 'mv' | null;
   dealtAt: number;
   turns: number | null;
+  /** A challenge level's one card (T-0724). */
+  challenge?: true;
 }
 
 /** One picker option, as the server cuts it down (T-0557): the output
@@ -196,6 +198,7 @@ export type RunEvent =
   | { type: 'bonus-found'; out: string }
   | { type: 'mission-done'; mission: Mission; next: Mission | null; streak?: number; bonus?: number }
   | { type: 'reward'; reward: LevelReward }
+  | { type: 'challenge'; mission: Mission }
   | { type: 'mission-failed'; mission: Mission; next: Mission | null; lives: number }
   | { type: 'over' };
 

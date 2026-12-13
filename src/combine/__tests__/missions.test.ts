@@ -4,7 +4,7 @@ import { toRows } from "../../data/rows";
 import { buildSnapshot } from "../../graph/snapshot";
 import { buildThemeBundle } from "../data";
 import { HELPER_CAP, holdCapacity, newGame, reduce, streakBonus, type GameState } from "../engine";
-import { MISSION_SLOTS, MISSIONS_PER_LEVEL, ROOT_KINDS, advanceMission, drawMission, startLevels, type Mission } from "../missions";
+import { MISSION_SLOTS, MISSIONS_PER_LEVEL, ROOT_KINDS, advanceMission, drawMission, isChallengeLevel, startLevels, type Mission } from "../missions";
 
 const everything = buildThemeBundle(buildSnapshot(toRows(loadKnowledgeBase())), "everything");
 
@@ -285,10 +285,81 @@ describe("endless missions (T-0458)", () => {
     expect(s.startLevel).toBe(10);
     expect(s.hold.length).toBe(holdCapacity(9));
     expect(s.hints).toBe(Math.max(base.hints, Math.min(HELPER_CAP, base.hints + 2)));
-    for (const m of s.missions!) if (m.kind !== "make") expect(m.need).toBe(m.kind === "fresh" ? 4 : 3);
+    // Level 10 is a challenge level: it opens with its challenge (T-0724).
+    expect(s.missions).toHaveLength(1);
+    expect(s.missions![0].challenge).toBe(true);
     // Ignored outside endless missions games, and level 1 is a normal game.
     expect(fresh(7, { startLevel: 10, mode: "fast" }).chapter).toBe(0);
     expect(fresh(7, { startLevel: 1 })).toEqual(base);
+  });
+
+  it("every fifth level is a challenge: one bigger card, beaten for the level (T-0724)", () => {
+    expect([4, 9, 14].every(isChallengeLevel)).toBe(true);
+    expect([0, 3, 5].some(isChallengeLevel)).toBe(false);
+    const stage = { a: 0, b: 0, c: 0, d: 0 };
+    for (let seed = 1; seed <= 300; seed++) {
+      const s = fresh(seed);
+      const m = s.missions!.find((x) => x.kind === "make");
+      const r = m && everything.recipes.find((x) => x.out === m.target && x.all.length === 2);
+      if (!m || !r) continue;
+      s.chapter = 3;
+      s.board.fill(null);
+      s.crumb.fill(null);
+      s.board[0] = r.all[0];
+      s.tray = [r.all[1], null, null];
+      s.levelProgress = MISSIONS_PER_LEVEL - 1;
+      const res = reduce(s, everything, { type: "place", slot: 0, cell: 1 });
+      const start = res.events.find((e) => e.type === "challenge");
+      if (!start || start.type !== "challenge") { stage.a++; continue; }
+      const t = res.state;
+      expect(t.chapter).toBe(4);
+      expect(t.missions).toHaveLength(1);
+      const c = t.missions![0];
+      expect(c.challenge).toBe(true);
+      expect(c.kind).not.toBe("make");
+      expect(c.need).toBeGreaterThanOrEqual(c.kind === "fresh" ? 5 : 4);
+      expect(c.reward).toBeGreaterThanOrEqual(4 * 200);
+      expect(start.mission).toEqual(c);
+      // Beat it: the next level, with three fresh cards and a reward choice.
+      const won = { ...t, levelReward: null, missions: [{ ...c, have: c.need - 1 }] };
+      const fake = everything.recipes.find((x) =>
+        c.kind === "fresh" ? !won.found.includes(x.out) && x.all.length === 2 :
+        c.kind === "kind" ? everything.items.get(x.out)?.kind === c.target && x.all.length === 2 :
+        false,
+      );
+      if (!fake) { stage.b++; continue; }
+      won.board = won.board.map(() => null);
+      won.crumb = won.crumb.map(() => null);
+      won.board[0] = fake.all[0];
+      won.tray = [fake.all[1], null, null];
+      won.found = won.found.filter((x) => x !== fake.out);
+      let after = reduce(won, everything, { type: "place", slot: 0, cell: 1 });
+      // Ingredients that make more than one thing ask which: take one that counts.
+      if (after.state.choosing) {
+        const at = after.state.choosing.options.findIndex((o) =>
+          c.kind === "fresh" ? !after.state.found.includes(o.out) : everything.items.get(o.out)?.kind === c.target,
+        );
+        after = reduce(after.state, everything, { type: "choose", outputIndex: Math.max(0, at) });
+      }
+      const done = after.events.find((e) => e.type === "mission-done");
+      if (!done || done.type !== "mission-done" || !done.mission.challenge) { stage.c++; continue; }
+      expect(after.state.chapter).toBe(5);
+      expect(after.state.missions).toHaveLength(MISSION_SLOTS);
+      expect(after.state.missions!.some((x) => x.challenge)).toBe(false);
+      expect(after.state.levelReward?.length).toBe(3);
+      // Miss it instead: a life, and back to three cards at the same level.
+      const late = { ...t, levelReward: null, moves: c.dealtAt + c.turns! - 1, lives: 3 };
+      late.tray = [r.all[0], null, null];
+      const miss = reduce(late, everything, { type: "place", slot: 0, cell: late.board.findIndex((x) => x == null) });
+      const failed = miss.events.find((e) => e.type === "mission-failed");
+      if (!failed) { stage.d++; continue; }
+      expect(miss.state.lives).toBe(2);
+      expect(miss.state.chapter).toBe(4);
+      expect(miss.state.missions).toHaveLength(MISSION_SLOTS);
+      expect(miss.state.missions!.some((x) => x.challenge)).toBe(false);
+      return;
+    }
+    throw new Error("no seed reached a challenge " + JSON.stringify(stage));
   });
 
   it("a head start's recorded level is never read for play (T-0723)", () => {

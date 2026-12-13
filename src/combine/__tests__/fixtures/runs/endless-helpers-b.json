@@ -1,7 +1,7 @@
 {
  "name": "endless-helpers-b",
  "description": "Everything, uses every helper often, returning player.",
- "engineVersion": 17,
+ "engineVersion": 18,
  "bundle": "everything-endless",
  "start": {
   "theme": "everything",

@@ -62,7 +62,7 @@ const PACKS: { k: SfxPack; name: string; tag: string; tier: Tier }[] = [
 ];
 
 /** Mount once on the Combine screen: the sound sheet plus the music's lifecycle. */
-export function SoundHost({ colors }: { colors: Palette }) {
+export function SoundHost({ colors, challenge = false }: { colors: Palette; challenge?: boolean }) {
   const settings = useSettings();
   const focused = useIsFocused();
   const [foreground, setForeground] = useState(AppState.currentState === 'active');
@@ -72,8 +72,8 @@ export function SoundHost({ colors }: { colors: Palette }) {
   }, []);
   const active = focused && foreground;
   useEffect(() => {
-    syncSound(settings, active);
-  }, [settings, active]);
+    syncSound(settings, active, challenge);
+  }, [settings, active, challenge]);
   useEffect(
     () => () => {
       releaseSound();

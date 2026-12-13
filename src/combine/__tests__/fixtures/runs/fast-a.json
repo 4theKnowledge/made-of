@@ -1,7 +1,7 @@
 {
  "name": "fast-a",
  "description": "Fast mode, steady play, banked with finish (the clock is client-side).",
- "engineVersion": 17,
+ "engineVersion": 18,
  "bundle": "everything-fast",
  "start": {
   "theme": "everything",

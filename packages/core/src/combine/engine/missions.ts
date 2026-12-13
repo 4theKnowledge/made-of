@@ -37,6 +37,8 @@ export interface Mission {
   dealtAt: number;
   /** Turn budget (T-0459). Null = no deadline. */
   turns: number | null;
+  /** A challenge (T-0724): the one card of a challenge level. */
+  challenge?: true;
 }
 
 export const MISSION_SLOTS = 3;
@@ -89,6 +91,27 @@ export interface MissionView {
   /** The run's level, 0-based (`state.chapter`): missions escalate with
    *  it (T-0721). Missing = 0. */
   level?: number;
+  /** Deal a challenge (T-0724): a count mission, bigger and better paid. */
+  challenge?: boolean;
+}
+
+/* Challenges (T-0724). Every CHALLENGE_EVERY levels the three cards give
+ * way to one challenge: a count mission (new things, things of a kind,
+ * finished things) asking for more, with more turns and a far bigger
+ * reward. Beating it is the level; missing it costs a life. */
+export const CHALLENGE_EVERY = 5;
+/** A challenge asks for this many more than the level's count missions. */
+export const CHALLENGE_NEED_EXTRA = 2;
+/** Its reward is this many times a mission's. */
+export const CHALLENGE_REWARD = 4;
+/** Its turn budget is this many times a mission's. */
+export const CHALLENGE_TURNS = 1.6;
+/** Tiles crumble this many turns sooner during a challenge (never under 2). */
+export const CHALLENGE_CRUMBLE = 1;
+
+/** Is level `chapter` (0-based) a challenge level? Levels 5, 10, 15… */
+export function isChallengeLevel(chapter: number): boolean {
+  return (chapter + 1) % CHALLENGE_EVERY === 0;
 }
 
 /* Escalation (T-0721). Each level asks a little more and pays more. */
@@ -245,7 +268,15 @@ export function drawMission(v: MissionView): Mission | null {
     .sort();
   const canShip = recipes.some((r) => isFinishedThing(bundle, r.out));
 
-  const available = KIND_WEIGHTS.filter(([kind]) => {
+  const countKinds = KIND_WEIGHTS.filter(([kind]) => {
+    if (kind === "make") return false;
+    if (kind === "kind") return kindPool.length > 0;
+    if (kind === "ship") return canShip;
+    return recipes.length > 0;
+  });
+  // A challenge is a count mission when one fits (T-0724).
+  const challengeCount = !!v.challenge && countKinds.length > 0;
+  const available = challengeCount ? countKinds : KIND_WEIGHTS.filter(([kind]) => {
     if (kind === "make") return makePool.length > 0;
     if (activeKinds.has(kind)) return false;
     if (kind === "kind") return kindPool.length > 0;
@@ -311,15 +342,17 @@ export function drawMission(v: MissionView): Mission | null {
   // count and tighten, and the reward grows with both.
   const baseNeed = need;
   if (kind === "kind" || kind === "ship" || kind === "fresh") need += extraNeed(level);
-  reward = Math.round((reward * rewardScale(level) * need) / baseNeed / 10) * 10;
+  if (v.challenge && kind !== "make") need += CHALLENGE_NEED_EXTRA;
+  reward = Math.round((reward * rewardScale(level) * need * (v.challenge ? CHALLENGE_REWARD : 1)) / baseNeed / 10) * 10;
   const helper = rand(rng) < HELPER_CHANCE ? pickFrom(rng, HELPERS) : null;
   const turns = v.deadlines
     ? Math.round(
         ((missionTurns(kind, kind === "make" && target ? sizeByOut.get(target) ?? 2 : 2) * need) / baseNeed) *
-          turnsScale(level),
+          turnsScale(level) *
+          (v.challenge ? CHALLENGE_TURNS : 1),
       )
     : null;
-  return { id: v.nextId, kind, target, need, have: 0, reward, helper, dealtAt: v.moves, turns };
+  return { id: v.nextId, kind, target, need, have: 0, reward, helper, dealtAt: v.moves, turns, ...(v.challenge ? { challenge: true as const } : {}) };
 }
 
 /** One resolved combine, as missions see it. */

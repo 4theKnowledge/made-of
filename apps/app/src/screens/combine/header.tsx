@@ -88,7 +88,7 @@ function ScoreLine({ view, best, colors }: { view: CombineView; best: number; co
   const rest = daily
     ? `turn${turns === 1 ? '' : 's'}${total ? ` · ${found} of ${total} found` : ''}${view.coreTurns != null ? ' · done' : ''}`
     : view.missions
-      ? `· Lv ${view.chapter + 1}`
+      ? `· Lv ${view.chapter + 1}${view.missions.some((m) => m.challenge) ? ' challenge' : ''}`
       : '';
   return (
     <View style={styles.scoreLine} testID="combine-score">
@@ -155,7 +155,7 @@ function scoreA11y(view: CombineView, best: number): string {
     const head = view.coreTurns != null ? `Core found in ${view.coreTurns} turns` : `${view.moves} turns so far, fewer ranks higher`;
     return total ? `${head}, ${view.manifestFound.length} of ${total} found` : head;
   }
-  const lv = view.missions ? `, level ${view.chapter + 1}` : '';
+  const lv = view.missions ? `, level ${view.chapter + 1}${view.missions.some((m) => m.challenge) ? ', a challenge' : ''}` : '';
   const lives = view.lives != null ? `, ${view.lives} of ${START_LIVES} lives` : '';
   const b = best <= 0 ? '' : view.score > best ? ', a new best' : `, best ${best}`;
   return `Score ${view.score}${lv}${lives}${b}`;

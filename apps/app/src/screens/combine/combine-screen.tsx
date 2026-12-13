@@ -781,7 +781,7 @@ function Game({
         scoreBy={v?.scoreBy}
         missions={!!v?.missions}
       />
-      <SoundHost colors={c} />
+      <SoundHost colors={c} challenge={!!v?.missions?.some((m) => m.challenge) && !v.over} />
       <MoreSheet
         open={sheets.sheet === 'more'}
         onClose={() => sheets.close('more')}

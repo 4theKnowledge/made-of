@@ -50,7 +50,12 @@ export const SFX_PACKS = ['classic', 'wood', 'chime', 'kalimba', 'glass', 'off']
 export type SfxPack = (typeof SFX_PACKS)[number];
 type Palette = 'piano' | 'handpan';
 
-const MUSIC_SOURCES: Record<Exclude<MusicTrack, 'off'>, number> = {
+/** What plays: a setting's track, or the challenge track (T-0724), which
+ *  is never a setting: it stands in for the chosen music during a
+ *  challenge, and only when music is on. */
+type Playing = Exclude<MusicTrack, 'off'> | 'challenge';
+const MUSIC_SOURCES: Record<Playing, number> = {
+  challenge: require('../../../assets/sounds/music/challenge.m4a'),
   drift: require('../../../assets/sounds/music/drift.m4a'),
   hearth: require('../../../assets/sounds/music/hearth.m4a'),
   piano: require('../../../assets/sounds/music/piano.m4a'),
@@ -248,7 +253,7 @@ const TICK_MS = 30;
 
 const music = {
   player: null as AudioPlayer | null,
-  track: null as MusicTrack | null,
+  track: null as Playing | null,
   /** Fade level 0..1 and where it's heading. */
   fade: 0,
   fadeTo: 0,
@@ -313,7 +318,7 @@ function stopTimer() {
 }
 
 /** Start, switch, resume or fade out the music to match `want` (a track, or null for silence). */
-function setMusic(want: Exclude<MusicTrack, 'off'> | null, volume: number) {
+function setMusic(want: Playing | null, volume: number) {
   music.volume = volume;
   if (!want) {
     if (music.player) {
@@ -359,9 +364,9 @@ function dropMusic() {
  * front of the player (`active`: Combine focused and the app in the
  * foreground). The sound sheet's host calls it on every change.
  */
-export function syncSound(s: Settings, active: boolean): void {
+export function syncSound(s: Settings, active: boolean, challenge = false): void {
   const c = soundChoices(s);
-  setMusic(active && c.on && c.music !== 'off' ? c.music : null, MIX);
+  setMusic(active && c.on && c.music !== 'off' ? (challenge ? 'challenge' : c.music) : null, MIX);
   if (active && c.on && c.sfxPack !== 'off') {
     // Preload the pack so the first tap plays at once.
     safe(() => loadFx(c.sfxPack as Exclude<SfxPack, 'off'>, paletteFor(c.music)));

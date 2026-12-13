@@ -1,7 +1,7 @@
 {
  "name": "endless-pull-heavy",
  "description": "Everything, returning player who leans on helpers and pulls from history.",
- "engineVersion": 17,
+ "engineVersion": 18,
  "bundle": "everything-endless",
  "start": {
   "theme": "everything",
@@ -1077,7 +1077,7 @@
   },
   {
    "type": "place",
-   "slot": 1,
+   "slot": 0,
    "cell": 7,
    "source": "tray"
   },
@@ -1095,7 +1095,7 @@
   },
   {
    "type": "place",
-   "slot": 0,
+   "slot": 1,
    "cell": 11
   },
   {
@@ -1105,25 +1105,17 @@
   },
   {
    "type": "place",
-   "slot": 2,
+   "slot": 0,
    "cell": 5,
    "source": "tray"
   },
   {
-   "type": "place",
-   "slot": 1,
-   "cell": 4,
-   "source": "tray"
+   "type": "promote",
+   "cell": 5
   },
   {
-   "type": "hold",
-   "slot": 0
-  },
-  {
-   "type": "place",
-   "slot": 0,
-   "cell": 1,
-   "source": "tray"
+   "type": "choose",
+   "outputIndex": 1
   },
   {
    "type": "hold",
@@ -1132,13 +1124,125 @@
   {
    "type": "place",
    "slot": 1,
-   "cell": 25
+   "cell": 4
+  },
+  {
+   "type": "hold",
+   "slot": 2
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 1,
+   "source": "tray"
   },
   {
    "type": "place",
    "slot": 1,
+   "cell": 28
+  },
+  {
+   "type": "drop-on",
+   "slot": 0,
+   "cell": 1,
+   "source": "tray"
+  },
+  {
+   "type": "choose",
+   "outputIndex": 1
+  },
+  {
+   "type": "pick-reward",
+   "index": 2
+  },
+  {
+   "type": "hold",
+   "slot": 0
+  },
+  {
+   "type": "place",
+   "slot": 10,
+   "cell": 27,
+   "source": "hold"
+  },
+  {
+   "type": "promote",
+   "cell": 27
+  },
+  {
+   "type": "hint"
+  },
+  {
+   "type": "place",
+   "slot": 3,
+   "cell": 21,
+   "source": "hold"
+  },
+  {
+   "type": "promote",
+   "cell": 21
+  },
+  {
+   "type": "promote",
+   "cell": 21
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 13
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 15
+  },
+  {
+   "type": "hint"
+  },
+  {
+   "type": "place",
+   "slot": 2,
    "cell": 7,
    "source": "tray"
+  },
+  {
+   "type": "promote",
+   "cell": 7
+  },
+  {
+   "type": "hold",
+   "slot": 0
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 11
+  },
+  {
+   "type": "move",
+   "from": 31,
+   "to": 30
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 6,
+   "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 18
+  },
+  {
+   "type": "hold",
+   "slot": 2
+  },
+  {
+   "type": "place",
+   "slot": 10,
+   "cell": 19,
+   "source": "hold"
   },
   {
    "type": "choose",
@@ -1147,26 +1251,121 @@
   {
    "type": "place",
    "slot": 0,
-   "cell": 28
+   "cell": 7,
+   "source": "tray"
+  },
+  {
+   "type": "choose",
+   "outputIndex": 0
+  },
+  {
+   "type": "hold",
+   "slot": 2
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 13
+  },
+  {
+   "type": "promote",
+   "cell": 13
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 9
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 12
+  },
+  {
+   "type": "promote",
+   "cell": 12
+  },
+  {
+   "type": "choose",
+   "outputIndex": 1
   },
   {
    "type": "place",
    "slot": 2,
-   "cell": 23
+   "cell": 35
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 14,
+   "source": "tray"
   },
   {
    "type": "wipe-board"
   },
   {
-   "type": "drop-on",
+   "type": "place",
    "slot": 0,
-   "cell": 25,
+   "cell": 23
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 13
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 14,
    "source": "tray"
   },
   {
-   "type": "drop-on",
+   "type": "promote",
+   "cell": 14
+  },
+  {
+   "type": "choose",
+   "outputIndex": 3
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 20
+  },
+  {
+   "type": "promote",
+   "cell": 20
+  },
+  {
+   "type": "cancel-choice"
+  },
+  {
+   "type": "promote",
+   "cell": 20
+  },
+  {
+   "type": "choose",
+   "outputIndex": 0
+  },
+  {
+   "type": "place",
    "slot": 2,
-   "cell": 23,
+   "cell": 3
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 28,
+   "source": "tray"
+  },
+  {
+   "type": "pick-reward",
+   "index": 0
+  },
+  {
+   "type": "place",
+   "slot": 1,
+   "cell": 8,
    "source": "tray"
   },
   {
@@ -1174,23 +1373,74 @@
    "outputIndex": 1
   },
   {
-   "type": "promote",
-   "cell": 25
+   "type": "hold",
+   "slot": 0
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 2,
+   "source": "tray"
+  },
+  {
+   "type": "choose",
+   "outputIndex": 1
+  },
+  {
+   "type": "hold",
+   "slot": 1
+  },
+  {
+   "type": "place",
+   "slot": 0,
+   "cell": 2,
+   "source": "tray"
+  },
+  {
+   "type": "choose",
+   "outputIndex": 0
+  },
+  {
+   "type": "place",
+   "slot": 4,
+   "cell": 3,
+   "source": "hold"
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 18
+  },
+  {
+   "type": "drop-on",
+   "slot": 1,
+   "cell": 18,
+   "source": "tray"
+  },
+  {
+   "type": "place",
+   "slot": 2,
+   "cell": 14,
+   "source": "tray"
+  },
+  {
+   "type": "choose",
+   "outputIndex": 0
   }
  ],
  "expect": {
   "initialStateHash": "1f29a8a660ed2a3c",
-  "finalStateHash": "c1ad3992c8e93c4c",
-  "eventsHash": "30711d17dcd56bfc",
+  "finalStateHash": "6f2ce1fec8e93c4c",
+  "eventsHash": "90000731a519aefc",
   "summary": {
-   "score": 13924,
-   "moves": 145,
-   "made": 76,
-   "over": true,
-   "found": 49,
-   "chapter": 4,
-   "missionsDone": 12,
-   "lives": 0,
+   "score": 22646,
+   "moves": 183,
+   "made": 96,
+   "over": false,
+   "found": 59,
+   "chapter": 6,
+   "missionsDone": 16,
+   "lives": 3,
    "manifestFound": 0,
    "bonusFound": 0,
    "coreTurns": null,
@@ -1198,24 +1448,24 @@
     "swap": 0,
     "clear": 0,
     "hint": 0,
-    "mv": 0,
+    "mv": 1,
     "shore": 0,
-    "pluck": 0,
+    "pluck": 2,
     "pull": 0
    },
    "undos": 0,
    "events": {
-    "chapter-up": 4,
-    "combine": 76,
-    "crumble": 26,
-    "dealt": 43,
-    "discovery": 49,
-    "mission-done": 12,
-    "mission-failed": 6,
-    "over": 1,
-    "placed": 104,
-    "reward": 4,
-    "shipped": 10
+    "challenge": 1,
+    "chapter-up": 6,
+    "combine": 96,
+    "crumble": 36,
+    "dealt": 53,
+    "discovery": 59,
+    "mission-done": 16,
+    "mission-failed": 4,
+    "placed": 128,
+    "reward": 6,
+    "shipped": 12
    }
   }
  }

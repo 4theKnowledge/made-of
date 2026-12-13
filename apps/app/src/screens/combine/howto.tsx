@@ -18,7 +18,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { Text } from '@/components/text';
 import { Fonts, TierFill, type Palette, type Tier } from '@/constants/theme';
 
-import { ESCALATE_NEED_EVERY, ESCALATE_REWARD_STEP, HELPER_CHANCE, MISSION_FLAT_REWARD, MISSION_MAKE_REWARD, SCORE_RULES } from './core';
+import { CHALLENGE_EVERY, ESCALATE_NEED_EVERY, ESCALATE_REWARD_STEP, HELPER_CHANCE, MISSION_FLAT_REWARD, MISSION_MAKE_REWARD, SCORE_RULES } from './core';
 import { CbButton, Sheet } from './sheets';
 
 /**
@@ -97,7 +97,7 @@ export function combineHowToPlay(mode: 'endless' | 'daily', missions: boolean): 
       {
         glyph: (c) => <GlyphLevel c={c} />,
         title: 'Three missions, one level',
-        body: `Every three missions you finish takes you up a level, and you pick a reward: helpers, more time, points or a life. Each level, missions pay ${Math.round(ESCALATE_REWARD_STEP * 100)}% more, and every ${ESCALATE_NEED_EVERY} levels they ask for a little more.`,
+        body: `Every three missions you finish takes you up a level, and you pick a reward: helpers, more time, points or a life. Each level, missions pay ${Math.round(ESCALATE_REWARD_STEP * 100)}% more, and every ${ESCALATE_NEED_EVERY} levels they ask for a little more. Every ${CHALLENGE_EVERY}th level is a challenge: one big card, a faster board and its own music. Beat it for a big reward and the next level; miss it and you lose a life.`,
       },
       {
         glyph: (c) => <GlyphLives c={c} />,

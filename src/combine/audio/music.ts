@@ -33,6 +33,15 @@ const CHORDS: number[][] = [
   [33, 57, 61, 64, 71],
 ];
 
+/** Challenge (T-0724): D minor with a major V for the pull back home: Dm,
+ *  Bb, Gm, A. Root first, then the upper tones. */
+const CHALLENGE_CHORDS: number[][] = [
+  [38, 62, 65, 69],
+  [34, 62, 65, 70],
+  [31, 62, 67, 70],
+  [33, 61, 64, 69],
+];
+
 /** High melody notes for the piano. */
 const MEL = [74, 76, 78, 81, 83, 86];
 
@@ -242,6 +251,40 @@ function tickRainfall(core: AudioCore): void {
   }
 }
 
+/** Challenge (T-0724): the app's challenge-level track. Tense and driving
+ *  where the others settle: a pulsing low root on every eighth, a pad
+ *  swell at each half bar, a rising arpeggio ostinato above, and a high
+ *  stab before each chord change. Chords move every 16 eighths. */
+function tickChallenge(core: AudioCore): void {
+  const { ctx, musicBus } = core;
+  const STEP = 0.36;
+  const ARP = [1, 2, 3, 2, 1, 3, 2, 3];
+  while (state.nextT < ctx.currentTime + 0.4) {
+    const t = state.nextT;
+    const s = state.step % 16;
+    const C = CHALLENGE_CHORDS[state.chord];
+    // The pulse: root, octave up on the off-beats, accented on the beat.
+    playPiano(core, midiToFreq(C[0] + (s % 2 === 0 ? 12 : 24)), t, s % 4 === 0 ? 0.36 : 0.22, musicBus, 0.32);
+    if (s === 0 || s === 8) {
+      playPad(core, midiToFreq(C[0] + 12), t, 0.3, musicBus, STEP * 7.5);
+      playPad(core, midiToFreq(C[2]), t + 0.02, 0.22, musicBus, STEP * 7);
+    }
+    // The ostinato, an octave up, rising through the bar.
+    if (s % 2 === 1 || Math.random() < 0.6) {
+      const tone = C[ARP[s % ARP.length]] + 12 + (s >= 8 ? 12 : 0);
+      playPiano(core, midiToFreq(tone), t + 0.01, 0.12 + Math.random() * 0.06, musicBus, 0.4);
+    }
+    // A stab before the change.
+    if (s === 14 && Math.random() < 0.8) {
+      playPiano(core, midiToFreq(C[3] + 12), t, 0.2, musicBus, 0.6);
+      playPiano(core, midiToFreq(C[1] + 12), t + 0.02, 0.16, musicBus, 0.6);
+    }
+    state.step++;
+    state.nextT += STEP;
+    if (state.step % 16 === 0) state.chord = (state.chord + 1) % CHALLENGE_CHORDS.length;
+  }
+}
+
 function tickDrift(core: AudioCore): void {
   const { ctx, musicBus } = core;
   // One pad note every ~6 s, lasting ~9 s so they overlap into a wash.
@@ -304,6 +347,7 @@ export function startMusic(opts?: { busyGetter?: () => number }): void {
     else if (core.settings.music === "drift") tickDrift(core);
     else if (core.settings.music === "hearth") tickHearth(core);
     else if (core.settings.music === "rainfall") tickRainfall(core);
+    else if (core.settings.music === "challenge") tickChallenge(core);
   }, 120);
 }
 

@@ -1,7 +1,7 @@
 {
  "name": "endless-to-game-over-b",
  "description": "Everything, plays to the end, returning player.",
- "engineVersion": 17,
+ "engineVersion": 18,
  "bundle": "everything-endless",
  "start": {
   "theme": "everything",

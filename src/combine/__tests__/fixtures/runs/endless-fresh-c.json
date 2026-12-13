@@ -1,7 +1,7 @@
 {
  "name": "endless-fresh-c",
  "description": "Everything, new player, finishes the run by hand.",
- "engineVersion": 17,
+ "engineVersion": 18,
  "bundle": "everything-endless",
  "start": {
   "theme": "everything",
