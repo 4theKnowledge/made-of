@@ -40,6 +40,8 @@ export {
 // server deals and makes every random choice.
 export {
   reduce,
+  SCORE_RULES,
+  type ScoreSource,
   type Action as EngineAction,
   type Event as EngineEvent,
   type GameState,
@@ -55,4 +57,10 @@ export {
   type Kit,
 } from '../../../../../packages/core/src/combine/engine/kit';
 export { affordances, catalog, itemIds, thinClientView } from '../../../../../packages/core/src/combine/engine/thin';
+export {
+  HELPER_CHANCE,
+  MISSION_FLAT_REWARD,
+  MISSION_MAKE_REWARD,
+  missionTurns,
+} from '../../../../../packages/core/src/combine/engine/missions';
 export { diffViews } from '../../../../../packages/core/src/combine/move-view';

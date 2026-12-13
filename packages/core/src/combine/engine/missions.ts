@@ -44,7 +44,12 @@ export const MISSIONS_PER_LEVEL = 3;
 /** "Make a chain" means a combine that auto-chains at least this far. */
 export const CHAIN_MULT = 2;
 /** Chance a mission also pays a helper charge. */
-const HELPER_CHANCE = 0.25;
+export const HELPER_CHANCE = 0.25;
+/** A make mission pays this per tier point per ingredient (at least two);
+ *  every other mission pays `MISSION_FLAT_REWARD` (T-0716: exported for
+ *  How to play). */
+export const MISSION_MAKE_REWARD = 50;
+export const MISSION_FLAT_REWARD = 200;
 const HELPERS: MissionHelper[] = ["swaps", "hints", "pulls", "mv"];
 
 /** Kinds that count as "finished things" for ship missions: things people
@@ -229,7 +234,7 @@ export function drawMission(v: MissionView): Mission | null {
 
   let target: string | null = null;
   let need = 1;
-  let reward = 200;
+  let reward = MISSION_FLAT_REWARD;
   if (kind === "make") {
     // Favour small recipes (weight 1 / parts²), lifetime-new outputs, and
     // kinds not already on show or made a lot (T-0615).
@@ -247,7 +252,7 @@ export function drawMission(v: MissionView): Mission | null {
         break;
       }
     }
-    reward = 50 * tierOf(bundle, target) * Math.max(2, sizeByOut.get(target) ?? 2);
+    reward = MISSION_MAKE_REWARD * tierOf(bundle, target) * Math.max(2, sizeByOut.get(target) ?? 2);
   } else if (kind === "kind") {
     target = pickWeightedFrom(rng, kindPool, kindPool.map((k) => kindVariety(k, shownKinds, madeByKind)));
     need = 2;

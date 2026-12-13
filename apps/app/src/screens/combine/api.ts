@@ -19,7 +19,7 @@ import { apiFetch } from '@/lib/cookies';
 import { signInRequired } from '@/lib/sign-in';
 import type { Tier } from '@/constants/theme';
 
-import type { DailyIntroRecord } from './core';
+import type { DailyIntroRecord, ScoreSource } from './core';
 
 /** The modes a run can start in. Fast is retired (T-0582); the server refuses it. */
 export type RunMode = 'endless' | 'daily';
@@ -101,6 +101,8 @@ export interface CombineView {
   historyLevel?: Record<string, number>;
   /** History id → turn first had on (T-0692); absent on older runs. */
   historyTurn?: Record<string, number>;
+  /** Points by source (T-0716); absent on older runs. */
+  scoreBy?: Partial<Record<ScoreSource, number>>;
   shelf: string[];
   chapter: number;
   crumb: (CrumbleCounter | null)[];

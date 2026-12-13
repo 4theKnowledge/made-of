@@ -18,6 +18,7 @@ import { scheduleOnRN } from 'react-native-worklets';
 import { Text } from '@/components/text';
 import { Fonts, TierFill, type Palette, type Tier } from '@/constants/theme';
 
+import { HELPER_CHANCE, MISSION_FLAT_REWARD, MISSION_MAKE_REWARD, SCORE_RULES } from './core';
 import { CbButton, Sheet } from './sheets';
 
 /**
@@ -27,7 +28,7 @@ import { CbButton, Sheet } from './sheets';
  * controls (arrows, dots, swipe, "N / M", Let's go).
  */
 type G = (c: Palette) => ReactNode;
-type Step = { glyph: G; title: string; body: string };
+type Step = { glyph: G; title: string; body: string; detail?: (c: Palette) => ReactNode };
 
 const HELPERS: Step = {
   glyph: (c) => <GlyphHelpers c={c} />,
@@ -81,6 +82,7 @@ export function combineHowToPlay(mode: 'endless' | 'daily', missions: boolean): 
         },
         CRUMBLE,
         HELPERS,
+        pointsStep(false),
       ],
     };
   }
@@ -109,9 +111,62 @@ export function combineHowToPlay(mode: 'endless' | 'daily', missions: boolean): 
       },
       CRUMBLE,
       HELPERS,
+      pointsStep(true),
     ],
   };
 }
+
+/** Tier points, lowest first (engine TIER_VALUE). */
+const TIER_POINTS = 'Fundamental and Natural 1, Material 2, Component 3, Product 4, System 5';
+
+/**
+ * How points work (T-0716): the last step of endless How to play, with the
+ * engine's own numbers (SCORE_RULES and the mission rewards), so it can't
+ * drift from the scoring. The daily ranks on turns, so it has none.
+ */
+function pointsStep(missions: boolean): Step {
+  const r = SCORE_RULES;
+  const extra = Math.round(r.extraIngredient * 100);
+  const rows: [string, string][] = [
+    ['Each turn', `+${r.move}`],
+    ['A combine', `${r.combine} × tier`],
+    ['First time this game', `+${r.firstMake} × tier`],
+    ['Shipping a finished thing', `+${r.ship} × tier`],
+    ['A full board saved', `+${r.rescue} a tile freed`],
+    ...(missions
+      ? ([
+          ['A “make” mission', `${MISSION_MAKE_REWARD} × tier × parts`],
+          ['Any other mission', `+${MISSION_FLAT_REWARD}`],
+          ['A level up', `+${r.level} × level`],
+        ] as [string, string][])
+      : [['A new chapter', `+${r.level} × chapter`] as [string, string]]),
+  ];
+  const half = r.repeat.indexOf(0.5) + 1;
+  const quarter = r.repeat.indexOf(0.25) + 1;
+  return {
+    glyph: (c) => <GlyphScore c={c} />,
+    title: 'How points work',
+    body: `Tier: ${TIER_POINTS}. Chains multiply a combine and a shipment by the chain step, and each part past two adds ${extra}%. Making the same thing again pays half from the ${ordinal(half)} time and a quarter from the ${ordinal(quarter)}.${
+      missions ? ` A mission sometimes pays a helper too (${Math.round(HELPER_CHANCE * 100)}% of the time).` : ''
+    }`,
+    detail: (c) => (
+      <View style={[styles.points, { borderColor: c.line }]} accessibilityRole="list">
+        {rows.map(([what, pts], i) => (
+          <View
+            key={what}
+            style={[styles.pointRow, i > 0 && { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line }]}
+            accessible
+            accessibilityLabel={`${what}: ${pts}`}>
+            <Text style={[styles.pointWhat, { color: c.ink }]}>{what}</Text>
+            <Text style={[styles.pointPts, { color: c.ink }]}>{pts}</Text>
+          </View>
+        ))}
+      </View>
+    ),
+  };
+}
+
+const ordinal = (n: number) => `${n}${n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th'}`;
 
 export function HowToSheet({
   open,
@@ -163,6 +218,7 @@ export function HowToSheet({
             </View>
             <View style={styles.text}>
               <Text style={[styles.title, { color: c.ink }]}>{step.title}</Text>
+              {step.detail?.(c)}
               <Text style={[styles.body, { color: c.muted }]}>{step.body}</Text>
             </View>
           </Slide>
@@ -460,6 +516,11 @@ const styles = StyleSheet.create({
   text: { alignItems: 'center', gap: 6 },
   title: { fontFamily: Fonts.heavy, fontSize: 17, letterSpacing: -0.17, textAlign: 'center' },
   body: { fontSize: 14, lineHeight: 20, textAlign: 'center', maxWidth: 320 },
+  // How points work (T-0716): a ruled list, what on the left, points right.
+  points: { alignSelf: 'stretch', borderWidth: 1, borderRadius: 10, paddingHorizontal: 12, marginVertical: 4 },
+  pointRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 12, paddingVertical: 7 },
+  pointWhat: { flexShrink: 1, fontSize: 14 },
+  pointPts: { fontFamily: Fonts.mono, fontSize: 13 },
   nav: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 12 },
   arr: { width: 36, height: 36, borderWidth: 1.5, borderRadius: 3, alignItems: 'center', justifyContent: 'center' },
   dots: { flexDirection: 'row', alignItems: 'center', gap: 8 },

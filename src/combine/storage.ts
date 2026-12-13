@@ -13,7 +13,7 @@
 
 import { SCORE_SEASON } from "./score-season";
 import type { Mission } from "./missions";
-import type { CrumbleCounter, GameState } from "./engine";
+import type { CrumbleCounter, GameState, ScoreSource } from "./engine";
 import type { ThemeBundle } from "./types";
 import type { Mode, ThemeKey } from "@made-of/core/combine/types";
 
@@ -122,6 +122,8 @@ export interface StoredGame {
   historyLevel?: Record<string, number>;
   /** T-0692: history id → turn first had on. Optional for older saves. */
   historyTurn?: Record<string, number>;
+  /** T-0716: points by source. Optional for older saves. */
+  scoreBy?: Partial<Record<ScoreSource, number>>;
   /** Legacy name for `history`; read-only, never written. */
   pantry?: string[];
   over: boolean;
@@ -228,6 +230,7 @@ function toStored(state: GameState): StoredGame {
     history: state.history.slice(),
     ...(state.historyLevel ? { historyLevel: { ...state.historyLevel } } : {}),
     ...(state.historyTurn ? { historyTurn: { ...state.historyTurn } } : {}),
+    ...(state.scoreBy ? { scoreBy: { ...state.scoreBy } } : {}),
     over: state.over,
     newBest: state.newBest,
     moves: state.moves,
@@ -472,6 +475,7 @@ export function hydrateGame(s: StoredGame): GameState {
     history: (s.history ?? s.pantry ?? []).slice(),
     ...(s.historyLevel ? { historyLevel: { ...s.historyLevel } } : {}),
     ...(s.historyTurn ? { historyTurn: { ...s.historyTurn } } : {}),
+    ...(s.scoreBy ? { scoreBy: { ...s.scoreBy } } : {}),
     over: s.over,
     newBest: s.newBest,
     moves: s.moves,

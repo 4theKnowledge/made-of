@@ -63,6 +63,43 @@ const REPEAT_SCORE = [1, 1, 1, 0.5, 0.5, 0.5, 0.25] as const;
  *  to the lifetime collection dried up as the collection grew, so a
  *  returning player could never match their early scores. */
 const NEW_FIND_BONUS = 60;
+/** Points per combine, per tier point (before chain, size and repeats). */
+const COMBINE_POINTS = 20;
+/** A combine's points rise this much per ingredient over two. */
+const EXTRA_INGREDIENT = 0.5;
+/** Shipping a finished thing: points per tier point, times the chain step. */
+const SHIP_POINTS = 40;
+/** A close call (the board was full and the combine freed cells): per cell freed past the first. */
+const RESCUE_POINTS = 60;
+/** A level up pays this times the new level. */
+const LEVEL_POINTS = 100;
+
+/**
+ * The scoring rules as numbers (T-0716), for How to play: it shows the
+ * same values the reducer uses, so the explanation can't drift.
+ */
+export const SCORE_RULES = {
+  move: 1,
+  combine: COMBINE_POINTS,
+  extraIngredient: EXTRA_INGREDIENT,
+  firstMake: NEW_FIND_BONUS,
+  ship: SHIP_POINTS,
+  rescue: RESCUE_POINTS,
+  level: LEVEL_POINTS,
+  repeat: REPEAT_SCORE,
+} as const;
+
+/** Where a game's points came from (T-0716, `GameState.scoreBy`). */
+export type ScoreSource = "moves" | "combines" | "firsts" | "ships" | "rescues" | "missions" | "levels";
+
+/** Add points to the score and to its source's tally. The tally is
+ *  recorded only (never read for play), so it needed no ENGINE_VERSION bump. */
+function earn(state: GameState, source: ScoreSource, points: number): void {
+  if (!points) return;
+  state.score += points;
+  const by = (state.scoreBy ??= {});
+  by[source] = (by[source] ?? 0) + points;
+}
 
 /** Repeat multiplier for an output already made `n` times this run. */
 export function repeatScoreFactor(n: number): number {
@@ -101,8 +138,9 @@ export const ENGINE_VERSION = 16;
  *
  * Revisions: 1 = T-0580, `historyLevel` (the level each history item was
  * first had at). 2 = T-0692, `historyTurn` (the turn it was first had on).
+ * 3 = T-0716, `scoreBy` (points by source).
  */
-export const ENGINE_REVISION = 2;
+export const ENGINE_REVISION = 3;
 
 export { SCORE_SEASON } from "./score-season";
 
@@ -264,6 +302,11 @@ export interface GameState {
    *  dropped for a plain most-recent-first list (T-0701); kept as a cheap
    *  record. Optional: states saved before it have none. */
   historyTurn?: Record<string, number>;
+  /** Points by where they came from (T-0716): every score change adds to
+   *  its source, so the sources sum to `score` for a game started since.
+   *  Recorded only, never read by the reducer. Optional: states saved
+   *  before it have none, and their earlier points have no source. */
+  scoreBy?: Partial<Record<ScoreSource, number>>;
   over: boolean;
   newBest: boolean;
   moves: number;
@@ -522,6 +565,7 @@ function cloneState(prev: GameState): GameState {
     history: s.history ? [...s.history] : [],
     ...(s.historyLevel ? { historyLevel: { ...s.historyLevel } } : {}),
     ...(s.historyTurn ? { historyTurn: { ...s.historyTurn } } : {}),
+    ...(s.scoreBy ? { scoreBy: { ...s.scoreBy } } : {}),
     pulls: s.pulls ?? 0,
     hold: s.hold.slice(),
     crumb: cloneCrumb(s.crumb),
@@ -853,21 +897,23 @@ function finishResolve(
   // of an item this run pays a bonus on top (T-0466: run-relative).
   const repeat = state.novelty ? repeatScoreFactor(state.madeCounts[recipe.out] ?? 0) : 1;
   const runNew = state.novelty != null && !state.found.includes(recipe.out);
-  const pts =
-    Math.round(
-      20 * tierOf(bundle, recipe.out) * mult * (1 + 0.5 * (recipe.all.length - 2)) * repeat,
-    ) + (runNew ? NEW_FIND_BONUS * tierOf(bundle, recipe.out) : 0);
-  state.score += pts;
+  const base = Math.round(
+    COMBINE_POINTS * tierOf(bundle, recipe.out) * mult * (1 + EXTRA_INGREDIENT * (recipe.all.length - 2)) * repeat,
+  );
+  const firstPts = runNew ? NEW_FIND_BONUS * tierOf(bundle, recipe.out) : 0;
+  const pts = base + firstPts;
+  earn(state, "combines", base);
+  earn(state, "firsts", firstPts);
 
   // Close call: the board was completely full the moment this combine
   // resolved, and the chain freed ≥1 cell. That's a genuine rescue — the
   // player's next tile had nowhere to land until this combine cleared space.
   const close =
     fullBefore === 1 && cells.length >= 2
-      ? Math.round(30 * (cells.length - 1) * 2)
+      ? RESCUE_POINTS * (cells.length - 1)
       : 0;
   if (close) {
-    state.score += close;
+    earn(state, "rescues", close);
     state.closeCalls++;
   }
 
@@ -956,9 +1002,9 @@ function finishResolve(
 
   // Terminal (finished thing): ship to the shelf.
   if (bundle.terminal.has(recipe.out)) {
-    const bonus = Math.round(40 * tierOf(bundle, recipe.out) * mult * repeat);
+    const bonus = Math.round(SHIP_POINTS * tierOf(bundle, recipe.out) * mult * repeat);
     state.board[choice] = null;
-    state.score += bonus;
+    earn(state, "ships", bonus);
     state.shelf.push(recipe.out);
     events.push({ type: "shipped", at: choice, out: recipe.out, bonus });
     return;
@@ -1010,7 +1056,7 @@ function tickMissions(
   for (let i = 0; i < missions.length; i++) {
     const m = missions[i];
     if (!advanceMission(m, bundle, tick) || m.have < m.need) continue;
-    state.score += m.reward;
+    earn(state, "missions", m.reward);
     if (m.helper && state[m.helper] < HELPER_CAP) state[m.helper] += 1;
     state.missionsDone++;
     state.levelProgress++;
@@ -1115,7 +1161,7 @@ function afterMove(
     // T-0459: a level up gives a life back.
     if (state.lives != null) state.lives = Math.min(START_LIVES, state.lives + 1);
     state.chapter++;
-    state.score += 100 * state.chapter;
+    earn(state, "levels", LEVEL_POINTS * state.chapter);
     // Grant amounts track the mid-chapter milestone count so helpers arrive
     // at predictable intervals as the player progresses. Monotonic — deeper
     // chapters get richer grants, clamped by HELPER_MAX.
@@ -1416,6 +1462,7 @@ export function newGame(
     history: [],
     historyLevel: {},
     historyTurn: {},
+    scoreBy: {},
     over: false,
     newBest: false,
     moves: 0,
@@ -1710,7 +1757,7 @@ function reduceInner(
       srcArr[action.slot] = null;
       if (src === "hold") compactHold(state.hold);
       state.moves++;
-      state.score += 1;
+      earn(state, "moves", SCORE_RULES.move);
       state.board[action.cell] = t;
       state.shored[action.cell] = false;
       events.push({ type: "placed", at: action.cell, tile: t });
@@ -1760,7 +1807,7 @@ function reduceInner(
       srcArr[action.slot] = null;
       if (src === "hold") compactHold(state.hold);
       state.moves++;
-      state.score += 1;
+      earn(state, "moves", SCORE_RULES.move);
       if (matches.length > 1) {
         openIngredientsChoice(state, bundle, action.cell, matches, 1);
         return { state, events };
@@ -1924,7 +1971,7 @@ function reduceInner(
       if (rs.length === 0) return { state: prev, events: [] };
       state.lastSnapshot = snapshotState(prev);
       state.moves++;
-      state.score += 1;
+      earn(state, "moves", SCORE_RULES.move);
       const seedRecipe = rs[0];
       const cells = [action.cell];
       if (rs.length === 1) {
