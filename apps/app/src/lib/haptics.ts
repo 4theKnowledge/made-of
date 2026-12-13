@@ -88,14 +88,27 @@ export const FEEL = {
     android: [A.Confirm, A.Long_Press],
     then: [{ at: 140, ios: { impact: I.Light }, android: [A.Segment_Tick, A.Clock_Tick] }],
   },
-  /** The daily's core list complete: a roll that lands on success (T-0674). */
+  /**
+   * The daily's core list complete, the rarest moment, so the biggest
+   * (T-0674, T-0713): a roll that speeds up from light to heavy, a beat, a
+   * heavy-heavy-rigid landing, the system success, then an echo and a soft
+   * afterglow. About a second and a half, under the run-up and held chord.
+   */
   coreComplete: {
-    ios: { impact: I.Heavy },
-    android: [A.Long_Press],
+    ios: { impact: I.Light },
+    android: [A.Segment_Tick, A.Clock_Tick],
     then: [
-      { at: 110, ios: { impact: I.Medium }, android: [A.Context_Click, A.Virtual_Key] },
-      { at: 220, ios: { impact: I.Medium }, android: [A.Context_Click, A.Virtual_Key] },
-      { at: 420, ios: { notify: N.Success }, android: [A.Confirm, A.Long_Press] },
+      { at: 75, ios: { impact: I.Light }, android: [A.Segment_Tick, A.Clock_Tick] },
+      { at: 140, ios: { impact: I.Medium }, android: [A.Context_Click, A.Virtual_Key] },
+      { at: 195, ios: { impact: I.Medium }, android: [A.Context_Click, A.Virtual_Key] },
+      { at: 240, ios: { impact: I.Heavy }, android: [A.Long_Press] },
+      { at: 280, ios: { impact: I.Heavy }, android: [A.Long_Press] },
+      { at: 470, ios: { impact: I.Heavy }, android: [A.Long_Press] },
+      { at: 540, ios: { impact: I.Heavy }, android: [A.Long_Press] },
+      { at: 610, ios: { impact: I.Rigid }, android: [A.Long_Press] },
+      { at: 800, ios: { notify: N.Success }, android: [A.Confirm, A.Long_Press] },
+      { at: 1120, ios: { impact: I.Medium }, android: [A.Context_Click, A.Virtual_Key] },
+      { at: 1420, ios: { impact: I.Soft }, android: [A.Gesture_End, A.Virtual_Key] },
     ],
   },
   /** A daily bonus item found: a light, light, medium sparkle (T-0674). */
