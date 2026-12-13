@@ -267,11 +267,11 @@ export function ItemDetailSheet({
                     !r.made && { opacity: 0.75 },
                   ]}
                   accessibilityLabel={r.used ? 'Made from (used this game)' : r.made ? 'Made from (made before)' : 'Made from (not yet made)'}>
-                  <RecipeChip center parts={r.all} out={d.item.id} items={withSelf(items, d)} colors={colors} onItem={onItem} />
+                  <RecipeChip center scroll parts={r.all} out={d.item.id} items={withSelf(items, d)} colors={colors} onItem={onItem} />
                 </View>
               ))
             ) : d.lore && d.lore.length > 0 ? (
-              <RecipeChip center parts={d.lore} out={d.item.id} items={withSelf(items, d)} colors={colors} />
+              <RecipeChip center scroll parts={d.lore} out={d.item.id} items={withSelf(items, d)} colors={colors} />
             ) : !d.item.fact ? (
               <Text style={[styles.fact, { color: colors.ink }]}>{d.known ? 'A raw thing.' : 'You haven’t made this yet.'}</Text>
             ) : null}
@@ -568,7 +568,7 @@ const styles = StyleSheet.create({
   kindText: { fontFamily: Fonts.bold, fontSize: 8.5, letterSpacing: 0.5, textTransform: 'uppercase' },
   name: { fontFamily: Fonts.bold, fontSize: 24, lineHeight: 27, textAlign: 'center' },
   fact: { marginTop: 2, fontSize: 13.5, lineHeight: 19, textAlign: 'center' },
-  recipe: { borderWidth: 2, borderColor: 'transparent', borderRadius: 3, padding: 2 },
+  recipe: { alignSelf: 'stretch', borderWidth: 2, borderColor: 'transparent', borderRadius: 3, padding: 2 },
   goes: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', alignItems: 'center', columnGap: 6, rowGap: 5 },
   more: { borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 3, paddingHorizontal: 5, minHeight: 29, justifyContent: 'center' },
   stack: { alignSelf: 'stretch', gap: 8 },

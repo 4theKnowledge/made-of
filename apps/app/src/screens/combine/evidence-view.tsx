@@ -90,7 +90,7 @@ export function EvidenceView({
     <View style={styles.wrap} testID="combine-detail-evidence">
       {recipes.map((r) => (
         <View key={r.recipeId} style={[styles.recipe, { borderColor: r.used ? colors.accent : colors.line }]}>
-          <RecipeChip center parts={r.all} out={out} items={items} colors={colors} onItem={onItem} />
+          <RecipeChip center scroll parts={r.all} out={out} items={items} colors={colors} onItem={onItem} />
           {r.links.map((l, i) => (
             <LinkBlock key={`${l.item}-${i}`} l={l} items={items} colors={colors} />
           ))}
