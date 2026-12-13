@@ -50,7 +50,12 @@ A task whose work is pushed (anything on `main` deploys) is marked `done` only o
 
 1. **Before committing**, run `git diff --cached --stat` and check it lists only your files. Several agents share the working tree, and a file someone else has staged goes into your commit too (c25a2ecf carried another agent's half-done file move and broke two web deploys). Unstage what isn't yours, or stage just your hunks.
 2. **Before pushing**, check the staged snapshot, not the working tree: other agents' unstaged edits can hide a break. `just ci` (typecheck, lint, coverage, build) on the snapshot, plus the app's checks when `apps/app` changes, and the contract suite when the API shape changes.
-3. **After pushing**, wait for CI on that commit: every Railway deploy it starts (the web service and `apps/server`) must reach `SUCCESS`, and the GitHub Actions runs (`ci.yml`, `live.yml`) must pass where you can read them. Say in the landing comment which you checked.
+3. **After pushing**, wait for CI on that commit: every Railway deploy it starts (the web service and `apps/server`) must reach `SUCCESS`, and both GitHub Actions runs, `CI` (`ci.yml`) and `Live app` (`live.yml`), must conclude `success`. Say in the landing comment what you checked, with the run and deploy ids.
+   - GitHub Actions, by commit (`gh` is installed and signed in; this form works on the installed gh 2.4, which has no `--json` on `run list`):
+     `gh api "repos/{owner}/{repo}/actions/runs?head_sha=$(git rev-parse HEAD)" --jq '.workflow_runs[] | "\(.name) \(.status) \(.conclusion) \(.id)"'`
+     Wait on one with `gh run watch <id> --exit-status` (run it in the background); read a failure with `gh run view <id> --log-failed`.
+   - Railway: the Railway MCP's `list-deployments` (filter by service), matching `meta.commitHash`; a failed build's cause is in `get-logs` with type `build`.
+   - A run `cancelled` because a newer push superseded it doesn't count as red, but then the newer commit must be green, and its runs cover your change too.
 4. **Then** set `status=done`. If anything is red, fixing it comes before other work, as a `P0` task, and the original task stays `in_progress` until its commit, or the fix after it, is green.
 
 Work that is never pushed (a design artifact, a pm-only change, an investigation) is done when it's delivered, as before.
