@@ -219,8 +219,8 @@ const HELPER_GAP = 8;
 /** A helper press longer than this shows its help, not uses it (T-0729). */
 const SLOW_TAP_MS = 180;
 
-/** The web's HelpersButton icons (24-unit strokes). */
-const HELPER_ICON: Record<HelperKey, string> = {
+/** The web's HelpersButton icons (24-unit strokes); the item card's action buttons use them too (T-0763). */
+export const HELPER_ICON: Record<HelperKey, string> = {
   hint: 'M9 18h6M10 21h4M12 3a6 6 0 0 0-4 10.5c.7.7 1 1.5 1 2.5h6c0-1 .3-1.8 1-2.5A6 6 0 0 0 12 3z',
   move: 'M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M12 21l-3-3M12 21l3-3M3 12l3-3M3 12l3 3M21 12l-3-3M21 12l-3 3',
   swap: 'M7 7h11l-3-3M17 17H6l3 3',

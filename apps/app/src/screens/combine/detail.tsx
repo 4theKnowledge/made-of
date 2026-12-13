@@ -2,6 +2,7 @@ import { BottomSheet, RNHostView } from '@expo/ui';
 import { useMemo, useState } from 'react';
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
+import Svg, { Path } from 'react-native-svg';
 
 import { Text } from '@/components/text';
 import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
@@ -12,7 +13,7 @@ import { Chip, RecipeChip } from './chips';
 import { CardViewSwitch, EvidenceView, type EvidenceState } from './evidence-view';
 import { cap } from './format';
 import { ReactionButtons } from './reactions';
-import { CbButton, COACH, Sheet, SheetHeader, useSheetCoach } from './sheets';
+import { CbButton, COACH, HELPER_ICON, Sheet, SheetHeader, useSheetCoach } from './sheets';
 import { TileFace } from './tile';
 
 /**
@@ -21,6 +22,9 @@ import { TileFace } from './tile';
  * what it goes into, then the actions. The server decides what's shown
  * (only what the player has found, D14); these only draw it.
  */
+
+/** Promote has no helper icon: an arrow up a level (24-unit strokes). */
+const PROMOTE_ICON = 'M12 19V6M6 11l6-6 6 6M6 20h12';
 
 export interface TileAction {
   key: string;
@@ -140,9 +144,12 @@ export function ItemDetailSheet({
         {actions && actions.length ? (
           <View style={styles.actions} accessibilityLabel="Do to this tile" testID="combine-detail-actions">
             {actions.map((a) => {
-              // One row of equal, compact buttons (T-0661); Promote is the filled one.
+              // The Helpers sheet's icons with their charges, sized as the
+              // reaction buttons below (T-0763; was labelled buttons,
+              // T-0661). Promote is the filled one.
               const primary = a.key === 'promote';
               const ink = primary ? colors.bg : colors.ink;
+              const d = a.key === 'promote' ? PROMOTE_ICON : HELPER_ICON[a.key as keyof typeof HELPER_ICON];
               return (
                 <Pressable
                   key={a.key}
@@ -150,14 +157,19 @@ export function ItemDetailSheet({
                   testID={`combine-detail-${a.key}`}
                   accessibilityRole="button"
                   accessibilityLabel={a.count != null ? `${a.label}, ${a.count} left` : a.label}
+                  hitSlop={6}
                   style={({ pressed }) => [
                     styles.action,
-                    { borderColor: colors.ink, backgroundColor: primary ? colors.ink : pressed ? colors.soft : colors.surface },
+                    { borderColor: colors.ink, backgroundColor: primary ? colors.ink : pressed ? colors.soft : 'transparent' },
                   ]}>
-                  <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={[styles.actionText, { color: ink }]}>
-                    {a.label}
-                    {a.count != null ? <Text style={[styles.actionCount, { color: primary ? colors.bg : colors.muted }]}>{` ${a.count}`}</Text> : null}
-                  </Text>
+                  {d ? (
+                    <Svg width={16} height={16} viewBox="0 0 24 24" fill="none" stroke={ink} strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round">
+                      <Path d={d} />
+                    </Svg>
+                  ) : (
+                    <Text style={[styles.actionCount, { color: ink }]}>{a.label}</Text>
+                  )}
+                  {a.count != null ? <Text style={[styles.actionCount, { color: ink }]}>{a.count}</Text> : null}
                 </Pressable>
               );
             })}
@@ -521,10 +533,10 @@ function relativeTime(foundAt: number): string {
 }
 
 const styles = StyleSheet.create({
-  actions: { flexDirection: 'row', gap: 6, alignSelf: 'stretch', marginTop: 4 },
-  action: { flex: 1, minWidth: 0, height: 40, borderWidth: 1.5, borderRadius: 4, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 4 },
-  actionText: { fontFamily: Fonts.bold, fontSize: 13 },
-  actionCount: { fontFamily: Fonts.mono, fontSize: 12 },
+  // Sized as the labelled reaction buttons (reactions.tsx btnLabeled, T-0763).
+  actions: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 6, marginTop: 4 },
+  action: { flexDirection: 'row', gap: 5, height: 32, minWidth: 40, paddingHorizontal: 10, borderWidth: 1.5, borderRadius: 3, alignItems: 'center', justifyContent: 'center' },
+  actionCount: { fontFamily: Fonts.mono, fontSize: 12.5 },
   bk: { width: '18.4%', alignItems: 'center', gap: 2, paddingVertical: 4, paddingHorizontal: 2, borderWidth: 1.5, borderRadius: 3 },
   unk: { borderStyle: 'dashed', backgroundColor: 'transparent' },
   unkPic: { borderWidth: 0, boxShadow: 'none', backgroundColor: 'transparent', opacity: 0.22 },
