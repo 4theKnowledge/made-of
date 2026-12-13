@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import Svg, { Defs, Line, Pattern, Rect } from 'react-native-svg';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { Text } from '@/components/text';
 import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
 
-import type { CatalogItem, CombineView } from './api';
+import type { CatalogItem, CombineView, Mission } from './api';
 import { STREAK_MAX, STREAK_STEP } from './core';
 import { MISSIONS_PER_LEVEL, missionLabel, missionReward, START_LIVES, turnsLeft, URGENT_TURNS } from './format';
 import { TileFace } from './tile';
@@ -68,6 +69,121 @@ export function FxPill({ text, colors, centre }: { text: string; colors: Palette
  *  this far, which still fits two lines in a pill (T-0627). */
 const PILL_MAX_SCALE = 1.2;
 
+/** A finished or missed card holds its slot this long before the new one
+ *  shows (T-0744), and longer until the new one arrives. */
+const GHOST_MS = 900;
+
+interface Ghost {
+  m: Mission;
+  ok: boolean;
+  /** Its slot, and how many cards the row had. */
+  index: number;
+  len: number;
+  /** Still inside GHOST_MS. */
+  held: boolean;
+}
+
+/**
+ * The mission row's cards with a finished or missed one kept in its slot
+ * (T-0744): the device predicts a finish without the next card (the
+ * server deals it), so the row went from three cards to two and back. A
+ * card that left with a matching mission-log line holds its place, marked,
+ * until GHOST_MS has passed and its replacement is in. A redraw logs
+ * nothing, so it swaps straight away. Challenges change the row's shape
+ * anyway and are left out.
+ */
+function useMissionSlots(view: CombineView): { m: Mission; ghost?: 'done' | 'missed' }[] {
+  const missions = view.missions ?? [];
+  const [seen, setSeen] = useState({ missions: view.missions, moves: view.moves });
+  const [ghosts, setGhosts] = useState<Ghost[]>([]);
+  if (seen.missions !== view.missions) {
+    const prev = seen.missions ?? [];
+    setSeen({ missions: view.missions, moves: view.moves });
+    const ids = new Set(missions.map((m) => m.id));
+    const chal = prev.some((m) => m.challenge) || missions.some((m) => m.challenge);
+    const log = (view.missionLog ?? []).filter((e) => e.at >= seen.moves);
+    const add: Ghost[] = [];
+    if (!chal) {
+      prev.forEach((m, index) => {
+        if (ids.has(m.id)) return;
+        const i = log.findIndex((e) => e.kind === m.kind && e.target === m.target && e.need === m.need);
+        if (i < 0) return;
+        const [e] = log.splice(i, 1);
+        add.push({ m: e.ok ? { ...m, have: m.need } : m, ok: e.ok, index, len: prev.length, held: true });
+      });
+    }
+    const keep = chal ? [] : ghosts.filter((g) => (g.held || missions.length < g.len) && !add.some((a) => a.index === g.index));
+    if (add.length || keep.length !== ghosts.length) setGhosts([...keep, ...add]);
+  }
+  const heldKey = ghosts.filter((g) => g.held).map((g) => g.m.id).join(',');
+  useEffect(() => {
+    if (!heldKey) return;
+    const t = setTimeout(() => setGhosts((gs) => gs.map((g) => (g.held ? { ...g, held: false } : g))), GHOST_MS);
+    return () => clearTimeout(t);
+  }, [heldKey]);
+  const out: { m: Mission; ghost?: 'done' | 'missed' }[] = missions.map((m) => ({ m }));
+  for (const g of [...ghosts].sort((a, b) => a.index - b.index)) {
+    const gap = out.length < g.len;
+    if (!g.held && !gap) continue;
+    const slot = { m: g.m, ghost: g.ok ? ('done' as const) : ('missed' as const) };
+    if (gap) out.splice(Math.min(g.index, out.length), 0, slot);
+    else out[g.index] = slot;
+  }
+  return out;
+}
+
+/** A card's border as its progress (T-0744): a stroke around the rounded
+ *  card from the top left, clockwise, `frac` of the way. Measured, since
+ *  the card's size comes from the row. Sits over the card's own border. */
+function ProgressBorder({ frac, color }: { frac: number; color: string }) {
+  const [size, setSize] = useState<{ w: number; h: number } | null>(null);
+  const sw = 1.5;
+  const r = 5 - sw / 2;
+  const w = size ? size.w - sw : 0;
+  const h = size ? size.h - sw : 0;
+  const perimeter = 2 * (w + h) - (8 - 2 * Math.PI) * r;
+  const f = Math.max(0, Math.min(1, frac));
+  return (
+    <View
+      pointerEvents="none"
+      style={styles.overBorder}
+      onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+      {size && f > 0 ? (
+        <Svg width={size.w} height={size.h}>
+          <Rect
+            x={sw / 2}
+            y={sw / 2}
+            width={w}
+            height={h}
+            rx={r}
+            ry={r}
+            fill="none"
+            stroke={color}
+            strokeWidth={sw}
+            strokeDasharray={f >= 1 ? undefined : [perimeter * f, perimeter]}
+          />
+        </Svg>
+      ) : null}
+    </View>
+  );
+}
+
+/** Diagonal hatching over a finished (green) or missed (red) card (T-0744). */
+function Hatch({ color, id }: { color: string; id: string }) {
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.hatch]}>
+      <Svg width="100%" height="100%">
+        <Defs>
+          <Pattern id={id} width={6} height={6} patternUnits="userSpaceOnUse" patternTransform="rotate(45)">
+            <Line x1={0} y1={0} x2={0} y2={6} stroke={color} strokeWidth={2} strokeOpacity={0.28} />
+          </Pattern>
+        </Defs>
+        <Rect width="100%" height="100%" fill={`url(#${id})`} />
+      </Svg>
+    </View>
+  );
+}
+
 /** Level and lives, then the three mission cards (endless), or the daily's bar. */
 export function Progress({
   view,
@@ -88,6 +204,7 @@ export function Progress({
   /** Tap a daily target tile: its item card (T-0643). */
   onItem?: (id: string) => void;
 }) {
+  const slots = useMissionSlots(view);
   if (view.missions) {
     const level = view.chapter + 1;
     // D24: level and lives moved to the header; the missions get the width,
@@ -101,23 +218,38 @@ export function Progress({
     return (
       <View style={styles.missionsWrap}>
       <View style={styles.missions}>
-        {view.missions.map((m, index) => {
-          const left = turnsLeft(m, view.moves);
+        {slots.map(({ m, ghost }, index) => {
+          const left = ghost ? null : turnsLeft(m, view.moves);
           const urgent = left != null && left <= URGENT_TURNS;
           const label = missionLabel(m, items);
-          // A challenge (T-0724): the one card, inverted, with its kicker.
+          // A challenge (T-0724): the one card, on a red ground (T-0743), with its kicker.
           const ch = !!m.challenge;
           const ink = ch ? colors.bg : colors.ink;
-          const pick = redrawing && !ch;
+          const pick = redrawing && !ch && !ghost;
+          const mark = ghost === 'done' ? colors.good : ghost === 'missed' ? colors.bad : null;
           return (
             <Pressable
-              key={m.id}
-              onPress={pick && onRedraw ? () => onRedraw(index) : onOpen}
+              key={ghost ? `${m.id}:${ghost}` : m.id}
+              onPress={pick && onRedraw ? () => onRedraw(view.missions!.findIndex((x) => x.id === m.id)) : onOpen}
               accessibilityHint={pick ? 'Trades this mission for a new one' : undefined}
               accessibilityRole="button"
-              accessibilityLabel={`${ch ? 'Challenge' : 'Mission'}: ${label}. ${m.have} of ${m.need}.${left != null ? ` ${left} turns left.` : ''} Reward ${missionReward(m)}.`}
-              style={[styles.mission, { borderColor: pick ? colors.accent : colors.ink, borderStyle: pick ? 'dashed' : 'solid', backgroundColor: ch ? colors.ink : colors.surface }]}>
+              accessibilityLabel={
+                ghost
+                  ? `Mission ${ghost === 'done' ? 'done' : 'missed'}: ${label}.`
+                  : `${ch ? 'Challenge' : 'Mission'}: ${label}. ${m.have} of ${m.need}.${left != null ? ` ${left} turns left.` : ''} Reward ${missionReward(m)}.`
+              }
+              style={[
+                styles.mission,
+                {
+                  // T-0744: the border is the progress; its base is faint.
+                  borderColor: pick ? colors.accent : mark ?? (ch ? colors.bad : colors.line),
+                  borderStyle: pick ? 'dashed' : 'solid',
+                  backgroundColor: ch ? colors.bad : colors.surface,
+                },
+              ]}>
               {ch ? <Glow color={colors.bad} radius={5} ring={2} blur={14} pace={CHALLENGE_PACE} /> : null}
+              {mark ? <Hatch color={mark} id={`hatch-${index}`} /> : null}
+              {!mark && !pick ? <ProgressBorder frac={m.need > 0 ? m.have / m.need : 0} color={ink} /> : null}
               {ch ? (
                 // T-0737: kicker and reward over the target, the count on its
                 // own, so nothing wraps out of the 40pt row.
@@ -132,12 +264,17 @@ export function Progress({
               ) : (
                 <Text numberOfLines={2} maxFontSizeMultiplier={PILL_MAX_SCALE} style={[styles.missionText, { color: ink }]}>
                   {label}
-                  {m.need > 1 ? <Text style={styles.missionCount}> {m.have}/{m.need}</Text> : null}
+                  {m.need > 1 && !ghost ? <Text style={styles.missionCount}> {m.have}/{m.need}</Text> : null}
                 </Text>
               )}
               {ch && m.need > 1 ? (
                 <Text maxFontSizeMultiplier={PILL_MAX_SCALE} style={[styles.challengeCount, { color: ink }]}>
                   {m.have}/{m.need}
+                </Text>
+              ) : null}
+              {mark ? (
+                <Text maxFontSizeMultiplier={PILL_MAX_SCALE} style={[styles.ghostText, { color: mark }]}>
+                  {ghost === 'done' ? 'DONE' : 'MISSED'}
                 </Text>
               ) : null}
               {left != null ? (
@@ -361,6 +498,9 @@ const styles = StyleSheet.create({
   },
   missionText: { flex: 1, minWidth: 0, fontFamily: Fonts.bold, fontSize: 11, lineHeight: 13 },
   missionCount: { fontFamily: Fonts.mono, fontSize: 10 },
+  ghostText: { fontFamily: Fonts.monoMedium, fontSize: 9, letterSpacing: 1 },
+  hatch: { borderRadius: 3.5, overflow: 'hidden' },
+  overBorder: { position: 'absolute', top: -1.5, left: -1.5, right: -1.5, bottom: -1.5 },
   challengeK: { fontFamily: Fonts.monoMedium, fontSize: 9, lineHeight: 11, letterSpacing: 1 },
   challengeBody: { flex: 1, minWidth: 0, gap: 1 },
   challengeCount: { fontFamily: Fonts.monoMedium, fontSize: 13 },

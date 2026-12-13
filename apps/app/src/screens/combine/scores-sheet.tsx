@@ -24,7 +24,7 @@ const FILTERS = [
   { value: 'daily', label: 'Daily' },
 ] as const;
 const RECENT = 5;
-const MODE_LABEL: Record<RunHistoryRun['mode'], string> = { endless: 'Endless', fast: 'Fast', daily: 'Daily' };
+const MODE_LABEL: Record<RunHistoryRun['mode'], string> = { endless: 'Endless', daily: 'Daily' };
 const n = (x: number) => x.toLocaleString('en');
 const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
 const titleCase = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);

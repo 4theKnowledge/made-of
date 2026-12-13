@@ -95,8 +95,12 @@ export type CollectionScope = AccountCollections['endless'];
 export type CollectionItem = CollectionScope['items'][number];
 
 /** `GET /api/account/combine`: the Run history page (finished runs only). */
-export type AccountRunHistory = Response<typeof Contract.AccountCombine>;
-export type RunHistoryRun = AccountRunHistory['runs'][number];
+type AccountCombineResponse = Response<typeof Contract.AccountCombine>;
+/** A finished run as the app lists it: never Fast, which the app has
+ *  dropped for good (T-0745). The server still lists old Fast runs (the
+ *  web shows them); `accountRunHistory` filters them out. */
+export type RunHistoryRun = Omit<AccountCombineResponse['runs'][number], 'mode'> & { mode: 'endless' | 'daily' };
+export type AccountRunHistory = Omit<AccountCombineResponse, 'runs'> & { runs: RunHistoryRun[] };
 
 /** `GET /api/home`: the Play tab in one request (T-0578). */
 export type Home = Response<typeof Contract.Home>;
@@ -240,7 +244,12 @@ export const api = {
   signOut: () => send<unknown>('POST', '/api/auth/sign-out', {}),
   accountStats: () => call('GET /api/account/stats'),
   accountCollections: () => call('GET /api/account/collections'),
-  accountRunHistory: () => call('GET /api/account/combine'),
+  accountRunHistory: (): Promise<AccountRunHistory> =>
+    call('GET /api/account/combine').then((r) => {
+      const runs = r.runs.filter((x): x is typeof x & RunHistoryRun => x.mode !== 'fast');
+      const kept = new Set(runs.map((x) => x.theme));
+      return { ...r, runs, themes: r.themes.filter((t) => kept.has(t.code)) };
+    }),
   notifications: () => call('GET /api/account/notifications').then((r) => r.prefs),
   setNotification: (pref: Pick<NotificationPref, 'kind' | 'channel'>, enabled: boolean) =>
     call('PUT /api/account/notifications', { body: { kind: pref.kind, channel: pref.channel, enabled } }).then(
