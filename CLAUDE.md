@@ -37,7 +37,7 @@ Made Of is a web app that shows what anything is made of, traced all the way bac
 3. **`add_comment` with the approach** — what files/routes/tables you plan to touch, key decisions, tradeoffs.
 4. Do the work.
 5. **`add_comment` with the landing summary** — what actually changed (files:lines), notable follow-ups, any tests skipped/blocked.
-6. `update_task` → `done` + `append_changelog` (if user-visible or a decision).
+6. `update_task` → `done` + `append_changelog` (if user-visible or a decision). **Pushed work is done only once CI is green** for its commit: the staged snapshot passed `just ci` before the push, and every deploy it started succeeded (T-0697; `pm/ways_of_working.md`, "Done means green"). Until then it stays `in_progress`.
 7. **If the task finishes a runbook step or phase**, append ` [DONE]` to that heading in the runbook and update its `Status:` line, in the same change. A phase gets `[DONE]` only when its exit criteria are met.
 
 Comments are load-bearing, not optional. A status flip + one-line changelog does not carry enough context — future work reads the task record. File the task from the first message of the request; do not start work and file retroactively.

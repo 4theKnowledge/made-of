@@ -40,9 +40,20 @@ The seven statuses model reality, not aspiration.
 - `in_progress` — actively being worked *right now*. Move here **when you start**, not before.
 - `blocked` — cannot progress because of an *external* dependency: a decision from someone else, an upstream bug, a missing spec. Name the blocker in the body or a comment.
 - `on_hold` — paused deliberately. Different from `blocked`: nothing external is missing; we've chosen not to work it (scope-cut, deprioritized). If the reason evaporates, move back to `open`.
-- `done` — landed. For code: merged/committed. For docs: published. Not "draft ready".
+- `done` — landed **and green**. For code that is pushed: CI passed and every deploy of the commit succeeded (see "Done means green" below); committed alone isn't done. For docs: published. Not "draft ready".
 - `cancelled` — was underway or filed and then abandoned. The work was going to happen but circumstances changed.
 - `wont_do` — deliberate "no". A decision that this work should *not* be done, ever (barring new information). Use this to record deferred/rejected ideas so future you doesn't propose them again. **Always put the rationale in the body or a comment** — this is the whole point.
+
+### Done means green
+
+A task whose work is pushed (anything on `main` deploys) is marked `done` only once CI has passed for the commit that carries it. Until then it stays `in_progress`, with the landing comment saying what it's waiting on.
+
+1. **Before committing**, run `git diff --cached --stat` and check it lists only your files. Several agents share the working tree, and a file someone else has staged goes into your commit too (c25a2ecf carried another agent's half-done file move and broke two web deploys). Unstage what isn't yours, or stage just your hunks.
+2. **Before pushing**, check the staged snapshot, not the working tree: other agents' unstaged edits can hide a break. `just ci` (typecheck, lint, coverage, build) on the snapshot, plus the app's checks when `apps/app` changes, and the contract suite when the API shape changes.
+3. **After pushing**, wait for CI on that commit: every Railway deploy it starts (the web service and `apps/server`) must reach `SUCCESS`, and the GitHub Actions runs (`ci.yml`, `live.yml`) must pass where you can read them. Say in the landing comment which you checked.
+4. **Then** set `status=done`. If anything is red, fixing it comes before other work, as a `P0` task, and the original task stays `in_progress` until its commit, or the fix after it, is green.
+
+Work that is never pushed (a design artifact, a pm-only change, an investigation) is done when it's delivered, as before.
 
 `wont_do` vs `cancelled`: `cancelled` = "we stopped"; `wont_do` = "we decided no". If a `wont_do` gets revisited because the world changed, file a *new* task rather than resurrecting the old one — the historical decision stays intact.
 
