@@ -23,5 +23,27 @@ export function optionKeys(options: readonly ChoiceOption[]): string[] {
   });
 }
 
+/**
+ * The order a picker shows its options in (T-0680), as keys: hidden
+ * outputs ("?") first in a random order, then the known ones A–Z by name
+ * (ties by their ingredients). The shuffle is display only: the server
+ * still deals, and a pick is sent by its live index through the keys.
+ */
+export function displayOrder(options: readonly ChoiceOption[], nameOf: (id: string) => string | undefined): string[] {
+  const keys = optionKeys(options);
+  const hidden: string[] = [];
+  const known: { k: string; name: string; all: string }[] = [];
+  options.forEach((o, i) => {
+    if (o.out == null) hidden.push(keys[i]);
+    else known.push({ k: keys[i], name: (nameOf(o.out) ?? o.out).toLowerCase(), all: o.all.map((x) => nameOf(x) ?? x).join('+') });
+  });
+  for (let i = hidden.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [hidden[i], hidden[j]] = [hidden[j], hidden[i]];
+  }
+  known.sort((a, b) => a.name.localeCompare(b.name) || a.all.localeCompare(b.all));
+  return [...hidden, ...known.map((x) => x.k)];
+}
+
 /** A picker's identity while it stays open: its kind and cells. */
 export const pickerId = (c: { kind: string; cells: readonly number[] }) => `${c.kind}:${c.cells.join(',')}`;

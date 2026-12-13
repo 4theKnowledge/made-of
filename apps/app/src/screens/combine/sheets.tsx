@@ -10,7 +10,7 @@ import { Text } from '@/components/text';
 import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
 import { useSetting, useSettings } from '@/lib/settings';
 
-import { optionKeys, pickerId } from './choice-keys';
+import { displayOrder, optionKeys, pickerId } from './choice-keys';
 import type { CatalogItem, CombineTheme, CombineView, Mission, TutorialStep } from './api';
 import { groupHistoryByLevel, MISSION_EXAMPLES_LEAD, MISSION_EXAMPLES_SHOWN, missionNote } from './core';
 import { cap, formatDuration, MISSIONS_PER_LEVEL, missionLabel, missionReward, pullBlocked, START_LIVES, turnsLeft, URGENT_TURNS, WIPE_UNLOCK_CHAPTER } from './format';
@@ -971,8 +971,9 @@ export function ChoiceSheet({
   const keys = c ? optionKeys(c.options) : [];
   const id = c ? pickerId(c) : '';
   // A new picker: remember its order (set during render, React's pattern
-  // for state that follows a prop).
-  if (c && first?.id !== id) setFirst({ id, keys });
+  // for state that follows a prop): unknown options first, shuffled, then
+  // the known ones A–Z (T-0680).
+  if (c && first?.id !== id) setFirst({ id, keys: displayOrder(c.options, (x) => items.get(x)?.name) });
   else if (!c && first) setFirst(null);
   const rank = new Map((first?.id === id ? first.keys : keys).map((k, i) => [k, i]));
   const order = keys
