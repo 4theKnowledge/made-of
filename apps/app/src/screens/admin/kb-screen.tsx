@@ -6,6 +6,7 @@ import Svg from 'react-native-svg';
 import type { z } from 'zod';
 
 import { Card } from '@/components/card';
+import { ItemTile } from '@/components/item-tile';
 import { Btn } from '@/components/feedback-sheet';
 import { LoadState } from '@/components/load-state';
 import { Screen } from '@/components/screen';
@@ -624,6 +625,8 @@ function ProposalCard({ p, data, picked, onToggle }: { p: Proposal; data: BatchR
           </View>
         </View>
         {p.view.detail ? <Text variant="muted" style={styles.small}>{p.view.detail}</Text> : null}
+        {p.view.ends ? <LinkEnds ends={p.view.ends} /> : null}
+        {p.view.citedBy ? <CitedBy titles={p.view.citedBy} /> : null}
         <Change p={p} data={data} />
         <Text style={styles.small}>
           <Text variant="muted" style={styles.small}>Why: </Text>
@@ -704,6 +707,48 @@ function Change({ p, data }: { p: Proposal; data: BatchRes }) {
   );
 }
 
+type Ends = NonNullable<Proposal['view']['ends']>;
+
+/** The link a proposal applies to (T-0753): its two items as tiles with the
+ *  link's word between, so it reads at a glance. */
+function LinkEnds({ ends }: { ends: Ends }) {
+  return (
+    <View style={styles.ends} accessible accessibilityLabel={`${ends.from.name} ${ends.word} ${ends.to.name}`}>
+      <End t={ends.from} />
+      <Text variant="muted" style={[styles.small, styles.endWord]}>{ends.word}</Text>
+      <End t={ends.to} />
+    </View>
+  );
+}
+
+function End({ t }: { t: Ends['from'] }) {
+  return (
+    <View style={styles.end}>
+      <ItemTile name={t.name} tier={t.tier as Tier} symbol={t.symbol} kind={t.kind} size="xs" />
+      <Text numberOfLines={2} style={[styles.small, { textAlign: 'center' }]}>{t.name}</Text>
+    </View>
+  );
+}
+
+/** A source's uses (T-0753): a new source is tied to nothing by itself;
+ *  the evidence that cites it says what it's for. */
+const CITED_SHOWN = 5;
+function CitedBy({ titles }: { titles: string[] }) {
+  const c = useTheme();
+  if (titles.length === 0) {
+    return <Text style={[styles.small, { color: c.bad }]}>Nothing in this batch cites this source, so approving it changes nothing anyone sees.</Text>;
+  }
+  return (
+    <View style={{ gap: 2 }}>
+      <Text variant="muted" style={styles.small}>Cited by:</Text>
+      {titles.slice(0, CITED_SHOWN).map((t) => (
+        <Text key={t} style={styles.small}>· {t}</Text>
+      ))}
+      {titles.length > CITED_SHOWN ? <Text variant="muted" style={styles.small}>and {titles.length - CITED_SHOWN} more</Text> : null}
+    </View>
+  );
+}
+
 function Picto({ label, svg, tier }: { label: string; svg: string | null; tier: Tier }) {
   const c = useTheme();
   return (
@@ -733,5 +778,8 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', gap: Spacing.three, alignItems: 'flex-start' },
   box: { width: 22, height: 22, borderWidth: 1.5, borderRadius: 4, alignItems: 'center', justifyContent: 'center', marginTop: 1 },
   change: { gap: Spacing.two, borderLeftWidth: 2, paddingLeft: Spacing.two },
+  ends: { flexDirection: 'row', alignItems: 'flex-start', gap: Spacing.two },
+  end: { flex: 1, minWidth: 0, alignItems: 'center', gap: 4 },
+  endWord: { paddingTop: 10, flexShrink: 0 },
   picto: { width: 56, height: 56, borderWidth: 1.5, borderRadius: 4, alignItems: 'center', justifyContent: 'center' },
 });

@@ -17,7 +17,7 @@ import type { ItemName, SourceView } from "@/lib/kb-proposals/describe";
 import type { ImpactReport } from "@/lib/kb-proposals/impact";
 import { useAdminToast } from "../../../_toast";
 import type { BatchJson, ProposalView } from "../../data";
-import { Badge, ProposalChange, STATUS_COLOUR } from "../../ProposalChange";
+import { Badge, ProposalChange, STATUS_COLOUR, Tile } from "../../ProposalChange";
 import { ImpactPanel } from "../../ImpactPanel";
 
 const muted: React.CSSProperties = { color: "var(--muted)" };
@@ -205,6 +205,8 @@ export function BatchReview({
               {p.revision > 1 && <span style={{ ...mono, ...muted }}>revision {p.revision}</span>}
             </div>
             {p.view.detail && <div style={{ ...muted, fontSize: 13 }}>{p.view.detail}</div>}
+            {p.view.ends && <LinkEnds ends={p.view.ends} />}
+            {p.view.citedBy && <CitedBy titles={p.view.citedBy} />}
             <ProposalChange p={p} sources={sources} items={items} />
             <div style={{ fontSize: 13 }}>
               <span style={muted}>Why: </span>
@@ -244,6 +246,40 @@ export function BatchReview({
           </div>
         </section>
       ))}
+    </div>
+  );
+}
+
+type Ends = NonNullable<ProposalView["view"]["ends"]>;
+
+/** The link a proposal applies to (T-0753): its two items as tiles with the
+ *  link's word between. */
+function LinkEnds({ ends }: { ends: Ends }) {
+  const end = (t: Ends["from"]) => (
+    <a href={`/admin/items/${t.id}`} style={{ display: "flex", flexDirection: "column", alignItems: "center", gap: 4, width: 96, fontSize: 13, textAlign: "center" }}>
+      <Tile svg={t.pictogram ?? t.fallback} tier={t.tier} />
+      {t.name}
+    </a>
+  );
+  return (
+    <div style={{ display: "flex", alignItems: "flex-start", gap: 12 }} aria-label={`${ends.from.name} ${ends.word} ${ends.to.name}`}>
+      {end(ends.from)}
+      <span style={{ ...muted, fontSize: 13, paddingTop: 16 }}>{ends.word}</span>
+      {end(ends.to)}
+    </div>
+  );
+}
+
+/** A source's uses (T-0753): the links whose evidence here cites it. */
+function CitedBy({ titles }: { titles: string[] }) {
+  if (titles.length === 0) {
+    return <div style={{ color: "var(--bad)", fontSize: 13 }}>Nothing in this batch cites this source, so approving it changes nothing anyone sees.</div>;
+  }
+  return (
+    <div style={{ fontSize: 13 }}>
+      <span style={muted}>Cited by: </span>
+      {titles.slice(0, 8).join(" · ")}
+      {titles.length > 8 && <span style={muted}> and {titles.length - 8} more</span>}
     </div>
   );
 }

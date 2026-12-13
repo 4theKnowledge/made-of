@@ -209,8 +209,20 @@ describe("knowledge-base proposals", () => {
     );
     expect((await file(b, { op: "evidence.add", target: linkId, payload: { type: "process", stance: "supports", summary: `Unknown ${tag} source.`, sources: [`${code}-nope`] } }, 400)).json).toMatchObject({ error: "unknown_source" });
 
+    await file(b, {
+      op: "source.add",
+      target: `${code}-lone`,
+      payload: { code: `${code}-lone`, kind: "encyclopedia", title: "Uncited test source", url: "https://example.test/q" },
+    });
+
     const view = KbBatchResponse.parse((await admin.get(`/api/admin/kb/batches/${b}`)).json);
     expect(view.sources[code]).toMatchObject({ proposed: true, url: "https://example.test/p" });
+    // T-0753: evidence shows its link's two items; a source shows what cites it.
+    const evView = view.proposals.find((x) => x.id === ev.id)!.view;
+    expect(evView.ends).toMatchObject({ from: { name: expect.any(String) }, to: { name: expect.any(String) }, word: expect.any(String) });
+    expect(evView.title).toBe(`${evView.ends!.from.name} ${evView.ends!.word} ${evView.ends!.to.name}`);
+    expect(view.proposals.find((x) => x.id === source.id)!.view.citedBy).toEqual([evView.title]);
+    expect(view.proposals.find((x) => x.target === `${code}-lone`)!.view.citedBy).toEqual([]);
 
     // Approving the evidence alone: its source doesn't exist yet.
     expect(KbApproveResponse.parse((await approve(b, [ev])).json).outcomes[0].status).toBe("failed");

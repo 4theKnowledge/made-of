@@ -53,7 +53,7 @@ const SWATCHES = [
 
 /** A pictogram tile, sanitised again before drawing (older stored markup
  *  may predate the sanitiser). */
-function Tile({ svg, tier }: { svg: string | null; tier: string }) {
+export function Tile({ svg, tier }: { svg: string | null; tier: string }) {
   if (!svg) return <span style={{ ...muted, fontSize: 12 }}>(none: falls back)</span>;
   const safe = sanitisePictogram(svg);
   if (!safe.ok) return <span style={{ color: "var(--bad)", fontSize: 12 }}>(unsafe markup, not drawn)</span>;

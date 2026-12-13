@@ -344,19 +344,24 @@ export const KbBatchListResponse = z.object({
   ),
 });
 
+const TileView = z.object({
+  name: z.string(),
+  tier: z.string(),
+  kind: z.string(),
+  symbol: z.string().nullable(),
+  fallback: z.string().nullable(),
+});
+const EndTile = TileView.extend({ id: z.string(), pictogram: z.string().nullable() });
+
 const TargetView = z.object({
   title: z.string(),
   detail: z.string().nullable(),
   href: z.string().nullable(),
-  tile: z
-    .object({
-      name: z.string(),
-      tier: z.string(),
-      kind: z.string(),
-      symbol: z.string().nullable(),
-      fallback: z.string().nullable(),
-    })
-    .nullable(),
+  tile: TileView.nullable(),
+  /** A link-backed target (T-0753): its two items, `from` <word> `to`. */
+  ends: z.object({ from: EndTile, word: z.string(), to: EndTile }).nullable().optional(),
+  /** A source (T-0753): the links whose proposals in the same set cite it. */
+  citedBy: z.array(z.string()).optional(),
 });
 
 /** `GET /api/admin/kb/batches/:id`: the batch, its proposals in order, what

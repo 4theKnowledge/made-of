@@ -9,19 +9,30 @@ import { getDb, schema } from "@/db/client";
 import { itemIdForSlug } from "@/data/rows";
 import { KB_OPS } from "@/lib/kb-ops/ops";
 
+export interface TileView {
+  name: string;
+  tier: string;
+  kind: string;
+  symbol: string | null;
+  /** What players see with no pictogram of its own: its kind's. */
+  fallback: string | null;
+}
+
+/** A link's end (T-0753): the item, with its own pictogram if it has one. */
+export type EndView = TileView & { id: string; pictogram: string | null };
+
 export interface TargetView {
   title: string;
   detail: string | null;
   href: string | null;
   /** For pictogram previews: the item drawn as a tile. */
-  tile: {
-    name: string;
-    tier: string;
-    kind: string;
-    symbol: string | null;
-    /** What players see with no pictogram of its own: its kind's. */
-    fallback: string | null;
-  } | null;
+  tile: TileView | null;
+  /** A link-backed target (a link, its evidence or note, T-0753): its two
+   *  items as tiles, `from` <word> `to`. */
+  ends?: { from: EndView; word: string; to: EndView } | null;
+  /** A source (T-0753): the links whose proposals in the same set cite it,
+   *  in words. Empty: nothing here cites it. */
+  citedBy?: string[];
 }
 
 export interface SourceView {
@@ -143,6 +154,7 @@ export async function describeProposals(
           kind: schema.items.kind,
           symbol: schema.items.symbol,
           status: schema.items.status,
+          pictogram: schema.items.pictogram,
         })
         .from(schema.items)
         .where(inArray(schema.items.id, itemIds))
@@ -174,15 +186,23 @@ export async function describeProposals(
         }
       : { title: "(missing item)", detail: id, href: null, tile: null };
   }
+  const tileOf = (id: string | null | undefined): EndView | null => {
+    const i = id ? item.get(id) : undefined;
+    return i ? { id: i.id, name: i.name, tier: i.tier, kind: i.kind, symbol: i.symbol, fallback: kindSvg.get(i.kind) ?? null, pictogram: i.pictogram } : null;
+  };
   const linkView = (id: string): TargetView => {
     const l = links.find((x) => x.id === id);
     if (!l) return { title: "(missing link)", detail: id, href: null, tile: null };
     const from = l.recipeId ? recipeOwner.get(l.recipeId) : l.itemId;
+    const word = LINK_WORD[l.type] ?? l.type;
+    const a = tileOf(from);
+    const b = tileOf(l.targetItemId);
     return {
-      title: `${nameOf(from)} ${LINK_WORD[l.type] ?? l.type} ${nameOf(l.targetItemId)}`,
+      title: `${nameOf(from)} ${word} ${nameOf(l.targetItemId)}`,
       detail: `${l.recipeId ? "recipe" : "item-level"} ${l.type} link, ${l.confidence}`,
       href: from ? `/admin/items/${from}` : null,
       tile: null,
+      ends: a && b ? { from: a, word, to: b } : null,
     };
   };
   for (const id of want.link) targets[key("link", id)] = linkView(id);
@@ -251,13 +271,28 @@ export async function describeProposals(
       proposed: true,
     };
   }
+  // What cites each source here (T-0753): a new source is tied to nothing
+  // by itself; the evidence that cites it says what it's for.
+  const citers = new Map<string, Set<string>>();
+  for (const p of proposals) {
+    const spec = KB_OPS.get(p.op);
+    const t = spec ? targets[key(spec.target, p.target)] : undefined;
+    for (const c of spec?.cites?.(p.payload as Record<string, unknown>) ?? []) {
+      if (!citers.has(c)) citers.set(c, new Set());
+      if (t) citers.get(c)!.add(t.title);
+    }
+  }
   for (const code of want.source) {
     const s = sources[code];
+    const citedBy = [...(citers.get(code) ?? [])];
     targets[key("source", code)] = {
       title: s ? `Source: ${s.title}` : `Source ${code}`,
-      detail: code,
+      detail: citedBy.length
+        ? `${code} · cited by ${citedBy.length} ${citedBy.length === 1 ? "link" : "links"} here`
+        : `${code} · nothing here cites it`,
       href: s?.url ?? null,
       tile: null,
+      citedBy,
     };
   }
   const names: Record<string, ItemName> = {};
