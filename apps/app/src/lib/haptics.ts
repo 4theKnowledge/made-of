@@ -107,8 +107,25 @@ export const FEEL = {
       { at: 150, ios: { impact: I.Medium }, android: [A.Context_Click, A.Virtual_Key] },
     ],
   },
-  /** Reached a new level or chapter. */
-  levelUp: { ios: { impact: I.Heavy }, android: [A.Long_Press] },
+  /**
+   * Reached a new level or chapter (T-0711): a roll that builds from light
+   * to heavy, a beat, a heavy double thump, the system success, then a soft
+   * afterglow. About a second, under the chapter toast.
+   */
+  levelUp: {
+    ios: { impact: I.Light },
+    android: [A.Segment_Tick, A.Clock_Tick],
+    then: [
+      { at: 70, ios: { impact: I.Light }, android: [A.Segment_Tick, A.Clock_Tick] },
+      { at: 135, ios: { impact: I.Medium }, android: [A.Context_Click, A.Virtual_Key] },
+      { at: 195, ios: { impact: I.Medium }, android: [A.Context_Click, A.Virtual_Key] },
+      { at: 250, ios: { impact: I.Heavy }, android: [A.Long_Press] },
+      { at: 430, ios: { impact: I.Heavy }, android: [A.Long_Press] },
+      { at: 500, ios: { impact: I.Rigid }, android: [A.Long_Press] },
+      { at: 680, ios: { notify: N.Success }, android: [A.Confirm, A.Long_Press] },
+      { at: 980, ios: { impact: I.Soft }, android: [A.Gesture_End, A.Virtual_Key] },
+    ],
+  },
   /** A drop that made nothing. */
   mistake: { ios: { notify: N.Warning }, android: [A.Reject, A.Long_Press] },
   /** A tile crumbled away. */
