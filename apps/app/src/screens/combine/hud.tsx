@@ -29,6 +29,8 @@ export function helperInstruction(mode: HelperMode | null, moveFrom: number | nu
       return 'Tap a tile to stash it in your hold.';
     case 'move':
       return moveFrom == null ? 'Tap a tile to move. Moving isn’t a turn.' : 'Now tap where it should go.';
+    case 'redraw':
+      return 'Tap a mission to trade it for a new one. Not a turn.';
     default:
       return null;
   }
@@ -69,7 +71,12 @@ export function Progress({
   colors,
   onOpen,
   onItem,
+  redrawing = false,
+  onRedraw,
 }: {
+  /** Redraw armed (T-0725): a tap on a mission card trades it. */
+  redrawing?: boolean;
+  onRedraw?: (index: number) => void;
   view: CombineView;
   items: ReadonlyMap<string, CatalogItem>;
   colors: Palette;
@@ -89,20 +96,22 @@ export function Progress({
     return (
       <View style={styles.missionsWrap}>
       <View style={styles.missions}>
-        {view.missions.map((m) => {
+        {view.missions.map((m, index) => {
           const left = turnsLeft(m, view.moves);
           const urgent = left != null && left <= URGENT_TURNS;
           const label = missionLabel(m, items);
           // A challenge (T-0724): the one card, inverted, with its kicker.
           const ch = !!m.challenge;
           const ink = ch ? colors.bg : colors.ink;
+          const pick = redrawing && !ch;
           return (
             <Pressable
               key={m.id}
-              onPress={onOpen}
+              onPress={pick && onRedraw ? () => onRedraw(index) : onOpen}
+              accessibilityHint={pick ? 'Trades this mission for a new one' : undefined}
               accessibilityRole="button"
               accessibilityLabel={`${ch ? 'Challenge' : 'Mission'}: ${label}. ${m.have} of ${m.need}.${left != null ? ` ${left} turns left.` : ''} Reward ${missionReward(m)}.`}
-              style={[styles.mission, { borderColor: colors.ink, backgroundColor: ch ? colors.ink : colors.surface }]}>
+              style={[styles.mission, { borderColor: pick ? colors.accent : colors.ink, borderStyle: pick ? 'dashed' : 'solid', backgroundColor: ch ? colors.ink : colors.surface }]}>
               {ch ? (
                 <Text maxFontSizeMultiplier={PILL_MAX_SCALE} style={[styles.challengeK, { color: colors.bg }]}>
                   CHALLENGE

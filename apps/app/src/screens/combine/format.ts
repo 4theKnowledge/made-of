@@ -92,11 +92,13 @@ export function rewardTitle(r: LevelReward): string {
   }
   if (r.kind === 'time') return `+${r.turns} turns`;
   if (r.kind === 'points') return `+${r.points.toLocaleString('en')} points`;
+  if (r.kind === 'redraw') return `+${r.n} redraw${r.n === 1 ? '' : 's'}`;
   return '+1 life';
 }
 export function rewardNote(r: LevelReward): string {
   if (r.kind === 'helpers') return REWARD_HELPER[r.helper][2];
   if (r.kind === 'time') return 'On every mission on show.';
   if (r.kind === 'points') return 'Banked now.';
+  if (r.kind === 'redraw') return 'Trade a mission card for a new one.';
   return 'Win back a life you lost.';
 }

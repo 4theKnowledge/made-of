@@ -116,6 +116,7 @@ export const RunAction = z.discriminatedUnion("type", [
   z.strictObject({ type: z.literal("pull"), item: z.string().min(1) }),
   z.strictObject({ type: z.literal("wipe-board") }),
   z.strictObject({ type: z.literal("pick-reward"), index: NonNegInt }),
+  z.strictObject({ type: z.literal("redraw-mission"), index: NonNegInt }),
   z.strictObject({ type: z.literal("finish") }),
   z.strictObject({ type: z.literal("undo") }),
   z.strictObject({ type: z.literal("debug-toggle") }),
@@ -172,6 +173,8 @@ export const ThinState = z.looseObject({
   scoreBy: z.record(z.string(), z.number().int()).optional(),
   /** The level a head-start game began at (T-0723). Absent = 1. */
   startLevel: z.number().int().positive().optional(),
+  /** Redraw charges (T-0725). Endless missions games only. */
+  redraws: NonNegInt.optional(),
   /** Missions finished in a row (T-0722). Absent before engine 17. */
   missionStreak: z.number().int().nonnegative().optional(),
   /** Level-up rewards on offer (T-0720): pick one with `pick-reward`. */
@@ -182,6 +185,7 @@ export const ThinState = z.looseObject({
         z.strictObject({ kind: z.literal("time"), turns: z.number().int().positive() }),
         z.strictObject({ kind: z.literal("points"), points: z.number().int().nonnegative() }),
         z.strictObject({ kind: z.literal("life") }),
+        z.strictObject({ kind: z.literal("redraw"), n: z.number().int().positive() }),
       ]),
     )
     .nullable()

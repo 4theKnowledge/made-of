@@ -38,6 +38,7 @@ export function RewardSheet({
   const offer = view.levelReward ?? [];
   const detail = (r: LevelReward) => {
     const note = rewardNote(r);
+    if (r.kind === 'redraw') return `${note} You have ${view.redraws ?? 0}.`;
     if (r.kind !== 'helpers') return note;
     const have = Number(view[HELD[r.helper]] ?? 0);
     return `${note} You have ${have}.`;

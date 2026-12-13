@@ -48,6 +48,9 @@ const shown = (s: GameState) => ({
     blindOrder: undefined,
     options: [...s.choosing.options].sort((a, b) => a.id.localeCompare(b.id)),
     optionCells: undefined,
+    // An ingredients picker's `cells` is its first option's cells, so it
+    // follows the order too (each pick uses its own optionCells).
+    cells: s.choosing.kind === "ingredients" ? undefined : s.choosing.cells,
   },
 });
 

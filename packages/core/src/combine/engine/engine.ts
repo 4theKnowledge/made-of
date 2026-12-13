@@ -86,6 +86,8 @@ export const STREAK_MAX = 10;
 export const REWARD_TURNS = 10;
 /** Helper charges a helper reward gives (up to HELPER_CAP). */
 export const REWARD_HELPERS = 2;
+/** Redraw charges an endless missions game starts with (T-0725). */
+export const REDRAW_START = 1;
 
 /**
  * The scoring rules as numbers (T-0716), for How to play: it shows the
@@ -143,7 +145,7 @@ export function repeatScoreFactor(n: number): number {
  * It is fine (and expected) to skip bumping for pure refactors that
  * leave the reducer's output-for-input identical.
  */
-export const ENGINE_VERSION = 18;
+export const ENGINE_VERSION = 19;
 
 /**
  * Combine engine changes come in two kinds (CLAUDE.md):
@@ -443,6 +445,9 @@ export interface GameState {
    *  `pick-reward`. Null or missing = nothing to pick. Replaced, never
    *  mutated, so clones can share it. */
   levelReward?: LevelReward[] | null;
+  /** Redraw charges (T-0725): trade a mission card for a new one. Endless
+   *  missions games only; missing = 0. */
+  redraws?: number;
   /** The level a head-start game began at (T-0723), 1-based. Missing = 1.
    *  Recorded only: the reducer never reads it. */
   startLevel?: number;
@@ -453,7 +458,9 @@ export type LevelReward =
   | { kind: "helpers"; helper: keyof HelperGrants; n: number }
   | { kind: "time"; turns: number }
   | { kind: "points"; points: number }
-  | { kind: "life" };
+  | { kind: "life" }
+  /** Redraw charges (T-0725). */
+  | { kind: "redraw"; n: number };
 
 /** One line of the run's mission history. */
 export interface MissionLogEntry {
@@ -516,6 +523,8 @@ export type Event =
   | { type: "reward"; reward: LevelReward }
   /** A challenge level began (T-0724): `mission` is its one card. */
   | { type: "challenge"; mission: Mission }
+  /** A mission card traded for a new one (T-0725). */
+  | { type: "redraw"; old: Mission; next: Mission }
   /** A mission ran out of turns and cost a life (T-0459). */
   | { type: "mission-failed"; mission: Mission; next: Mission | null; lives: number }
   | { type: "over" };
@@ -543,6 +552,8 @@ export type Action =
   | { type: "wipe-board" }
   /** Take level-up reward `index` (T-0720). */
   | { type: "pick-reward"; index: number }
+  /** Trade mission card `index` for a new one, for a redraw charge (T-0725). */
+  | { type: "redraw-mission"; index: number }
   | { type: "finish" }
   | { type: "undo" }
   // Debug actions (admin-only). The toggle flips `state.debug`; the others
@@ -784,6 +795,8 @@ function drawLevelRewards(state: GameState): LevelReward[] {
   if (state.lives != null && state.missions?.some((m) => m.turns != null)) extras.push({ kind: "time", turns: REWARD_TURNS });
   extras.push({ kind: "points", points: LEVEL_POINTS * state.chapter });
   if (state.lives != null && state.lives < START_LIVES) extras.push({ kind: "life" });
+  const redraws = state.redraws ?? 0;
+  if (state.missions && redraws < HELPER_CAP) extras.push({ kind: "redraw", n: Math.min(REWARD_HELPERS, HELPER_CAP - redraws) });
   while (out.length < 3 && extras.length) out.push(extras.splice(Math.floor(rand(state.rng) * extras.length), 1)[0]);
   return out;
 }
@@ -797,6 +810,8 @@ function takeReward(state: GameState, r: LevelReward, events: Event[]): void {
     for (const m of state.missions ?? []) if (m.turns != null) m.turns += r.turns;
   } else if (r.kind === "points") {
     earn(state, "levels", r.points);
+  } else if (r.kind === "redraw") {
+    state.redraws = Math.min(HELPER_CAP, (state.redraws ?? 0) + r.n);
   } else if (state.lives != null) {
     state.lives = Math.min(START_LIVES, state.lives + 1);
   }
@@ -1796,6 +1811,10 @@ export function newGame(
       state[f] = Math.max(state[f], Math.min(HELPER_CAP, state[f] + extra));
     }
   }
+  if (state.missions) {
+    const r = REDRAW_START + (startLevel > 1 ? Math.floor(startLevel / START_LEVEL_EVERY) : 0);
+    state.redraws = Math.min(HELPER_CAP, r);
+  }
 
   // Missions are dealt after the starting board so they can use it. A
   // head start to a challenge level begins with its challenge (T-0724).
@@ -2249,6 +2268,8 @@ function reduceInner(
       state.shore = 0;
       state.pluck = 0;
       state.pulls = 0;
+      // Redraws (T-0725) are a mission tool, not a board helper: a wipe
+      // neither costs them nor counts them as a way out of a full board.
       events.push({ type: "wipe", spent });
       // Re-deal a fresh tray so the player has something to act on after
       // confirming the wipe.
@@ -2277,6 +2298,21 @@ function reduceInner(
       if (!lastChance && !scoreBank) return { state: prev, events: [] };
       state.over = true;
       events.push({ type: "over" });
+      return { state, events };
+    }
+
+    case "redraw-mission": {
+      // T-0725: an endless missions game only; a challenge can't be redrawn.
+      const old = state.missions?.[action.index];
+      if (!old || old.challenge || (state.redraws ?? 0) <= 0) return { state: prev, events: [] };
+      // Predicted on the device (T-0647): the new card is the server's to draw.
+      if (state.rng.blind) throw new BlindRngError();
+      // Dealt with the old card still on show, so it can't come straight back.
+      const next = dealMission(state, bundle);
+      if (!next) return { state: prev, events: [] };
+      state.missions![action.index] = next;
+      state.redraws = (state.redraws ?? 0) - 1;
+      events.push({ type: "redraw", old: { ...old }, next: { ...next } });
       return { state, events };
     }
 

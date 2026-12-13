@@ -169,6 +169,8 @@ export interface StoredGame {
   levelReward?: GameState["levelReward"];
   /** T-0723. Absent = 1. */
   startLevel?: number;
+  /** T-0725. Absent = 0. */
+  redraws?: number;
 }
 
 export interface DailyResult {
@@ -264,6 +266,7 @@ function toStored(state: GameState): StoredGame {
     missionStreak: state.missionStreak ?? 0,
     levelReward: state.levelReward ? state.levelReward.map((r) => ({ ...r })) : null,
     ...(state.startLevel ? { startLevel: state.startLevel } : {}),
+    ...(state.redraws != null ? { redraws: state.redraws } : {}),
   };
 }
 
@@ -524,6 +527,7 @@ export function hydrateGame(s: StoredGame): GameState {
     missionStreak: s.missionStreak ?? 0,
     levelReward: s.levelReward ? s.levelReward.map((r) => ({ ...r })) : null,
     ...(s.startLevel ? { startLevel: s.startLevel } : {}),
+    ...(s.redraws != null ? { redraws: s.redraws } : {}),
   };
 }
 

@@ -97,7 +97,7 @@ export function combineHowToPlay(mode: 'endless' | 'daily', missions: boolean): 
       {
         glyph: (c) => <GlyphLevel c={c} />,
         title: 'Three missions, one level',
-        body: `Every three missions you finish takes you up a level, and you pick a reward: helpers, more time, points or a life. Each level, missions pay ${Math.round(ESCALATE_REWARD_STEP * 100)}% more, and every ${ESCALATE_NEED_EVERY} levels they ask for a little more. Every ${CHALLENGE_EVERY}th level is a challenge: one big card, a faster board and its own music. Beat it for a big reward and the next level; miss it and you lose a life.`,
+        body: `Every three missions you finish takes you up a level, and you pick a reward: helpers, more time, points or a life. Each level, missions pay ${Math.round(ESCALATE_REWARD_STEP * 100)}% more, and every ${ESCALATE_NEED_EVERY} levels they ask for a little more. Every ${CHALLENGE_EVERY}th level is a challenge: one big card, a faster board and its own music. Beat it for a big reward and the next level; miss it and you lose a life. Don't like a mission? Redraw trades it for a new one.`,
       },
       {
         glyph: (c) => <GlyphLives c={c} />,

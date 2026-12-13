@@ -362,6 +362,29 @@ describe("endless missions (T-0458)", () => {
     throw new Error("no seed reached a challenge " + JSON.stringify(stage));
   });
 
+  it("a redraw trades a mission card for a new one, endless only (T-0725)", () => {
+    const s = fresh(9);
+    expect(s.redraws).toBe(1);
+    expect(fresh(9, { daily: "2026-12-09" }).redraws ?? 0).toBe(0);
+    s.moves = 7;
+    const old = s.missions![1];
+    const res = reduce(s, everything, { type: "redraw-mission", index: 1 });
+    const next = res.state.missions![1];
+    expect(next.id).not.toBe(old.id);
+    expect(next.dealtAt).toBe(7);
+    expect(res.state.redraws).toBe(0);
+    expect(res.state.moves).toBe(7);
+    expect(res.events).toEqual([{ type: "redraw", old, next }]);
+    // The others stay; no charge, no redraw.
+    expect(res.state.missions![0]).toEqual(s.missions![0]);
+    expect(reduce(res.state, everything, { type: "redraw-mission", index: 0 }).state).toBe(res.state);
+    // A challenge can't be redrawn.
+    const ch = { ...s, redraws: 2, missions: [{ ...old, challenge: true as const }] };
+    expect(reduce(ch, everything, { type: "redraw-mission", index: 0 }).state).toBe(ch);
+    // A head start brings one more per five levels skipped.
+    expect(fresh(9, { startLevel: 10 }).redraws).toBe(3);
+  });
+
   it("a head start's recorded level is never read for play (T-0723)", () => {
     let a = fresh(11, { startLevel: 5 });
     let b: GameState = { ...a };

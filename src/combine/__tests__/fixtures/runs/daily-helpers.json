@@ -1,7 +1,7 @@
 {
  "name": "daily-helpers",
  "description": "Daily: heavy helper and undo use; completes the core, then the board fills.",
- "engineVersion": 18,
+ "engineVersion": 19,
  "bundle": "everything-daily",
  "start": {
   "theme": "everything",
@@ -30,8 +30,8 @@
    "outputIndex": 1
   },
   {
-   "type": "pull",
-   "item": "1cf32d02-3506-57ce-b0b8-84f6eff65cfc"
+   "type": "pluck-hold",
+   "cell": 22
   },
   {
    "type": "place",
@@ -45,7 +45,7 @@
   },
   {
    "type": "shore",
-   "cell": 22
+   "cell": 20
   },
   {
    "type": "place",
@@ -56,11 +56,11 @@
   {
    "type": "place",
    "slot": 0,
-   "cell": 16
+   "cell": 17
   },
   {
    "type": "promote",
-   "cell": 16
+   "cell": 17
   },
   {
    "type": "place",
@@ -69,80 +69,51 @@
   },
   {
    "type": "clear",
-   "cell": 24
+   "cell": 13
   },
   {
-   "type": "move",
-   "from": 27,
-   "to": 8
-  },
-  {
-   "type": "place",
-   "slot": 1,
-   "cell": 10,
-   "source": "tray"
-  },
-  {
-   "type": "promote",
-   "cell": 10
-  },
-  {
-   "type": "promote",
-   "cell": 10
-  },
-  {
-   "type": "unshore",
-   "cell": 22
+   "type": "pull",
+   "item": "504733a9-72ae-5b13-b06a-ab607d74870b"
   },
   {
    "type": "place",
    "slot": 0,
-   "cell": 14
-  },
-  {
-   "type": "place",
-   "slot": 2,
-   "cell": 2
-  },
-  {
-   "type": "drop-on",
-   "slot": 1,
-   "cell": 14,
+   "cell": 18,
    "source": "tray"
   }
  ],
  "expect": {
   "initialStateHash": "9cd3191eb0ed2a3c",
-  "finalStateHash": "d1a3ee1450ed2a3c",
-  "eventsHash": "e82c3057dcd56bfc",
+  "finalStateHash": "fbc0397de0ed2a3c",
+  "eventsHash": "24da28acdcd56bfc",
   "summary": {
-   "score": 223,
-   "moves": 14,
-   "made": 7,
+   "score": 178,
+   "moves": 9,
+   "made": 4,
    "over": true,
-   "found": 7,
+   "found": 4,
    "chapter": 0,
    "missionsDone": 0,
    "lives": null,
    "manifestFound": 4,
    "bonusFound": 0,
-   "coreTurns": 14,
+   "coreTurns": 9,
    "helpers": {
     "swap": 1,
     "clear": 0,
     "hint": 1,
-    "mv": 1,
+    "mv": 2,
     "shore": 0,
-    "pluck": 1,
+    "pluck": 0,
     "pull": 0
    },
    "undos": 1,
    "events": {
-    "combine": 7,
-    "dealt": 4,
-    "discovery": 7,
+    "combine": 4,
+    "dealt": 3,
+    "discovery": 4,
     "over": 1,
-    "placed": 9
+    "placed": 7
    }
   }
  }

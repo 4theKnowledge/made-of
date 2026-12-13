@@ -106,6 +106,11 @@ function helperAction(state: GameState, rand: () => number): Action | null {
   const choices: Array<() => Action | null> = [
     () => (state.swaps > 0 ? { type: "swap" } : null),
     () => (state.hints > 0 ? { type: "hint" } : null),
+    // T-0725: trade a mission card (never a challenge).
+    () => {
+      const i = (state.missions ?? []).findIndex((m) => !m.challenge);
+      return (state.redraws ?? 0) > 0 && i >= 0 ? { type: "redraw-mission", index: i } : null;
+    },
     () => {
       const c = pickOne(rand, filled);
       return state.clears > 0 && c != null ? { type: "clear", cell: c } : null;

@@ -222,6 +222,7 @@ const HELPER_ICON: Record<HelperKey, string> = {
   pull: 'M4 4h16v6H4zM8 10v4h8v-4M12 14v6M9 17l3 3 3-3',
   wipe: 'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 11v5M14 11v5',
   undo: 'M9 14l-5-5 5-5M4 9h10a6 6 0 0 1 0 12h-4',
+  redraw: 'M5 4h10v16H5zM15 8h4v12h-8M8 9h4M8 13h4',
 };
 
 export function HelpersSheet({
@@ -255,6 +256,18 @@ export function HelpersSheet({
     { k: 'hint', name: 'Hint', what: 'Point out a combo, new ones first. If nothing fits, it teaches a recipe.', count: view.hints, off: view.hints === 0 },
     { k: 'move', name: 'Move', what: 'Pick up a tile on the board and put it somewhere else. Not a turn.', count: view.mv, off: view.mv === 0 },
     { k: 'swap', name: 'Swap', what: 'Trade your three tiles for three new ones.', count: view.swaps, off: view.swaps === 0 },
+    // T-0725: endless missions only (never the daily); a challenge can't be redrawn.
+    ...(view.missions
+      ? [
+          {
+            k: 'redraw' as const,
+            name: 'Redraw',
+            what: 'Trade a mission card for a new one. Not a turn.',
+            count: view.redraws ?? 0,
+            off: (view.redraws ?? 0) === 0 || !view.missions.some((m) => !m.challenge),
+          },
+        ]
+      : []),
     { k: 'clear', name: 'Clear', what: 'Remove one tile from the board.', count: view.clears, off: view.clears === 0 },
     { k: 'shore', name: 'Shore', what: 'Anchor a crumbling tile. It won’t crumble again.', count: view.shore, off: view.shore === 0 },
     {
@@ -303,7 +316,8 @@ export function HelpersSheet({
   // percentage basis resolved before the sheet had a width (seven to a
   // row), and the window's width is wider than an inset sheet (two to a row).
   const shown = rows.map((r) => ({ ...r, off: r.off || (only != null && r.k !== only) }));
-  const gridRows = [shown.slice(0, 3), shown.slice(3, 6), shown.slice(6, 9)];
+  // Ten with Redraw (endless, T-0725): two rows of five.
+  const gridRows = shown.length > 9 ? [shown.slice(0, 5), shown.slice(5, 10)] : [shown.slice(0, 3), shown.slice(3, 6), shown.slice(6, 9)];
   return (
     <Sheet open={open} onClose={onClose} colors={colors} label="Helpers" coach={COACH.helpers}>
       <SheetHeader kicker="Helpers" title="Use a helper" colors={colors} />

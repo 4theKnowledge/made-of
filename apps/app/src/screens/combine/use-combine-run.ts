@@ -79,7 +79,7 @@ import { NO_TOASTS, type Toasts } from './toasts';
  */
 
 /** An armed board helper. Pluck is "Stash" to players (T-0596); Pull opens History instead. */
-export type HelperMode = 'clear' | 'move' | 'shore' | 'pluck';
+export type HelperMode = 'clear' | 'move' | 'shore' | 'pluck' | 'redraw';
 /** What a board tile's long-press card can do to it (T-0628). */
 export type CellActionKind = 'shore' | 'pluck' | 'clear' | 'move' | 'promote';
 export type Selected = { source: TileSource; slot: number } | null;
@@ -1123,6 +1123,10 @@ export function useCombineRun({
         case 'reward':
           said.push(`Took ${rewardTitle(e.reward)}`);
           break;
+        case 'redraw':
+          later(0, () => haptic('pick'));
+          said.push(`New mission: ${missionLabel(e.next, itemsRef.current)}`);
+          break;
         case 'challenge': {
           // T-0724: it lands after the level up's own moment.
           later(900, () => haptic('challenge'));
@@ -1232,6 +1236,8 @@ export function useCombineRun({
     const v = shown.current;
     if (!v || busy()) return;
     const id = v.board[cell];
+    // Redraw (T-0725) takes a mission card, not a tile: a board tap disarms it.
+    if (helperMode === 'redraw') return setHelperMode(null);
     if (helperMode === 'clear') {
       if (id == null) return;
       setHelperMode(null);
@@ -1407,6 +1413,11 @@ export function useCombineRun({
     });
   };
   const cancelChoice = () => submitIdle({ type: 'cancel-choice' });
+  /** Redraw: trade mission card `i` for a new one (T-0725). */
+  const redraw = (i: number) => {
+    setHelperMode(null);
+    submitIdle({ type: 'redraw-mission', index: i });
+  };
   /** Take level-up reward `i` (T-0720). */
   const pickReward = (i: number) => submitIdle({ type: 'pick-reward', index: i });
 
@@ -1632,6 +1643,7 @@ export function useCombineRun({
     choose,
     cancelChoice,
     pickReward,
+    redraw,
     startDaily,
     endRun: () => void finishRun(true),
     /** Bank a run that ended but didn't bank (a failed finish). */

@@ -1,7 +1,7 @@
 {
  "name": "endless-fresh-c",
  "description": "Everything, new player, finishes the run by hand.",
- "engineVersion": 18,
+ "engineVersion": 19,
  "bundle": "everything-endless",
  "start": {
   "theme": "everything",
@@ -336,8 +336,8 @@
   }
  ],
  "expect": {
-  "initialStateHash": "7f9c5f3890ed2a3c",
-  "finalStateHash": "4cc55afbc8ed2a3c",
+  "initialStateHash": "3ae64bdd90ed2a3c",
+  "finalStateHash": "56f51fc0c8ed2a3c",
   "eventsHash": "58466254dcd56bfc",
   "summary": {
    "score": 4097,

@@ -134,6 +134,8 @@ export interface CombineView {
   lives: number | null;
   /** The level a head-start game began at (T-0723). Absent = 1. */
   startLevel?: number;
+  /** Redraw charges (T-0725): endless missions games only. */
+  redraws?: number;
   /** Missions finished in a row (T-0722). Absent before engine 17. */
   missionStreak?: number;
   /** Level-up rewards on offer (T-0720): the sheet makes the player pick. */
@@ -199,6 +201,7 @@ export type RunEvent =
   | { type: 'mission-done'; mission: Mission; next: Mission | null; streak?: number; bonus?: number }
   | { type: 'reward'; reward: LevelReward }
   | { type: 'challenge'; mission: Mission }
+  | { type: 'redraw'; old: Mission; next: Mission }
   | { type: 'mission-failed'; mission: Mission; next: Mission | null; lives: number }
   | { type: 'over' };
 
@@ -218,6 +221,7 @@ export type Action =
   | { type: 'pull'; item: string }
   | { type: 'wipe-board' }
   | { type: 'pick-reward'; index: number }
+  | { type: 'redraw-mission'; index: number }
   | { type: 'finish' }
   | { type: 'undo' };
 
