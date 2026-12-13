@@ -114,7 +114,12 @@ async function home(req: Request): Promise<Response> {
       combine: { theme, finished, target },
       themes,
       starters,
-      explore: explorePicks(live.snapshot.nodes.values(), day).map((node) => ({ ...card(live, node), fact: node.fact.trim() })),
+      explore: explorePicks(live.snapshot.nodes.values(), day).map((node) => ({
+        ...card(live, node),
+        fact: node.fact.trim(),
+        // The same answer as /api/pictograms/item/<name> (T-0712).
+        pictogram: node.pictogram ?? null,
+      })),
       runs: runs
         .map(runSummary)
         .sort((a, b) => b.updatedAt.localeCompare(a.updatedAt)),

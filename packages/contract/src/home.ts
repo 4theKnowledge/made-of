@@ -40,9 +40,14 @@ export const Home = {
     /**
      * Explore today (T-0709): the day's suggested item first, the same for
      * everyone, then a few more for the card's Another button. Live items
-     * made from at least two things, each with its one-line fact.
+     * made from at least two things, each with its one-line fact and its
+     * own pictogram markup (null: its kind's stands in), so the app draws
+     * each pick at once instead of fetching its art when shown (T-0712).
+     * Optional only so a server from before T-0712 still validates.
      */
-    explore: z.array(ItemCard.extend({ fact: z.string().min(1) })).max(8),
+    explore: z
+      .array(ItemCard.extend({ fact: z.string().min(1), pictogram: z.string().nullable().optional() }))
+      .max(8),
     /** The caller's active Combine runs, newest first. */
     runs: z.array(RunSummary),
   }),

@@ -87,6 +87,16 @@ describe("GET /api/home", () => {
     expect(home.themes).toEqual(themes.themes);
   });
 
+  it("explore picks carry the pictogram /api/pictograms/item serves (T-0712)", async () => {
+    const c = guest();
+    const home = expectContract("GET /api/home", await c.get("/api/home", { day: today }));
+    for (const pick of home.explore) {
+      const res = await c.get(`/api/pictograms/item/${encodeURIComponent(pick.name)}`);
+      expect(res.status).toBe(200);
+      expect(pick.pictogram).toBe((JSON.parse(res.text) as { svg: string | null }).svg);
+    }
+  });
+
   it("no day: the UTC day; a closed day is a 400", async () => {
     expect(expectContract("GET /api/home", await guest().get("/api/home")).day).toBe(today);
     expectError(await guest().get("/api/home", { day: "2001-01-01" }), 400);

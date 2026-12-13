@@ -1,4 +1,5 @@
 import { api } from '@/lib/api';
+import { preloadKindPictograms, primeItemPictograms } from '@/lib/pictograms';
 import { localDayKey } from '@/screens/link/game';
 
 /**
@@ -11,10 +12,27 @@ type Home = Awaited<ReturnType<typeof api.home>>;
 
 let pending: { day: string; promise: Promise<Home> } | null = null;
 
+/**
+ * Ask for Play's data, and seed the pictogram cache with Explore today's
+ * picks as it lands (T-0712), so "Suggest a different item" shows each
+ * pick's art at once instead of its letter tile while the art loads.
+ * Picks without art of their own start loading their kind's.
+ */
+function fetchHome(day: string): Promise<Home> {
+  return api.home(day).then((h) => {
+    const picks = h.explore ?? [];
+    const own = picks.flatMap((p) => (p.pictogram === undefined ? [] : [{ name: p.name, pictogram: p.pictogram }]));
+    primeItemPictograms(own);
+    // Elements draw their symbol, never art.
+    preloadKindPictograms(picks.flatMap((p) => (p.pictogram || p.symbol != null ? [] : [p.kind])));
+    return h;
+  });
+}
+
 /** Start Play's request now. Returns a promise that settles (never rejects) when it answers. */
 export function prefetchHome(): Promise<void> {
   const day = localDayKey();
-  const promise = api.home(day);
+  const promise = fetchHome(day);
   pending = { day, promise };
   return promise.then(
     () => undefined,
@@ -29,5 +47,5 @@ export function takeHome(day: string): Promise<Home> {
     pending = null;
     return promise;
   }
-  return api.home(day);
+  return fetchHome(day);
 }

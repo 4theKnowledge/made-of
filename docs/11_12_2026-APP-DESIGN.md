@@ -114,7 +114,7 @@ How this relates to other docs:
 
 ## 5. Tiles
 
-- Tier colours and ink borders from `src/constants/theme.ts` (copied from the web's `globals.css`); pictograms from the API (`src/lib/pictograms.ts`).
+- Tier colours and ink borders from `src/constants/theme.ts` (copied from the web's `globals.css`); pictograms from the API (`src/lib/pictograms.ts`). A tile the player will flip to without a new request (Explore today's picks behind "Suggest a different item") must never show its letter tile while its art loads: the response that lists them carries each one's pictogram and primes the cache (`primeItemPictograms`, `preloadKindPictograms`; T-0712).
 - **Unknown things show only "?"** (no "Something new" caption, no name); VoiceOver reads "Unknown item". Never send or show the name of something undiscovered.
 - **Selected or picked-up tile:** the accent glow (below) and a slight lift; Reduce Motion holds the glow still. Stops the moment the tile is placed or released.
 - **Focus, selection and drop targets glow; borders never thicken** (T-0649). A thicker border shifts what's inside and around it. Use `Glow` (`apps/app/src/components/glow.tsx`): a halo drawn outside the view as box shadows, which take no space. It blooms in (about 180 ms, a small overshoot), then breathes (opacity 0.55↔1, about 1.1 s each way); Reduce Motion holds it still at full strength. A state a drag drives (the hold tray under a dragged tile) fades it with `level` instead of breathing. The tutorial's focus uses it too: the spotlight round a zone (`Spot`) and the guided board cell and tray tile. A border may change colour with state, never width.

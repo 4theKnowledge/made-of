@@ -92,6 +92,15 @@ export function primeItemPictograms(entries: readonly { name: string; pictogram:
 }
 
 /**
+ * Start fetching kind pictograms ahead of the tiles that will need them
+ * (T-0712: Explore today's picks with no art of their own), so a tile
+ * shown later draws at once.
+ */
+export function preloadKindPictograms(codes: readonly string[]) {
+  for (const code of codes) load('kind', code);
+}
+
+/**
  * The pictogram markup for an item: a string once found, `null` when it has
  * none (draw the letter tile), `undefined` while loading. Pass `skip` for
  * element tiles, which never show a pictogram.
