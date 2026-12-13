@@ -213,6 +213,8 @@ type HelperKey = 'hint' | 'swap' | 'undo' | 'wipe' | 'pull' | HelperMode;
 
 /** Columns in the Helpers grid (T-0730). */
 const HELPER_COLS = 4;
+/** Space between Helpers tiles, across and down. */
+const HELPER_GAP = 8;
 
 /** A helper press longer than this shows its help, not uses it (T-0729). */
 const SLOW_TAP_MS = 180;
@@ -262,6 +264,11 @@ export function HelpersSheet({
   // A press that lingers (someone reaching for the help text) explains the
   // helper instead of using it: only a quick tap uses it (T-0729).
   const pressedAt = useRef(0);
+  // T-0735: every tile the same width, from the grid's measured width.
+  // Flex shares in a native sheet were sized by each tile's name (the sheet
+  // lays out before it knows its width), so tiles came out uneven.
+  const [gridW, setGridW] = useState(0);
+  const cellW = gridW > 100 ? Math.floor((gridW - HELPER_GAP * (HELPER_COLS - 1)) / HELPER_COLS) : 0;
   const holdFull = !view.hold.some((h) => h == null);
   const boardEmpty = !view.board.some((b) => b != null);
   const wipe = view.chapter >= WIPE_UNLOCK_CHAPTER;
@@ -328,9 +335,10 @@ export function HelpersSheet({
     { k: 'undo', name: 'Undo', what: 'Take back your last tile. Can’t undo past a new discovery.', count: view.undos, off: !view.canUndo },
   ];
   const heldRow = rows.find((r) => r.k === held) ?? null;
-  // Rows of four, each tile an equal share of its row (T-0700, T-0730): a
-  // percentage basis resolved before the sheet had a width (seven to a
-  // row), and the window's width is wider than an inset sheet (two to a row).
+  // Rows of four, each tile a quarter of the measured grid (T-0700, T-0730,
+  // T-0735): a percentage basis resolved before the sheet had a width, the
+  // window's width is wider than an inset sheet, and flex shares were sized
+  // by each tile's name.
   const shown = rows.map((r) => ({ ...r, off: r.off || (only != null && r.k !== only) }));
   // Four equal columns (T-0730): ten helpers in endless, nine in the daily;
   // the last row is padded with empty cells so every tile keeps its width.
@@ -342,7 +350,7 @@ export function HelpersSheet({
       {/* A grid with no descriptions, so the panel never scrolls (T-0692):
           a tap uses the helper, a hold says what it does in the line under
           the grid. Screen readers hear the description in the label. */}
-      <View style={styles.helperGrid}>
+      <View style={styles.helperGrid} onLayout={(e) => setGridW(e.nativeEvent.layout.width)}>
         {gridRows.map((row, i) => (
         <View key={i} style={styles.helperGridRow}>
         {row.map((r) => (
@@ -366,6 +374,8 @@ export function HelpersSheet({
             accessibilityState={{ disabled: r.off }}
             style={({ pressed }) => [
               styles.helperTile,
+              // Until the grid is measured (one frame), share the row.
+              cellW > 0 ? { width: cellW } : styles.helperFlex,
               { borderColor: only === r.k || held === r.k ? colors.accent : pressed ? colors.ink : colors.line, backgroundColor: colors.soft },
             ]}>
             {only === r.k ? <Glow color={colors.accent} radius={6} /> : null}
@@ -377,9 +387,6 @@ export function HelpersSheet({
             </View>
             {r.count != null ? <Text style={[styles.helperCount, { color: colors.muted, opacity: r.off ? 0.4 : 1 }]}>{r.count}</Text> : null}
           </Pressable>
-        ))}
-        {Array.from({ length: HELPER_COLS - row.length }, (_, j) => (
-          <View key={`pad${j}`} style={styles.helperPad} />
         ))}
         </View>
         ))}
@@ -1454,11 +1461,11 @@ const styles = StyleSheet.create({
   section: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, borderBottomWidth: StyleSheet.hairlineWidth, paddingBottom: 6 },
   sectionK: { fontFamily: Fonts.monoMedium, fontSize: 11, lineHeight: 16, letterSpacing: 1, textTransform: 'uppercase' },
   sectionV: { fontFamily: Fonts.body, fontSize: 12.5, lineHeight: 16 },
-  helperGrid: { gap: 8 },
-  helperGridRow: { flexDirection: 'row', gap: 8 },
-  // flexBasis 0 and minWidth 0: every cell an equal share, whatever its label (T-0730).
-  helperPad: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 },
-  helperTile: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, height: 80, borderWidth: 1.5, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  helperGrid: { gap: HELPER_GAP, alignSelf: 'stretch' },
+  helperGridRow: { flexDirection: 'row', gap: HELPER_GAP },
+  // Width set from the measured grid (T-0735): every tile the same size.
+  helperFlex: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 },
+  helperTile: { height: 80, borderWidth: 1.5, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   helperFace: { alignItems: 'center', gap: 6 },
   helperCount: { position: 'absolute', top: 6, right: 8, fontFamily: Fonts.monoMedium, fontSize: 12 },
   helperCaption: { minHeight: 64, borderRadius: 6, paddingVertical: 10, paddingHorizontal: 12, gap: 2, justifyContent: 'center' },
