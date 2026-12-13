@@ -1087,7 +1087,7 @@ export function useCombineRun({
             break;
           }
           nextToasts.notice = {
-            kicker: (e.streak ?? 0) >= 2 ? `Mission done · ${e.streak} in a row` : 'Mission done',
+            kicker: (e.streak ?? 0) >= 2 ? `Mission done · ${e.streak}-mission streak` : 'Mission done',
             title: cap(missionLabel(e.mission, itemsRef.current)),
             body: `${missionReward(e.mission)}${e.bonus ? ` · streak +${e.bonus}` : ''}.${e.next ? ` Next: ${missionLabel(e.next, itemsRef.current)}.` : ''}`,
           };
