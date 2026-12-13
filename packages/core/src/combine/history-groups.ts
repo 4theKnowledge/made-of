@@ -1,6 +1,7 @@
 /**
  * History's Level sort (T-0580): items grouped under the level they were
- * first had at, levels ascending, A–Z within each. Items with no recorded
+ * first had at, highest level first (where the run is now, like the
+ * missions log's newest first, T-0676), A–Z within each. Items with no recorded
  * level (had before the run recorded levels) go under a final "Earlier"
  * group. Shared by the web and the app so the two can't drift.
  */
@@ -26,7 +27,7 @@ export function groupHistoryByLevel<T extends { id: string; name: string }>(
   }
   const az = (a: T, b: T) => a.name.localeCompare(b.name);
   const groups: HistoryGroup<T>[] = [...by.keys()]
-    .sort((a, b) => a - b)
+    .sort((a, b) => b - a)
     .map((lv) => ({ label: `Level ${lv}`, items: by.get(lv)!.sort(az) }));
   if (earlier.length) groups.push({ label: "Earlier", items: earlier.sort(az) });
   return groups;
