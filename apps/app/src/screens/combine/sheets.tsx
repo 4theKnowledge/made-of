@@ -126,7 +126,10 @@ export function Sheet({
           // Capped at what the screen shows (T-0681): the native sheet hands
           // the host more height than it draws, so a list filling it ran
           // past the bottom and its last rows couldn't be scrolled to.
-          <View style={[styles.sheet, dense && styles.sheetDense, styles.fill, { maxHeight: fitMax }]} accessibilityLabel={label} accessibilityViewIsModal onAccessibilityEscape={onClose}>
+          // flexGrow + a zero height, as @expo/ui's own sheet hosts its
+          // content (T-0682): it fills the sheet's height without taking a
+          // scrolling child's full content height, so the list scrolls.
+          <View style={[styles.sheet, dense && styles.sheetDense, styles.sheetFill, { maxHeight: fitMax }]} accessibilityLabel={label} accessibilityViewIsModal onAccessibilityEscape={onClose}>
             {coach}
             {children}
           </View>
@@ -811,6 +814,7 @@ export function HistorySheet({
   only?: string[] | null;
 }) {
   const [sort, setSort] = useState<'az' | 'newest' | 'level'>('az');
+  const insets = useSafeAreaInsets();
   const [query, setQuery] = useState('');
   // T-0580: the Level sort is endless only (fast has no history; the daily has no levels).
   const levels = view.mode === 'endless';
@@ -917,7 +921,7 @@ export function HistorySheet({
           past the bottom of the screen. The long one, in a sheet with snap
           points, scrolls in the space left. */}
       {searchable ? (
-        <ScrollView style={styles.fill} contentContainerStyle={styles.histEnd} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
+        <ScrollView style={styles.fill} contentContainerStyle={{ paddingBottom: insets.bottom + 24 }} keyboardShouldPersistTaps="handled" keyboardDismissMode="on-drag">
           {tiles}
         </ScrollView>
       ) : (
@@ -1271,6 +1275,7 @@ export function ResultSheet({
 const styles = StyleSheet.create({
   sheet: { padding: 20, paddingBottom: 32, gap: 10 },
   fill: { flex: 1 },
+  sheetFill: { flexGrow: 1, height: 0 },
   chooseScroll: { paddingBottom: 12 },
   sheetDense: { paddingHorizontal: 12, paddingTop: 8, paddingBottom: 16, gap: 6 },
   button: {
@@ -1351,7 +1356,6 @@ const styles = StyleSheet.create({
   segBtn: { paddingVertical: 5, paddingHorizontal: 10 },
   histLabel: { marginTop: 8, fontSize: 11, letterSpacing: 0.44, textTransform: 'uppercase' },
   histTools: { flexDirection: 'row', alignItems: 'stretch', justifyContent: 'flex-end', gap: 8 },
-  histEnd: { paddingBottom: 8 },
   histSearch: { flex: 1, minWidth: 0, paddingVertical: 8, paddingHorizontal: 10, fontSize: 14, borderWidth: 1.5, borderRadius: 4 },
   helperRow: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 50, paddingVertical: 8, paddingLeft: 6, paddingRight: 10, borderWidth: 1.5, borderRadius: 8, alignSelf: 'stretch' },
   helperIcon: { width: 32, height: 32, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
