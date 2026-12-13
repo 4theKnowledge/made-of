@@ -755,6 +755,7 @@ function Game({
         theme={theme}
         themeName={g.themeName}
         season={g.season}
+        current={v && !v.over ? v.score : 0}
       />
       <SoundHost colors={c} />
       <MoreSheet

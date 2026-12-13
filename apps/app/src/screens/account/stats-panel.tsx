@@ -1,140 +1,189 @@
 import { router } from 'expo-router';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { StyleSheet, View } from 'react-native';
 
+import { ActionGroup, ActionRow } from '@/components/action-row';
+import { Card } from '@/components/card';
+import { BigStat, RowGroup, ScoreRow, SectionTitle, StatTile, TileRow } from '@/components/score-parts';
 import { Text } from '@/components/text';
-import { Border, Fonts, TierName, type Tier } from '@/constants/theme';
+import { Border, Fonts, TierFill, TierName, TileInk, type Tier } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import type { AccountStats } from '@/lib/api';
-import { Grid, Stat } from '@/screens/account/page-parts';
 
 const titleCase = (s: string) => (s ? s[0].toUpperCase() + s.slice(1) : s);
 const TIERS: Tier[] = ['F', 'N', 'M', 'C', 'P', 'S'];
-const fmtDate = (iso: string) => iso.slice(0, 10);
+const n = (x: number) => x.toLocaleString('en');
+const day = (iso: string) => new Date(iso).toLocaleDateString('en-GB', { day: 'numeric', month: 'short' });
+const plural = (x: number, one: string) => `${n(x)} ${one}${x === 1 ? '' : 's'}`;
+
+function pairs<T>(xs: T[]): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < xs.length; i += 2) out.push(xs.slice(i, i + 2));
+  return out;
+}
+
+export function hasStats(stats: AccountStats): boolean {
+  const { combine, link } = stats;
+  return combine.totalDiscovered > 0 || combine.totalRuns > 0 || combine.completions.length > 0 || link.played > 0;
+}
+
+/** Account's Stats row detail: "Best 12,480 · 42 games · Link streak 6". */
+export function statsSummary(stats: AccountStats): string {
+  if (!hasStats(stats)) return 'Your bests, collection and streaks, once you’ve played.';
+  const parts: string[] = [];
+  if (stats.combine.totalRuns > 0) parts.push(`Best ${n(stats.combine.bestScoreEver)}`, plural(stats.combine.totalRuns, 'game'));
+  else if (stats.combine.totalDiscovered > 0) parts.push(`${n(stats.combine.totalDiscovered)} discovered`);
+  if (stats.link.played > 0) parts.push(`Link streak ${stats.link.currentStreak}`);
+  return parts.join(' · ');
+}
 
 /**
- * The web's account stats panel (StatsPanel.tsx): Combine bests, collections
- * and tiers, completions, then Link. Same labels and order, with the web's
- * "Run history" and "Collections" links (T-0560).
+ * The Stats page (design A, T-0705; was the web's account StatsPanel): the
+ * best score large, a tile per theme best, the collection with its tier
+ * strip and completions, then Link's tiles. Same numbers as the web panel.
  */
 export function StatsPanel({ stats }: { stats: AccountStats }) {
-  const c = useTheme();
   const { combine, link } = stats;
-  const nothingYet = combine.totalDiscovered === 0 && combine.totalRuns === 0 && combine.completions.length === 0 && link.played === 0;
-  if (nothingYet) {
+  if (!hasStats(stats)) {
     return (
-      <Text variant="muted">
-        No stats yet. Play{' '}
-        <Text variant="link" onPress={() => router.navigate({ pathname: '/combine', params: { mode: 'endless', theme: 'everything' } })}>
-          Combine
-        </Text>{' '}
-        or{' '}
-        <Text variant="link" onPress={() => router.navigate('/link')}>
-          Link
-        </Text>{' '}
-        and your personal bests will show up here.
-      </Text>
+      <Card>
+        <Text variant="muted">
+          No stats yet. Play{' '}
+          <Text variant="link" onPress={() => router.navigate({ pathname: '/combine', params: { mode: 'endless', theme: 'everything' } })}>
+            Combine
+          </Text>{' '}
+          or{' '}
+          <Text variant="link" onPress={() => router.navigate('/link')}>
+            Link
+          </Text>{' '}
+          and your personal bests will show up here.
+        </Text>
+      </Card>
     );
   }
-  const byBest = <T extends { bestScore: number }>(o: Record<string, T>) => Object.entries(o).sort((a, b) => b[1].bestScore - a[1].bestScore);
+  const byBest = Object.entries(combine.bestByTheme).sort((a, b) => b[1].bestScore - a[1].bestScore);
+  const top = byBest[0]?.[0];
+  const themeTiles = [
+    ...byBest.map(([theme, best]) => ({ key: theme, label: titleCase(theme), value: n(best.bestScore), note: 'best' })),
+    ...Object.entries(combine.legacyBestByTheme ?? {}).map(([theme, best]) => ({
+      key: `legacy-${theme}`,
+      label: titleCase(theme),
+      value: n(best.bestScore),
+      note: 'best before missions',
+    })),
+  ];
+  const bestNote = [top ? titleCase(top) : null, combine.totalRuns > 0 ? plural(combine.totalRuns, 'game') : 'no games yet', `${n(combine.totalScoreEver)} in total`]
+    .filter(Boolean)
+    .join(' · ');
 
   return (
-    <View style={{ gap: 20 }}>
-      <View style={{ gap: 12 }}>
-        <View style={styles.headRow}>
-          <Text variant="mono" style={styles.h4} accessibilityRole="header">
-            Combine
-          </Text>
-          <View style={styles.links}>
-            <Pressable onPress={() => router.push('/run-history')} accessibilityRole="link" hitSlop={8}>
-              <Text variant="link" style={{ fontSize: 13 }}>
-                Run history →
-              </Text>
-            </Pressable>
-            <Pressable onPress={() => router.push('/collections')} accessibilityRole="link" hitSlop={8}>
-              <Text variant="link" style={{ fontSize: 13 }}>
-                Collections →
-              </Text>
-            </Pressable>
-          </View>
-        </View>
-        <Grid>
-          <Stat label="Best score" value={combine.bestScoreEver.toLocaleString()} hint={combine.totalRuns > 0 ? `across ${combine.totalRuns} runs` : 'no runs yet'} />
-          <Stat label="Total score" value={combine.totalScoreEver.toLocaleString()} />
-          {byBest(combine.bestByTheme).map(([theme, best]) => (
-            <Stat key={theme} label={`Best — ${titleCase(theme)}`} value={best.bestScore.toLocaleString()} />
-          ))}
-          {Object.entries(combine.legacyBestByTheme ?? {}).map(([theme, best]) => (
-            <Stat
-              key={`legacy-${theme}`}
-              label={`Best — ${titleCase(theme)} · before missions`}
-              value={best.bestScore.toLocaleString()}
-              hint="old scoring, kept for the record"
-            />
-          ))}
-          {/* No Fast bests: the mode is retired (T-0582). */}
-        </Grid>
-        <Grid>
-          <Stat label="Endless collection" value={String(combine.byScope.endless.total)} hint="shared across endless themes" />
-          <Stat label="Daily collection" value={String(combine.byScope.daily.total)} hint="daily puzzle only" />
-        </Grid>
-        <Grid columns={3}>
-          {TIERS.map((t) => (
-            <Stat key={t} label={TierName[t]} value={String(combine.byTier[t])} />
-          ))}
-        </Grid>
-        {combine.completions.length > 0 && (
-          <View style={{ gap: 6 }}>
-            <Text variant="mono" style={styles.label}>
-              Completions
-            </Text>
-            {combine.completions.map((x, i) => (
-              <View key={`${x.themeCode}-${x.completedVersion}-${i}`} style={[styles.completion, { borderColor: c.line, backgroundColor: c.surface }]}>
-                <Text style={{ fontFamily: Fonts.bold, flexShrink: 1 }}>✓ {x.themeLabel}</Text>
-                <Text variant="mono" style={{ fontSize: 12 }}>
-                  {x.itemCount} items · {fmtDate(x.completedAt)}
-                </Text>
-              </View>
+    <View style={styles.page}>
+      <View style={styles.section}>
+        <SectionTitle title="Combine" />
+        <BigStat label="Best score" value={n(combine.bestScoreEver)} note={bestNote} />
+        {pairs(themeTiles).map((row) => (
+          <TileRow key={row[0].key}>
+            {row.map((t) => (
+              <StatTile key={t.key} label={t.label} value={t.value} note={t.note} />
             ))}
-          </View>
+            {row.length === 1 && <View style={{ flex: 1 }} />}
+          </TileRow>
+        ))}
+      </View>
+
+      <View style={styles.section}>
+        <SectionTitle title="Collection" />
+        <Collection stats={stats} />
+        {combine.completions.length > 0 && (
+          <RowGroup>
+            {combine.completions.map((x, i) => (
+              <ScoreRow
+                key={`${x.themeCode}-${x.completedVersion}-${i}`}
+                first={i === 0}
+                title={`✓ ${x.themeLabel}`}
+                sub={`Completed ${day(x.completedAt)}`}
+                value={plural(x.itemCount, 'item')}
+              />
+            ))}
+          </RowGroup>
         )}
       </View>
 
+      <ActionGroup>
+        <ActionRow first label="Game history" detail="Every game you’ve finished, with its score." onPress={() => router.push('/run-history')} />
+        <ActionRow label="Collections" detail="Everything you’ve discovered, by theme." onPress={() => router.push('/collections')} />
+      </ActionGroup>
+
       {link.played > 0 && (
-        <View style={{ gap: 12 }}>
-          <View style={styles.headRow}>
-            <Text variant="mono" style={styles.h4} accessibilityRole="header">
-              Link
-            </Text>
-            <Pressable
-              onPress={() => router.navigate({ pathname: '/leaderboard', params: { game: 'link', t: String(Date.now()) } })}
-              accessibilityRole="link"
-              hitSlop={8}>
-              <Text variant="link" style={{ fontSize: 13 }}>
-                Leaderboard →
-              </Text>
-            </Pressable>
-          </View>
-          <Grid>
-            <Stat label="Solved" value={String(link.solved)} hint={`of ${link.played} daily${link.played === 1 ? '' : 's'} played`} />
-            <Stat label="Current streak" value={String(link.currentStreak)} hint={`best ${link.bestStreak}`} />
-            <Stat label="At par" value={String(link.atPar)} />
-            <Stat label="No hints" value={String(link.noHints)} />
-            <Stat
+        <View style={styles.section}>
+          <SectionTitle title="Link" right={`${n(link.played)} ${link.played === 1 ? 'daily' : 'dailies'} played`} />
+          <TileRow>
+            <StatTile label="Streak" value={String(link.currentStreak)} note={`best ${link.bestStreak}`} />
+            <StatTile label="Solved" value={String(link.solved)} note={`of ${link.played} played`} />
+          </TileRow>
+          <TileRow>
+            <StatTile label="At par" value={String(link.atPar)} />
+            <StatTile label="No hints" value={String(link.noHints)} />
+            <StatTile
               label="Average"
               value={link.avgOverPar == null ? '—' : link.avgOverPar <= 0 ? 'par' : `+${link.avgOverPar.toFixed(1)}`}
-              hint="moves over par"
+              note="over par"
             />
-          </Grid>
+          </TileRow>
+          <ActionGroup>
+            <ActionRow
+              first
+              label="Link leaderboard"
+              detail="Today’s fewest moves from start to goal."
+              onPress={() => router.navigate({ pathname: '/leaderboard', params: { game: 'link', t: String(Date.now()) } })}
+            />
+          </ActionGroup>
         </View>
       )}
     </View>
   );
 }
 
+/** Endless and daily counts, and a strip of tier-coloured counts. */
+function Collection({ stats }: { stats: AccountStats }) {
+  const c = useTheme();
+  const { combine } = stats;
+  return (
+    <Card style={styles.collection}>
+      <View style={styles.scopes}>
+        <View style={styles.scope}>
+          <Text style={[styles.k, { color: c.muted }]}>Endless</Text>
+          <Text style={styles.scopeValue}>{n(combine.byScope.endless.total)}</Text>
+        </View>
+        <View style={styles.scope}>
+          <Text style={[styles.k, { color: c.muted }]}>Daily</Text>
+          <Text style={styles.scopeValue}>{n(combine.byScope.daily.total)}</Text>
+        </View>
+      </View>
+      <View style={styles.tiers}>
+        {TIERS.map((t) => (
+          <View key={t} accessible accessibilityLabel={`${TierName[t]}: ${combine.byTier[t]}`} style={[styles.tier, { backgroundColor: TierFill[t] }]}>
+            <Text style={styles.tierCount}>{combine.byTier[t]}</Text>
+            <Text style={styles.tierLetter}>{t}</Text>
+          </View>
+        ))}
+      </View>
+      <Text variant="muted" style={{ fontSize: 13, lineHeight: 18 }}>
+        By tier, Fundamental to System. Endless is shared across endless themes; daily is the daily puzzle’s own.
+      </Text>
+    </Card>
+  );
+}
+
 const styles = StyleSheet.create({
-  h4: { fontSize: 13, letterSpacing: 0.6, textTransform: 'uppercase' },
-  headRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'baseline' },
-  links: { flexDirection: 'row', gap: 16 },
-  label: { fontSize: 10, lineHeight: 14, letterSpacing: 0.8, textTransform: 'uppercase' },
-  completion: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12, borderWidth: Border.width, borderRadius: 3, paddingHorizontal: 10, paddingVertical: 6 },
+  page: { gap: 24 },
+  section: { gap: 12 },
+  collection: { padding: 16, gap: 14 },
+  scopes: { flexDirection: 'row', gap: 12 },
+  scope: { flex: 1, gap: 2 },
+  k: { fontFamily: Fonts.mono, fontSize: 11, lineHeight: 16, letterSpacing: 1.2, textTransform: 'uppercase' },
+  scopeValue: { fontFamily: Fonts.monoMedium, fontSize: 26, lineHeight: 32 },
+  tiers: { flexDirection: 'row', gap: 6 },
+  tier: { flex: 1, alignItems: 'center', gap: 2, paddingTop: 8, paddingBottom: 6, borderWidth: Border.width, borderColor: TileInk, borderRadius: 4 },
+  tierCount: { fontFamily: Fonts.monoMedium, fontSize: 17, lineHeight: 22, color: TileInk },
+  tierLetter: { fontFamily: Fonts.mono, fontSize: 10, lineHeight: 12, color: TileInk },
 });

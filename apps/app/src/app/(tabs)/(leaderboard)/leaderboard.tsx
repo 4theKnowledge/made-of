@@ -6,6 +6,7 @@ import { Card } from '@/components/card';
 import { LoadState } from '@/components/load-state';
 import { Screen } from '@/components/screen';
 import { refreshBanner } from '@/components/site-banner';
+import { SectionTitle } from '@/components/score-parts';
 import { Segmented } from '@/components/segmented';
 import { Text } from '@/components/text';
 import { Fonts } from '@/constants/theme';
@@ -14,7 +15,7 @@ import { api, type CombineLeaderboard, type LinkLeaderboard } from '@/lib/api';
 import { useSession } from '@/lib/session';
 import { useFetch } from '@/lib/use-fetch';
 import { chipLabel, lastDays, localDayKey } from '@/screens/leaderboard/days';
-import { CombineRows, LinkRows } from '@/screens/leaderboard/rows';
+import { CombineRows, LinkRows, thousands } from '@/screens/leaderboard/rows';
 
 type Game = 'combine' | 'link';
 type Board = { game: 'combine'; data: CombineLeaderboard } | { game: 'link'; data: LinkLeaderboard };
@@ -25,9 +26,10 @@ const GAMES = [
 ] as const;
 
 /**
- * The web's /leaderboard (D12): the page head, then one panel with the game
- * switch, the day and its target, seven day chips ending today (the
- * player's local date) and the ranked rows. Read-only and public.
+ * The web's /leaderboard (D12), design A (T-0706): the page head, the game
+ * switch and seven day chips ending today (the player's local date), the
+ * player's own rank when they're on the board, then the day and its target
+ * over roomy ranked rows. Read-only and public.
  *
  * `?game=link|combine` opens that view, like the web's `/leaderboard?game=link`
  * (T-0473): e.g. Link's result card navigates here with
@@ -92,22 +94,10 @@ export default function LeaderboardScreen() {
       <View style={styles.head}>
         <Text variant="kicker">Leaderboard</Text>
         <Text variant="title">Who’s on top.</Text>
-        <Text variant="muted" style={styles.lede}>
-          Today’s best players in the daily puzzles. Combine: fewest turns to find the list. Link: fewest moves from
-          start to goal.
-        </Text>
       </View>
 
-      <Card style={styles.panel}>
-        <View style={[styles.games, { borderBottomColor: c.line }]}>
-          <Segmented options={GAMES} value={game} onChange={setGame} label="Pick a game" />
-        </View>
-
-        <Text variant="mono" style={styles.sub}>
-          {day}
-          {target != null && (game === 'combine' ? ` · find ${target}` : ` · par ${target}`)}
-        </Text>
-
+      <View style={styles.controls}>
+        <Segmented options={GAMES} value={game} onChange={setGame} label="Pick a game" />
         <ScrollView
           horizontal
           showsHorizontalScrollIndicator={false}
@@ -136,7 +126,18 @@ export default function LeaderboardScreen() {
             );
           })}
         </ScrollView>
+        <Text variant="muted">
+          {game === 'combine' ? 'Fewest turns to find the whole list.' : 'Fewest moves from start to goal.'}
+        </Text>
+      </View>
 
+      {shown && <YourRank board={shown} me={me} />}
+
+      <View style={styles.list}>
+        <SectionTitle
+          title={`${day === today ? 'Today' : chipLabel(day, false)}${target != null ? (game === 'combine' ? ` · find ${target}` : ` · par ${target}`) : ''}`}
+          right={shown ? `${shown.data.rows.length} ${shown.data.rows.length === 1 ? 'player' : 'players'}` : undefined}
+        />
         {shown?.game === 'combine' ? (
           <CombineRows rows={shown.data.rows} manifestSize={target} me={me} />
         ) : shown?.game === 'link' ? (
@@ -144,18 +145,49 @@ export default function LeaderboardScreen() {
         ) : (
           <LoadState {...board} />
         )}
-      </Card>
+      </View>
     </Screen>
+  );
+}
+
+/** The signed-in player's place on this board, when they're on it (T-0706). */
+function YourRank({ board, me }: { board: Board; me: string | null }) {
+  const c = useTheme();
+  if (!me) return null;
+  const rows = board.data.rows as { handle: string | null }[];
+  const i = rows.findIndex((r) => r.handle === me);
+  if (i < 0) return null;
+  let line: string;
+  if (board.game === 'combine') {
+    const r = board.data.rows[i];
+    const gap = board.data.rows[0].score - r.score;
+    line = [`${thousands(r.score)} points`, `${r.turns} ${r.turns === 1 ? 'turn' : 'turns'}`, i > 0 ? `${thousands(gap)} behind #1` : 'top of the board'].join(' · ');
+  } else {
+    const r = board.data.rows[i];
+    const over = r.moves - r.par;
+    line = [`${r.moves} ${r.moves === 1 ? 'move' : 'moves'}`, over <= 0 ? 'par' : `+${over} over par`, i > 0 ? null : 'top of the board'].filter(Boolean).join(' · ');
+  }
+  return (
+    <Card style={styles.mine} accessible accessibilityLabel={`You are number ${i + 1}. ${line}`}>
+      <Text style={[styles.mineRank, { color: c.accent }]}>#{i + 1}</Text>
+      <View style={{ flex: 1, gap: 2 }}>
+        <Text style={styles.mineTitle}>You, this day</Text>
+        <Text variant="muted" style={{ fontSize: 14, lineHeight: 18 }}>
+          {line}
+        </Text>
+      </View>
+    </Card>
   );
 }
 
 const styles = StyleSheet.create({
   head: { gap: 10 },
-  lede: { fontSize: 16, lineHeight: 24 },
-  panel: { padding: 16, gap: 12 },
-  games: { paddingBottom: 12, borderBottomWidth: 1 },
-  sub: { fontSize: 12, lineHeight: 16 },
+  controls: { gap: 12 },
   days: { gap: 6, paddingVertical: 2 },
   day: { borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 14, minHeight: 36, justifyContent: 'center' },
   dayLabel: { fontFamily: Fonts.monoMedium, fontSize: 12, lineHeight: 16 },
+  mine: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingVertical: 14, paddingHorizontal: 16 },
+  mineRank: { fontFamily: Fonts.monoMedium, fontSize: 30, lineHeight: 36 },
+  mineTitle: { fontFamily: Fonts.bold, fontSize: 16, lineHeight: 22 },
+  list: { gap: 10 },
 });

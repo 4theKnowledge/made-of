@@ -1,5 +1,6 @@
+import { router, type Href } from 'expo-router';
 import { useState, type ReactNode } from 'react';
-import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
+import { Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
 
 import { ActionGroup, ActionRow } from '@/components/action-row';
 import { Card } from '@/components/card';
@@ -11,7 +12,7 @@ import { api, ApiError, type AccountStats, type NotificationPref, type SessionUs
 import { forgetSession, refreshSession, signOut } from '@/lib/session';
 import { openSignIn } from '@/lib/sign-in';
 import { toast } from '@/lib/toast';
-import { StatsPanel } from '@/screens/account/stats-panel';
+import { statsSummary } from '@/screens/account/stats-panel';
 
 /**
  * The web's /account for a signed-in player, in the same order: details,
@@ -51,6 +52,23 @@ export function SignedInAccount({
         </Detail>
       </Card>
 
+      {/* Stats on their own page behind a row, so Account stays short (T-0705). */}
+      <View style={styles.manage}>
+        <Text variant="heading" accessibilityRole="header">
+          Your stats
+        </Text>
+        <ActionGroup>
+          <ActionRow
+            first
+            label="Stats"
+            detail={stats.data ? statsSummary(stats.data) : stats.error ? 'Couldn’t load your summary. Open to try again.' : 'Your bests, collection and streaks.'}
+            onPress={() => router.push('/stats' as Href)}
+          />
+          <ActionRow label="Game history" detail="Every game you’ve finished, with its score." onPress={() => router.push('/run-history')} />
+          <ActionRow label="Collections" detail="Everything you’ve discovered, by theme." onPress={() => router.push('/collections')} />
+        </ActionGroup>
+      </View>
+
       <Section title="Display name">
         <HandlePicker initial={user.handle ?? null} locked={!!user.handleLockedAt} />
       </Section>
@@ -61,19 +79,6 @@ export function SignedInAccount({
         </Section>
       )}
 
-      <Section title="Your stats">
-        {stats.data ? (
-          <StatsPanel stats={stats.data} />
-        ) : stats.error ? (
-          <Pressable onPress={stats.retry} accessibilityRole="button">
-            <Text variant="muted">
-              Couldn’t load your stats. <Text variant="link">Try again</Text>
-            </Text>
-          </Pressable>
-        ) : (
-          <ActivityIndicator style={{ alignSelf: 'flex-start' }} />
-        )}
-      </Section>
 
       <View style={styles.manage}>
         <Text variant="heading" accessibilityRole="header">
