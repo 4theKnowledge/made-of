@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import { ActivityIndicator, Alert, Platform, Pressable, StyleSheet, View } from 'react-native';
 
+import { ActionGroup, ActionRow } from '@/components/action-row';
 import { Card } from '@/components/card';
 import { Btn } from '@/components/feedback-sheet';
 import { Text } from '@/components/text';
@@ -74,9 +75,12 @@ export function SignedInAccount({
         )}
       </Section>
 
-      <Section title="Manage">
+      <View style={styles.manage}>
+        <Text variant="heading" accessibilityRole="header">
+          Manage
+        </Text>
         <Manage />
-      </Section>
+      </View>
     </>
   );
 }
@@ -259,7 +263,8 @@ function confirmDelete(): Promise<boolean> {
   );
 }
 
-/** The web's AccountActions: sign out, and delete the account (Apple requires it in the app). */
+/** The web's AccountActions: sign out, and delete the account (Apple
+ *  requires it in the app). Rows like Settings and More (T-0703). */
 function Manage() {
   const [busy, setBusy] = useState<'out' | 'del' | null>(null);
 
@@ -283,15 +288,28 @@ function Manage() {
   }
 
   return (
-    <View style={{ gap: 12, alignItems: 'flex-start' }}>
-      <Btn label={busy === 'out' ? 'Signing out…' : 'Sign out'} onPress={doSignOut} disabled={busy !== null} />
-      <Btn label={busy === 'del' ? 'Deleting…' : 'Delete account'} onPress={doDelete} disabled={busy !== null} tone="bad" />
-    </View>
+    <ActionGroup>
+      <ActionRow
+        first
+        label={busy === 'out' ? 'Signing out…' : 'Sign out'}
+        detail="On this device. Your collection and scores stay on your account."
+        onPress={doSignOut}
+        disabled={busy !== null}
+      />
+      <ActionRow
+        label={busy === 'del' ? 'Deleting…' : 'Delete account'}
+        detail="Your account, sign-in and collection, for good. Finished scores stay, unnamed."
+        onPress={doDelete}
+        disabled={busy !== null}
+        tone="bad"
+      />
+    </ActionGroup>
   );
 }
 
 const styles = StyleSheet.create({
   detail: { flexDirection: 'row', gap: 16, alignItems: 'flex-start' },
+  manage: { gap: Spacing.three },
   dt: { width: 104 },
   badge: { flexDirection: 'row', alignItems: 'center', alignSelf: 'flex-start', gap: 6, borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 },
   badgeDot: { width: 6, height: 6, borderRadius: 3 },

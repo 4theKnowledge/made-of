@@ -164,6 +164,7 @@ How this relates to other docs:
 - Colours, spacing (`Spacing`), borders (`Border`) and fonts (Chivo, Chivo Mono) come from `src/constants/theme.ts`. Don't introduce new colours; if one's missing, add it to the tokens in step with the web.
 - Dark mode is first-class: segmented controls use a grey thumb (C20).
 - Dates show in the device's time zone (C25).
+- **Account actions are rows, not buttons** (T-0703): Settings, More, Admin and Manage use the grouped action rows (one card, hairline-separated, accent label, muted detail, ›). A destructive row (Delete account) takes the bad colour and still confirms with the system alert; a busy row shows its progress in the label (Signing out…).
 - **A heading never repeats its eyebrow.** Account's eyebrow stays "ACCOUNT" and its heading is a greeting: "Hi there!" for guests, "Hi, <first name>" when signed in.
 - **A missing item shows the web's 404:** the eyebrow, the heading, familiar items and the modes.
 

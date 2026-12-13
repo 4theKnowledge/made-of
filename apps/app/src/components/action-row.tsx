@@ -9,7 +9,8 @@ import { useTheme } from '@/hooks/use-theme';
 /**
  * A grouped list of tappable rows (Account's Settings and More, the admin
  * hub): one card, hairlines between rows, the label in the accent colour
- * with a muted detail under it, and a › at the end.
+ * with a muted detail under it, and a › at the end. `tone="bad"` colours
+ * the label for a destructive row (Delete account, T-0703).
  */
 export function ActionGroup({ children }: { children: ReactNode }) {
   return <Card style={styles.group}>{children}</Card>;
@@ -21,12 +22,14 @@ export function ActionRow({
   onPress,
   disabled,
   first,
+  tone,
 }: {
   label: string;
   detail: string;
   onPress: () => void;
   disabled?: boolean;
   first?: boolean;
+  tone?: 'bad';
 }) {
   const c = useTheme();
   return (
@@ -37,7 +40,7 @@ export function ActionRow({
       accessibilityHint={detail}
       style={({ pressed }) => [styles.row, first && styles.first, { borderColor: c.line, backgroundColor: pressed ? c.soft : 'transparent' }]}>
       <View style={styles.rowText}>
-        <Text style={[styles.rowLabel, { color: disabled ? c.muted : c.accent }]}>{label}</Text>
+        <Text style={[styles.rowLabel, { color: disabled ? c.muted : tone === 'bad' ? c.bad : c.accent }]}>{label}</Text>
         <Text variant="muted">{detail}</Text>
       </View>
       <Text style={{ fontFamily: Fonts.bold, color: disabled ? c.line : c.muted }} aria-hidden>
