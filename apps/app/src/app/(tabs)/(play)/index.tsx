@@ -100,6 +100,8 @@ export default function PlayScreen() {
         <Starters items={h?.starters ?? []} />
       </View>
 
+      <ExploreToday picks={h?.explore ?? []} />
+
       <Section label="Dailies">
         <Row
           title={l ? `Daily Link #${l.number}` : 'Daily Link'}
@@ -263,6 +265,55 @@ function GlyphTile({ kind }: { kind: 'link' | 'combine' | 'learn' }) {
   );
 }
 
+/**
+ * Explore today (T-0709): the day's suggested item, the same for everyone,
+ * with its one-line fact. Tap opens the item; Another steps through the
+ * day's few extra picks and back round. Older servers send no picks.
+ */
+function ExploreToday({ picks }: { picks: (ItemCard & { fact: string })[] }) {
+  const c = useTheme();
+  const [i, setI] = useState(0);
+  if (picks.length === 0) return null;
+  const it = picks[i % picks.length];
+  const open = () => router.push({ pathname: '/item/[code]', params: { code: it.code } });
+  return (
+    <View style={{ gap: Spacing.two }}>
+      <Text variant="mono" accessibilityRole="header" style={styles.sectionLabel}>
+        {i % picks.length === 0 ? 'Explore today' : 'Explore'}
+      </Text>
+      <View style={[styles.section, { borderColor: c.ink, backgroundColor: c.surface }]}>
+        <Pressable
+          onPress={open}
+          accessibilityRole="link"
+          accessibilityLabel={`Explore ${it.name}`}
+          accessibilityHint={it.fact}
+          style={({ pressed }) => [styles.explore, pressed && { backgroundColor: c.soft }]}>
+          <ItemTile name={it.name} tier={it.tier} symbol={it.symbol} kind={it.kind} size="md" />
+          <View style={{ flex: 1, gap: 4 }}>
+            <Text style={styles.exploreName}>{cap(it.name)}</Text>
+            <Text variant="muted" style={{ fontSize: 15, lineHeight: 21 }}>
+              {it.fact}
+            </Text>
+            <Text style={{ fontFamily: Fonts.bold, fontSize: 14, color: c.accent, marginTop: 2 }}>See what it’s made of ›</Text>
+          </View>
+        </Pressable>
+        {picks.length > 1 && (
+          <>
+            <View style={{ height: StyleSheet.hairlineWidth, backgroundColor: c.line }} />
+            <Pressable
+              onPress={() => setI((n) => n + 1)}
+              accessibilityRole="button"
+              accessibilityLabel="Another item"
+              style={({ pressed }) => [styles.another, pressed && { backgroundColor: c.soft }]}>
+              <Text style={{ fontFamily: Fonts.bold, fontSize: 14, color: c.ink }}>Another</Text>
+            </Pressable>
+          </>
+        )}
+      </View>
+    </View>
+  );
+}
+
 /** A row of small item chips that open those item pages directly. */
 function Starters({ items }: { items: ItemCard[] }) {
   const c = useTheme();
@@ -287,6 +338,9 @@ function Starters({ items }: { items: ItemCard[] }) {
 const styles = StyleSheet.create({
   header: { gap: 2 },
   starters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  explore: { flexDirection: 'row', alignItems: 'flex-start', gap: 14, padding: 16 },
+  exploreName: { fontFamily: Fonts.heavy, fontSize: 20, lineHeight: 26 },
+  another: { minHeight: 48, alignItems: 'center', justifyContent: 'center' },
   starter: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, minHeight: 36 },
   dot: { width: 12, height: 12, borderRadius: 3, borderWidth: 1, borderColor: TileInk },
   sectionLabel: { fontSize: 11, letterSpacing: 1, textTransform: 'uppercase', paddingHorizontal: 4 },

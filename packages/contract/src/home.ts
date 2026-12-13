@@ -2,7 +2,7 @@
  * `GET /api/home` (T-0578): the app's Play tab in one request. Today's
  * dailies (the Link puzzle without its path, the Combine daily's list size
  * without its items), the signed-in player's Link result and streak, the
- * Combine themes, a few starter items, and the active runs to continue
+ * Combine themes, a few starter items, Explore today's picks, and the active runs to continue
  * (summaries only: never a seed or a state, D14).
  */
 
@@ -37,6 +37,12 @@ export const Home = {
     themes: CombineThemes.response.shape.themes,
     /** A few items to open straight away (live only). */
     starters: z.array(ItemCard).max(6),
+    /**
+     * Explore today (T-0709): the day's suggested item first, the same for
+     * everyone, then a few more for the card's Another button. Live items
+     * made from at least two things, each with its one-line fact.
+     */
+    explore: z.array(ItemCard.extend({ fact: z.string().min(1) })).max(8),
     /** The caller's active Combine runs, newest first. */
     runs: z.array(RunSummary),
   }),
