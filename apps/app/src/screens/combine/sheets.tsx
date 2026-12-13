@@ -123,7 +123,10 @@ export function Sheet({
     <BottomSheet isPresented={open} onDismiss={onClose} containerColor={colors.surface} snapPoints={snapPoints}>
       <RNHostView matchContents={snapPoints ? undefined : { vertical: true }}>
         {snapPoints ? (
-          <View style={[styles.sheet, dense && styles.sheetDense, styles.fill]} accessibilityLabel={label} accessibilityViewIsModal onAccessibilityEscape={onClose}>
+          // Capped at what the screen shows (T-0681): the native sheet hands
+          // the host more height than it draws, so a list filling it ran
+          // past the bottom and its last rows couldn't be scrolled to.
+          <View style={[styles.sheet, dense && styles.sheetDense, styles.fill, { maxHeight: fitMax }]} accessibilityLabel={label} accessibilityViewIsModal onAccessibilityEscape={onClose}>
             {coach}
             {children}
           </View>
@@ -874,16 +877,11 @@ export function HistorySheet({
     </>
   );
   return (
-    <Sheet open={open} onClose={onClose} colors={colors} label="History" coach={COACH.history} snapPoints={searchable ? [{ fraction: 0.72 }, 'full'] : undefined}>
+    <Sheet open={open} onClose={onClose} colors={colors} label="History" coach={COACH.history} snapPoints={searchable ? ['full'] : undefined}>
       <Text variant="mono" style={{ fontSize: 10.5, letterSpacing: 1, textTransform: 'uppercase', color: colors.accent }}>
-        {pick ? 'Pull' : 'History'}
+        {pick ? `Pull · ${view.pulls} left` : 'History'}
       </Text>
-      <Text variant="heading">{pick ? 'Pick something to pull into your hold' : 'Everything you’ve had this run'}</Text>
-      <Text style={{ fontSize: 14, lineHeight: 19, color: colors.ink }}>
-        {pick
-          ? `Uses a pull and a turn. ${view.pulls} pull${view.pulls === 1 ? '' : 's'} left; making new things earns more.`
-          : 'Tap an item to see how it’s made.'}
-      </Text>
+      <Text variant="heading">{pick ? 'Pick something to pull into your hold' : 'Everything you’ve had this game'}</Text>
       <View style={styles.histTools}>
         {searchable ? (
           <TextInput
