@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { validateTheme, type ValidatorInput } from "./validator";
+import { validateTheme, type ValidatorInput } from "./theme-validator";
 
 function run(input: ValidatorInput) {
   return validateTheme(input);

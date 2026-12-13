@@ -5,7 +5,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { Tier, ItemKind } from "@/db/schema";
 import { computeClosure, isClosureEnabled, type ClosureConfig } from "@/combine/closure";
 import type { RecipePartType } from "@/combine/parts";
-import { validateTheme, type ValidatorRecipe, type ValidatorResult } from "../validator";
+import { validateTheme, type ValidatorRecipe, type ValidatorResult } from "@made-of/core/combine/theme-validator";
 
 export interface BuilderItem {
   id: string;
