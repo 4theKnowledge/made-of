@@ -346,7 +346,7 @@ export function HelpersSheet({
   for (let i = 0; i < shown.length; i += HELPER_COLS) gridRows.push(shown.slice(i, i + HELPER_COLS));
   return (
     <Sheet open={open} onClose={onClose} colors={colors} label="Helpers" coach={COACH.helpers}>
-      <SheetHeader kicker="Helpers" title="Use a helper" colors={colors} />
+      <SheetHeader kicker="Helpers" title="Use a helper" note="Hold a helper to see what it does." colors={colors} />
       {/* A grid with no descriptions, so the panel never scrolls (T-0692):
           a tap uses the helper, a hold says what it does in the line under
           the grid. Screen readers hear the description in the label. */}
@@ -391,15 +391,15 @@ export function HelpersSheet({
         </View>
         ))}
       </View>
-      <View style={[styles.helperCaption, { backgroundColor: colors.soft }]} accessibilityLiveRegion="polite">
+      {/* T-0749: the hint sits under the title; the box keeps its room
+          (so the sheet never jumps) but shows only once a helper is held. */}
+      <View style={[styles.helperCaption, heldRow ? { backgroundColor: colors.soft } : null]} accessibilityLiveRegion="polite">
         {heldRow ? (
           <>
             <Text variant="kicker">{heldRow.count != null ? `${heldRow.name} · ${heldRow.count} left` : heldRow.name}</Text>
             <Text style={[styles.helperCaptionText, { color: colors.ink }]}>{heldRow.what}</Text>
           </>
-        ) : (
-          <Text style={[styles.helperCaptionText, { color: colors.muted }]}>Hold a helper to see what it does.</Text>
-        )}
+        ) : null}
       </View>
     </Sheet>
   );

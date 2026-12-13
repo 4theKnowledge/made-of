@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
-import Svg, { Defs, Line, Pattern, Rect } from 'react-native-svg';
+import Svg, { Defs, Line, Path, Pattern, Rect } from 'react-native-svg';
 import Animated, { Easing, useAnimatedStyle, useSharedValue, withTiming } from 'react-native-reanimated';
 
 import { Text } from '@/components/text';
@@ -143,6 +143,15 @@ function ProgressBorder({ frac, color }: { frac: number; color: string }) {
   const h = size ? size.h - sw : 0;
   const perimeter = 2 * (w + h) - (8 - 2 * Math.PI) * r;
   const f = Math.max(0, Math.min(1, frac));
+  // An explicit outline from just past the top-left corner, clockwise: a
+  // Rect's stroke starts elsewhere on iOS (T-0749).
+  const x0 = sw / 2;
+  const y0 = sw / 2;
+  const x1 = x0 + w;
+  const y1 = y0 + h;
+  const outline =
+    `M ${x0 + r} ${y0} H ${x1 - r} A ${r} ${r} 0 0 1 ${x1} ${y0 + r} V ${y1 - r} A ${r} ${r} 0 0 1 ${x1 - r} ${y1} ` +
+    `H ${x0 + r} A ${r} ${r} 0 0 1 ${x0} ${y1 - r} V ${y0 + r} A ${r} ${r} 0 0 1 ${x0 + r} ${y0} Z`;
   return (
     <View
       pointerEvents="none"
@@ -150,18 +159,7 @@ function ProgressBorder({ frac, color }: { frac: number; color: string }) {
       onLayout={(e) => setSize({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
       {size && f > 0 ? (
         <Svg width={size.w} height={size.h}>
-          <Rect
-            x={sw / 2}
-            y={sw / 2}
-            width={w}
-            height={h}
-            rx={r}
-            ry={r}
-            fill="none"
-            stroke={color}
-            strokeWidth={sw}
-            strokeDasharray={f >= 1 ? undefined : [perimeter * f, perimeter]}
-          />
+          <Path d={outline} fill="none" stroke={color} strokeWidth={sw} strokeDasharray={f >= 1 ? undefined : [perimeter * f, perimeter]} />
         </Svg>
       ) : null}
     </View>
