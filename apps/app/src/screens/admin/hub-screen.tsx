@@ -11,6 +11,7 @@ import { PageHead } from '@/screens/account/page-parts';
 const TOOLS: { label: string; detail: string; href: string }[] = [
   { label: 'Review queue', detail: 'Draft and review items, moved to live.', href: '/admin/review' },
   { label: 'Feedback', detail: 'Suggestions and reports from players.', href: '/admin/feedback' },
+  { label: 'KB proposals', detail: 'Changes agents propose to the knowledge base: approve or reject.', href: '/admin/kb' },
   { label: 'Banners', detail: 'The site banner: write, schedule, publish.', href: '/admin/banners' },
   { label: 'Combine daily', detail: 'The daily schedule: fill, reroll and regenerate days.', href: '/admin/daily' },
   { label: 'Items', detail: 'Quick edits to an item.', href: '/admin/items' },

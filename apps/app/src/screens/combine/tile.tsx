@@ -100,7 +100,7 @@ function recolor(nodes: PictoNode[], color: string): PictoNode[] {
   }));
 }
 
-function renderNodes(nodes: PictoNode[]): ReactNode[] {
+export function renderNodes(nodes: PictoNode[]): ReactNode[] {
   return nodes.map((n, i) => {
     const Shape = SHAPES[n.tag];
     return (
