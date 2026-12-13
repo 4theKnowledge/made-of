@@ -279,7 +279,8 @@ describe("play-affecting proposals", () => {
     const dry = await impact(b);
     const codes = dry.report.blocking.map((f) => f.code);
     expect(codes.length).toBeGreaterThan(0);
-    expect(codes.some((c) => c === "link_daily_broken" || c === "archive_found_item" || c === "orphan")).toBe(true);
+    expect(codes.some((c) => ["link_daily_broken", "combine_daily_broken", "orphan", "unbuildable_member"].includes(c))).toBe(true);
+    expect(codes).not.toContain("archive_found_item");
 
     const res = await approve(b, picks, dry.report.key);
     expect(res.status, res.text).toBe(409);

@@ -29,7 +29,7 @@ const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true,
 type Result = { content: Array<{ type: "text"; text: string }>; isError?: boolean };
 
 export function registerTools(server: McpServer, api: AdminClient): void {
-  const header = `Target: ${api.target.name} (${api.target.origin})`;
+  const header = `Target: ${api.target.name === "prod" ? "PRODUCTION" : "local"} (${api.target.origin})`;
   const ok = (data: unknown): Result => ({
     content: [{ type: "text", text: `${header}\n${typeof data === "string" ? data : JSON.stringify(data)}` }],
   });

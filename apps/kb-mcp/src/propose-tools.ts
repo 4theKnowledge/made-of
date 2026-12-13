@@ -51,7 +51,7 @@ const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: 
 type Result = { content: Array<{ type: "text"; text: string }>; isError?: boolean };
 
 export function registerProposeTools(server: McpServer, api: AdminClient): void {
-  const header = `Target: ${api.target.name} (${api.target.origin})`;
+  const header = `Target: ${api.target.name === "prod" ? "PRODUCTION" : "local"} (${api.target.origin})`;
   const out = (text: string, isError = false): Result => ({ content: [{ type: "text", text: `${header}\n${text}` }], ...(isError ? { isError } : {}) });
   const run = async (fn: () => Promise<unknown>, note?: string): Promise<Result> => {
     try {
@@ -422,7 +422,7 @@ export function registerProposeTools(server: McpServer, api: AdminClient): void 
 
   for (const [tool, op, title, what] of [
     ["kb_propose_publish", "item.publish", "Propose publishing an item", "Publish a draft (status live): it enters item pages, Combine bundles and the Daily link. Usually the last proposal of a batch that adds the item, its recipe and its theme membership."],
-    ["kb_propose_archive", "item.archive", "Propose archiving an item", "Archive a live item (status draft): it leaves the graph; its rows stay. Blocked while players have found it (the owner hasn't decided that yet): propose isCombineExcluded with kb_propose_item_structure instead."],
+    ["kb_propose_archive", "item.archive", "Propose archiving an item", "Archive a live item (status draft): it leaves the graph; its rows stay. If players have found it, the impact report warns and the admin confirms: it stays in their collection as historic. To keep it out of Combine but on item pages, propose isCombineExcluded with kb_propose_item_structure instead."],
   ] as const) {
     server.registerTool(
       tool,

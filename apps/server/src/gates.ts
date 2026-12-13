@@ -9,6 +9,7 @@ import type { MiddlewareHandler } from "hono";
 import { getSessionCookie } from "better-auth/cookies";
 import { getAuth } from "@/lib/auth";
 import {
+  isAdminTokenRequest,
   isCrossOriginWrite,
   isFullSession,
   isStealthPublic,
@@ -38,7 +39,9 @@ export const gates: MiddlewareHandler = async (c, next) => {
     return c.json({ error: "cross_origin" }, 403);
   }
 
-  if (stealthModeOn() && !isStealthPublic(pathname)) {
+  // An admin token request (T-0690) goes to its route, whose admin gate
+  // checks the token.
+  if (stealthModeOn() && !isStealthPublic(pathname) && !isAdminTokenRequest(pathname, headers)) {
     // Only a full, non-anonymous session counts (T-0577): anyone can make
     // an anonymous account, so it must not open the site.
     // With a cookie, ask Better Auth; a failure still refuses (fails

@@ -21,6 +21,8 @@ export const AdminAuditEntry = z.object({
   client: z.string().nullable().optional(),
   /** The knowledge-base proposal an approval applied (T-0689). */
   proposalId: z.string().nullable().optional(),
+  /** The admin token's label, when the write came with one or applied a proposal filed with one (T-0690). */
+  tokenLabel: z.string().nullable().optional(),
   createdAt: z.string(),
 });
 export type AdminAuditEntry = z.infer<typeof AdminAuditEntry>;

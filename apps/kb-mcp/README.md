@@ -20,6 +20,25 @@ It signs in through `POST /api/dev/login` with `DEV_LOGIN_KEY` and
 `NEXT_PUBLIC_DEV_ADMIN_EMAIL` from the environment or `.env.local` (as
 `just login` does), and only ever sends that key to a loopback origin.
 
+### Production
+
+`made-of-kb-prod` (also in `.mcp.json`) talks to `https://madeof.app`
+with an admin token, never a cookie, and only ever sends the token there.
+
+1. Sign in to `https://madeof.app/admin/kb?tab=tokens` and mint a token:
+   Read and Audit to look around, plus Propose to file proposals. It lasts
+   7 days by default, at most 30.
+2. In your own terminal (not through the agent), run `just kb-mcp-login`
+   and paste it at the hidden prompt. It is checked against production and
+   saved to `~/.config/made-of/kb-mcp/prod.token`, mode 600. Never put it
+   in `.mcp.json`, an environment file or a chat.
+3. Restart Claude Code and approve `made-of-kb-prod`. Every result starts
+   with `Target: PRODUCTION`.
+
+`just kb-mcp-status` shows the stored token's scopes and expiry;
+`just kb-mcp-logout` deletes it. Revoke a token on the Tokens tab; the
+next call fails.
+
 It is its own package (not a root workspace) because the root's
 `node_modules` lives in the compose volume, and Claude Code starts this on
 the host.
@@ -32,7 +51,7 @@ the host.
 | 2 (retired) | Neutral write tools; replaced by Phase 3. |
 | 3 (built) | Agents only propose. Batches and proposals: `kb_batch_new`, `kb_batches_list`, `kb_batch_get`, `kb_proposals_list`, `kb_proposal_revise`, `kb_proposal_withdraw`. Propose (class N): `kb_propose_item_text`, `kb_propose_item_rename`, `kb_propose_link_note`, `kb_propose_recipe_label`, `kb_propose_evidence`, `kb_propose_source`, `kb_propose_pictogram`. Local only: `kb_proposal_approve`. |
 | 4 (built) | Play-affecting proposals, approved against the play-impact report. `kb_batch_impact` (a rolled-back dry run). Class L: `kb_propose_link`, `kb_propose_confidence`. Class C: `kb_propose_item`, `kb_propose_publish`, `kb_propose_archive`, `kb_propose_item_structure`, `kb_propose_recipe`, `kb_propose_theme_members`. Recipe and link changes cite sources; new items are drafts; nothing touches canaries. |
-| 5 | Production through a propose-only token. |
+| 5 (built; rehearsal pending) | Production through a scoped token: the `made-of-kb-prod` server. Mint a token on `/admin/kb` (Tokens), run `just kb-mcp-login` in your own terminal, restart Claude Code. It registers only the tools the token's scopes allow, and never approves. |
 
 Agents never write to the knowledge base. Every change is filed as a
 proposal in a batch, and an admin approves or rejects it at `/admin/kb`

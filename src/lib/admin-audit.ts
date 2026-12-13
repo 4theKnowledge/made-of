@@ -27,7 +27,7 @@ export const isAdminWrite = (method: string | undefined): boolean =>
 /** Insert the audit row for an admin write; remembers it for withAdminAudit. */
 export async function recordAdminWrite(
   req: object,
-  entry: { userId: string; method: string; path: string; status?: number | null; client?: string | null },
+  entry: { userId: string; method: string; path: string; status?: number | null; client?: string | null; tokenId?: string | null },
 ): Promise<void> {
   try {
     const [row] = await getDb()
@@ -38,6 +38,7 @@ export async function recordAdminWrite(
         path: entry.path,
         status: entry.status ?? null,
         client: entry.client ?? null,
+        tokenId: entry.tokenId ?? null,
       })
       .returning({ id: schema.adminAudit.id });
     if (row && entry.status == null) pending.set(req, row.id);
@@ -103,6 +104,7 @@ export interface AdminAuditRow {
   status: number | null;
   client: string | null;
   proposalId: string | null;
+  tokenLabel: string | null;
   createdAt: string;
 }
 
@@ -124,10 +126,12 @@ export async function listAdminAudit(opts: { before: number | null; limit: numbe
       status: a.status,
       client: a.client,
       proposalId: a.proposalId,
+      tokenLabel: schema.adminTokens.label,
       createdAt: a.createdAt,
     })
     .from(a)
     .leftJoin(schema.authUser, eq(schema.authUser.id, a.userId))
+    .leftJoin(schema.adminTokens, eq(schema.adminTokens.id, a.tokenId))
     .where(opts.before === null ? undefined : lt(a.id, opts.before))
     .orderBy(desc(a.id))
     .limit(opts.limit + 1);

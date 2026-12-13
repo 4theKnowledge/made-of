@@ -1,22 +1,38 @@
 /**
- * Where the KB MCP points and how it signs in.
+ * Where the KB MCP points and how it signs in (playbook 4.3, 4.4). Two
+ * fixed targets, no free-form production URL:
  *
- * Phase 1 to 3 (playbook section 4.3): one target, `local`, a dev server on
- * this machine, signed in through POST /api/dev/login. The origin must be a
- * loopback address: the dev-login key is only ever sent to this machine.
- * Production (`prod`, a scoped token) is Phase 4 and not built yet.
+ * - `local`: a dev server on this machine, signed in through POST
+ *   /api/dev/login. The origin must be a loopback address: the dev-login
+ *   key is only ever sent to this machine.
+ * - `prod`: https://madeof.app with an admin token (T-0690), read from the
+ *   token store (src/token-store.ts) and only ever sent to that origin.
+ *   Chosen per server, not per call: a second .mcp.json entry,
+ *   `made-of-kb-prod`, starts with KB_TARGET=prod.
  */
 
 import { readFileSync } from "node:fs";
 import { dirname, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadToken, tokenPath } from "./token-store";
 
-export interface Target {
+export interface LocalTarget {
   name: "local";
   origin: string;
   devLoginKey: string;
   email: string;
 }
+
+export interface ProdTarget {
+  name: "prod";
+  origin: typeof PROD_ORIGIN;
+  token: string;
+}
+
+export type Target = LocalTarget | ProdTarget;
+
+/** The one production origin. Not configurable: a token is only ever sent here. */
+export const PROD_ORIGIN = "https://madeof.app";
 
 const REPO_ROOT = resolve(dirname(fileURLToPath(import.meta.url)), "../../..");
 
@@ -45,11 +61,17 @@ export function isLoopback(origin: string): boolean {
   }
 }
 
-export function loadTarget(env: NodeJS.ProcessEnv = process.env): Target {
+export function loadTarget(env: NodeJS.ProcessEnv = process.env, readToken: () => string | null = () => loadToken(tokenPath(env))): Target {
   const target = env.KB_TARGET ?? "local";
-  if (target !== "local") {
-    throw new Error(`KB_TARGET=${target}: only "local" exists until Phase 4 (playbook 4.4)`);
+  if (target === "prod") {
+    if (env.KB_API_ORIGIN && env.KB_API_ORIGIN.replace(/\/$/, "") !== PROD_ORIGIN) {
+      throw new Error(`KB_API_ORIGIN can't move the prod target: it is always ${PROD_ORIGIN}`);
+    }
+    const token = readToken();
+    if (!token) throw new Error("no production token on this machine: mint one on /admin/kb (Tokens), then run `just kb-mcp-login`");
+    return { name: "prod", origin: PROD_ORIGIN, token };
   }
+  if (target !== "local") throw new Error(`KB_TARGET=${target}: the targets are "local" and "prod"`);
   const origin = (env.KB_API_ORIGIN ?? "http://localhost:3000").replace(/\/$/, "");
   if (!isLoopback(origin)) {
     throw new Error(`KB_API_ORIGIN must be a loopback http origin for the local target, got ${origin}`);

@@ -2,8 +2,22 @@
   "mcpServers": {
     "made-of-kb": {
       "command": "apps/kb-mcp/node_modules/.bin/tsx",
-      "args": ["apps/kb-mcp/src/index.ts"],
-      "env": { "KB_TARGET": "local", "KB_API_ORIGIN": "http://localhost:3000" }
+      "args": [
+        "apps/kb-mcp/src/index.ts"
+      ],
+      "env": {
+        "KB_TARGET": "local",
+        "KB_API_ORIGIN": "http://localhost:3000"
+      }
+    },
+    "made-of-kb-prod": {
+      "command": "apps/kb-mcp/node_modules/.bin/tsx",
+      "args": [
+        "apps/kb-mcp/src/index.ts"
+      ],
+      "env": {
+        "KB_TARGET": "prod"
+      }
     }
   }
 }

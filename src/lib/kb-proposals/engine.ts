@@ -30,11 +30,19 @@ const REVISABLE: KbProposalStatus[] = ["open", "stale", "failed"];
 export type Result<T> = T | OpError;
 const fail = (error: string, message: string, status: number): OpError => ({ error, message, status });
 
-/** Who is asking: the admin's user id and the client header (`kb-mcp`, or `web`). */
+/** Who is asking: the admin's user id, the client header (`kb-mcp`, or
+ *  `web`), and the admin token the request came with (T-0690), if any. */
 export interface Actor {
   userId: string;
   client: string;
+  tokenId?: string | null;
 }
+
+/** Only a signed-in admin decides proposals; a token never may (T-0690).
+ *  The token scope list already keeps tokens off these routes; this is the
+ *  second lock. */
+const tokenRefusal = (actor: Actor): OpError | null =>
+  actor.tokenId ? fail("token_cannot_decide", "only a signed-in admin approves, rejects or reverts proposals", 403) : null;
 
 export function clientOf(req: Request): string {
   const v = req.headers.get("x-made-of-client");
@@ -232,6 +240,7 @@ export async function fileProposal(actor: Actor, batchId: string, input: FileInp
           sources: input.sources ?? [],
           client: actor.client,
           createdBy: actor.userId,
+          tokenId: actor.tokenId ?? null,
         })
         .returning();
       await touchBatch(batchId);
@@ -319,6 +328,8 @@ export async function rejectProposals(
   ids: string[],
   note: string,
 ): Promise<Result<{ rejected: string[] }>> {
+  const refused = tokenRefusal(actor);
+  if (refused) return refused;
   const rows = await getDb()
     .update(schema.kbProposals)
     .set({ status: "rejected", reviewNote: note, reviewedBy: actor.userId, reviewedAt: new Date(), updatedAt: new Date() })
@@ -398,6 +409,7 @@ async function applyRows(tx: Tx, actor: Actor, rows: Proposal[], now: Date): Pro
         status: 200,
         client: "kb-proposal",
         proposalId: p.id,
+        tokenId: p.tokenId,
       });
     }
   }
@@ -449,6 +461,8 @@ export async function approveProposals(
   picks: Array<{ id: string; revision: number }>,
   opts: { impactKey?: string | null } = {},
 ): Promise<Result<ApproveResult> | ImpactRefusal> {
+  const refused = tokenRefusal(actor);
+  if (refused) return refused;
   if (!picks.length) return fail("nothing_selected", "name at least one proposal", 400);
   const db = getDb();
   const want = new Map(picks.map((p) => [p.id, p.revision]));
@@ -551,6 +565,8 @@ export async function revertProposal(
   actor: Actor,
   id: string,
 ): Promise<Result<{ batchId: string; proposal: Proposal; applied: boolean }>> {
+  const refused = tokenRefusal(actor);
+  if (refused) return refused;
   const p = await loadProposal(id);
   if (!p) return fail("not_found", "proposal not found", 404);
   if (p.status !== "applied") return fail("not_applied", `the proposal is ${p.status}`, 409);

@@ -8,6 +8,8 @@ import { loadHistory } from "./data";
 import { InboxApprove } from "./InboxApprove";
 import { RevertButton } from "./RevertButton";
 import { Badge, STATUS_COLOUR } from "./ProposalChange";
+import { listTokens, tokenJson } from "@/lib/admin-tokens";
+import { Tokens } from "./Tokens";
 
 export const dynamic = "force-dynamic";
 
@@ -15,6 +17,7 @@ const TABS = [
   { key: "inbox", label: "Inbox" },
   { key: "history", label: "History" },
   { key: "audits", label: "Audits" },
+  { key: "tokens", label: "Tokens" },
 ] as const;
 type Tab = (typeof TABS)[number]["key"];
 
@@ -138,6 +141,12 @@ async function Audits() {
   );
 }
 
+/** Tokens for the KB MCP in production (T-0690, playbook 4.4). */
+async function TokensTab() {
+  const rows = await listTokens();
+  return <Tokens initial={rows.map((r) => tokenJson(r.token, { name: r.ownerName, email: r.ownerEmail }))} />;
+}
+
 /** The knowledge-base cockpit (T-0689, KB playbook 5.6): proposals agents
  *  filed, waiting for an admin; what was decided; and the audit counts. */
 export default async function KbCockpit({ searchParams }: { searchParams: Promise<{ tab?: string }> }) {
@@ -165,6 +174,7 @@ export default async function KbCockpit({ searchParams }: { searchParams: Promis
       {tab === "inbox" && <Inbox />}
       {tab === "history" && <History />}
       {tab === "audits" && <Audits />}
+      {tab === "tokens" && <TokensTab />}
       <Footer />
     </main>
   );

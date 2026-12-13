@@ -26,6 +26,9 @@ interface Route {
 const r = (method: Method, path: RegExp, keys?: readonly string[], localOnly = false): Route => ({ method, path, keys, localOnly });
 
 const ROUTES: Route[] = [
+  // The token describing itself (prod: the tools to register come from its scopes)
+  r("GET", /^\/api\/admin\/kb\/tokens\/me$/),
+
   // Reads and audits
   r("GET", /^\/api\/admin\/kb\/items$/),
   r("GET", /^\/api\/admin\/kb\/item$/),

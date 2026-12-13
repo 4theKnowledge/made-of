@@ -20,6 +20,12 @@
  *   an unlocked, unattended phone, not a hostile client (which could send
  *   the step-up call itself, and could leave the header off). The web admin
  *   sends no such header and works as before.
+ *
+ * Admin API tokens (T-0690, KB playbook 4.4): a request carrying an
+ * `Authorization: Bearer mo_kb_…` header is judged by the token alone, never
+ * a cookie. The token must be active, its owner still an admin, and the
+ * route on its scope list (./admin-tokens, default deny); it is rate
+ * limited per token, and its writes are audit-logged with its id.
  */
 
 import {
@@ -36,6 +42,9 @@ import type { DbExecutor } from "@/graph/load";
 import { isAdminWrite, recordAdminWrite } from "./admin-audit";
 import { getSessionFor } from "./request-session";
 import { isReviewEmail } from "./review-login";
+import { adminBearer, findActiveToken, isHeavyTokenRoute, touchToken, tokenRouteScope, type TokenScope } from "./admin-tokens";
+import { limiters } from "@/api/rate-limit";
+import { clientIpHeader } from "./edge";
 
 /** How long a step-up covers app admin writes. The app re-asks a little sooner. */
 export const STEP_UP_WINDOW_MS = 5 * 60_000;
@@ -87,6 +96,11 @@ export async function adminSessionFor(
   req: Headers | AdminRequest,
 ): Promise<{ session: Session; denied: null } | { session: null; denied: Response }> {
   const r: AdminRequest = req instanceof Headers ? { headers: req } : req;
+  const bearer = adminBearer(r.headers);
+  if (bearer) return tokenSessionFor(req, r, bearer);
+  if (r.headers.get("authorization")?.trim().toLowerCase().startsWith("bearer mo_")) {
+    return { session: null, denied: Response.json({ error: "invalid_token" }, { status: 401 }) };
+  }
   const session = await getSessionFor(r.headers);
   if (!session) {
     return { session: null, denied: Response.json({ error: "unauthorized" }, { status: 401 }) };
@@ -108,6 +122,67 @@ export async function adminSessionFor(
     }
     await recordAdminWrite(req, entry);
   }
+  return { session, denied: null };
+}
+
+/** What a token-authenticated session carries: the token behind it. */
+export interface AdminTokenInfo {
+  id: string;
+  label: string;
+  scopes: TokenScope[];
+  expiresAt: Date;
+}
+
+const TOKEN_INFO = Symbol("adminToken");
+
+/** The admin token behind a session, or null for a signed-in admin. */
+export function adminTokenOf(session: unknown): AdminTokenInfo | null {
+  return (session as { [TOKEN_INFO]?: AdminTokenInfo } | null)?.[TOKEN_INFO] ?? null;
+}
+
+const deny = (status: number, error: string, headers?: Record<string, string>) => ({
+  session: null,
+  denied: Response.json({ error }, { status, headers }),
+});
+
+/**
+ * The gate for a token request. Needs the route (a bare-headers call can't
+ * be checked against the scope list, so it is refused), an active token
+ * whose owner is still an admin, and the route on the token's scopes.
+ */
+async function tokenSessionFor(
+  req: Headers | AdminRequest,
+  r: AdminRequest,
+  secret: string,
+): Promise<{ session: Session; denied: null } | { session: null; denied: Response }> {
+  if (!r.url) return deny(403, "token_scope");
+  const method = (r.method ?? "GET").toUpperCase();
+  const path = new URL(r.url, "http://local").pathname;
+  const found = await findActiveToken(secret);
+  if (!found) return deny(401, "invalid_token");
+  const { token, user } = found;
+  const role = isReviewEmail(user.email) ? undefined : (user as { role?: string | null }).role;
+  if (role !== "admin") return deny(403, "forbidden");
+  const scope = tokenRouteScope(method, path);
+  if (!scope || (scope !== "any" && !token.scopes.includes(scope))) return deny(403, "token_scope");
+
+  for (const limiter of isHeavyTokenRoute(path) ? [limiters.adminToken, limiters.adminTokenImpact] : [limiters.adminToken]) {
+    const took = limiter.take(`token:${token.id}`);
+    if (!took.ok) {
+      const retry = String(Math.max(1, Math.ceil(took.retryAfterMs / 1000)));
+      return deny(429, "rate_limited", { "retry-after": retry });
+    }
+  }
+  await touchToken(token.id, r.headers.get(clientIpHeader()));
+
+  if (isAdminWrite(method)) {
+    await recordAdminWrite(req, { userId: user.id, method, path, client: auditClient(r.headers), tokenId: token.id });
+  }
+  const session = {
+    user,
+    session: { id: `token:${token.id}`, userId: user.id, expiresAt: token.expiresAt },
+    [TOKEN_INFO]: { id: token.id, label: token.label, scopes: token.scopes as TokenScope[], expiresAt: token.expiresAt },
+  } as unknown as Session;
   return { session, denied: null };
 }
 

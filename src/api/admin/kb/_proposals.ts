@@ -3,7 +3,7 @@
  * admin as an Actor, JSON shapes, and error answers.
  */
 
-import { adminSessionFor } from "@/lib/admin-guard";
+import { adminSessionFor, adminTokenOf } from "@/lib/admin-guard";
 import { clientOf, type Actor } from "@/lib/kb-proposals/engine";
 import type { OpError } from "@/lib/kb-ops/ops";
 import type { schema } from "@/db/client";
@@ -14,7 +14,7 @@ export const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{1
 export async function actorFor(req: Request): Promise<{ actor: Actor; denied: null } | { actor: null; denied: Response }> {
   const { session, denied } = await adminSessionFor(req);
   if (denied) return { actor: null, denied };
-  return { actor: { userId: session.user.id, client: clientOf(req) }, denied: null };
+  return { actor: { userId: session.user.id, client: clientOf(req), tokenId: adminTokenOf(session)?.id ?? null }, denied: null };
 }
 
 export const opErrorResponse = (e: OpError): Response =>

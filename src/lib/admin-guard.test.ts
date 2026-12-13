@@ -2,8 +2,11 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { auditDb, InvariantViolation, type GraphAudit } from "@/data/invariants";
 import { getSessionFor } from "./request-session";
 import { recordAdminWrite } from "./admin-audit";
+import { findActiveToken, touchToken } from "./admin-tokens";
+import { resetAllLimiters } from "@/api/rate-limit";
 import {
   adminSessionFor,
+  adminTokenOf,
   assertInvariants,
   invariantResponse,
   isAdminFor,
@@ -32,6 +35,11 @@ vi.mock("@/db/client", async (importOriginal) => ({
     };
     return chain;
   },
+}));
+vi.mock("./admin-tokens", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("./admin-tokens")>()),
+  findActiveToken: vi.fn(),
+  touchToken: vi.fn(async () => {}),
 }));
 vi.mock("@/data/invariants", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@/data/invariants")>()),
@@ -181,6 +189,107 @@ describe("admin writes: audit and step-up (T-0603)", () => {
     vi.mocked(getSessionFor).mockResolvedValue(null);
     expect((await requireAdminFor(write("/api/admin/banners", app)))!.status).toBe(401);
     expect(recordAdminWrite).not.toHaveBeenCalled();
+  });
+});
+
+describe("admin API tokens (T-0690)", () => {
+  const SECRET = "mo_kb_" + "t".repeat(43);
+  const ID = "3b2fa387-868a-5f48-81c2-ecd4f0e37b3b";
+  const at = (method: string, path: string, extra: Record<string, string> = {}) => ({
+    method,
+    url: `https://madeof.app${path}`,
+    headers: new Headers({ authorization: `Bearer ${SECRET}`, "x-made-of-client": "kb-mcp", ...extra }),
+  });
+  const found = (scopes: string[], user: Record<string, unknown> = { id: "u1", role: "admin", email: "staff@example.com" }) =>
+    vi.mocked(findActiveToken).mockResolvedValue({
+      token: { id: "t1", label: "desk", scopes, expiresAt: new Date("2027-01-01T00:00:00Z") },
+      user,
+    } as never);
+
+  beforeEach(() => resetAllLimiters());
+  afterEach(() => vi.unstubAllEnvs());
+
+  it("a read token reads, judged by the token alone, never a cookie", async () => {
+    found(["kb:read"]);
+    const r = at("GET", "/api/admin/kb/items", { cookie: "madeof.session_token=x" });
+    const out = await adminSessionFor(r);
+    expect(out.denied).toBeNull();
+    expect(getSessionFor).not.toHaveBeenCalled();
+    expect(adminTokenOf(out.session)).toMatchObject({ id: "t1", scopes: ["kb:read"] });
+    expect(out.session!.user.id).toBe("u1");
+    expect(touchToken).toHaveBeenCalledWith("t1", null);
+    expect(recordAdminWrite).not.toHaveBeenCalled();
+  });
+
+  it("a signed-in admin's session carries no token", async () => {
+    vi.mocked(getSessionFor).mockResolvedValue(session("admin"));
+    expect(adminTokenOf((await adminSessionFor(req)).session)).toBeNull();
+  });
+
+  it("a write is logged with the token", async () => {
+    found(["kb:propose"]);
+    const r = at("POST", "/api/admin/kb/batches");
+    expect((await adminSessionFor(r)).denied).toBeNull();
+    expect(recordAdminWrite).toHaveBeenCalledWith(r, {
+      userId: "u1",
+      method: "POST",
+      path: "/api/admin/kb/batches",
+      client: "kb-mcp",
+      tokenId: "t1",
+    });
+  });
+
+  it("refuses routes off the scope list, and scopes the token lacks", async () => {
+    found(["kb:read", "kb:audit", "kb:propose"]);
+    for (const [m, p] of [
+      ["POST", `/api/admin/kb/batches/${ID}/approve`],
+      ["POST", "/api/admin/kb/tokens"],
+      ["PATCH", `/api/admin/items/${ID}`],
+    ]) {
+      const res = (await adminSessionFor(at(m, p))).denied!;
+      expect(res.status, `${m} ${p}`).toBe(403);
+      expect(await res.json()).toEqual({ error: "token_scope" });
+    }
+    found(["kb:read"]);
+    expect((await adminSessionFor(at("GET", "/api/admin/kb/audit/orphans"))).denied!.status).toBe(403);
+    expect(recordAdminWrite).not.toHaveBeenCalled();
+  });
+
+  it("refuses a bare-headers check: the route can't be judged", async () => {
+    found(["kb:read"]);
+    const res = (await adminSessionFor(at("GET", "/api/admin/kb/items").headers)).denied!;
+    expect(res.status).toBe(403);
+    expect(findActiveToken).not.toHaveBeenCalled();
+  });
+
+  it("401 for an unknown, revoked or expired token, and for a malformed one", async () => {
+    vi.mocked(findActiveToken).mockResolvedValue(null);
+    const res = (await adminSessionFor(at("GET", "/api/admin/kb/items"))).denied!;
+    expect(res.status).toBe(401);
+    expect(await res.json()).toEqual({ error: "invalid_token" });
+    const bad = { method: "GET", url: "https://madeof.app/api/admin/kb/items", headers: new Headers({ authorization: "Bearer mo_kb_short" }) };
+    expect((await adminSessionFor(bad)).denied!.status).toBe(401);
+    expect(getSessionFor).not.toHaveBeenCalled();
+  });
+
+  it("403 when the owner is no longer an admin, or is the review account", async () => {
+    found(["kb:read"], { id: "u1", role: "user", email: "staff@example.com" });
+    expect((await adminSessionFor(at("GET", "/api/admin/kb/items"))).denied!.status).toBe(403);
+    vi.stubEnv("REVIEW_LOGIN_EMAIL", "review@example.com");
+    vi.stubEnv("REVIEW_LOGIN_CODE", "123456");
+    found(["kb:read"], { id: "u2", role: "admin", email: "review@example.com" });
+    expect((await adminSessionFor(at("GET", "/api/admin/kb/items"))).denied!.status).toBe(403);
+  });
+
+  it("rate limits per token, the impact dry run more tightly", async () => {
+    found(["kb:read"]);
+    const path = `/api/admin/kb/batches/${ID}/impact`;
+    for (let i = 0; i < 6; i++) expect((await adminSessionFor(at("GET", path))).denied).toBeNull();
+    const res = (await adminSessionFor(at("GET", path))).denied!;
+    expect(res.status).toBe(429);
+    expect(res.headers.get("retry-after")).toMatch(/^\d+$/);
+    // Plain reads still have room.
+    expect((await adminSessionFor(at("GET", "/api/admin/kb/items"))).denied).toBeNull();
   });
 });
 

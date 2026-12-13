@@ -283,10 +283,12 @@ export async function buildImpactReport(
       });
     }
   }
+  // Owner decision 6 (13 Dec 2026): allowed with confirmation. Their
+  // discovery rows stay; collections show the item as historic (T-0718).
   for (const a of pre.archivedFound) {
-    blocking.push({
+    warnings.push({
       code: "archive_found_item",
-      message: `${plural(a.users, "player has", "players have")} found ${nameOf(a.id)}; archiving it waits on the owner's decision (playbook 12, decision 6). Propose isCombineExcluded instead`,
+      message: `${plural(a.users, "player has", "players have")} found ${nameOf(a.id)}; archiving keeps it in their collection as historic, but it leaves play and the item pages`,
     });
   }
   if (pre.evidenceLost) {

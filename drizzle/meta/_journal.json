@@ -281,6 +281,13 @@
       "when": 1797129769263,
       "tag": "0039_kb_proposals",
       "breakpoints": true
+    },
+    {
+      "idx": 40,
+      "version": "7",
+      "when": 1797146246151,
+      "tag": "0040_admin_tokens",
+      "breakpoints": true
     }
   ]
 }

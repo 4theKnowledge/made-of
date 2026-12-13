@@ -29,7 +29,9 @@ export const lit = (s: string) => `'${s.replace(/'/g, "''")}'`;
 
 /** A signed-in throwaway player; `del` removes the account. */
 export async function player(origin: string) {
-  const { devLoginKey } = loadTarget({ ...process.env, KB_API_ORIGIN: origin });
+  const target = loadTarget({ ...process.env, KB_TARGET: "local", KB_API_ORIGIN: origin });
+  if (target.name !== "local") throw new Error("the test stack is local only");
+  const { devLoginKey } = target;
   const email = `kb-mcp-test-${randomBytes(5).toString("hex")}@example.test`;
   const res = await fetch(`${origin}/api/dev/login`, {
     method: "POST",

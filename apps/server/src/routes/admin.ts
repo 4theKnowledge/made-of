@@ -68,6 +68,9 @@ import * as adminKbBatchProposals from "@/api/admin/kb/batches/[id]/proposals";
 import * as adminKbBatchApprove from "@/api/admin/kb/batches/[id]/approve";
 import * as adminKbBatchReject from "@/api/admin/kb/batches/[id]/reject";
 import * as adminKbBatchImpact from "@/api/admin/kb/batches/[id]/impact";
+import * as adminKbTokens from "@/api/admin/kb/tokens";
+import * as adminKbTokenMe from "@/api/admin/kb/tokens/me";
+import * as adminKbTokenRevoke from "@/api/admin/kb/tokens/[id]/revoke";
 import * as adminKbProposals from "@/api/admin/kb/proposals";
 import * as adminKbProposalById from "@/api/admin/kb/proposals/[id]";
 import * as adminKbProposalWithdraw from "@/api/admin/kb/proposals/[id]/withdraw";
@@ -145,6 +148,9 @@ export const ADMIN_ROUTES: RouteTable = [
   ["/api/admin/kb/proposals/:id/withdraw", adminKbProposalWithdraw], // POST
   ["/api/admin/kb/proposals/:id/revert", adminKbProposalRevert], // POST
   ["/api/admin/kb/theme-summary", adminKbThemeSummary], // GET
+  ["/api/admin/kb/tokens", adminKbTokens], // GET, POST
+  ["/api/admin/kb/tokens/me", adminKbTokenMe], // GET
+  ["/api/admin/kb/tokens/:id/revoke", adminKbTokenRevoke], // POST
   ["/api/admin/kinds", adminKinds], // GET POST
   ["/api/admin/kinds/:id", adminKindsById], // PATCH DELETE
   ["/api/admin/link/daily/:day", adminLinkDailyByDay], // PUT DELETE

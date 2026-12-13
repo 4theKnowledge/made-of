@@ -158,6 +158,18 @@ export function isStealthPublic(pathname: string): boolean {
   );
 }
 
+/**
+ * An admin API token request (T-0690, KB playbook 4.4): a `Bearer mo_kb_…`
+ * header on an /api/admin/ path. The stealth gate lets it through to the
+ * route without a session cookie; the route's admin gate is the real check
+ * (src/lib/admin-guard.ts, src/lib/admin-tokens.ts). A shape test only, so
+ * it is safe on the Edge.
+ */
+export function isAdminTokenRequest(pathname: string, headers: Headers): boolean {
+  if (!pathname.startsWith("/api/admin/")) return false;
+  return /^Bearer\s+mo_kb_[A-Za-z0-9_-]{20,100}$/.test(headers.get("authorization")?.trim() ?? "");
+}
+
 // One path segment: what a slug can be. No slashes, no dot-segments.
 const SLUG = "[^/.][^/]*";
 const ITEM_PAGE_RE = new RegExp(`^/i/(${SLUG})$`);

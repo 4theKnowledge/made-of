@@ -5,7 +5,10 @@
  *
  * Every request carries `x-made-of-client: kb-mcp` so audit rows can tell
  * MCP writes apart. It never sends `app` (that would trigger the native
- * app's step-up rule). Cookies and headers never leave this module.
+ * app's step-up rule). Locally it signs in through dev login and keeps the
+ * cookie; against production it sends the admin token as a bearer, to the
+ * fixed production origin only, and never a cookie (T-0690). Cookies,
+ * tokens and headers never leave this module.
  */
 
 import { isAllowed, type Method } from "./allowlist";
@@ -33,6 +36,7 @@ export class AdminClient {
 
   /** Sign in through the dev-login route; keeps the session cookie in memory. */
   private async signIn(): Promise<void> {
+    if (this.target.name !== "local") throw new Error("dev login is for the local target only");
     const res = await this.fetchImpl(`${this.target.origin}/api/dev/login`, {
       method: "POST",
       headers: {
@@ -62,18 +66,24 @@ export class AdminClient {
     for (const [k, v] of Object.entries(opts.query ?? {})) {
       if (v !== undefined && v !== "") url.searchParams.set(k, String(v));
     }
+    if (url.origin !== this.target.origin) throw new Error(`kb-mcp: ${url.origin} is not the target's origin`);
     for (let attempt = 0; attempt < 2; attempt++) {
-      if (!this.cookie) await this.signIn();
+      if (this.target.name === "local" && !this.cookie) await this.signIn();
+      const auth: Record<string, string> =
+        this.target.name === "prod" ? { authorization: `Bearer ${this.target.token}` } : { cookie: this.cookie! };
       const res = await this.fetchImpl(url, {
         method,
         headers: {
-          cookie: this.cookie!,
+          ...auth,
           "x-made-of-client": CLIENT_HEADER,
           ...(opts.body !== undefined ? { "content-type": "application/json" } : {}),
         },
         body: opts.body === undefined ? undefined : JSON.stringify(opts.body),
         redirect: "manual",
       });
+      if (res.status === 401 && this.target.name === "prod") {
+        throw new ApiError(401, null, "the production token was refused (revoked or expired?): mint a new one on /admin/kb, then run `just kb-mcp-login`");
+      }
       if (res.status === 401 && attempt === 0) {
         this.cookie = null;
         continue;

@@ -68,6 +68,7 @@ export const NOT_ACTIVITY: Readonly<Record<string, string>> = {
   admin_audit: "Admin writes: only admin accounts have them, and those are never anonymous.",
   kb_proposal_batches: "Knowledge-base proposals filed through admin accounts (T-0689), never anonymous.",
   kb_proposals: "Knowledge-base proposals filed and reviewed by admin accounts (T-0689), never anonymous.",
+  admin_tokens: "Admin API tokens for the KB MCP (T-0690): minted by admin accounts, never anonymous.",
 };
 
 /** The facts the rule needs about one account. */

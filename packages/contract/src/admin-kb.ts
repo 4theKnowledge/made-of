@@ -451,3 +451,41 @@ export const KbApproveResponse = z.object({
 export const KbImpactResponse = z.object({ outcomes: z.array(ApplyOutcome), report: KbImpactReport });
 
 export const KbProposalListResponse = z.object({ proposals: z.array(KbProposal), cursor: z.string().nullable() });
+
+/* --------------------------------------------------- admin tokens (T-0690) */
+
+/** What a KB MCP token may do (playbook 4.4): read, audit, file proposals. */
+export const KbTokenScope = z.enum(["kb:read", "kb:audit", "kb:propose"]);
+
+/** `POST /api/admin/kb/tokens`: mint a token (signed-in admins only). */
+export const KbTokenCreate = z
+  .object({
+    label: z.string().trim().min(1).max(80),
+    scopes: z.array(KbTokenScope).min(1).default(["kb:read", "kb:audit"]),
+    /** Days until it expires: 7 by default, at most 30. */
+    days: z.number().int().min(1).max(30).default(7),
+  })
+  .strict();
+
+export const KbToken = z.object({
+  id: z.string(),
+  label: z.string(),
+  scopes: z.array(KbTokenScope),
+  state: z.enum(["active", "revoked", "expired"]),
+  owner: z.string().nullable(),
+  createdAt: z.string(),
+  expiresAt: z.string(),
+  lastUsedAt: z.string().nullable(),
+  lastUsedIp: z.string().nullable(),
+  revokedAt: z.string().nullable(),
+});
+
+export const KbTokenListResponse = z.object({ tokens: z.array(KbToken) });
+
+/** The secret is in this response only; it is never shown again. */
+export const KbTokenCreateResponse = z.object({ token: KbToken, secret: z.string() });
+
+/** `GET /api/admin/kb/tokens/me`: the token a request came with (null for a signed-in admin). */
+export const KbTokenMeResponse = z.object({
+  token: z.object({ id: z.string(), label: z.string(), scopes: z.array(KbTokenScope), expiresAt: z.string() }).nullable(),
+});

@@ -144,6 +144,11 @@ export const limiters = {
   // address or a slow inbox still has room to ask again.
   signInCodeEmail: new RateLimiter({ limit: 5, windowMs: 15 * MINUTE }),
   signInCodeIp: new RateLimiter({ limit: 20, windowMs: HOUR }),
+  // Admin API tokens (T-0690, KB MCP in production), keyed `token:<id>`:
+  // enough for an agent reading and filing at work pace, not for a runaway
+  // loop. The impact report is a dry-run apply, so it has its own cap.
+  adminToken: new RateLimiter({ limit: 120, windowMs: MINUTE }),
+  adminTokenImpact: new RateLimiter({ limit: 6, windowMs: MINUTE }),
 };
 
 /** Reset every limiter — tests use this between runs. */

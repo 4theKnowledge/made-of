@@ -4,9 +4,10 @@ Status: building (T-0682). Phases 1 to 4 are done: reads and audits, the
 proposal model for neutral changes (T-0689), and since 13 Dec 2026
 play-affecting proposals approved against the play-impact report (T-0695).
 Agents never write to the knowledge base; every change is a proposal an
-admin approves at `/admin/kb` (section 5). Next is Phase 5, production
-through a propose-only token (T-0690). Phase 0's API gaps are closed
-except G2's draft default (waits on decision 2 in section 12).
+admin approves at `/admin/kb` (section 5). Phase 5, production through a
+scoped token (T-0690), is built; its read-only rehearsal on production is
+next. Phase 0's API gaps are closed except G2's draft default (waits on
+decision 2 in section 12).
 
 **Decisions (13 Dec 2026):**
 
@@ -345,6 +346,36 @@ environment. Rehearse there directly, read-only first. The exit check: a
 `kb:propose` token can file and revise proposals and nothing else, and the
 approve route refuses it; a revoked token gets 401 within one request.
 
+#### As built (T-0690)
+
+- `admin_tokens` (migration `0040_admin_tokens`); `kb_proposals.token_id`
+  and `admin_audit.token_id`. Token logic and the scope list:
+  `src/lib/admin-tokens.ts` (`TOKEN_ROUTES`, default deny). The gate:
+  `adminSessionFor` in `src/lib/admin-guard.ts` judges a `Bearer mo_kb_…`
+  request by the token alone, never a cookie, and refuses a check that
+  can't name the route. The engine refuses approve, reject and revert from
+  a token as a second lock (`token_cannot_decide`).
+- Routes: `GET/POST /api/admin/kb/tokens` and `POST
+  /api/admin/kb/tokens/[id]/revoke` (signed-in admins only),
+  `GET /api/admin/kb/tokens/me` (the token describing itself; any scope).
+- Stealth bypass: `isAdminTokenRequest` in `src/lib/request-rules.ts`, a
+  shape test only (Edge-safe), used by `src/middleware.ts` and
+  `apps/server/src/gates.ts`.
+- Limits: 120 requests a minute per token, and 6 impact dry runs a minute.
+- The Tokens tab of `/admin/kb`: mint (label, scopes, 1 to 30 days), the
+  secret shown once, last use and IP, revoke.
+- MCP: `KB_TARGET=prod` (the `made-of-kb-prod` entry in `.mcp.json`) is
+  always `https://madeof.app`; `just kb-mcp-login`, `kb-mcp-logout`,
+  `kb-mcp-status`. The token is stored in a file, mode 600, under
+  `~/.config/made-of/kb-mcp/` (no keychain yet; a group- or
+  world-readable file is refused). Tools register by the token's scopes
+  (`apps/kb-mcp/src/scopes.ts`); the approve tool never registers there.
+- Tests: `src/contract/__tests__/admin-tokens.contract.test.ts` (both
+  servers), `src/lib/admin-tokens.test.ts`, the token cases in
+  `src/lib/admin-guard.test.ts`, and the prod cases in
+  `apps/kb-mcp/src/guards.test.ts`. Local stealth mode is off, so the
+  bypass is proved by unit tests and by the rehearsal.
+
 ### 4.5 What it may read
 
 The hard rule "never send the whole graph to the browser" is about
@@ -547,13 +578,13 @@ The **play-impact report** answers, before and after:
 
 **Blocking results** (approval is disabled): any new invariant problem;
 today's Combine daily or today's Link daily broken; a member of a
-published theme made unbuildable; archiving an item players have found
-(until the owner settles decision 6 in section 12). **Warning results**
+published theme made unbuildable. **Warning results**
 (the admin ticks them): runs that would end, completion drops, scheduled
 future days broken (fix with Regenerate on `/admin/combine/daily` after
 apply), difficulty re-measure needed, a Daily link par change, evidence
 deleted with a removed link, a member of an unpublished theme made
-unbuildable.
+unbuildable, archiving an item players have found (decision 6: allowed
+with confirmation; it stays in their collection as historic, T-0718).
 
 The report has a key; approval names the key of the report the admin
 ticked, and is refused (409 `impact_changed`, with the new report) if the
@@ -854,7 +885,7 @@ and free play (class L). Raising needs new evidence in the same change.
 | G3 (done, T-0684) | `POST /api/admin/items` lets Postgres mint a random id; bulk apply uses `randomUUID()` | Ways of working: item ids are UUIDv5s; non-v5 ids are what the reseed prune once wiped (`scripts/reconcile-uuidv5-item-ids.ts`) | Use `itemIdForSlug(slug)` on both paths |
 | G4 (done, T-0685) | `PATCH /api/admin/links/[id]` doesn't reload the snapshot for `confidence`, and ends runs when the canary flag flips | Link generation reads confidence from the snapshot, so the edit lags until the next reload; Combine never reads the canary flag | Reload on `confidence` and `isCanary`; end no run |
 | G5 (done, T-0695) | No impact preview | Section 5.7 | The report for a batch, computed in a rolled-back transaction: `src/lib/kb-proposals/impact.ts`, `GET /api/admin/kb/batches/[id]/impact` |
-| G6 (done, T-0689; `token_id` waits for Phase 5) | `admin_audit` can't tell MCP writes from web writes | Review and revert | `client` (from `x-made-of-client`: `app`, `kb-mcp`; `kb-proposal` for an approval) and `proposal_id` columns; `token_id` in Phase 5 |
+| G6 (done, T-0689, T-0690) | `admin_audit` can't tell MCP writes from web writes | Review and revert | `client` (from `x-made-of-client`: `app`, `kb-mcp`; `kb-proposal` for an approval), `proposal_id` and `token_id` columns; an approval's row carries the token that filed the proposal, and `/admin/audit` shows the token's label |
 | G11 (done: N ops T-0689, L and C ops T-0695) | Route handlers mix HTTP and the change itself | The apply engine must run the same logic as the routes, in one transaction | `src/lib/kb-ops/fields.ts` (normalisers and the pictogram sanitiser) and the evidence and source writers in `src/lib/kb-evidence.ts` back both the admin routes and the ops in `src/lib/kb-ops/ops.ts`; the L and C ops are in `src/lib/kb-ops/play-ops.ts`, and theme membership is shared with the theme builder's route in `src/lib/kb-ops/theme-members.ts` |
 | G7 (done, T-0686) | `validateTheme` lives in `src/app/admin/...` | Server-side audits need it | Move to `packages/core` |
 | G8 (done, T-0632) | Link routes end Combine runs even for item-level links (`invalidateRunsForItems` on any link POST/DELETE) | Item-level links never enter Combine, so this ends runs for no play change | Invalidate only when the link is recipe-scoped (or its canary flag flips on a recipe-scoped link) |
@@ -1015,6 +1046,24 @@ The plan as written:
 
 ### Phase 5: production
 
+Built in T-0690 (as built: section 4.4). Left: the rehearsal on production
+(steps below), which needs the push deployed and a token you mint.
+
+Rehearsal, read-only first:
+
+1. On `https://madeof.app/admin/kb?tab=tokens`, mint "rehearsal read"
+   with Read and Audit only. Run `just kb-mcp-login` in your own terminal
+   and paste it.
+2. Restart Claude Code. `made-of-kb-prod` lists reads, audits and
+   `kb_batch_impact`, and no propose tool. Search an item, run an audit.
+3. Revoke it on the Tokens tab: the next tool call fails with the
+   "refused" message.
+4. Mint "rehearsal propose" with Read and Propose, log in again, file one
+   small neutral batch, and approve it yourself at `/admin/kb`. Check
+   `/admin/audit` shows the filing and the approval with the token's label.
+
+The plan as written:
+
 - Section 4.4: `admin_tokens` with the `kb:read`, `kb:audit` and
   `kb:propose` scopes, `/admin/kb` tokens tab, the bearer path in
   `adminSessionFor`, the stealth bypass in middleware and `apps/server`
@@ -1057,6 +1106,11 @@ Answered on 13 Dec 2026:
 - ~~Proposal expiry~~: no. Open proposals stay until an agent withdraws
   them or an admin decides.
 - ~~Being told~~: the count on the admin home is enough for now; no email.
+- ~~Token lifetime~~: default 7 days, at most 30 (4.4).
+- ~~Unpublishing found items~~: allowed with confirmation. The impact
+  report warns, the admin ticks it, and the players who found the item
+  keep it in their collection, labelled historic (T-0718; until that
+  lands it drops out of collection views, though the discovery rows stay).
 - ~~A staging environment~~: none. Production is a playtest environment,
   so Phase 5 is rehearsed there directly, starting read-only.
 
@@ -1072,10 +1126,3 @@ Open:
    per theme), and are evolution (`e`) promotes exempt?
 4. **Apply window.** Is "low active-run count, not near midnight, one C
    batch a day" right, or should there be a fixed weekly slot?
-5. **Token lifetime.** Default 7 days and at most 30?
-6. **Unpublishing found items.** Archiving an item that players have
-   discovered drops it from the live snapshot, so it can vanish from their
-   collection views (their discovery rows stay). Allowed with confirmation,
-   or never for items with discoveries (use `isCombineExcluded` instead)?
-   Until you decide, the impact report blocks archiving an item players
-   have found (T-0695).

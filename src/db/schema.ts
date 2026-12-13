@@ -582,6 +582,33 @@ export const adminStepUps = pgTable("admin_step_ups", {
 });
 
 /**
+ * Admin API tokens for the KB MCP against production (T-0690, KB playbook
+ * 4.4). The secret (`mo_kb_` + 32 random bytes) is shown once; only its
+ * SHA-256 is kept. A token acts as its owner, who must still be an admin,
+ * and reaches only the routes its scopes list (src/lib/admin-tokens.ts):
+ * reads, audits and filing proposals, never approving. Revoked, never
+ * deleted, so audit rows keep pointing at it.
+ */
+export const adminTokens = pgTable(
+  "admin_tokens",
+  {
+    id: uuid("id").primaryKey().defaultRandom(),
+    userId: text("user_id")
+      .notNull()
+      .references(() => authUser.id, { onDelete: "cascade" }),
+    label: text("label").notNull(),
+    secretHash: text("secret_hash").notNull(),
+    scopes: text("scopes").array().notNull(),
+    expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
+    lastUsedAt: timestamp("last_used_at", { withTimezone: true }),
+    lastUsedIp: text("last_used_ip"),
+    revokedAt: timestamp("revoked_at", { withTimezone: true }),
+    createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [uniqueIndex("admin_tokens_secret_hash_idx").on(t.secretHash), index("admin_tokens_user_idx").on(t.userId)],
+);
+
+/**
  * Every admin write: who, what and when, and how it ended. Never the
  * request body (it can hold personal data). `status` is null until the
  * handler answers (or for good, if the route isn't wrapped).
@@ -601,6 +628,9 @@ export const adminAudit = pgTable(
     client: text("client"),
     /** The proposal an approval applied (T-0689). */
     proposalId: uuid("proposal_id"),
+    /** The admin token the write came with, or that filed the proposal an
+     *  approval applied (T-0690). Null for a signed-in admin. */
+    tokenId: uuid("token_id"),
     createdAt: timestamp("created_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
@@ -666,6 +696,8 @@ export const kbProposals = pgTable(
     /** The client that filed it; only that client may revise or withdraw. */
     client: text("client").notNull(),
     createdBy: text("created_by").references(() => authUser.id, { onDelete: "set null" }),
+    /** The admin token it was filed with (T-0690), null for a session. */
+    tokenId: uuid("token_id"),
     reviewNote: text("review_note"),
     reviewedBy: text("reviewed_by").references(() => authUser.id, { onDelete: "set null" }),
     reviewedAt: timestamp("reviewed_at", { withTimezone: true }),

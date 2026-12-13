@@ -167,6 +167,21 @@ contract-server *args:
 kb-mcp:
     cd apps/kb-mcp && npm install --no-audit --no-fund && npx tsc --noEmit -p tsconfig.json && npx vitest run
 
+# Store a production KB MCP token (minted on /admin/kb, Tokens) at a hidden prompt; mode 600, outside the repo (T-0690)
+[group('kb')]
+kb-mcp-login:
+    apps/kb-mcp/node_modules/.bin/tsx apps/kb-mcp/src/login.ts login --prod
+
+# Delete the stored production KB MCP token (revoke it on /admin/kb too if it may have leaked)
+[group('kb')]
+kb-mcp-logout:
+    apps/kb-mcp/node_modules/.bin/tsx apps/kb-mcp/src/login.ts logout --prod
+
+# Show the stored production KB MCP token's label, scopes and expiry
+[group('kb')]
+kb-mcp-status:
+    apps/kb-mcp/node_modules/.bin/tsx apps/kb-mcp/src/login.ts status --prod
+
 # Run vitest in watch mode
 [group('check')]
 test-watch *args:

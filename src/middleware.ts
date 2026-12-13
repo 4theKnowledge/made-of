@@ -3,6 +3,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { clientIpHeader } from "@/lib/edge";
 import { SHARE_PATH, hasShareResult, pickShareParams } from "@made-of/core/combine/share-card";
 import {
+  isAdminTokenRequest,
   isCrossOriginWrite,
   isFullSession,
   isStealthPublic,
@@ -48,7 +49,9 @@ export function middleware(req: NextRequest): NextResponse | Promise<NextRespons
   // sign-in. A cookie: asked of Better Auth's get-session (no DB on the
   // Edge), and only a real, non-anonymous account counts (T-0577), since
   // anyone can make an anonymous one. Flip STEALTH_MODE off to open the site.
-  if (stealthModeOn() && !isStealthPublic(pathname)) {
+  // An admin token request (T-0690) goes to its route, whose admin gate
+  // checks the token; it has no session cookie to show.
+  if (stealthModeOn() && !isStealthPublic(pathname) && !isAdminTokenRequest(pathname, req.headers)) {
     const toSignIn = () => {
       if (pathname.startsWith("/api/")) return NextResponse.json(STEALTH_API_DENIED, { status: 401 });
       const target = new URL(stealthSignInTarget(pathname, req.nextUrl.search), req.nextUrl);

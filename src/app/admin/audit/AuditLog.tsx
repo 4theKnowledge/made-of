@@ -59,6 +59,7 @@ export function AuditLog({ initial, initialNext }: { initial: AdminAuditRow[]; i
                 <td style={{ ...cell, ...mono }}>
                   <strong>{r.method}</strong> {r.path}
                   {r.client && <span style={{ color: "var(--muted)" }}> · {r.client}</span>}
+                  {r.tokenLabel && <span style={{ color: "var(--muted)" }}> · token “{r.tokenLabel}”</span>}
                   {r.proposalId && (
                     <>
                       {" "}

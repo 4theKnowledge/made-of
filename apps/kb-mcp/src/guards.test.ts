@@ -2,6 +2,12 @@ import { describe, expect, it } from "vitest";
 import { isAllowed } from "./allowlist";
 import { isLoopback, loadTarget } from "./config";
 import { AdminClient } from "./client";
+import { chmodSync, mkdtempSync, rmSync, statSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import type { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
+import { scopedServer, TOOL_SCOPES } from "./scopes";
+import { deleteToken, loadToken, saveToken, tokenPath } from "./token-store";
 
 describe("route allowlist", () => {
   it("allows the read routes", () => {
@@ -75,6 +81,82 @@ describe("target", () => {
     expect(isLoopback("https://madeof.app")).toBe(false);
     expect(isLoopback("http://localhost.evil.test")).toBe(false);
     expect(() => loadTarget({ KB_API_ORIGIN: "https://madeof.app", DEV_LOGIN_KEY: "k", KB_ADMIN_EMAIL: "a@b.c" })).toThrow(/loopback/);
-    expect(() => loadTarget({ KB_TARGET: "prod" })).toThrow(/Phase 4/);
+  });
+
+  it("prod is always madeof.app, with a stored token", () => {
+    const tok = "mo_kb_" + "a".repeat(43);
+    expect(loadTarget({ KB_TARGET: "prod" }, () => tok)).toEqual({ name: "prod", origin: "https://madeof.app", token: tok });
+    expect(() => loadTarget({ KB_TARGET: "prod" }, () => null)).toThrow(/kb-mcp-login/);
+    expect(() => loadTarget({ KB_TARGET: "prod", KB_API_ORIGIN: "https://evil.test" }, () => tok)).toThrow(/always https:\/\/madeof.app/);
+    expect(() => loadTarget({ KB_TARGET: "staging" })).toThrow(/targets/);
+  });
+});
+
+describe("production client (T-0690)", () => {
+  const tok = "mo_kb_" + "b".repeat(43);
+  const calls: Array<{ url: string; headers: Record<string, string> }> = [];
+  const fake = (status = 200) =>
+    (async (url: URL | string, init?: RequestInit) => {
+      calls.push({ url: String(url), headers: init?.headers as Record<string, string> });
+      return new Response(JSON.stringify({ ok: true }), { status });
+    }) as typeof fetch;
+
+  it("sends the token as a bearer to madeof.app, never a cookie or dev login", async () => {
+    calls.length = 0;
+    const api = new AdminClient({ name: "prod", origin: "https://madeof.app", token: tok }, fake());
+    await api.request("GET", "/api/admin/kb/items", { query: { q: "water" } });
+    expect(calls).toHaveLength(1);
+    expect(calls[0].url).toBe("https://madeof.app/api/admin/kb/items?q=water");
+    expect(calls[0].headers.authorization).toBe(`Bearer ${tok}`);
+    expect(calls[0].headers.cookie).toBeUndefined();
+    expect(calls[0].headers["x-made-of-client"]).toBe("kb-mcp");
+  });
+
+  it("never approves, and says what to do when the token is refused", async () => {
+    calls.length = 0;
+    const id = "3b2fa387-868a-5f48-81c2-ecd4f0e37b3b";
+    const api = new AdminClient({ name: "prod", origin: "https://madeof.app", token: tok }, fake(401));
+    await expect(api.request("POST", `/api/admin/kb/batches/${id}/approve`, { body: { proposals: [{ id, revision: 1 }] } })).rejects.toThrow(/allowlist/);
+    expect(calls).toHaveLength(0);
+    await expect(api.request("GET", "/api/admin/kb/items")).rejects.toThrow(/kb-mcp-login/);
+    expect(calls).toHaveLength(1);
+  });
+});
+
+describe("tool scopes", () => {
+  it("covers every tool, and production registers only what the token allows", () => {
+    const registered: string[] = [];
+    const server = { registerTool: (name: string) => registered.push(name), other: 1 } as unknown as McpServer;
+    const read = scopedServer(server, (s) => s === "kb:read");
+    for (const name of Object.keys(TOOL_SCOPES)) read.registerTool(name, {} as never, (() => {}) as never);
+    expect(registered).toContain("kb_item_search");
+    expect(registered).toContain("kb_batch_impact");
+    expect(registered.some((n) => n.startsWith("kb_propose_") || n === "kb_batch_new" || n === "kb_audit")).toBe(false);
+    expect(registered).not.toContain("kb_proposal_approve");
+    expect(() => read.registerTool("kb_unknown", {} as never, (() => {}) as never)).toThrow(/no scope/);
+    expect((read as unknown as { other: number }).other).toBe(1);
+  });
+});
+
+describe("token store", () => {
+  it("saves mode 600, refuses a readable file, and deletes", () => {
+    const dir = mkdtempSync(join(tmpdir(), "kb-mcp-"));
+    const path = join(dir, "made-of", "kb-mcp", "prod.token");
+    const tok = "mo_kb_" + "c".repeat(43);
+    expect(loadToken(path)).toBeNull();
+    expect(() => saveToken("not-a-token", path)).toThrow(/mo_kb_/);
+    saveToken(tok, path);
+    expect(statSync(path).mode & 0o777).toBe(0o600);
+    expect(loadToken(path)).toBe(tok);
+    chmodSync(path, 0o644);
+    expect(() => loadToken(path)).toThrow(/readable by other users/);
+    expect(deleteToken(path)).toBe(true);
+    expect(loadToken(path)).toBeNull();
+    rmSync(dir, { recursive: true });
+  });
+
+  it("lives outside the repo, under the config directory", () => {
+    expect(tokenPath({ HOME: "/home/x" })).toBe("/home/x/.config/made-of/kb-mcp/prod.token");
+    expect(tokenPath({ XDG_CONFIG_HOME: "/cfg", HOME: "/home/x" })).toBe("/cfg/made-of/kb-mcp/prod.token");
   });
 });
