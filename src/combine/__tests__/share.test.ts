@@ -88,6 +88,21 @@ describe("endless share", () => {
 
 });
 
+describe("endless without missions (T-0748: was covered by Fast)", () => {
+  it("carries no level, missions or best slug", () => {
+    const { state, bundle } = finished("endless-fresh-a");
+    const card = cardOf(endlessShareText({ ...state, missions: null }, bundle).url);
+    expect(card).toMatchObject({ mode: "endless", level: 0, missions: 0, outOfLives: false, bestSlug: "" });
+    expect(card.score).toBe(state.score);
+  });
+
+  it("names nothing when the run has no shelf", () => {
+    const { state, bundle } = finished("endless-fresh-a");
+    const card = cardOf(endlessShareText({ ...state, missions: null, shelf: [] }, bundle).url);
+    expect(card.best).toBe("");
+  });
+});
+
 describe("resolveItemName", () => {
   it("names ids from the bundle and passes legacy names through", () => {
     const { bundle } = finished("endless-fresh-a");
