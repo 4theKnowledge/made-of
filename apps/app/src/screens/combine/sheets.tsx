@@ -1133,7 +1133,8 @@ export function ResultSheet({
     .sort((a, b) => b[1] - a[1])
     .slice(0, 3);
   const known = s.found.filter((id) => items.has(id));
-  const shownFound = known.slice(-5).reverse();
+  // The newest eight, two rows of tiles (T-0677).
+  const shownFound = known.slice(-8).reverse();
   const hiddenFound = known.length - shownFound.length;
   const rank = result.rank;
   const progression = levels ? `Level ${s.chapter + 1} with ${s.missionsDone} mission${s.missionsDone === 1 ? '' : 's'} done` : `Chapter ${s.chapter + 1}`;
@@ -1168,11 +1169,16 @@ export function ResultSheet({
                   : `${s.manifestFound.length} / ${manifest.length} items found in ${turns(s.moves)}. The board ran out.`
                 : `${s.found.length} discover${s.found.length === 1 ? 'y' : 'ies'} in ${s.moves} turns. The board ran out.`
               : result.newBest
-                ? 'A new best!'
+                ? `You reached ${progression}.`
                 : result.best > s.score
                   ? `${(result.best - s.score).toLocaleString('en')} from best (${result.best.toLocaleString('en')}).`
                   : `You reached ${progression}.`}
           </Text>
+          {!daily && result.newBest ? (
+            <View style={[styles.bestBadge, { backgroundColor: colors.accent }]} accessibilityLabel="A new best">
+              <Text style={[styles.bestText, { color: colors.bg }]}>★ New best</Text>
+            </View>
+          ) : null}
           {daily ? (
             <View style={[styles.rankRow, { borderColor: colors.ink, backgroundColor: colors.surface }]}>
               <Text style={[styles.rankPos, { color: colors.ink }]}>{rankPos}</Text>
@@ -1188,11 +1194,17 @@ export function ResultSheet({
                   [manifest.length ? `${s.manifestFound.length} / ${manifest.length}` : String(s.found.length), manifest.length ? 'found' : 'discoveries'],
                   [result.durationMs != null ? formatDuration(result.durationMs) : '—', 'time'],
                 ]
-              : [
-                  [String(made), 'things made'],
-                  [String(levels ? s.missionsDone : s.chapter + 1), levels ? 'missions done' : 'chapter reached'],
-                  [String(s.found.length), 'new discoveries'],
-                ]
+              : levels
+                ? [
+                    [`Level ${s.chapter + 1}`, 'reached'],
+                    [String(s.missionsDone), 'missions done'],
+                    [String(s.found.length), 'new discoveries'],
+                  ]
+                : [
+                    [`Chapter ${s.chapter + 1}`, 'reached'],
+                    [String(made), 'things made'],
+                    [String(s.found.length), 'new discoveries'],
+                  ]
             ).map(([v, k]) => (
               <View key={k} style={[styles.cb3Cell, { borderColor: colors.ink, backgroundColor: colors.surface }]}>
                 <Text numberOfLines={1} style={[styles.cb3V, { color: colors.ink }]}>
@@ -1204,17 +1216,17 @@ export function ResultSheet({
           </View>
           {!daily && top.length > 0 ? (
             <>
-              <Text style={[styles.resSub, { color: colors.muted, marginTop: 4 }]}>Most made</Text>
-              <View style={styles.topRow}>
-                {top.map(([id, n]) => (
-                  <View key={id} accessibilityLabel={`${cap(items.get(id)!.name)} · made ${n}`}>
-                    <TileFace item={items.get(id)!} size={30} label={false} />
-                    <View style={[styles.slotN, { boxShadow: `0 0 0 1.5px ${colors.bg}` }]}>
-                      <Text style={styles.slotNText}>{n}</Text>
-                    </View>
-                  </View>
-                ))}
-              </View>
+              <Text style={[styles.resSub, { color: colors.muted, marginTop: 4 }]}>
+                Most made{levels ? ` · ${made.toLocaleString('en')} things made in all` : ''}
+              </Text>
+              {/* The daily list's tiles (T-0677): names inside, ×N in the corner. */}
+              <ManifestTiles label="Most made" cols={3} center>
+                {(w) =>
+                  top.map(([id, n]) => (
+                    <ManifestTile key={id} item={items.get(id)!} width={w} colors={colors} count={n} label={`${cap(items.get(id)!.name)} · made ${n}`} />
+                  ))
+                }
+              </ManifestTiles>
             </>
           ) : null}
           {manifest.length > 0 ? (
@@ -1232,25 +1244,13 @@ export function ResultSheet({
             </>
           ) : known.length > 0 ? (
             <>
-              <Text style={[styles.resSub, { color: colors.muted, marginTop: 4 }]}>New discoveries</Text>
-              <View style={styles.foundRow}>
-                {shownFound.map((id) => {
-                  const it = items.get(id)!;
-                  return (
-                    <View key={id} style={[styles.foundChip, { borderColor: colors.ink, backgroundColor: colors.surface }]}>
-                      <TileFace item={it} size={22} label={false} style={{ borderWidth: 1.5, boxShadow: 'none' }} />
-                      <Text style={{ fontFamily: Fonts.bold, fontSize: 12.5, color: colors.ink }}>{cap(it.name)}</Text>
-                    </View>
-                  );
-                })}
-                {hiddenFound > 0 ? (
-                  <View style={[styles.foundChip, styles.foundMore, { borderColor: colors.ink }]}>
-                    <Text variant="mono" style={{ fontSize: 12, color: colors.muted }}>
-                      +{hiddenFound}
-                    </Text>
-                  </View>
-                ) : null}
-              </View>
+              <Text style={[styles.resSub, { color: colors.muted, marginTop: 4 }]}>New discoveries{hiddenFound > 0 ? ' · newest first' : ''}</Text>
+              <ManifestTiles label="New discoveries" center>
+                {(w) => shownFound.map((id) => <ManifestTile key={id} item={items.get(id)!} width={w} colors={colors} label={cap(items.get(id)!.name)} />)}
+              </ManifestTiles>
+              {hiddenFound > 0 ? (
+                <Text style={[styles.resSub, { color: colors.muted }]}>and {hiddenFound.toLocaleString('en')} more</Text>
+              ) : null}
             </>
           ) : null}
           {result.discovered ? (
@@ -1335,11 +1335,6 @@ const styles = StyleSheet.create({
   cb3: { flexDirection: 'row', gap: 8, alignSelf: 'stretch' },
   cb3Cell: { flex: 1, minWidth: 0, alignItems: 'center', paddingVertical: 8, paddingHorizontal: 4, borderWidth: 1.5, borderRadius: 3 },
   cb3V: { fontFamily: Fonts.monoMedium, fontSize: 20, lineHeight: 26 },
-  topRow: { flexDirection: 'row', gap: 10, justifyContent: 'center', paddingVertical: 4 },
-  slotN: { position: 'absolute', right: -7, bottom: -7, minWidth: 17, height: 17, paddingHorizontal: 4, borderRadius: 9, backgroundColor: TileInk, alignItems: 'center', justifyContent: 'center' },
-  slotNText: { fontFamily: Fonts.monoMedium, fontSize: 10.5, lineHeight: 13, color: '#fff' },
-  foundRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', columnGap: 6, rowGap: 5 },
-  foundMore: { borderStyle: 'dashed', paddingHorizontal: 6, minHeight: 29, justifyContent: 'center' },
   menuK: { fontFamily: Fonts.monoMedium, fontSize: 11, letterSpacing: 0.9, textTransform: 'uppercase', textAlign: 'center' },
   toggles: { flexDirection: 'row', gap: 8 },
   toggle: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1.5, borderRadius: 6, paddingVertical: 8, paddingHorizontal: 12 },
@@ -1349,6 +1344,8 @@ const styles = StyleSheet.create({
   resK: { fontFamily: Fonts.monoMedium, fontSize: 11, letterSpacing: 0.9, textTransform: 'uppercase', textAlign: 'center' },
   resBig: { fontFamily: Fonts.monoMedium, fontSize: 52, lineHeight: 54, textAlign: 'center' },
   resSub: { fontSize: 13.5, textAlign: 'center' },
+  bestBadge: { alignSelf: 'center', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 4, marginTop: -2 },
+  bestText: { fontFamily: Fonts.monoMedium, fontSize: 12, letterSpacing: 1, textTransform: 'uppercase' },
   equalButtons: { flexDirection: 'row', gap: 8, alignSelf: 'stretch' },
   flex1: { flex: 1 },
   seg: { flexDirection: 'row', borderWidth: 1.5, borderRadius: 4, overflow: 'hidden' },
@@ -1405,5 +1402,4 @@ const styles = StyleSheet.create({
   chip: { flexDirection: 'row', alignItems: 'center', gap: 3, paddingVertical: 3, paddingHorizontal: 6, borderWidth: 1.5, borderColor: TileInk, borderRadius: 3, minHeight: 28 },
   chipName: { fontFamily: Fonts.bold, fontSize: 11.5, color: TileInk },
   choice: { alignItems: 'center', gap: 4, padding: 6, borderWidth: 1, borderRadius: 6, width: 92 },
-  foundChip: { flexDirection: 'row', alignItems: 'center', gap: 3, borderWidth: 1.5, borderRadius: 3, paddingVertical: 2, paddingLeft: 3, paddingRight: 7 },
 });
