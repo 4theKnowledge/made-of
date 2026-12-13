@@ -528,9 +528,14 @@ const Cell = memo(function Cell({
   // The whole cell rises while its tile is dragged (T-0658): a zIndex on
   // the tile alone only orders it inside its own cell, so later cells drew
   // over it.
+  // A score float or the discover sparkle spills past the cell, so the cell
+  // rises while one shows too, or later cells cover it (T-0678). A drag
+  // still rises higher.
+  const spills = float != null || cellFx === 'discover';
   const cellLift = useAnimatedStyle(() => {
     const up = mx.get() !== 0 || my.get() !== 0;
-    return { zIndex: up ? 50 : 0, elevation: up ? 50 : 0 };
+    const z = up ? 50 : spills ? 40 : 0;
+    return { zIndex: z, elevation: z };
   });
   const fuseRing = useAnimatedStyle(() => ({ opacity: ring.get() }));
   // Moved by drag: the name rides above the tile, clear of the finger (T-0650).
