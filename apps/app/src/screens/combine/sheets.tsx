@@ -211,6 +211,9 @@ function useFitSheetMaxHeight(): number {
 
 type HelperKey = 'hint' | 'swap' | 'undo' | 'wipe' | 'pull' | HelperMode;
 
+/** Columns in the Helpers grid (T-0730). */
+const HELPER_COLS = 4;
+
 /** A helper press longer than this shows its help, not uses it (T-0729). */
 const SLOW_TAP_MS = 180;
 
@@ -325,12 +328,14 @@ export function HelpersSheet({
     { k: 'undo', name: 'Undo', what: 'Take back your last tile. Can’t undo past a new discovery.', count: view.undos, off: !view.canUndo },
   ];
   const heldRow = rows.find((r) => r.k === held) ?? null;
-  // Three rows of three, each tile an equal share of its row (T-0700): a
+  // Rows of four, each tile an equal share of its row (T-0700, T-0730): a
   // percentage basis resolved before the sheet had a width (seven to a
   // row), and the window's width is wider than an inset sheet (two to a row).
   const shown = rows.map((r) => ({ ...r, off: r.off || (only != null && r.k !== only) }));
-  // Ten with Redraw (endless, T-0725): two rows of five.
-  const gridRows = shown.length > 9 ? [shown.slice(0, 5), shown.slice(5, 10)] : [shown.slice(0, 3), shown.slice(3, 6), shown.slice(6, 9)];
+  // Four equal columns (T-0730): ten helpers in endless, nine in the daily;
+  // the last row is padded with empty cells so every tile keeps its width.
+  const gridRows: (typeof shown)[] = [];
+  for (let i = 0; i < shown.length; i += HELPER_COLS) gridRows.push(shown.slice(i, i + HELPER_COLS));
   return (
     <Sheet open={open} onClose={onClose} colors={colors} label="Helpers" coach={COACH.helpers}>
       <SheetHeader kicker="Helpers" title="Use a helper" colors={colors} />
@@ -368,10 +373,13 @@ export function HelpersSheet({
               <Svg width={24} height={24} viewBox="0 0 24 24" fill="none" stroke={colors.ink} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round">
                 <Path d={HELPER_ICON[r.k]} />
               </Svg>
-              <Text style={{ fontFamily: Fonts.bold, fontSize: 14, lineHeight: 18, color: colors.ink }}>{r.name}</Text>
+              <Text numberOfLines={1} adjustsFontSizeToFit minimumFontScale={0.8} style={{ fontFamily: Fonts.bold, fontSize: 14, lineHeight: 18, color: colors.ink }}>{r.name}</Text>
             </View>
             {r.count != null ? <Text style={[styles.helperCount, { color: colors.muted, opacity: r.off ? 0.4 : 1 }]}>{r.count}</Text> : null}
           </Pressable>
+        ))}
+        {Array.from({ length: HELPER_COLS - row.length }, (_, j) => (
+          <View key={`pad${j}`} style={styles.helperPad} />
         ))}
         </View>
         ))}
@@ -1448,7 +1456,9 @@ const styles = StyleSheet.create({
   sectionV: { fontFamily: Fonts.body, fontSize: 12.5, lineHeight: 16 },
   helperGrid: { gap: 8 },
   helperGridRow: { flexDirection: 'row', gap: 8 },
-  helperTile: { flex: 1, height: 84, borderWidth: 1.5, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
+  // flexBasis 0 and minWidth 0: every cell an equal share, whatever its label (T-0730).
+  helperPad: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0 },
+  helperTile: { flexGrow: 1, flexShrink: 1, flexBasis: 0, minWidth: 0, height: 80, borderWidth: 1.5, borderRadius: 6, alignItems: 'center', justifyContent: 'center' },
   helperFace: { alignItems: 'center', gap: 6 },
   helperCount: { position: 'absolute', top: 6, right: 8, fontFamily: Fonts.monoMedium, fontSize: 12 },
   helperCaption: { minHeight: 64, borderRadius: 6, paddingVertical: 10, paddingHorizontal: 12, gap: 2, justifyContent: 'center' },
