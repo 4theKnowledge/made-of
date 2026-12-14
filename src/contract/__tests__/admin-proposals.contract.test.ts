@@ -214,6 +214,9 @@ describe("knowledge-base proposals", () => {
       target: `${code}-lone`,
       payload: { code: `${code}-lone`, kind: "encyclopedia", title: "Uncited test source", url: "https://example.test/q" },
     });
+    // T-0776: a proposal that lists a source as its own (here a link note)
+    // uses it too, though no evidence cites it.
+    const noted = proposalOf(await file(b, { op: "link.note", target: linkId, payload: { note: `Proposal test note ${tag}.` }, sources: [code] }));
 
     const view = KbBatchResponse.parse((await admin.get(`/api/admin/kb/batches/${b}`)).json);
     expect(view.sources[code]).toMatchObject({ proposed: true, url: "https://example.test/p" });
@@ -221,7 +224,9 @@ describe("knowledge-base proposals", () => {
     const evView = view.proposals.find((x) => x.id === ev.id)!.view;
     expect(evView.ends).toMatchObject({ from: { name: expect.any(String) }, to: { name: expect.any(String) }, word: expect.any(String) });
     expect(evView.title).toBe(`${evView.ends!.from.name} ${evView.ends!.word} ${evView.ends!.to.name}`);
-    expect(view.proposals.find((x) => x.id === source.id)!.view.citedBy).toEqual([evView.title]);
+    const noteView = view.proposals.find((x) => x.id === noted.id)!.view;
+    expect(view.proposals.find((x) => x.id === source.id)!.view.citedBy).toEqual([evView.title, `${noteView.title} (note)`]);
+    expect(view.proposals.find((x) => x.id === source.id)!.view.detail).toMatch(/cited by 1 link, backs 1 proposal here$/);
     expect(view.proposals.find((x) => x.target === `${code}-lone`)!.view.citedBy).toEqual([]);
 
     // Approving the evidence alone: its source doesn't exist yet.

@@ -30,8 +30,9 @@ export interface TargetView {
   /** A link-backed target (a link, its evidence or note, T-0753): its two
    *  items as tiles, `from` <word> `to`. */
   ends?: { from: EndView; word: string; to: EndView } | null;
-  /** A source (T-0753): the links whose proposals in the same set cite it,
-   *  in words. Empty: nothing here cites it. */
+  /** A source (T-0753, T-0776): what uses it in the same set, in words:
+   *  the links whose evidence cites it, then the proposals that list it as
+   *  their source ("<target> (<what>)"). Empty: nothing here uses it. */
   citedBy?: string[];
 }
 
@@ -52,7 +53,7 @@ export interface ItemName {
   status: string;
 }
 
-type P = { op: string; target: string; payload: unknown; expected?: unknown };
+type P = { op: string; target: string; payload: unknown; expected?: unknown; sources?: string[] | null };
 
 /** Item ids a proposal's payload or expected values name. */
 function payloadItems(p: P): string[] {
@@ -76,6 +77,19 @@ function payloadItems(p: P): string[] {
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const uuids = (xs: string[]) => [...new Set(xs.filter((x) => UUID.test(x)))];
 const key = (kind: string, id: string) => `${kind}:${id}`;
+
+/** Short words for what a proposal does, for a source's "backs" list. */
+const OP_WORD: Record<string, string> = {
+  "item.add": "new item",
+  "item.publish": "publish",
+  "recipe.add": "recipe",
+  "recipe.parts": "recipe parts",
+  "link.add": "link",
+  "link.note": "note",
+  "link.confidence": "confidence",
+  "item.text": "text",
+  "theme.members": "members",
+};
 
 const LINK_WORD: Record<string, string> = { f: "made from", w: "made with", n: "depends on", s: "comes from", e: "evolved from" };
 
@@ -271,25 +285,36 @@ export async function describeProposals(
       proposed: true,
     };
   }
-  // What cites each source here (T-0753): a new source is tied to nothing
-  // by itself; the evidence that cites it says what it's for.
+  // What uses each source here (T-0753, T-0776): a new source is tied to
+  // nothing by itself. Evidence that cites it says which link it backs;
+  // a proposal that lists it as its own source (a new item, recipe or
+  // publish, whose links don't exist yet to carry evidence) is backed by it.
   const citers = new Map<string, Set<string>>();
+  const backs = new Map<string, Set<string>>();
+  const add = (m: Map<string, Set<string>>, c: string, title: string) => {
+    if (!m.has(c)) m.set(c, new Set());
+    m.get(c)!.add(title);
+  };
   for (const p of proposals) {
     const spec = KB_OPS.get(p.op);
     const t = spec ? targets[key(spec.target, p.target)] : undefined;
-    for (const c of spec?.cites?.(p.payload as Record<string, unknown>) ?? []) {
-      if (!citers.has(c)) citers.set(c, new Set());
-      if (t) citers.get(c)!.add(t.title);
-    }
+    if (!t) continue;
+    const viaEvidence = new Set(spec?.cites?.(p.payload as Record<string, unknown>) ?? []);
+    for (const c of viaEvidence) add(citers, c, t.title);
+    for (const c of p.sources ?? []) if (!viaEvidence.has(c)) add(backs, c, `${t.title} (${OP_WORD[p.op] ?? p.op})`);
   }
   for (const code of want.source) {
     const s = sources[code];
-    const citedBy = [...(citers.get(code) ?? [])];
+    const links = [...(citers.get(code) ?? [])];
+    const props = [...(backs.get(code) ?? [])];
+    const citedBy = [...links, ...props];
+    const uses = [
+      links.length ? `cited by ${links.length} ${links.length === 1 ? "link" : "links"}` : null,
+      props.length ? `backs ${props.length} ${props.length === 1 ? "proposal" : "proposals"}` : null,
+    ].filter(Boolean);
     targets[key("source", code)] = {
       title: s ? `Source: ${s.title}` : `Source ${code}`,
-      detail: citedBy.length
-        ? `${code} · cited by ${citedBy.length} ${citedBy.length === 1 ? "link" : "links"} here`
-        : `${code} · nothing here cites it`,
+      detail: uses.length ? `${code} · ${uses.join(", ")} here` : `${code} · nothing here uses it`,
       href: s?.url ?? null,
       tile: null,
       citedBy,

@@ -312,14 +312,15 @@ function LinkEnds({ ends }: { ends: Ends }) {
   );
 }
 
-/** A source's uses (T-0753): the links whose evidence here cites it. */
+/** A source's uses (T-0753, T-0776): the links whose evidence here cites
+ *  it and the proposals here that list it as their source. */
 function CitedBy({ titles }: { titles: string[] }) {
   if (titles.length === 0) {
-    return <div style={{ color: "var(--bad)", fontSize: 13 }}>Nothing in this batch cites this source, so approving it changes nothing anyone sees.</div>;
+    return <div style={{ color: "var(--bad)", fontSize: 13 }}>Nothing in this batch uses this source, so approving it changes nothing anyone sees.</div>;
   }
   return (
     <div style={{ fontSize: 13 }}>
-      <span style={muted}>Cited by: </span>
+      <span style={muted}>Used by: </span>
       {titles.slice(0, 8).join(" · ")}
       {titles.length > 8 && <span style={muted}> and {titles.length - 8} more</span>}
     </div>

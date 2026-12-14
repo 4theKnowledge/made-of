@@ -544,17 +544,18 @@ function End({ t }: { t: Ends['from'] }) {
   );
 }
 
-/** A source's uses (T-0753): a new source is tied to nothing by itself;
- *  the evidence that cites it says what it's for. */
+/** A source's uses (T-0753, T-0776): a new source is tied to nothing by
+ *  itself; the evidence that cites it, and the proposals that list it as
+ *  their source, say what it's for. */
 const CITED_SHOWN = 5;
 function CitedBy({ titles }: { titles: string[] }) {
   const c = useTheme();
   if (titles.length === 0) {
-    return <Text style={[styles.small, { color: c.bad }]}>Nothing in this batch cites this source, so approving it changes nothing anyone sees.</Text>;
+    return <Text style={[styles.small, { color: c.bad }]}>Nothing in this batch uses this source, so approving it changes nothing anyone sees.</Text>;
   }
   return (
     <View style={{ gap: 2 }}>
-      <Text variant="kicker">Cited by</Text>
+      <Text variant="kicker">Used by</Text>
       {titles.slice(0, CITED_SHOWN).map((t) => (
         <Text key={t} style={styles.small}>· {t}</Text>
       ))}
