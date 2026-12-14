@@ -36,6 +36,7 @@ describeDb("invalidateRuns* helpers (db)", () => {
     mode: string;
     theme: string;
     status?: "active" | "ended" | "invalidated";
+    bundleKey?: string | null;
   }) {
     const [row] = await getDb()
       .insert(schema.combineRuns)
@@ -48,6 +49,7 @@ describeDb("invalidateRuns* helpers (db)", () => {
         seed: 1,
         stateJson: minimalState,
         status: opts.status ?? "active",
+        bundleKey: opts.bundleKey ?? null,
       })
       .returning();
     return row;
@@ -176,6 +178,24 @@ describeDb("invalidateRuns* helpers (db)", () => {
     expect((await readRun(onA.id))?.status).toBe("invalidated");
     expect((await readRun(onB.id))?.status).toBe("invalidated");
     expect((await readRun(onC.id))?.status).toBe("active");
+  });
+
+  // T-0767: a run pinned to the bundle it started on plays content edits
+  // out; only runs started before pinning (no key) end. Theme-level changes
+  // (invalidateRunsForTheme) still end both.
+  it("content edits leave pinned runs playing and end unpinned ones", async () => {
+    const pinnedA = await insertRun({ ownerSuffix: "p1a", mode: "endless", theme: themeA, bundleKey: "k".repeat(32) });
+    const oldA = await insertRun({ ownerSuffix: "p1b", mode: "endless", theme: themeA });
+    expect(await invalidateRunsForThemes([themeA])).toBe(1);
+    expect((await readRun(pinnedA.id))?.status).toBe("active");
+    expect((await readRun(oldA.id))?.status).toBe("invalidated");
+
+    const pinnedB = await insertRun({ ownerSuffix: "p2", mode: "endless", theme: themeB, bundleKey: "k".repeat(32) });
+    expect(await invalidateRunsForItems([item2Id])).toBe(0);
+    expect((await readRun(pinnedB.id))?.status).toBe("active");
+
+    expect(await invalidateRunsForTheme(themeA)).toBe(1);
+    expect((await readRun(pinnedA.id))?.status).toBe("invalidated");
   });
 
   it("invalidateRunsForItems returns 0 for items with no theme membership", async () => {

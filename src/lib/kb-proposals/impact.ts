@@ -253,21 +253,34 @@ export async function buildImpactReport(
     }
   }
 
-  // Runs that would end, by theme and mode (counts only).
+  // Runs that would end, by theme and mode (counts only). Since T-0767 a
+  // run is pinned to the bundle it started on and plays it out, so only
+  // runs started before pinning (no bundle key) end on a content change.
   const ending = themes.filter((t) => t.changed).map((t) => t.theme);
   const runRows = await db
-    .select({ theme: schema.combineRuns.theme, mode: schema.combineRuns.mode, n: sql<number>`count(*)::int` })
+    .select({
+      theme: schema.combineRuns.theme,
+      mode: schema.combineRuns.mode,
+      pinned: sql<boolean>`${schema.combineRuns.bundleKey} is not null`,
+      n: sql<number>`count(*)::int`,
+    })
     .from(schema.combineRuns)
     .where(eq(schema.combineRuns.status, "active"))
-    .groupBy(schema.combineRuns.theme, schema.combineRuns.mode);
-  const runs = runRows.filter((r) => ending.includes(r.theme)).map((r) => ({ theme: r.theme, mode: r.mode, count: r.n }));
+    .groupBy(schema.combineRuns.theme, schema.combineRuns.mode, sql`${schema.combineRuns.bundleKey} is not null`);
+  const runs = runRows
+    .filter((r) => ending.includes(r.theme) && !r.pinned)
+    .map((r) => ({ theme: r.theme, mode: r.mode, count: r.n }));
   const activeRuns = runRows.reduce((s, r) => s + r.n, 0);
   const endingCount = runs.reduce((s, r) => s + r.count, 0);
+  const keepCount = runRows.filter((r) => ending.includes(r.theme) && r.pinned).reduce((s, r) => s + r.n, 0);
   if (endingCount) {
     warnings.push({
       code: "runs_end",
-      message: `${plural(endingCount, "active run")} in ${ending.join(", ")} would end, banked first`,
+      message: `${plural(endingCount, "active run")} in ${ending.join(", ")} would end, banked first (started before runs were pinned to their content)`,
     });
+  }
+  if (keepCount) {
+    notes.push(`${plural(keepCount, "active run")} in ${ending.join(", ")} keep playing on the content they started on; new runs get this change.`);
   }
 
   // Completion (T-0222 counts).

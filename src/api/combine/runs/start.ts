@@ -1,6 +1,5 @@
 import { requestIsAdmin, requestRunOwnerMinting, type RunOwner } from "@/api/combine/request";
 import {
-  bundleForRun,
   dailyManifestForRun,
   loadBestLevel,
   loadLifetimeKnown,
@@ -13,7 +12,8 @@ import { utcDayKey } from "@made-of/core/combine/daily-window";
 import { isOpenDay } from "@made-of/core/combine/daily-window";
 import { devSeedOverride } from "@/lib/dev-gate";
 import { thinView, wantsThinView } from "@/combine/thin-view";
-import { cachedBundle, scopeKnownFor } from "@/combine/thin-view-db";
+import { scopeKnownFor } from "@/combine/thin-view-db";
+import { bundleForStoredRun, pinLiveBundle } from "@/combine/bundle-pin";
 import { upgradeState, type GameState } from "@/combine/engine";
 import { SCORE_SEASON } from "@/combine/score-season";
 import { startLevels } from "@/combine/missions";
@@ -99,7 +99,7 @@ async function start(req: Request, owner: RunOwner): Promise<Response> {
     if (thin) {
       let resumedBundle;
       try {
-        resumedBundle = await cachedBundle(mode, theme, dailyKey);
+        resumedBundle = await bundleForStoredRun(existing);
       } catch (err) {
         console.error("[runs/start] bundle build failed:", err);
         return Response.json({ error: "bundle unavailable" }, { status: 500 });
@@ -134,10 +134,13 @@ async function start(req: Request, owner: RunOwner): Promise<Response> {
     await endRun(existing.id);
   }
 
-  // Mint + build a fresh run.
+  // Mint + build a fresh run, pinned to the live content it starts on
+  // (T-0767): every later move replays on that bundle, so content edits
+  // reach new runs only.
   let bundle;
+  let bundleKey: string;
   try {
-    bundle = await bundleForRun(mode, theme, dailyKey);
+    ({ bundle, key: bundleKey } = await pinLiveBundle(mode, theme, dailyKey));
   } catch (err) {
     console.error("[runs/start] bundle build failed:", err);
     return Response.json({ error: "bundle unavailable" }, { status: 500 });
@@ -190,6 +193,7 @@ async function start(req: Request, owner: RunOwner): Promise<Response> {
     dailyKey,
     seed,
     state,
+    bundleKey,
   });
 
   if (thin) {

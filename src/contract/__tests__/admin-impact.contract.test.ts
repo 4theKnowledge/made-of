@@ -66,8 +66,8 @@ async function approve(batchId: string, picks: Proposal[], impactKey?: string) {
   });
 }
 
-async function startRun(): Promise<string> {
-  const res = await player.post("/api/combine/runs/start", { mode: "endless", theme: THEME });
+async function startRun(as: Client = player): Promise<string> {
+  const res = await as.post("/api/combine/runs/start", { mode: "endless", theme: THEME });
   expect(res.status, res.text).toBe(200);
   const id = (res.json as { runId: string }).runId;
   runIds.push(id);
@@ -110,7 +110,7 @@ afterAll(async () => {
 });
 
 describe("play-affecting proposals", () => {
-  it("a promote made a real recipe: the report shows it, and only its themes' runs end", async () => {
+  it("a promote made a real recipe: the report shows it; pinned runs play on, older runs end (T-0767)", async () => {
     const db = getDb();
     // From the bundle Combine plays: a promote (one-part recipe), and a base
     // ingredient (dealt, made by nothing in the theme) that isn't made from
@@ -129,7 +129,12 @@ describe("play-affecting proposals", () => {
       }
     }
     expect(promote, "a promote in the theme").toBeTruthy();
+    // A run pinned to the content it started on (every new run is), and one
+    // started before pinning: no bundle key, so it plays the live bundle.
     const run = await startRun();
+    const old = await startRun(await user("impact-old-run"));
+    expect((await getDb().select({ k: schema.combineRuns.bundleKey }).from(schema.combineRuns).where(eq(schema.combineRuns.id, run)))[0].k).toBeTruthy();
+    await getDb().update(schema.combineRuns).set({ bundleKey: null }).where(eq(schema.combineRuns.id, old));
 
     const b = await batch("Promote");
     const p = proposalOf(await file(b, { op: "recipe.parts", target: promote!.recipeId, payload: { add: [{ type: "f", item: extra!.id }] } }));
@@ -144,6 +149,7 @@ describe("play-affecting proposals", () => {
     expect(theme.recipes.added.length).toBe(1);
     expect(dry.report.runs.find((r) => r.theme === THEME)?.count ?? 0).toBeGreaterThan(0);
     expect(dry.report.warnings.map((w) => w.code)).toContain("runs_end");
+    expect(dry.report.notes.join(" ")).toMatch(/keep playing on the content they started on/);
     // The dry run wrote nothing.
     expect((await db.select().from(schema.links).where(and(eq(schema.links.recipeId, promote!.recipeId), eq(schema.links.targetItemId, extra!.id)))).length).toBe(0);
     expect(await runStatus(run)).toBe("active");
@@ -158,7 +164,11 @@ describe("play-affecting proposals", () => {
     const done = KbApproveResponse.parse(res.json);
     expect(done.outcomes[0].status).toBe("applied");
     expect(done.invalidatedRuns).toBeGreaterThan(0);
-    expect(await runStatus(run)).not.toBe("active");
+    expect(await runStatus(old)).not.toBe("active");
+    expect(await runStatus(run)).toBe("active");
+    // The pinned run still answers on the bundle it started on.
+    const view = await player.get(`/api/combine/runs/${run}/move`);
+    expect(view.status, view.text).toBe(200);
     const ended = done.report!.themes.filter((t) => t.changed).map((t) => t.theme);
     expect(ended).toContain(THEME);
 

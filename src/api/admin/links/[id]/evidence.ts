@@ -61,7 +61,7 @@ export async function GET(req: Request, { params }: { params: Promise<{ id: stri
 /** POST /api/admin/links/[id]/evidence — add an evidence entry citing
  *  existing sources (T-0683). Class N: reloads the snapshot (a link's
  *  `hasEvidence` can change) and ends no run. Contract: EvidenceCreate in,
- *  EvidenceResponse out. A canary link takes no evidence (playbook 8.4). */
+ *  EvidenceResponse out. A canary link takes no evidence (KB content rules 6). */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const guard = await requireAdminFor(req);
   if (guard) return guard;

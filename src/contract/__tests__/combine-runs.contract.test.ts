@@ -1220,3 +1220,27 @@ describe("GET /api/combine/tutorial-seen (T-0557)", () => {
     expect(expectContract("GET /api/combine/tutorial-seen", await c.get("/api/combine/tutorial-seen")).seen).toBe(true);
   });
 });
+
+describe("runs are pinned to the content they start on (T-0767)", () => {
+  it("a new run stores the bundle it plays on", async () => {
+    const c = guest();
+    const run = await start(c, { mode: "endless", theme: "everything" });
+    const key = (await runRow(run.runId)).bundleKey;
+    expect(key, "a new run is pinned").toMatch(/^[0-9a-f]{32}$/);
+    const [stored] = await getDb()
+      .select({ theme: schema.combineBundles.theme, mode: schema.combineBundles.mode })
+      .from(schema.combineBundles)
+      .where(eq(schema.combineBundles.key, key!));
+    expect(stored).toEqual({ theme: "everything", mode: "endless" });
+
+    // Content edits from other suites can land in between, so a second
+    // run is only checked to be pinned, not to share this key.
+    const d = guest();
+    const other = await start(d, { mode: "endless", theme: "everything" });
+    expect((await runRow(other.runId)).bundleKey).toMatch(/^[0-9a-f]{32}$/);
+
+    // The pinned run answers and checkpoints on its bundle.
+    const cp = await c.post(at(run.runId, "checkpoint"), { baseEventCount: run.eventCount, actions: [place(run.state)] });
+    expect(cp.status, cp.text).toBe(200);
+  });
+});

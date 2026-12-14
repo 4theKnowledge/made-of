@@ -1039,6 +1039,12 @@ export const combineRuns = pgTable(
     // minted but the player hasn't committed yet; /finish uses this to
     // compute a server-trusted durationMs. Idempotent on the server side.
     startedAt: timestamp("started_at", { withTimezone: true }),
+    // The content the run plays on (T-0767): a `combine_bundles.key`. Moves
+    // replay on this bundle, so a KB approval or admin edit mid-run no
+    // longer ends the run; new runs get the live content. Null for runs
+    // started before pinning, which play the live bundle and still end on
+    // a content change.
+    bundleKey: text("bundle_key"),
   },
   (t) => [
     index("combine_runs_owner_idx").on(t.ownerKind, t.ownerId),
@@ -1049,6 +1055,31 @@ export const combineRuns = pgTable(
       .on(t.ownerKind, t.ownerId, t.mode, t.theme, t.dailyKey)
       .where(sql`status = 'active'`),
   ],
+);
+
+/* ========================================================================
+ * Combine pinned bundles (T-0767).
+ *
+ * One row per distinct theme bundle a run has started on, keyed by a hash
+ * of its serialised content (`src/combine/bundle-pin.ts`). A run stores
+ * the key in `combine_runs.bundle_key` and every move replays on that
+ * bundle, so content edits reach new runs only. Rows no active run uses
+ * are pruned by the daily bundle-prune job.
+ * ====================================================================== */
+
+export const combineBundles = pgTable(
+  "combine_bundles",
+  {
+    key: text("key").primaryKey(),
+    theme: text("theme").notNull(),
+    mode: text("mode").notNull(),
+    // The SerialisedBundle (packages/core/src/combine/engine/serialise.ts).
+    bundle: jsonb("bundle").notNull(),
+    createdAt: timestamp("created_at", { withTimezone: true })
+      .notNull()
+      .defaultNow(),
+  },
+  (t) => [index("combine_bundles_created_idx").on(t.createdAt)],
 );
 
 /* ========================================================================

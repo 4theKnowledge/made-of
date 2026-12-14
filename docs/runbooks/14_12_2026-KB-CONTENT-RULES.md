@@ -1,0 +1,327 @@
+# KB content rules: items, recipes, sources and filing
+
+Status: live. The rules for what goes into the Made Of knowledge base and how
+to add it. Moved out of `docs/12_12_2026-KB-MCP-PLAYBOOK.md` section 8 on
+14 Dec 2026 (T-0764) and updated with what the first production passes
+taught (T-0747, T-0752, T-0754, T-0757, T-0758, T-0761). The playbook still
+owns the MCP itself: tools, proposal classes, the impact report and the
+approval flow.
+
+Who reads this: anyone, human or agent, adding or changing items, recipes,
+links, evidence, sources, pictograms or theme membership, whether through
+the KB MCP (proposals at `/admin/kb`) or the admin screens.
+
+---
+
+## 1. What belongs in the KB
+
+Made Of shows what anything is made of, traced back to the big bang, with
+sourced evidence for every link. An item belongs if it has an honest
+"made of" (or "evolved from", "comes from") story that a source can back.
+
+**The test** (decided 14 Dec 2026): an item is a *material thing*, an
+object, substance or living thing that lasts over time. You can point at
+it and say "this is made of these things, and this step turned them into
+it". Three kinds of thing fail the test:
+
+| Not an item | Why | Examples |
+| --- | --- | --- |
+| Events and processes | Something that happens, not something that is | wind, tornado, rainbow, aurora, thunderstorm |
+| Abstract energy and properties | A quantity or condition, not a stuff | heat, temperature, pressure |
+| Features and sites | Defined by shape or place, not by what they are made of (a cave is a hole; a mountain is rock, which is already an item) | mountain, cave, river, island, beach |
+
+Deliberate exceptions:
+
+- **The cosmic origin chain.** Big bang, supernova and neutron star
+  merger are events, but they are the roots everything traces back to.
+  Add no new events beyond this chain.
+- **Built places.** City, farm, factory and power plant are assemblies
+  rather than single objects. They pass because people build them from
+  parts. City is the borderline case.
+- **Fire.** A flame is a process. It passes as one bounded, visible item
+  under the limits below.
+- **Hot spring pool.** A landscape that predates the rule. It is not a
+  precedent.
+
+When in doubt, apply the test before the examples below.
+
+- **Yes:** materials, foods, objects, tools, machines, buildings, living
+  things (through evolution or domestication), minerals and gems, elements,
+  cosmic objects (star, supernova), and built places (house, farm,
+  factory, power plant).
+- **Natural landscapes, no** (decided 14 Dec 2026): mountain, beach,
+  desert, cave, island, forest, river, volcano. They are features, not
+  things made of something, and their recipes end up loose. Their
+  materials (rock, sand, magma, granite, limestone) are fine. Hot spring
+  pool predates this rule; leave it unless it is reviewed on its own.
+- **Water in another form, yes:** cloud, rain, snow, ice.
+- **Things that happen, no:** wind, tornado, thunderstorm, rainbow, aurora,
+  and similar events. Their recipes end up loose (rainbow = rain + sun) and
+  can't carry evidence. Lightning is borderline: add it only with a recipe
+  a source states.
+- **Energy as an abstract, no.** There is no `heat` item and there won't be
+  one: heat truthfully belongs in almost every recipe, so it would be a key
+  that fits everything. The tool that supplies it (oven, furnace, kiln,
+  frying pan, coffee roaster) carries it instead.
+- **Fire, yes, as one item, used sparingly** (decided 14 Dec 2026). Fire is
+  made from wood + oxygen. Use it only where an open flame is the actual
+  step: campfire, torch, roasting, toffee apple, the first pottery and
+  charcoal before kilns, glassblowing. Where a specific tool does the job
+  (oven, furnace, kiln), use the tool. Keep fire's uses to a few dozen,
+  each sourced, and check its count in the promotions audit's partner
+  frequencies after every batch.
+- **Aim for things people know and want to find.** Familiar end products
+  (pizza, guitar, skateboard) keep Combine interesting; add an industrial
+  intermediate only when it makes a real recipe possible for something
+  players care about (patterned wafer, steel wire, ion-exchange resin).
+- **Never duplicate.** Search names, plurals, synonyms and near-spellings
+  (`kb_item_search`), and the items proposed in open batches, before adding
+  one. "marbles" exists, so the rock is not "marble" without a clear name.
+
+## 2. Items
+
+- **Name:** lowercase, the everyday name ("milling machine", not "gear
+  hobbing machine"), singular unless the plural is the thing (marbles,
+  chopsticks, raisins). Rename via `name`; never touch `slug`.
+- **Tier:** F Primordial, N Natural, M Mixed, C Crafted, P Processed,
+  S Synthetic. Match the tier of similar existing items rather than
+  reasoning from the label alone (kitchen tools and machines are P, power
+  plant is S, raw minerals are N).
+- **Kind:** from the existing vocabulary (`kb_kinds_list`), and correct:
+  a cloud is not a `mineral`, a sickle is a `tool`. Changing a kind into or
+  out of `object`, `food`, `tool`, `part` or `information` changes which
+  items count for ship missions. A new kind needs a label, description and
+  fallback pictogram.
+- **Fact:** one or two plain, true sentences a source supports. No claims
+  from memory.
+- **firstAppeared:** only when a source gives it. Formats in use: `1830`,
+  `~1650`, `~-350` (BC), `~-6000`, `15ka`. Leave it empty rather than guess.
+- **Status:** new items are `draft`. Publishing, Everything membership and
+  the first recipe go in the same batch as the item, so an approved item
+  is playable at once. Ids are UUIDv5 from the slug (the API does this).
+- **Every item needs a user or must be an end product.** An item nothing
+  uses is fine as an end product; an item with no recipe is a dead-end raw
+  and the impact report blocks it.
+- **Pictogram and evidence come after approval.** A draft item can't take
+  a pictogram, and evidence needs the link id that only exists once the
+  recipe is applied. Note both as follow-ups.
+
+## 3. Recipes and links
+
+### 3.1 Link types
+
+| Type | Up / down | Where |
+| --- | --- | --- |
+| `f` | Made from / Goes into | recipe |
+| `w` | Made with / Used to make | recipe |
+| `n` | Depends on / Makes possible | recipe or item |
+| `s` | Comes from / Source of | item |
+| `e` | Evolved from / Evolved into | recipe |
+
+Use `w` for tools and machines, `f` for materials that end up in the thing,
+`n` for a condition the process needs (pressure, oxygen, a pollinator).
+
+### 3.2 Size
+
+- **Two to four parts** where the science allows. Long recipes are hard to
+  find on the board.
+- **Over 7 parts is an endgame tile:** it plays only for an end product
+  (nothing else in the theme uses the item), stays out of generated daily
+  lists, and suits completionist items like car or smartphone. An
+  ingredient over 7 parts is dropped and dealt as a raw tile nobody can
+  make (T-0736): split it with an intermediate item instead (T-0733's
+  patterned wafer).
+
+### 3.3 Promotes
+
+A **promote** is a recipe with exactly one playable part (recipe-scoped f,
+w, n, e, deduped, self-reference removed). On the board it can't fire by
+placing tiles; the player uses the promote action, which costs a turn.
+
+1. **Genuine one-step changes stay promotes.** Evolution and domestication
+   lineages (apple tree from flower, dog from wolf), a fruit or seed
+   harvested from its plant (apple from apple tree), an element made in a
+   star or supernova, something that simply forms or is secreted (beeswax).
+   That is what promote is for.
+2. **Otherwise find the missing real part.** Most transformations need a
+   second thing: a tool (`w`: a churn, a kiln, a lathe), a condition (`n`:
+   a pollinator, pressure), or a co-ingredient (`f`: grape + yeast). Add it
+   only if a source names it.
+3. **Don't invent a partner to dodge a promote.** If the right part
+   doesn't exist, keep the promote and list "needs new item: X"; adding
+   that item is a separate, sourced change (T-0758).
+4. **Edit in place.** Add the part to the existing recipe rather than
+   delete and recreate it: the recipe id carries `reactions` and its
+   `position` (0 is primary). If the one-part recipe is also true on its
+   own (fresh olives and cured olives), add a second, labelled recipe
+   instead.
+5. **Add before you remove.** Removing a promote first can strand a theme
+   member.
+
+### 3.4 Shape of the graph
+
+- **Shared recipes are fine.** When one set of ingredients makes several
+  items (`same_recipe` in the duplicates audit: wood + steel makes saw,
+  hammer, press and more), Combine opens a picker and the player chooses
+  which item to make (`packages/core/src/combine/engine/engine.ts`, the
+  `outputs` picker, T-0270). Nothing is left to chance. Prefer a distinct
+  recipe when the sources give one; change a shared recipe only when it is
+  wrong or vague for that item.
+- **Avoid universal keys.** If every fix uses fire, water, air, sun,
+  steel, wood, flower or star, those tiles open everything and the board
+  gets easier but duller. Use them only when the source makes them the
+  specific step, and vary partners (one pass made sun the partner for
+  raisins, salt and vanilla in a single day: that is the limit).
+- **Prefer the specific tool.** "Made with lathe" teaches more than "made
+  with factory".
+- **Don't gate an early material behind a late one.** Making aluminium
+  metal need a power plant (true: smelting is electrolysis) pushed it and
+  everything after it much later, dropped Everything from 17 to 16 ages
+  and re-measured 563 items. Charcoal needing a kiln made a loop through
+  kiln's own charcoal recipe. Watch the impact report's ages and re-measure
+  count: a change to a common early material (coal, crude oil, natural
+  gas, charcoal) that re-measures hundreds of items needs a strong reason.
+- **Keep parts in the same themes.** A recipe drops out of a theme if any
+  part is outside it (`src/combine/data.ts`). Put a membership change for
+  a new partner in the same batch.
+- **One recipe per real method, labelled.** "synthetic", "cured", "dew
+  retted", "pole lathe", "alnico". Position 0 is the primary one.
+
+## 4. Evidence and sources
+
+- Every non-canary link should have at least one `supports` evidence entry
+  citing at least one source.
+- **No unverified citations.** Fetch the page (or have the book) and write
+  in the evidence `summary` what that source says about this link, in
+  plain words. If you can't verify, leave the link unevidenced and say so.
+- **Search first** (`kb_source_search`); never create a second code for the
+  same work.
+- **Codes:**
+  - authored papers and books: `src:<first-author-surname>-<year>`
+  - Wikipedia: `src:wikipedia-<article-slug>`
+  - other unauthored pages: `src:<site>-<topic>` (e.g. `src:madehow-button`)
+  - patents: kind `paper` (there is no patent kind), surname-year code
+- If a code is only proposed in another open batch, propose it again in
+  yours with the same code and url. The second `source.add` goes stale
+  harmlessly once the first is approved, and evidence citing the code
+  resolves either way.
+- Record `kind` honestly: `paper`, `review`, `book`, `encyclopedia`,
+  `government`, `museum`, `university`, `industry`, `news`.
+- Record disagreement: add a `contradicts` entry rather than ignore it.
+- Fetching: Wikipedia works; britannica.com returns 403 to fetchers;
+  madehow.com works over http.
+
+## 5. Confidence
+
+| Level | Use when |
+| --- | --- |
+| `established` | Textbook or encyclopedia consensus; at least two independent sources or one review |
+| `strong` | One authoritative source, or the source supports the part but not every detail (a stand-in item, one method among several) |
+| `debated` | Credible sources disagree (both stances recorded) |
+| `hypothesis` | Proposed, not yet supported |
+
+The Daily link walks only `established` and `strong` links, so lowering one
+below `strong` takes it out of Link generation and free play (class L).
+Raising needs new evidence in the same change. A contradicting source about
+a side claim (already covered by the link's note) is not a reason to lower
+the link itself.
+
+## 6. Canaries
+
+- Canaries are planted, plausible, false links that prove copying. They
+  are visible in API responses only; item pages, search, the sitemap and
+  `llms.txt` filter them (CLAUDE.md hard rule; `src/data/canaries.ts`).
+- Always **item-level** (`itemId` set, no recipe). Type `f` or `n`,
+  between items of similar tier and era, confidence `strong`, **no
+  evidence**, note starting `canary:`.
+- Keep the set small and secret: never write canary details into docs,
+  changelog entries, commit messages or batch summaries, and never cite a
+  canary or add evidence to one.
+- Canary links are moves in the Daily link, so adding one is class L.
+  Approving a canary proposal is the owner's call.
+
+## 7. Pictograms
+
+- 32×32 inner SVG, allowed elements and attributes only, colour only
+  through classes `b`, `l`, `k`, `w` (`src/lib/bulk-upload/pictogram-style-guide.ts`,
+  enforced by `packages/core/src/pictograms/sanitise.ts`). **No `<text>`:**
+  the app drops it, so a labelled pictogram shows blank on phones (T-0747
+  redrew 20 of them).
+- Read the style guide (`kb_pictogram_style`) and two or three existing
+  pictograms of the same kind first; match their weight, and keep a family
+  shape across related items (cylinder, flask, ingot) with one cue for the
+  item.
+- An item pictogram overrides its kind's; prefer fixing a kind pictogram
+  when many items share a weak fallback.
+- Pictograms show in share and OG images: check `/admin/pictograms` and
+  `/admin/share` in light and dark after a batch.
+- Pictogram edits never end runs.
+
+## 8. Themes
+
+- Membership is curated in Postgres (`/admin/combine/themes`);
+  `isCombineExcluded` trumps it.
+- Every membership change bumps `collectionVersion`: batch membership
+  changes into one call per theme.
+- Removing members is class D: players' discoveries stay but the items
+  vanish from the theme's collection. Propose it with the counts.
+- The active daily theme is the sensitive one: any recipe change in it
+  triggers a difficulty re-measure, and scheduled dailies must stay
+  reachable.
+
+## 9. Filing changes (KB MCP)
+
+- **One task per piece of work,** and every batch carries its `taskId`.
+- **Batch size:** a fix or a single new item with its swap is its own
+  batch. For a drive of new items, batches mix themes, with every item
+  standing on its own so the reviewer can reject any one. An item that uses
+  another new item goes in the same batch as it, because a slug ref only
+  resolves inside its own batch.
+- **A batch holds at most 200 open proposals** (`MAX_OPEN_PER_BATCH`,
+  `src/lib/kb-proposals/engine.ts`; 409 `batch_full`). A new item costs
+  about four (source, item, recipe, publish) plus a shared membership call,
+  so **plan 40 new items a batch**, not 50: batch 1 of T-0761 ran out at
+  about 47 and had to move a group into an overflow batch.
+- **Write the summary last, file the batch once.** A batch summary can't
+  be edited after `kb_batch_new`, and a batch can't be deleted. Research
+  and decide everything first; never create a placeholder batch. Put in
+  the summary what you expect the impact report to say.
+- **Order inside a batch matters.** Proposals apply in sequence: add a
+  recipe before an in-place parts edit on the same item, sources before
+  the evidence citing them, the item before its recipe, membership and
+  publish.
+- **One recipe add per item per batch** (until T-0768 is fixed). A
+  second `recipe.add` for the same item in one batch always goes stale: it
+  captured the item's recipes before the first one was added. File the
+  second recipe in a later batch, after the first is approved.
+- **Item refs use the slug,** hyphenated (`wellington-boots`), not the
+  name.
+- **Run `kb_batch_impact` on every batch** and fix anything blocking
+  (unbuildable members, orphans, dead-end raws). Report the warnings to
+  the reviewer: any runs ending, the daily re-measure count, ages, and any
+  Daily link par change.
+- **Timing for the reviewer:**
+  - Approving a play-affecting batch reloads the snapshot; new runs get the
+    change. Since T-0767 every run is pinned to the bundle it started on and
+    plays it out, so approvals end no pinned run. Runs started before
+    pinning still end (banked first), and the impact report's `runs_end`
+    warning counts them; once they are gone, approval timing doesn't affect
+    players.
+  - A batch that changes today's Daily link par should be approved after
+    today's link closes.
+  - Difficulty is not re-measured on approval: the next schedule build
+    does it (nightly, or Regenerate on `/admin/combine/daily`), for the
+    changed items only. Daily lists already built don't change.
+- **Rate limit:** the prod admin API allows about 120 calls a minute,
+  shared by every caller. File one or two proposals at a time and retry
+  429s after a pause.
+- **Read rejected proposals' notes** (`kb_proposals_list`) before filing
+  similar work.
+
+## 10. Measure
+
+Before and after a pass: promotes per theme (`kb_audit_promotions`) and the
+partner frequencies, the impact report's bundle diff, ages and re-measure
+count, and for endless balance the career sim
+(`npx tsx src/combine/__tests__/novelty-sim.ts everything 3 25 300`, ways
+of working). Record the numbers in the task.

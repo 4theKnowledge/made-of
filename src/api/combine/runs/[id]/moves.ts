@@ -1,7 +1,7 @@
 import { requestIsAdmin, requestRunOwner, requestUserId, type RunOwner } from "@/api/combine/request";
 import { limiters, visitorKey, withRateLimit } from "@/api/rate-limit";
-import { isEngineVersionCurrent, validateActionShape, type ServerMode } from "@/combine/server-engine";
-import { cachedBundle } from "@/combine/thin-view-db";
+import { isEngineVersionCurrent, validateActionShape } from "@/combine/server-engine";
+import { bundleForStoredRun } from "@/combine/bundle-pin";
 import { getRunForOwner, saveRunMove } from "@/combine/run-store";
 import { writeDiscoveriesFromState } from "@/combine/discoveries-writer";
 import { reduce, upgradeState, type Action, type GameState } from "@/combine/engine";
@@ -93,7 +93,7 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
 
   let bundle: ThemeBundle;
   try {
-    bundle = await cachedBundle(run.mode as ServerMode, run.theme, run.dailyKey || null);
+    bundle = await bundleForStoredRun(run);
   } catch (err) {
     console.error("[runs/moves] bundle build failed:", err);
     return Response.json({ error: "bundle unavailable" }, { status: 500 });

@@ -9,7 +9,8 @@ import {
   type ServerMode,
 } from "@/combine/server-engine";
 import { affordances, catalog, itemIds, thinView, thinClientView } from "@/combine/thin-view";
-import { cachedBundle, knownBefore, scopeKnownFor } from "@/combine/thin-view-db";
+import { knownBefore, scopeKnownFor } from "@/combine/thin-view-db";
+import { bundleForStoredRun } from "@/combine/bundle-pin";
 import { SCORE_SEASON } from "@/combine/score-season";
 import { getRunForOwner, saveRunMove } from "@/combine/run-store";
 import { writeDiscoveriesFromState } from "@/combine/discoveries-writer";
@@ -71,11 +72,16 @@ const g = globalThis as unknown as { __combineLastMove?: LastMove };
 const lastMove: LastMove = (g.__combineLastMove ??= new Map());
 const LAST_MOVE_MAX = 5000;
 
-/** The run's bundle, from the per-snapshot cache. Dev only:
- *  `x-move-bundle-cache: 0` builds it afresh, to time the build. */
-function bundleFor(req: Request, run: { mode: string; theme: string; dailyKey: string | null }): Promise<ThemeBundle> {
+/** The run's bundle: the one it was pinned to at start (T-0767), or the
+ *  live one for an older run. Dev only: `x-move-bundle-cache: 0` builds
+ *  the live bundle afresh, to time the build. */
+function bundleFor(
+  req: Request,
+  run: { mode: string; theme: string; dailyKey: string | null; bundleKey: string | null },
+): Promise<ThemeBundle> {
   const fresh = req.headers.get("x-move-bundle-cache") === "0" && devHooksAllowed(req);
-  return (fresh ? bundleForRun : cachedBundle)(run.mode as ServerMode, run.theme, run.dailyKey || null);
+  if (fresh) return bundleForRun(run.mode as ServerMode, run.theme, run.dailyKey || null);
+  return bundleForStoredRun(run);
 }
 
 /** Both move buckets, keyed on the owner and the caller's IP. */

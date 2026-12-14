@@ -1,7 +1,7 @@
 import { and, eq, inArray } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import { requireAdminFor } from "@/lib/admin-guard";
-import { invalidateRunsForTheme } from "@/combine/run-store";
+import { invalidateRunsForThemes } from "@/combine/run-store";
 import {
   countUsersAffectedByItemRemoval,
   countUsersCompletedAtVersion,
@@ -154,7 +154,7 @@ export async function POST(
     .where(eq(schema.itemCombineThemes.themeCode, themeCode));
 
   await reloadSnapshot();
-  const invalidatedRuns = await invalidateRunsForTheme(themeCode);
+  const invalidatedRuns = await invalidateRunsForThemes([themeCode]);
 
   return Response.json({
     members: finalRows.map((r) => r.itemId),

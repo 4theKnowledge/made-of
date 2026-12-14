@@ -68,7 +68,7 @@ admin previews), `pm/ways_of_working.md`.
 8. **Fewer promotions** is the headline editing guideline: about 30% of
    playable recipes are one-ingredient recipes (promotes) and 113 items
    can only be made by promoting. Replace them with realistic, sourced
-   multi-ingredient recipes where the science supports it (section 8.1).
+   multi-ingredient recipes where the science supports it (`docs/runbooks/14_12_2026-KB-CONTENT-RULES.md` section 3.3).
 
 ---
 
@@ -97,11 +97,15 @@ admin previews), `pm/ways_of_working.md`.
    from **live items only** (`loadRowsFromDb({ liveOnly: true })`), and
    `src/graph/live-sync.ts` tells the other process (Next or `apps/server`)
    over Postgres NOTIFY.
-3. If the change was structural, the route ends in-flight Combine runs:
-   `invalidateRunsForItems` / `invalidateRunsForThemes` /
-   `invalidateRunsForTheme` / `invalidateAllActiveRuns`
-   (`src/combine/run-store.ts`). Since T-0619 each run is **banked first**,
-   so the score reaches the leaderboard, but the run still ends.
+3. Since T-0767 every run is **pinned** to the bundle it started on
+   (`src/combine/bundle-pin.ts`, `combine_runs.bundle_key`) and plays it
+   out, so a content change reaches new runs only. If the change was
+   structural, the route still ends the runs started before pinning
+   (`invalidateRunsForItems` / `invalidateRunsForThemes`, which skip pinned
+   runs). Theme-level changes (deleting or unpublishing a theme, its
+   closure config) end every run in it (`invalidateRunsForTheme`). Since
+   T-0619 each run that ends is **banked first**, so the score reaches the
+   leaderboard.
 4. Readers of the new snapshot:
 
 | Reader | What it uses | Where |
@@ -140,7 +144,7 @@ It decides how a proposal is reviewed and what applying it does:
 | Agent may propose | yes | yes | yes | no operation exists; archive instead. Removing theme members is proposed as C and shows the player counts |
 | Review shows | the diff | the diff and the Link section of the impact report | the diff and the full impact report | n/a |
 | Approve in bulk | yes, a whole batch | yes, once the report is clean | per batch, once the report has no blocking result | n/a |
-| On apply | ends no run | ends no run | ends runs in the touched themes, banked first | n/a |
+| On apply | ends no run | ends no run | new runs get it; pinned runs play on (T-0767); only pre-pinning runs in the touched themes end, banked first | n/a |
 | When | any time | any time | in a quiet window (5.9) | n/a |
 | Canaries | | owner only | owner only | |
 
@@ -591,7 +595,9 @@ ticked, and is refused (409 `impact_changed`, with the new report) if the
 warnings changed since. A blocking result refuses approval (409
 `impact_blocked`) and leaves the proposals open.
 
-**Which runs end.** Only runs in themes whose playable bundle changes
+**Which runs end.** Since T-0767 a run is pinned to the bundle it started
+on, so only runs started before pinning (no `bundle_key`) can end, and the
+report notes how many pinned runs keep playing. Of those, only runs in themes whose playable bundle changes
 (recipes, base ingredients, ages, and item tier and kind; never names,
 text or pictograms), whose membership changes, or that hold an item whose
 recipes were reordered. That is tighter than the per-item invalidation the
@@ -614,10 +620,12 @@ Only items have a status; recipes and links don't. So:
 
 ### 5.9 Windows
 
-Approve C batches when few runs are active. The cockpit shows the
-active-run count; approve when it is low, and never in the hour before the
-local-midnight daily rollover. One C batch a day is a good default. N and
-L batches need no window.
+Since T-0767, C batches end no pinned run, so they need no quiet window
+for players: approve when ready. Two timings still matter: a batch that
+changes today's Daily link par waits until that link closes, and still
+avoid the hour before the local-midnight daily rollover. While runs from before pinning
+are still active, the report's `runs_end` warning names them. N and L
+batches need no window.
 
 ### 5.10 Hard "nevers"
 
@@ -664,12 +672,12 @@ is in `src/lib/kb-audit/audits.ts` (pure, unit-tested).
 | --- | --- | --- |
 | `kb_audit_evidence` | Links with no evidence; links with only one source; evidence with no source; sources with no url | Excludes canaries; group by theme so high-traffic items come first |
 | `kb_audit_confidence` | `debated`/`hypothesis` links; links whose evidence has a `contradicts` stance but confidence `established` | Feeds the evidence workflow |
-| `kb_audit_promotions` | One-ingredient recipes per theme; items **only** makeable by promote; promote chains (A→B→C) | The input to guideline 8.1 |
+| `kb_audit_promotions` | One-ingredient recipes per theme; items **only** makeable by promote; promote chains (A→B→C) | The input to the content rules, section 3.3 |
 | `kb_audit_reachability` | `validateTheme` per theme: unbuildable members, orphans, excluded members; invariant audit | Same logic as `/admin/combine/themes` |
 | `kb_audit_orphans` | Items that don't reach `big bang`; live items in no theme and not excluded; items with no recipes | `auditDb` |
 | `kb_audit_duplicates` | Near-duplicate names (normalised, plural/singular, hyphen/space) and items sharing identical recipe sets | Reuse `normaliseKey` (`src/lib/bulk-upload/validate.ts`), the bulk planner's `fuzzy_match` key |
 | `kb_audit_pictograms` | Items and kinds with no pictogram; items falling back to a generic kind; sanitiser failures | Extends `GET /api/admin/pictograms/missing` |
-| `kb_audit_canaries` | Canary count, each canary's endpoints still live, any canary that is recipe-scoped (would enter Combine), any canary with evidence or on a public surface | See 8.4 |
+| `kb_audit_canaries` | Canary count, each canary's endpoints still live, any canary that is recipe-scoped (would enter Combine), any canary with evidence or on a public surface | See the content rules, section 6 |
 | `kb_audit_recipe_shape` | Over 7 parts: `endgame_recipe` (info) for an end product, `oversized_ingredient` (error) when another recipe uses the item; over 36 `too_many_parts`; self-ref recipes, recipe-scoped `s` links, item-level f/w/e links | Mirrors `isPlayableRecipe`, `dropOversizedIngredients` and the f/w/e vs n/s split the UI enforces |
 | `kb_audit_ids` | Items whose id is not `itemIdForSlug(slug)` | Admin-created items today (section 9) |
 
@@ -748,136 +756,12 @@ server never registers it, and the approve route refuses tokens.
 
 ## 8. Editing guidelines
 
-### 8.1 Fewer promotions, more real recipes
-
-A **promotion** is a recipe whose playable parts (recipe-scoped f, w, n, e,
-deduped, self-reference removed) number exactly one. In Combine it can't
-fire by placing tiles; the player must use the promote action, which costs a
-turn and reveals no pairing skill. Many of today's promotes are shorthand
-for a real process with a missing ingredient.
-
-1. **Find the missing real ingredient.** Most transformations need a second
-   thing: a tool or energy (`w`: fire, a kiln, a press), a condition (`n`:
-   heat, pressure, water, oxygen), or a co-ingredient (`f`: grape + yeast →
-   wine). Add it if it is true and sourced.
-2. **Don't invent a partner to dodge a promote.** A one-step natural change
-   with no second participant stays a promote; that is what promote is for.
-   Evolution chains (`e`) are often like this.
-3. **Add before you remove.** Add the multi-part recipe as a new recipe (or
-   add the part to the existing one), check reachability, and only then
-   retire the one-part recipe, and only if it is not also true. Removing a
-   promote first can strand a theme member (dead-end raw invariant).
-4. **Edit in place.** Add a part to the existing recipe rather than delete
-   and recreate it: the recipe id carries `reactions` and its `position`
-   (0 is primary).
-5. **Keep the partner in the same themes.** A recipe drops out of a theme
-   if any part is outside it (`src/combine/data.ts`). If the partner is new
-   to the theme, the membership change goes in the same batch.
-6. **Stay at 2 to 4 parts where the science allows.** Long recipes are
-   hard to find on the board. Over 7 parts is an **endgame tile**: it plays
-   only for an end product (nothing else in the theme uses the item), stays
-   out of generated daily lists, and suits completionist items like car or
-   smartphone. An ingredient over 7 parts is dropped and dealt as a raw tile
-   nobody can make: split it with an intermediate item instead (T-0733's
-   patterned wafer).
-7. **Prefer common partners sparingly.** If every fix uses `fire` or
-   `water`, those tiles become universal keys and the board gets easier
-   but duller. The promotions audit reports partner frequency.
-8. **Measure.** Before and after: promotes per theme
-   (`kb_audit_promotions`), the impact report's bundle diff, the daily
-   difficulty re-measure count, and for endless balance the career sim
-   (`npx tsx src/combine/__tests__/novelty-sim.ts everything 3 25 300`,
-   ways of working). Record the numbers in the task.
-
-### 8.2 Evidence and sources
-
-- Every non-canary link should have at least one `supports` evidence entry
-  citing at least one source. Locally 824 of 1,161 links have evidence.
-- Reuse sources: search first (`kb_source_search`); never create a second
-  code for the same work. Codes are `src:<first-author-surname>-<year>`.
-- Prefer stable references: DOI, publisher or museum/government page,
-  encyclopedia entry. Record `kind` honestly (`paper`, `review`, `book`,
-  `encyclopedia`, `government`, `museum`, `university`, `industry`,
-  `news`).
-- **No unverified citations.** The agent must have fetched the page (or
-  found the book) and the `summary` must state what that source says about
-  this link, in plain words. If it can't verify, it leaves the link
-  unevidenced and lists it in the landing comment.
-- Record disagreement: add a `contradicts` entry rather than ignoring it.
-
-### 8.3 Confidence
-
-| Level | Use when |
-| --- | --- |
-| `established` | Textbook or encyclopedia consensus; at least two independent sources or one review |
-| `strong` | One authoritative primary source, no credible disagreement |
-| `debated` | Credible sources disagree (both stances recorded) |
-| `hypothesis` | Proposed, not yet supported |
-
-Lowering confidence below `strong` takes the link out of Link generation
-and free play (class L). Raising needs new evidence in the same change.
-
-### 8.4 Canaries
-
-- Canaries are planted, plausible, false links that prove copying. They
-  are visible in API responses only; item pages, search, the sitemap and
-  `llms.txt` filter them (CLAUDE.md hard rule; `src/data/canaries.ts`).
-- Always **item-level** (`itemId` set, no recipe): recipe-scoped links
-  enter Combine. Type `f` or `n`, between items of similar tier and era,
-  confidence `strong`, **no evidence**, note starting `canary:`.
-- Keep the set small (three to five; there are 3 now) and keep it secret:
-  the MCP never writes canary details into public docs, changelog entries
-  or commit messages.
-- Canary links are moves in the Daily link (no canary filter in
-  `src/graph/link.ts`), so adding one is class L and goes through the
-  impact report. Combine doesn't filter them either: a recipe-scoped
-  canary is an ingredient whatever its flag, so flipping the flag never
-  changes Combine and ends no run (T-0685). Whether that is intended is an open question
-  (section 12).
-- Approving a canary proposal is the owner's call.
-
-### 8.5 Pictograms
-
-- 32×32 inner SVG, one line, allowed elements and attributes only, colour
-  only through classes `b`, `l`, `k`, `w`
-  (`src/lib/bulk-upload/pictogram-style-guide.ts`, enforced by
-  `packages/core/src/pictograms/sanitise.ts`).
-- Read the style guide (`kb_pictogram_style`) and two or three existing
-  pictograms of the same kind before drawing; match their weight.
-- An item pictogram overrides its kind's; prefer fixing a kind pictogram
-  when many items share a weak fallback.
-- Pictograms show in share and OG images (`src/pictograms/static-svg.ts`):
-  check `/admin/pictograms` and `/admin/share` in light and dark after a
-  batch.
-- Pictogram edits never end runs. (The comment on `invalidateAllActiveRuns`
-  in `src/combine/run-store.ts` still mentions pictogram uploads; the
-  pictogram apply route doesn't call it.)
-
-### 8.6 Themes
-
-- Theme membership is curated in Postgres (`/admin/combine/themes`);
-  `isCombineExcluded` trumps it.
-- Every membership change bumps `collectionVersion`: batch changes into one
-  call per theme.
-- Removing members is class D: players' discoveries stay but the items
-  vanish from the theme's collection, and completed players drop below
-  100%. Propose it with the counts; the admin decides.
-- Run the validator after every proposal: no unbuildable members, few
-  orphans. Use `preview-closure` to see what auto-chain would pull in.
-- The active daily theme (`combine_daily_config`) is the sensitive one:
-  any recipe change in it triggers a difficulty re-measure, and scheduled
-  dailies must stay reachable.
-
-### 8.7 Items, kinds and names
-
-- New items: `draft`, UUIDv5 id from the slug, a tier and kind from the
-  existing vocabulary, a one-sentence `fact`, `firstAppeared` where known,
-  and at least one recipe that reaches `big bang`.
-- Changing an item's `kind` into or out of `object`, `food`, `tool`,
-  `part`, `information` changes which items count for ship missions.
-- New kinds need a label, description and fallback pictogram; adding one is
-  neutral until an item uses it.
-- Rename via `name`; never touch `slug`.
+Moved to [`docs/runbooks/14_12_2026-KB-CONTENT-RULES.md`](runbooks/14_12_2026-KB-CONTENT-RULES.md)
+(T-0764): what belongs in the KB, items, recipes and promotes, evidence and
+sources, confidence, canaries, pictograms, themes, and how to file batches.
+The old subsections map to it as: 8.1 promotes and recipes → 3, 8.2
+evidence → 4, 8.3 confidence → 5, 8.4 canaries → 6, 8.5 pictograms → 7,
+8.6 themes → 8, 8.7 items → 2.
 
 ---
 

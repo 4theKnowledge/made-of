@@ -7,7 +7,7 @@
  * one-way) have a single enforcer.
  */
 
-import { and, desc, eq, inArray, lt, sql, type SQL } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, lt, sql, type SQL } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import type { CombineRun, CombineRunOwnerKind } from "@/db/schema";
 import { ENGINE_VERSION, type GameState } from "./engine";
@@ -25,6 +25,8 @@ export interface CreateRunArgs {
   dailyKey: string | null;
   seed: number;
   state: GameState;
+  /** The pinned bundle the run plays on (T-0767, bundle-pin.ts). */
+  bundleKey?: string | null;
 }
 
 /** Create a new active run row. If one already exists for the same
@@ -45,6 +47,7 @@ export async function createRun(args: CreateRunArgs): Promise<CombineRun> {
       stateJson: args.state as unknown as object,
       eventCount: 0,
       engineVersion: ENGINE_VERSION,
+      bundleKey: args.bundleKey ?? null,
     })
     .returning();
   return row;
@@ -339,11 +342,13 @@ export async function markRunInvalidated(runId: string): Promise<void> {
     .where(eq(schema.combineRuns.id, runId));
 }
 
-/** Invalidate every active run for a given theme code. Called from admin
- *  mutations that touch a theme's definition or membership — the old bundle
- *  baked into each run's state is now stale, so players bounce back to the
- *  picker via the existing 409 reconciliation path. Each run is banked
- *  first. Returns the count of rows transitioned. */
+/** Invalidate every active run for a given theme code, pinned or not.
+ *  For theme-level changes a run shouldn't play through: deleting the
+ *  theme, unpublishing it or changing its closure config. Players bounce
+ *  back to the picker via the existing 409 reconciliation path. Each run
+ *  is banked first. Returns the count of rows transitioned. Content edits
+ *  (items, recipes, links, membership) use `invalidateRunsForThemes`,
+ *  which leaves pinned runs playing (T-0767). */
 export async function invalidateRunsForTheme(theme: string): Promise<number> {
   return bankAndInvalidate(eq(schema.combineRuns.theme, theme), "theme-edit");
 }
@@ -371,15 +376,21 @@ export async function invalidateAllActiveRuns(): Promise<number> {
   return bankAndInvalidate(undefined, "content-edit");
 }
 
-/** Invalidate active runs for a set of theme codes. Safe with an empty
- *  list (no-op). Each run is banked first. */
+/** After a content edit (items, recipes, links, theme membership, KB
+ *  approvals): end the active runs in these themes that play on the live
+ *  bundle, i.e. the ones started before run pinning (T-0767). A pinned run
+ *  keeps playing on the content it started on, so it is left alone. Safe
+ *  with an empty list (no-op). Each run is banked first. */
 export async function invalidateRunsForThemes(themes: string[]): Promise<number> {
   if (themes.length === 0) return 0;
-  return bankAndInvalidate(inArray(schema.combineRuns.theme, themes), "content-edit");
+  return bankAndInvalidate(
+    and(inArray(schema.combineRuns.theme, themes), isNull(schema.combineRuns.bundleKey)),
+    "content-edit",
+  );
 }
 
-/** Invalidate active runs for every theme that contains any of the given
- *  items. Used by item/link/recipe admin mutations where the surface knows
+/** Invalidate the unpinned active runs (see `invalidateRunsForThemes`) for
+ *  every theme that contains any of the given items. Used by item/link/recipe admin mutations where the surface knows
  *  which items were touched but not which themes they're in — the join
  *  table resolves that here. Safe with an empty list (no-op). Must be
  *  called BEFORE a delete that would cascade the join rows. */

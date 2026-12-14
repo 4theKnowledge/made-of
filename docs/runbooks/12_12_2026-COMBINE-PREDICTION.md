@@ -38,7 +38,7 @@ The code is in `packages/core/src/combine/engine/kit.ts` (kit, redaction, diffs,
 
    The phone applies `pdiff` to its copy and checks the answer with `sameVisibleEvents`:
    - **As predicted:** it quietly takes the server's state. The dealt tray appears, and a game over plays if one came.
-   - **Different:** the server's state stands, its version of the move plays, and any later predictions are dropped. This happens on a chain deeper than the kit, or an admin edit mid-run.
+   - **Different:** the server's state stands, its version of the move plays, and any later predictions are dropped. This happens on a chain deeper than the kit. (An admin or KB edit mid-run no longer causes it: since T-0767 the kit comes from the run's pinned bundle, the one it started on, so the content under a run never changes.)
 5. **Waiting path.** About 2% of moves can't be predicted: a level-up (random helper grants), an auto-picked alternative, a "?" picked before the server's order arrived, plus swap, wipe, hint, pull and finish. These wait for earlier predicted moves to be answered, then go as one request with the waiting shimmer, exactly as before T-0645.
 
 The item card, the collection book and finishing a run all wait until every predicted move has had its answer, because they read the server's state.

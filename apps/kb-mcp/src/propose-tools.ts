@@ -466,7 +466,7 @@ export function registerProposeTools(server: McpServer, api: AdminClient): void 
       title: "Propose a recipe change",
       description: [
         "Class C (Combine plays recipes). add: a new recipe for item, with its parts. parts: add or remove parts of recipeId in place (remove names part items; a recipe keeps at least one part). reorder: item's recipes in a new order (order lists every recipe id).",
-        "Turning a promote (one-part recipe) into a real recipe is the main job (playbook 8.1): add the missing ingredients from the sources. Cite the sources behind every add and parts change.",
+        "Turning a promote (one-part recipe) into a real recipe is the main job (docs/runbooks/14_12_2026-KB-CONTENT-RULES.md section 3.3): add the missing ingredients from the sources. Cite the sources behind every add and parts change.",
         "Check kb_batch_impact before asking for review: a part made from the recipe's own output closes a cycle and the report blocks it.",
       ].join("\n"),
       inputSchema: {

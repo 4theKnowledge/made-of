@@ -492,7 +492,9 @@ export function auditOrphans(input: AuditInput, opts: AuditOptions = {}): AuditR
   };
 }
 
-/** Near-duplicate names and items sharing an identical recipe. */
+/** Near-duplicate names and items sharing an identical recipe. A shared
+ *  recipe is info only: Combine's outputs picker lets the player choose
+ *  which item to make (KB content rules 3.4). */
 export function auditDuplicates(input: AuditInput, opts: AuditOptions = {}): AuditResult {
   const idx = index(input);
   const findings: Finding[] = [];
@@ -581,7 +583,7 @@ export function auditPictograms(input: AuditInput, opts: AuditOptions = {}): Aud
 }
 
 /** Canary links and items: how many, and any that could leak into play or
- *  look evidenced. Never meant for public text (playbook 8.4). */
+ *  look evidenced. Never meant for public text (KB content rules 6). */
 export function auditCanaries(input: AuditInput): AuditResult {
   const idx = index(input);
   const findings: Finding[] = [];

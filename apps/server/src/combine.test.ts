@@ -61,6 +61,14 @@ vi.mock("@/combine/server-engine", async (importOriginal) => ({
   newServerGame: vi.fn(() => ({ score: 0 })),
 }));
 
+// Run pinning (T-0767) stores the bundle in Postgres; tested against the
+// database in src/combine/__tests__/bundle-pin.test.ts.
+vi.mock("@/combine/bundle-pin", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("@/combine/bundle-pin")>()),
+  pinLiveBundle: vi.fn(async () => ({ key: "k".repeat(32), bundle: {}, serialised: {} })),
+  bundleForStoredRun: vi.fn(async () => ({})),
+}));
+
 const DEV_KEY = "combine-test-dev-key";
 const RUN = "00000000-0000-4000-8000-000000000000";
 const app = createApp();

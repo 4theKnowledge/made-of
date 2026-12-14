@@ -3,13 +3,12 @@ import { randomUUID } from "node:crypto";
 import { dailyResultFields } from "@/combine/progress-writer";
 import { limiters, visitorKey, withRateLimit } from "@/api/rate-limit";
 import {
-  bundleForRun,
   isEngineVersionCurrent,
   replayActions,
   ReplayError,
   validateActionShape,
-  type ServerMode,
 } from "@/combine/server-engine";
+import { bundleForStoredRun } from "@/combine/bundle-pin";
 import { endRun, getRunForOwner, saveRunCheckpoint } from "@/combine/run-store";
 import { getDb, schema } from "@/db/client";
 import { loadSeason } from "@/combine/season";
@@ -197,11 +196,7 @@ export async function POST(
 
   let bundle;
   try {
-    bundle = await bundleForRun(
-      run.mode as ServerMode,
-      run.theme,
-      run.dailyKey || null,
-    );
+    bundle = await bundleForStoredRun(run);
   } catch (err) {
     console.error("[runs/finish] bundle build failed:", err);
     return Response.json({ error: "bundle unavailable" }, { status: 500 });

@@ -123,7 +123,7 @@ export function ImpactPanel({
         <strong>Runs:</strong>{" "}
         {ending
           ? `${ending} would end, banked first (${report.runs.map((r) => `${r.theme} ${r.mode}: ${r.count}`).join(", ")}).`
-          : "none would end."}{" "}
+          : "none would end: runs play on the content they started on (T-0767)."}{" "}
         <span style={muted}>
           {report.activeRuns} active in all themes now.
           {ending ? " Approve Combine changes when few runs are active, and not in the hour before midnight." : ""}

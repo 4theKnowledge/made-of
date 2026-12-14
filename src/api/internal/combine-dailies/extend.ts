@@ -1,5 +1,6 @@
 import { getLiveSnapshot } from "@/graph/live";
 import { topUpActiveDaily } from "@/combine/daily-schedule-db";
+import { pruneBundles } from "@/combine/bundle-pin";
 
 /** Internal endpoint: keep the active daily's schedule filled for the
  *  next 30 days (today included), backfilling any holes. Called by a
@@ -11,7 +12,11 @@ import { topUpActiveDaily } from "@/combine/daily-schedule-db";
  *  up.
  *
  *  If the theme has never had its difficulty measured, this request waits
- *  for that (a few minutes) before building. */
+ *  for that (a few minutes) before building.
+ *
+ *  The same nightly call prunes pinned run bundles no active run holds
+ *  (T-0767, bundle-pin.ts). A prune failure is logged and never fails the
+ *  schedule. */
 export async function POST(req: Request) {
   const expected = process.env.CRON_SECRET;
   if (!expected) {
@@ -24,6 +29,12 @@ export async function POST(req: Request) {
   if (got !== expected) {
     return Response.json({ error: "unauthorized" }, { status: 401 });
   }
+
+  const pruned = await pruneBundles().catch((err) => {
+    console.error("[combine-dailies/extend] bundle prune failed:", err);
+    return null;
+  });
+  if (pruned) console.log(`[combine-dailies/extend] pruned ${pruned} unused run bundle(s)`);
 
   try {
     const live = await getLiveSnapshot();

@@ -6,7 +6,8 @@
  */
 
 import { and, asc, eq, inArray, or } from "drizzle-orm";
-import { bundleForRun, isEngineVersionCurrent, type ServerMode } from "@/combine/server-engine";
+import { isEngineVersionCurrent } from "@/combine/server-engine";
+import { bundleForStoredRun } from "@/combine/bundle-pin";
 import { upgradeState, type GameState } from "@/combine/engine";
 import type { ThemeBundle } from "@/combine/types";
 import { getRunForOwner } from "@/combine/run-store";
@@ -14,27 +15,10 @@ import type { CombineRun } from "@/db/schema";
 import { scopeForRun } from "@/combine/discoveries-writer";
 import { requestRunOwner } from "@/api/combine/request";
 import { getDb, schema } from "@/db/client";
-import { getLiveSnapshot } from "@/graph/live";
 import type { CardLinkRow } from "@/combine/thin-view";
 
-/** Bundles by live snapshot + mode + theme. Keyed on the snapshot object,
- *  so an admin edit (which swaps the snapshot) drops the cache. */
-const bundleCache = new WeakMap<object, Map<string, ThemeBundle>>();
-
-export async function cachedBundle(mode: ServerMode, theme: string, dailyKey: string | null): Promise<ThemeBundle> {
-  const live = await getLiveSnapshot();
-  let byKey = bundleCache.get(live);
-  if (!byKey) {
-    byKey = new Map();
-    bundleCache.set(live, byKey);
-  }
-  const key = `${mode}|${theme}|${dailyKey ?? ""}`;
-  const hit = byKey.get(key);
-  if (hit) return hit;
-  const built = await bundleForRun(mode, theme, dailyKey);
-  byKey.set(key, built);
-  return built;
-}
+/** The live bundle cache moved to bundle-pin.ts with run pinning (T-0767). */
+export { cachedBundle } from "@/combine/bundle-pin";
 
 /* ---------- read routes for the thin client (T-0557) ---------- */
 
@@ -59,7 +43,7 @@ export async function openThinRun(
   }
   let bundle: ThemeBundle;
   try {
-    bundle = await cachedBundle(run.mode as ServerMode, run.theme, run.dailyKey || null);
+    bundle = await bundleForStoredRun(run);
   } catch (err) {
     console.error("[runs/thin] bundle build failed:", err);
     return Response.json({ error: "bundle unavailable" }, { status: 500 });
