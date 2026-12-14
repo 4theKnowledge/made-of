@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { failReason, failStatus, failText } from "./fail-reason";
+import { failDetail, failReason, failStatus, failText } from "./fail-reason";
 
 const http = (status: number) => Object.assign(new Error(`HTTP ${status}`), { status });
 
@@ -13,11 +13,22 @@ describe("failReason (T-0715)", () => {
     expect(failReason(http(404))).toBe("other");
   });
 
-  it("a network failure or a timeout is offline", () => {
+  it("a network failure is offline; a timeout is its own reason (T-0783)", () => {
     expect(failReason(new TypeError("Network request failed"))).toBe("offline");
     const abort = new Error("aborted");
     abort.name = "AbortError";
-    expect(failReason(abort)).toBe("offline");
+    expect(failReason(abort)).toBe("timeout");
+    expect(failStatus(abort)).toBe(0);
+    expect(failReason(Object.assign(http(0), { timedOut: true }))).toBe("timeout");
+    expect(failText(abort)).toMatch(/taking too long/);
+    expect(failText(http(0))).toMatch(/No connection/);
+  });
+
+  it("failDetail shows a thrown error, not an HTTP one (T-0783)", () => {
+    expect(failDetail(new TypeError("Network request failed"))).toBe("TypeError: Network request failed");
+    expect(failDetail(Object.assign(new Error("HTTP 500"), { status: 500 }))).toBeNull();
+    expect(failDetail("boom")).toBeNull();
+    expect(failDetail(new Error("x".repeat(300)))?.length).toBe(140);
   });
 
   it("anything else is other, with no status", () => {

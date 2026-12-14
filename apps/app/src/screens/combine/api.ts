@@ -445,6 +445,8 @@ export class CombineApiError extends Error {
   ) {
     super(`HTTP ${status}${body && typeof body.error === 'string' ? `: ${body.error}` : ''}`);
   }
+  /** Given up on after TIMEOUT_MS (T-0783): a slow server, not a bad signal. */
+  timedOut = false;
 }
 
 /** How long a request may take before it counts as dropped. A phone on a
@@ -474,7 +476,9 @@ async function call<T>(method: 'GET' | 'POST', path: string, body?: unknown): Pr
   } catch (e) {
     clearTimeout(timer);
     clog(method, path, 'no answer after', Date.now() - t0, 'ms:', abort.signal.aborted ? 'timeout' : String(e));
-    throw new CombineApiError(0, null);
+    const err = new CombineApiError(0, null);
+    err.timedOut = abort.signal.aborted;
+    throw err;
   }
   const json = (await res.json().catch(() => null)) as Record<string, unknown> | null;
   clearTimeout(timer);

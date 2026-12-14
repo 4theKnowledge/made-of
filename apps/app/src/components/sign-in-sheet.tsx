@@ -13,14 +13,29 @@ import { apiFetch } from '@/lib/cookies';
 import { refreshSession, useSession } from '@/lib/session';
 import { closeSignIn, useSignInSheet } from '@/lib/sign-in';
 import { openWeb } from '@/lib/site';
+import { failDetail, failText } from '../../../../packages/core/src/fail-reason';
 
 const MINUTES = SIGN_IN_CODE_TTL_SEC / 60;
 const INVITE_ERROR = /invite code is required/i;
 
+/** How long asking for a code may take before it counts as too slow. */
+const SEND_TIMEOUT_MS = 15_000;
+
+type Failure = { error: string; detail?: string | null };
+
+/** What a thrown request error says (T-0783): why, and the error itself in
+ *  small print, so "check your connection" is only said when it's true. */
+function failure(e: unknown): Failure {
+  return { error: failText(e), detail: failDetail(e) };
+}
+
 /** POST /api/sign-in/request for a code (the invite gate, then the email). */
-async function requestCode(email: string, invite: string): Promise<string | null> {
+async function requestCode(email: string, invite: string): Promise<Failure | null> {
+  const abort = new AbortController();
+  const timer = setTimeout(() => abort.abort(), SEND_TIMEOUT_MS);
   try {
     const res = await apiFetch(`${apiBase()}/api/sign-in/request`, {
+      signal: abort.signal,
       method: 'POST',
       headers: {
         accept: 'application/json',
@@ -36,9 +51,11 @@ async function requestCode(email: string, invite: string): Promise<string | null
     const body = (await res.json().catch(() => null)) as {
       error?: string;
     } | null;
-    return body?.error ?? 'Something went wrong. Try again.';
-  } catch {
-    return 'Couldn’t reach Made Of. Check your connection and try again.';
+    return { error: body?.error ?? failText({ status: res.status }) };
+  } catch (e) {
+    return failure(abort.signal.aborted ? Object.assign(new Error('Timed out'), { name: 'TimeoutError' }) : e);
+  } finally {
+    clearTimeout(timer);
   }
 }
 
@@ -77,6 +94,7 @@ function SignInForm({ reason }: { reason: string | null }) {
   const [code, setCode] = useState('');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [detail, setDetail] = useState<string | null>(null);
 
   async function send() {
     const addr = email.trim().toLowerCase();
@@ -87,11 +105,13 @@ function SignInForm({ reason }: { reason: string | null }) {
     }
     setBusy(true);
     setError(null);
+    setDetail(null);
     const err = await requestCode(addr, invite.trim());
     setBusy(false);
     if (err) {
-      if (INVITE_ERROR.test(err)) setNeedInvite(true);
-      setError(err);
+      if (INVITE_ERROR.test(err.error)) setNeedInvite(true);
+      setError(err.error);
+      setDetail(err.detail ?? null);
       return;
     }
     setCode('');
@@ -101,6 +121,7 @@ function SignInForm({ reason }: { reason: string | null }) {
   async function verify(otp: string) {
     setBusy(true);
     setError(null);
+    setDetail(null);
     try {
       const res = await authClient.signIn.emailOtp({
         email: email.trim().toLowerCase(),
@@ -117,8 +138,10 @@ function SignInForm({ reason }: { reason: string | null }) {
       }
       await refreshSession();
       closeSignIn();
-    } catch {
-      setError('Couldn’t reach Made Of. Check your connection and try again.');
+    } catch (e) {
+      const f = failure(e);
+      setError(f.error);
+      setDetail(f.detail ?? null);
     } finally {
       setBusy(false);
     }
@@ -204,6 +227,11 @@ function SignInForm({ reason }: { reason: string | null }) {
             <Text style={{ flex: 1, fontSize: 14 }}>I confirm I am 13 or older (16+ if in the EU).</Text>
           </Pressable>
           {error && <Text style={{ color: c.bad, fontSize: 13 }}>{error}</Text>}
+          {error && detail ? (
+            <Text selectable style={{ color: c.muted, fontSize: 11.5, fontFamily: Fonts.mono }}>
+              {detail}
+            </Text>
+          ) : null}
           <View style={{ alignSelf: 'flex-start' }}>
             <Btn label={busy ? 'Sending…' : 'Send sign-in code'} primary onPress={send} disabled={busy || !email.trim()} />
           </View>
@@ -242,6 +270,11 @@ function SignInForm({ reason }: { reason: string | null }) {
             style={[input, styles.code]}
           />
           {error && <Text style={{ color: c.bad, fontSize: 13 }}>{error}</Text>}
+          {error && detail ? (
+            <Text selectable style={{ color: c.muted, fontSize: 11.5, fontFamily: Fonts.mono }}>
+              {detail}
+            </Text>
+          ) : null}
           <View style={styles.row}>
             <Btn
               label={busy ? 'Checking…' : 'Sign in'}
