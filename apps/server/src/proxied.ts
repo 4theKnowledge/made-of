@@ -108,6 +108,7 @@ export const PROXIED_SOURCES = [
   "/api/admin/combine/daily/preview-manifest",
   "/api/admin/combine/daily/regenerate",
   "/api/admin/combine/daily/reset-today",
+  "/api/admin/combine/runs/active",
   "/api/admin/combine/runs/restart-daily-for-me",
   "/api/admin/email-test",
   "/api/admin/evidence/:id",

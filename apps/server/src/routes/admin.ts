@@ -46,6 +46,7 @@ import * as adminCombineDailyPoolMembers from "@/api/admin/combine/daily/pool-me
 import * as adminCombineDailyPreviewManifest from "@/api/admin/combine/daily/preview-manifest";
 import * as adminCombineDailyRegenerate from "@/api/admin/combine/daily/regenerate";
 import * as adminCombineDailyResetToday from "@/api/admin/combine/daily/reset-today";
+import * as adminCombineRunsActive from "@/api/admin/combine/runs/active";
 import * as adminCombineRunsRestartDailyForMe from "@/api/admin/combine/runs/restart-daily-for-me";
 import * as adminEmailTest from "@/api/admin/email-test";
 import * as adminExport from "@/api/admin/export";
@@ -126,6 +127,7 @@ export const ADMIN_ROUTES: RouteTable = [
   ["/api/admin/combine/daily/preview-manifest", adminCombineDailyPreviewManifest], // POST
   ["/api/admin/combine/daily/regenerate", adminCombineDailyRegenerate], // POST
   ["/api/admin/combine/daily/reset-today", adminCombineDailyResetToday], // POST
+  ["/api/admin/combine/runs/active", adminCombineRunsActive], // GET
   ["/api/admin/combine/runs/restart-daily-for-me", adminCombineRunsRestartDailyForMe], // POST
   ["/api/admin/email-test", adminEmailTest], // GET POST
   ["/api/admin/evidence/:id", adminEvidenceById], // PATCH

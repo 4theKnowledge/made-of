@@ -8,6 +8,7 @@
  * approve.
  */
 
+import Link from "next/link";
 import type { ImpactReport } from "@/lib/kb-proposals/impact";
 
 const muted: React.CSSProperties = { color: "var(--muted)" };
@@ -125,7 +126,7 @@ export function ImpactPanel({
           ? `${ending} would end, banked first (${report.runs.map((r) => `${r.theme} ${r.mode}: ${r.count}`).join(", ")}).`
           : "none would end: runs play on the content they started on (T-0767)."}{" "}
         <span style={muted}>
-          {report.activeRuns} active in all themes now.
+          {report.activeRuns} active in all themes now (<Link href="/admin/combine/runs">see who</Link>).
           {ending ? " Approve Combine changes when few runs are active, and not in the hour before midnight." : ""}
         </span>
       </div>

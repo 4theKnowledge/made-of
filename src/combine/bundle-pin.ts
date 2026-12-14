@@ -122,6 +122,19 @@ export async function pinLiveBundle(
   theme: string,
   dailyKey: string | null,
 ): Promise<{ key: string; bundle: ThemeBundle; serialised: SerialisedBundle }> {
+  const { known, record } = await liveSlot(mode, theme, dailyKey);
+  if (known) {
+    const p = await loadPinnedBundle(known);
+    if (p) return { key: known, ...p };
+  }
+  const res = await pinBundle(await cachedBundle(mode, theme, dailyKey), mode, theme);
+  record(res.key);
+  return res;
+}
+
+/** The live snapshot's known key for (mode, theme, day), and a way to
+ *  record it: keys are cached per snapshot, so a reload starts fresh. */
+async function liveSlot(mode: ServerMode, theme: string, dailyKey: string | null) {
   const live = await getLiveSnapshot();
   let byKey = liveKeys.get(live);
   if (!byKey) {
@@ -129,14 +142,19 @@ export async function pinLiveBundle(
     liveKeys.set(live, byKey);
   }
   const slot = `${mode}|${theme}|${dailyKey ?? ""}`;
-  const known = byKey.get(slot);
-  if (known) {
-    const p = await loadPinnedBundle(known);
-    if (p) return { key: known, ...p };
-  }
-  const res = await pinBundle(await cachedBundle(mode, theme, dailyKey), mode, theme);
-  byKey.set(slot, res.key);
-  return res;
+  const map = byKey;
+  return { known: map.get(slot) ?? null, record: (key: string) => map.set(slot, key) };
+}
+
+/** The content key of the live bundle for (mode, theme, day), without
+ *  storing it: for comparing a run's pinned key with what's live now
+ *  (admin active runs, T-0775). */
+export async function liveBundleKey(mode: ServerMode, theme: string, dailyKey: string | null): Promise<string> {
+  const { known, record } = await liveSlot(mode, theme, dailyKey);
+  if (known) return known;
+  const key = bundleContentKey(serialiseBundle(await cachedBundle(mode, theme, dailyKey)));
+  record(key);
+  return key;
 }
 
 /** A pinned bundle by key, or null when no row has it. */

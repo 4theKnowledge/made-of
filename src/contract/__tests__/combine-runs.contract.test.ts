@@ -19,6 +19,8 @@ import { applyPredictDiff, kitBundle, mergeKit, sameVisibleEvents, type Kit } fr
 import { BlindRngError } from "@made-of/core/combine/engine/rng";
 import { CheckpointConflict, FinishConflict, combineRunRoutes, RunState, StartMode } from "@made-of/contract/combine-runs";
 import { cleanup, expectContract, expectError, guest, user, type Client, type Res } from "./harness";
+import { makeAdmin } from "./db";
+import { AdminActiveRuns } from "@made-of/contract/admin-tools";
 
 type Routes = typeof combineRunRoutes;
 type Body<K extends keyof Routes> = z.infer<Routes[K]["response"]>;
@@ -40,6 +42,7 @@ function parseOrThrow(label: string, schema: z.ZodType, res: Res): unknown {
 const START = "/api/combine/runs/start";
 const ACTIVE = "/api/combine/runs/active";
 const STALE = "/api/combine/runs/stale-daily";
+const ADMIN_ACTIVE = "/api/admin/combine/runs/active";
 const at = (id: string, what: string) => `/api/combine/runs/${id}/${what}`;
 
 const utcToday = () => new Date().toISOString().slice(0, 10);
@@ -1242,5 +1245,30 @@ describe("runs are pinned to the content they start on (T-0767)", () => {
     // The pinned run answers and checkpoints on its bundle.
     const cp = await c.post(at(run.runId, "checkpoint"), { baseEventCount: run.eventCount, actions: [place(run.state)] });
     expect(cp.status, cp.text).toBe(200);
+  });
+});
+
+describe("admin active runs (T-0775)", () => {
+  it("lists a run in progress with its content, players by handle only; admin-only", async () => {
+    const c = await user("active-runs-player");
+    const run = await start(c, { mode: "endless", theme: "everything" });
+    expectError(await c.get(ADMIN_ACTIVE), 403);
+    expectError(await guest().get(ADMIN_ACTIVE), 401);
+
+    const admin = await user("active-runs-admin");
+    await makeAdmin(admin);
+    const res = await admin.get(ADMIN_ACTIVE);
+    expect(res.status, res.text).toBe(200);
+    const { runs } = AdminActiveRuns.response.parse(res.json);
+    const row = runs.find((r) => r.id === run.runId);
+    expect(row).toMatchObject({ theme: "everything", mode: "endless", day: null, guest: false, staleEngine: false });
+    expect(["current", "older"]).toContain(row!.content);
+    // Handle only: no email or name anywhere in the response.
+    expect(res.text).not.toMatch(/@made-of\.test|@example\./);
+
+    // A pre-pinning run shows as unpinned.
+    await getDb().update(schema.combineRuns).set({ bundleKey: null }).where(eq(schema.combineRuns.id, run.runId));
+    const again = AdminActiveRuns.response.parse((await admin.get(ADMIN_ACTIVE)).json);
+    expect(again.runs.find((r) => r.id === run.runId)!.content).toBe("unpinned");
   });
 });

@@ -161,3 +161,27 @@ export const AdminEmailSend = {
   body: z.object({ kind: AdminTestEmailKind, to: z.string() }),
   response: z.object({ ok: z.literal(true), status: z.string().optional() }),
 };
+
+/** `GET /api/admin/combine/runs/active` (T-0775): every active Combine run,
+ *  most recently played first. Players by handle only, never email or
+ *  name. `content`: `current` plays the live content; `older` was pinned
+ *  before a later change and keeps playing; `unpinned` started before
+ *  pinning (T-0767) and ends on the next play-affecting approval. */
+export const AdminActiveRun = z.object({
+  id: z.string(),
+  theme: z.string(),
+  mode: z.string(),
+  day: z.string().nullable(),
+  handle: z.string().nullable(),
+  guest: z.boolean(),
+  createdAt: z.string(),
+  updatedAt: z.string(),
+  score: z.number().nullable(),
+  moves: z.number().nullable(),
+  level: z.number().nullable(),
+  content: z.enum(["current", "older", "unpinned"]),
+  staleEngine: z.boolean(),
+});
+export const AdminActiveRuns = {
+  response: z.object({ runs: z.array(AdminActiveRun) }),
+};

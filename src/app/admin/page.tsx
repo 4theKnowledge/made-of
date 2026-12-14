@@ -26,10 +26,11 @@ const GROUPS: ToolGroup[] = [
   },
   {
     title: "Combine",
-    blurb: "Theme membership and the daily puzzle.",
+    blurb: "Theme membership, the daily puzzle and the runs being played.",
     tools: [
       { href: "/admin/combine/themes", label: "Themes" },
       { href: "/admin/combine/daily", label: "Daily" },
+      { href: "/admin/combine/runs", label: "Active runs" },
     ],
   },
   {
