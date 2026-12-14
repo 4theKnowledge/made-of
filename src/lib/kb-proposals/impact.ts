@@ -35,6 +35,12 @@ import { bfsOpen, buildClosedSet } from "@/graph/link";
 import { auditReachability, type AuditInput } from "@/lib/kb-audit/audits";
 import { loadAuditInput } from "@/lib/kb-audit/load";
 import type { Exec } from "@/lib/kb-evidence";
+import { itemIdForSlug } from "@/data/rows";
+
+/** A recipe's part items, sorted and joined: the same key for the same
+ *  ingredients whatever their link types. */
+const partsSig = (parts: unknown) =>
+  [...new Set(((parts as Array<{ item: string }> | undefined) ?? []).map((x) => x.item))].sort().join("+");
 
 export interface ImpactFinding {
   code: string;
@@ -54,6 +60,8 @@ export interface ThemeImpact {
   promotes: { before: number; after: number };
   base: { added: string[]; removed: string[] };
   ages: { before: number; after: number };
+  /** Items whose age band moved, biggest moves first (U9). */
+  ageMoves: Array<{ item: string; before: number | null; after: number | null }>;
   /** Members that could be built before and can't after. */
   unbuildable: string[];
 }
@@ -67,6 +75,11 @@ export interface ImpactReport {
   notes: string[];
   invariants: { orphans: string[]; deadEndRaws: string[] };
   themes: ThemeImpact[];
+  /** Items used as a part in more recipes than before (U13). */
+  partners: Array<{ theme: string; item: string; before: number; after: number }>;
+  /** Added recipes with the same ingredients as another item's recipe,
+   *  live (batchId null) or proposed in another open batch (U8). */
+  shared: Array<{ item: string; with: string; parts: string[]; batchId: string | null }>;
   runs: Array<{ theme: string; mode: string; count: number }>;
   /** Active runs in every theme, for the window advice. */
   activeRuns: number;
@@ -170,6 +183,34 @@ function brokenMembers(input: AuditInput, theme: string): Set<string> {
 }
 
 const LIST_CAP = 25;
+
+/** An item is a universal key once it is a part of this share of a theme's
+ *  recipes (and at least UNIVERSAL_MIN of them): content rules 3.4, U13. */
+const UNIVERSAL_SHARE = 0.03;
+const UNIVERSAL_MIN = 25;
+export const universalKeyThreshold = (recipes: number) => Math.max(UNIVERSAL_MIN, Math.ceil(recipes * UNIVERSAL_SHARE));
+
+/** How many recipes use each item as a part. */
+function partUses(b: ThemeBundle): Map<string, number> {
+  const uses = new Map<string, number>();
+  for (const r of b.recipes) for (const x of new Set(r.all)) uses.set(x, (uses.get(x) ?? 0) + 1);
+  return uses;
+}
+
+/** Each output's earliest age band. */
+function bands(b: ThemeBundle): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const r of b.recipes) out.set(r.out, Math.min(out.get(r.out) ?? Infinity, r.band));
+  return out;
+}
+
+/** Proposals in other open batches, for cross-batch checks (U8). */
+export interface OtherOpen {
+  batchId: string;
+  op: string;
+  target: string;
+  payload: Record<string, unknown>;
+}
 const cap = (xs: string[]) => (xs.length > LIST_CAP ? [...xs.slice(0, LIST_CAP), `and ${xs.length - LIST_CAP} more`] : xs);
 const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
@@ -179,6 +220,7 @@ export async function buildImpactReport(
   after: GraphState,
   applied: Applied[],
   pre: PreApply,
+  opts: { otherOpen?: OtherOpen[] } = {},
 ): Promise<ImpactReport> {
   const blocking: ImpactFinding[] = [];
   const warnings: ImpactFinding[] = [];
@@ -201,6 +243,7 @@ export async function buildImpactReport(
   const membershipThemes = new Set(applied.filter((p) => p.op === "theme.members").map((p) => p.target));
   const reorderedItems = new Set(applied.filter((p) => p.op === "recipe.reorder").map((p) => p.target));
   const themes: ThemeImpact[] = [];
+  const partners: ImpactReport["partners"] = [];
   for (const t of after.input.themes) {
     const season = seasons[t.code] ?? 0;
     const b0 = buildThemeBundle(before.snap, t.code, season, "endless");
@@ -225,6 +268,37 @@ export async function buildImpactReport(
     const broken0 = brokenMembers(before.input, t.code);
     const broken1 = brokenMembers(after.input, t.code);
     const unbuildable = [...broken1].filter((id) => !broken0.has(id)).map(nameOf);
+    const band0 = bands(b0);
+    const band1 = bands(b1);
+    const ageMoves = [...new Set([...band0.keys(), ...band1.keys()])]
+      .map((id) => ({ id, before: band0.get(id) ?? null, after: band1.get(id) ?? null }))
+      .filter((m) => m.before !== m.after && m.before !== null && m.after !== null)
+      .sort((a, b) => Math.abs(b.after! - b.before!) - Math.abs(a.after! - a.before!) || nameOf(a.id).localeCompare(nameOf(b.id)))
+      .slice(0, LIST_CAP)
+      .map((m) => ({ item: nameOf(m.id), before: m.before, after: m.after }));
+    if (b0.theme.ages.length !== b1.theme.ages.length) {
+      const moved = ageMoves.slice(0, 6).map((m) => `${m.item} ${m.before}→${m.after}`).join(", ");
+      notes.push(`${t.label}: ${b0.theme.ages.length} ages become ${b1.theme.ages.length}.${moved ? ` Biggest age moves: ${moved}.` : ""}`);
+    }
+    const uses0 = partUses(b0);
+    const uses1 = partUses(b1);
+    const limit = universalKeyThreshold(b1.recipes.length);
+    const grew = [...uses1]
+      .filter(([id, n]) => n > (uses0.get(id) ?? 0))
+      .sort((a, b) => b[1] - a[1])
+      .map(([id, n]) => ({ theme: t.code, item: nameOf(id), before: uses0.get(id) ?? 0, after: n }));
+    partners.push(...grew.slice(0, 15));
+    const keys = grew.filter((g) => g.after >= limit);
+    if (keys.length) {
+      warnings.push({
+        code: "universal_key",
+        theme: t.code,
+        message: `${t.label}: ${keys
+          .slice(0, 8)
+          .map((k) => `${k.item} goes into ${k.after} recipes (was ${k.before})`)
+          .join("; ")}. At ${limit} or more an item opens too much of the board; use the specific tool or partner the source names (content rules 3.4)`,
+      });
+    }
     themes.push({
       theme: t.code,
       label: t.label,
@@ -241,6 +315,7 @@ export async function buildImpactReport(
         removed: cap([...base0].filter((x) => !base1.has(x)).map(nameOf)),
       },
       ages: { before: b0.theme.ages.length, after: b1.theme.ages.length },
+      ageMoves,
       unbuildable: cap(unbuildable),
     });
     if (unbuildable.length) {
@@ -385,6 +460,49 @@ export async function buildImpactReport(
     }
   }
 
+  // Shared recipes (U8): an added recipe with the same ingredients as
+  // another item's recipe. Allowed (the player picks), but shown.
+  const shared: ImpactReport["shared"] = [];
+  const addedRecipes = applied
+    .filter((p) => p.op === "recipe.add")
+    .map((p) => ({ item: p.target, sig: partsSig(p.payload.parts) }));
+  if (addedRecipes.length) {
+    const sigs = new Set(addedRecipes.map((r) => r.sig));
+    const live = await db
+      .select({
+        item: schema.recipes.itemId,
+        parts: sql<string[]>`array_agg(${schema.links.targetItemId} order by ${schema.links.targetItemId})`,
+      })
+      .from(schema.recipes)
+      .innerJoin(schema.links, eq(schema.links.recipeId, schema.recipes.id))
+      .groupBy(schema.recipes.id, schema.recipes.itemId);
+    const proposedNames = new Map<string, string>();
+    for (const o of opts.otherOpen ?? []) {
+      if (o.op === "item.add") proposedNames.set(itemIdForSlug(o.target), String(o.payload.name ?? o.target));
+    }
+    const seen = new Set<string>();
+    for (const a of addedRecipes) {
+      const add = (withId: string, batchId: string | null) => {
+        const k = `${a.item}|${withId}|${batchId ?? ""}`;
+        if (withId === a.item || seen.has(k)) return;
+        seen.add(k);
+        shared.push({
+          item: nameOf(a.item),
+          with: proposedNames.get(withId) ?? nameOf(withId),
+          parts: a.sig.split("+").map(nameOf),
+          batchId,
+        });
+      };
+      for (const r of live) if (sigs.has(a.sig) && [...r.parts].sort().join("+") === a.sig) add(r.item, null);
+      for (const o of opts.otherOpen ?? []) {
+        if (o.op === "recipe.add" && partsSig(o.payload.parts) === a.sig) add(o.target, o.batchId);
+      }
+    }
+    for (const x of shared.filter((x) => x.batchId)) {
+      notes.push(`${x.item} and ${x.with} (batch ${x.batchId}) would share a recipe (${x.parts.join(" + ")}); the player picks which to make.`);
+    }
+  }
+
   // Outside the app: names and pictograms in share text and OG images.
   const published = applied.filter((p) => p.op === "item.publish").map((p) => nameOf(p.target));
   if (published.length) notes.push(`Newly published: ${published.join(", ")}. Check their share and OG previews on /admin/share.`);
@@ -406,6 +524,8 @@ export async function buildImpactReport(
       deadEndRaws: introduced.deadEndRaws.map((d) => `${d.theme}: ${d.name}`),
     },
     themes,
+    partners,
+    shared: shared.slice(0, LIST_CAP * 2),
     runs,
     activeRuns,
     completion: pre.completion,

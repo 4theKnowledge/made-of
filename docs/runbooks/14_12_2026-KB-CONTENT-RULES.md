@@ -68,15 +68,16 @@ When in doubt, apply the test before the examples below.
   step: campfire, torch, roasting, toffee apple, the first pottery and
   charcoal before kilns, glassblowing. Where a specific tool does the job
   (oven, furnace, kiln), use the tool. Keep fire's uses to a few dozen,
-  each sourced, and check its count in the promotions audit's partner
-  frequencies after every batch.
+  each sourced, and check its count in the impact report's `partners`
+  after every batch.
 - **Aim for things people know and want to find.** Familiar end products
   (pizza, guitar, skateboard) keep Combine interesting; add an industrial
   intermediate only when it makes a real recipe possible for something
   players care about (patterned wafer, steel wire, ion-exchange resin).
 - **Never duplicate.** Search names, plurals, synonyms and near-spellings
-  (`kb_item_search`), and the items proposed in open batches, before adding
-  one. "marbles" exists, so the rock is not "marble" without a clear name.
+  before adding one: `kb_item_search` lists live items and, with `q`, the
+  items open batches propose; `kb_items_lookup` checks a list of slugs at
+  once. "marbles" exists, so the rock is not "marble" without a clear name.
 
 ## 2. Items
 
@@ -99,12 +100,13 @@ When in doubt, apply the test before the examples below.
 - **Status:** new items are `draft`. Publishing, Everything membership and
   the first recipe go in the same batch as the item, so an approved item
   is playable at once. Ids are UUIDv5 from the slug (the API does this).
-- **Every item needs a user or must be an end product.** An item nothing
-  uses is fine as an end product; an item with no recipe is a dead-end raw
-  and the impact report blocks it.
-- **Pictogram and evidence come after approval.** A draft item can't take
-  a pictogram, and evidence needs the link id that only exists once the
-  recipe is applied. Note both as follow-ups.
+- **Every item needs a recipe that reaches big bang.** Nothing has to use
+  it (an end product is fine), but an item with no recipe is an orphan and
+  the impact report blocks it.
+- **Evidence goes in the same batch; the pictogram comes after approval.**
+  `kb_propose_evidence` with `part` names the link by its item, type and
+  part, so it can follow the recipe that adds it (U12). A draft item can't
+  take a pictogram: note it as a follow-up.
 
 ## 3. Recipes and links
 
@@ -171,7 +173,10 @@ placing tiles; the player uses the promote action, which costs a turn.
   steel, wood, flower or star, those tiles open everything and the board
   gets easier but duller. Use them only when the source makes them the
   specific step, and vary partners (one pass made sun the partner for
-  raisins, salt and vanilla in a single day: that is the limit).
+  raisins, salt and vanilla in a single day: that is the limit). The impact
+  report lists the parts a batch uses more (`partners`) and warns
+  (`universal_key`) once an item goes into 3% of a theme's recipes, and at
+  least 25 (U13).
 - **Prefer the specific tool.** "Made with lathe" teaches more than "made
   with factory".
 - **Don't gate an early material behind a late one.** Making aluminium
@@ -263,43 +268,53 @@ the link itself.
   `isCombineExcluded` trumps it.
 - Every membership change bumps `collectionVersion`: batch membership
   changes into one call per theme.
-- Removing members is class D: players' discoveries stay but the items
-  vanish from the theme's collection. Propose it with the counts.
+- Removing members is proposed as class C, with the player counts the
+  impact report shows: players' discoveries stay but the items vanish from
+  the theme's collection.
 - The active daily theme is the sensitive one: any recipe change in it
   triggers a difficulty re-measure, and scheduled dailies must stay
   reachable.
 
 ## 9. Filing changes (KB MCP)
 
+The gaps these rules used to work around, and the tools that closed them,
+are in `docs/runbooks/14_12_2026-KB-MCP-TOOL-GAPS.md`.
+
 - **One task per piece of work,** and every batch carries its `taskId`.
 - **Batch size:** a fix or a single new item with its swap is its own
   batch. For a drive of new items, batches mix themes, with every item
   standing on its own so the reviewer can reject any one. An item that uses
-  another new item goes in the same batch as it, because a slug ref only
-  resolves inside its own batch.
+  another new item goes in the same batch as it, or in a batch started with
+  `dependsOn` naming that batch: slug refs and source codes then resolve
+  across them, the impact report applies the dependency first, and the
+  reviewer must decide the dependency first (U2).
 - **A batch holds at most 200 open proposals** (`MAX_OPEN_PER_BATCH`,
   `src/lib/kb-proposals/engine.ts`; 409 `batch_full`). A new item costs
   about four (source, item, recipe, publish) plus a shared membership call,
   so **plan 40 new items a batch**, not 50: batch 1 of T-0761 ran out at
-  about 47 and had to move a group into an overflow batch.
-- **Write the summary last, file the batch once.** A batch summary can't
-  be edited after `kb_batch_new`, and a batch can't be deleted. Research
-  and decide everything first; never create a placeholder batch. Put in
-  the summary what you expect the impact report to say.
+  about 47 and had to move a group into an overflow batch. Give
+  `kb_batch_new` your `plannedProposals`, and watch `room` in each filing's
+  answer (U4).
+- **Keep the summary true.** Research and decide first, and put in the
+  summary what you expect the impact report to say. If the batch changes,
+  fix the summary with `kb_batch_edit`; close a batch you abandon with
+  `kb_batch_close` rather than leaving it empty (U3).
 - **Order inside a batch matters.** Proposals apply in sequence: add a
   recipe before an in-place parts edit on the same item, sources before
   the evidence citing them, the item before its recipe, membership and
   publish.
-- **One recipe add per item per batch** (until T-0768 is fixed). A
-  second `recipe.add` for the same item in one batch always goes stale: it
-  captured the item's recipes before the first one was added. File the
-  second recipe in a later batch, after the first is approved.
+- **Several recipes for one item can go in one batch** (fixed in T-0768).
+  A stale proposal says which earlier proposal changed its target; if its
+  payload is still right, `kb_proposal_revise` with no changes refreshes
+  it (U5).
 - **Item refs use the slug,** hyphenated (`wellington-boots`), not the
   name.
 - **Run `kb_batch_impact` on every batch** and fix anything blocking
   (unbuildable members, orphans, dead-end raws). Report the warnings to
-  the reviewer: any runs ending, the daily re-measure count, ages, and any
-  Daily link par change.
+  the reviewer: any runs ending, the daily re-measure count, ages (the
+  report names the items whose age moved most), universal keys, and any
+  Daily link par change. With several batches open, measure them together
+  (`batchIds`) to see the lot, including recipes they share.
 - **Timing for the reviewer:**
   - Approving a play-affecting batch reloads the snapshot; new runs get the
     change. Since T-0767 every run is pinned to the bundle it started on and
@@ -312,15 +327,16 @@ the link itself.
   - Difficulty is not re-measured on approval: the next schedule build
     does it (nightly, or Regenerate on `/admin/combine/daily`), for the
     changed items only. Daily lists already built don't change.
-- **Rate limit:** the prod admin API allows about 120 calls a minute,
-  shared by every caller. File one or two proposals at a time and retry
-  429s after a pause.
+- **Rate limit:** a token allows 120 calls a minute, shared by every
+  agent using it, and 6 `kb_batch_impact` calls a minute. File one or two
+  proposals at a time, run impact once per batch rather than in a loop,
+  and retry 429s after the `retry-after` pause.
 - **Read rejected proposals' notes** (`kb_proposals_list`) before filing
   similar work.
 
 ## 10. Measure
 
-Before and after a pass: promotes per theme (`kb_audit_promotions`) and the
+Before and after a pass: promotes per theme (`kb_audit` promotions) and the
 partner frequencies, the impact report's bundle diff, ages and re-measure
 count, and for endless balance the career sim
 (`npx tsx src/combine/__tests__/novelty-sim.ts everything 3 25 300`, ways

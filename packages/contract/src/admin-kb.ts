@@ -206,6 +206,29 @@ export const KbItemSearchResponse = z.object({
     }),
   ),
   cursor: z.string().nullable(),
+  /** With `proposed=1` (U6, T-0771): items open `item.add` proposals would
+   *  add whose name or slug matches `q`, with their batch. */
+  proposed: z
+    .array(z.object({ slug: z.string(), name: z.string(), batchId: z.uuid(), proposalId: z.uuid(), status: z.string() }))
+    .optional(),
+});
+
+/** `GET /api/admin/kb/items/lookup?refs=a,b&theme=` (U7, T-0771): many items
+ *  by slug or id in one call, each with its status, whether it is a member
+ *  of `theme`, and the open proposal that would add it, if any. */
+export const KbItemLookupResponse = z.object({
+  theme: z.string().nullable(),
+  items: z.array(
+    z.object({
+      ref: z.string(),
+      id: z.uuid().nullable(),
+      slug: z.string().nullable(),
+      name: z.string().nullable(),
+      status: z.enum(["draft", "review", "live"]).nullable(),
+      inTheme: z.boolean().nullable(),
+      proposed: z.object({ batchId: z.uuid(), proposalId: z.uuid(), status: z.string() }).nullable(),
+    }),
+  ),
 });
 
 const KbLinkView = z.object({
@@ -256,11 +279,26 @@ export const KbItemResponse = z.object({
 export const KbProposalStatus = z.enum(["open", "withdrawn", "rejected", "applied", "stale", "failed"]);
 
 /** `POST /api/admin/kb/batches`. */
+const DependsOn = z.array(z.uuid()).max(10);
+
 export const KbBatchCreate = z.object({
   title: z.string().trim().min(3).max(200),
   taskId: z.string().regex(/^T-\d{4,}$/, "expected T-0000").nullish(),
   summary: z.string().trim().max(2000).nullish(),
+  /** Batches whose new items and sources this one may name (U2, T-0773). */
+  dependsOn: DependsOn.optional(),
 });
+
+/** `PATCH /api/admin/kb/batches/:id` (U3, T-0771): its author edits it while it is open. */
+export const KbBatchPatch = z
+  .object({
+    title: z.string().trim().min(3).max(200),
+    summary: z.string().trim().max(2000).nullable(),
+    dependsOn: DependsOn,
+  })
+  .partial()
+  .strict()
+  .refine((p) => Object.keys(p).length > 0, "nothing to change");
 
 const Rationale = z.string().trim().min(10).max(2000);
 
@@ -282,8 +320,9 @@ export const KbProposalRevise = z
     rationale: Rationale,
     sources: z.array(SourceCode).max(20),
   })
-  .partial()
-  .refine((p) => Object.keys(p).length > 0, "nothing to change");
+  .partial();
+// An empty revise refreshes the proposal: what it replaces is captured
+// again and it goes back to open (U5, T-0768).
 
 /** `POST /api/admin/kb/batches/:id/approve`: each proposal at the revision the reviewer saw. */
 export const KbApprove = z.object({
@@ -330,9 +369,19 @@ export const KbBatch = z.object({
   client: z.string(),
   createdAt: z.string(),
   updatedAt: z.string(),
+  /** Optional for an older server (T-0771, T-0773). */
+  dependsOn: z.array(z.uuid()).optional(),
+  closedAt: z.string().nullable().optional(),
 });
 
-export const KbProposalResponse = z.object({ proposal: KbProposal });
+export const KbProposalResponse = z.object({
+  proposal: KbProposal,
+  /** After filing: proposals the batch can still take (U4, T-0771). */
+  room: z.number().int().optional(),
+});
+
+/** `POST /api/admin/kb/batches/:id/close` (U3, T-0771). */
+export const KbBatchCloseResponse = z.object({ batch: KbBatch, withdrawn: z.number().int() });
 
 export const KbBatchListResponse = z.object({
   batches: z.array(
@@ -385,6 +434,9 @@ export const KbBatchResponse = z.object({
   /** Names of the items payloads name (parts, members, link ends); `new`
    *  for one an item.add in the batch creates (T-0695). */
   items: z.record(z.string(), z.object({ name: z.string(), status: z.string() })).optional(),
+  /** The batches it depends on, with how many proposals each still has to
+   *  decide (U2, T-0773). Optional for an older server. */
+  dependencies: z.array(z.object({ id: z.uuid(), title: z.string(), pending: z.number().int() })).optional(),
 });
 
 const ImpactFinding = z.object({
@@ -417,9 +469,22 @@ export const KbImpactReport = z.object({
       promotes: z.object({ before: z.number().int(), after: z.number().int() }),
       base: z.object({ added: z.array(z.string()), removed: z.array(z.string()) }),
       ages: z.object({ before: z.number().int(), after: z.number().int() }),
+      /** Items whose age band moved, biggest moves first (U9, T-0772). */
+      ageMoves: z.array(z.object({ item: z.string(), before: z.number().int().nullable(), after: z.number().int().nullable() })).optional(),
       unbuildable: z.array(z.string()),
     }),
   ),
+  /** Items used as a part in more recipes than before, most used first
+   *  (U13, T-0772). */
+  partners: z
+    .array(z.object({ theme: z.string(), item: z.string(), before: z.number().int(), after: z.number().int() }))
+    .optional(),
+  /** Recipes added with the same ingredients as another item's recipe,
+   *  live or proposed in another open batch (U8, T-0772). The player picks
+   *  which item to make; shown so the reviewer sees it. */
+  shared: z
+    .array(z.object({ item: z.string(), with: z.string(), parts: z.array(z.string()), batchId: z.uuid().nullable() }))
+    .optional(),
   runs: z.array(z.object({ theme: z.string(), mode: z.string(), count: z.number().int() })),
   activeRuns: z.number().int(),
   completion: z.array(z.object({ theme: z.string(), completedUsers: z.number().int(), discoveryUsers: z.number().int() })),
@@ -444,7 +509,13 @@ export const KbImpactReport = z.object({
   ),
 });
 
-const ApplyOutcome = z.object({ id: z.uuid(), status: z.enum(["applied", "stale", "failed"]), reason: z.string().nullable() });
+const ApplyOutcome = z.object({
+  id: z.uuid(),
+  /** Optional for an older server (T-0772). */
+  batchId: z.uuid().optional(),
+  status: z.enum(["applied", "stale", "failed"]),
+  reason: z.string().nullable(),
+});
 
 export const KbApproveResponse = z.object({
   outcomes: z.array(ApplyOutcome),
@@ -455,7 +526,13 @@ export const KbApproveResponse = z.object({
 });
 
 /** `GET /api/admin/kb/batches/:id/impact`: the dry run. */
-export const KbImpactResponse = z.object({ outcomes: z.array(ApplyOutcome), report: KbImpactReport });
+export const KbImpactResponse = z.object({
+  outcomes: z.array(ApplyOutcome),
+  report: KbImpactReport,
+  /** The batches measured, in the order applied: those it depends on that
+   *  are still open come first (U2, U11). Optional for an older server. */
+  batches: z.array(z.uuid()).optional(),
+});
 
 export const KbProposalListResponse = z.object({ proposals: z.array(KbProposal), cursor: z.string().nullable() });
 

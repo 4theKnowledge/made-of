@@ -11,7 +11,7 @@
  * only in the themes the report says change.
  */
 
-import { and, asc, desc, eq, inArray, lt, max, sql } from "drizzle-orm";
+import { and, asc, desc, eq, inArray, lt, max, notInArray, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import type { KbProposalStatus } from "@/db/schema";
 import { reloadSnapshot } from "@/graph/live";
@@ -53,19 +53,160 @@ export function clientOf(req: Request): string {
 
 export async function createBatch(
   actor: Actor,
-  input: { title: string; taskId?: string | null; summary?: string | null },
-): Promise<Batch> {
+  input: { title: string; taskId?: string | null; summary?: string | null; dependsOn?: string[] },
+): Promise<Result<Batch>> {
+  const deps = await checkDependencies(null, input.dependsOn ?? []);
+  if (isOpError(deps)) return deps;
   const [row] = await getDb()
     .insert(schema.kbProposalBatches)
     .values({
       title: input.title,
       taskId: input.taskId ?? null,
       summary: input.summary ?? null,
+      dependsOn: deps,
       client: actor.client,
       createdBy: actor.userId,
     })
     .returning();
   return row;
+}
+
+export const MAX_DEPENDENCIES = 10;
+
+/** The batches `self` may depend on (U2, T-0773): they exist, aren't
+ *  closed, and don't depend on `self` themselves, directly or through
+ *  others. */
+async function checkDependencies(self: string | null, ids: string[]): Promise<Result<string[]>> {
+  const want = [...new Set(ids.map((x) => x.toLowerCase()))];
+  if (!want.length) return [];
+  if (want.length > MAX_DEPENDENCIES) return fail("too_many_dependencies", `a batch depends on at most ${MAX_DEPENDENCIES} others`, 400);
+  if (self && want.includes(self)) return fail("self_dependency", "a batch can't depend on itself", 400);
+  const db = getDb();
+  const rows = await db
+    .select({ id: schema.kbProposalBatches.id, closedAt: schema.kbProposalBatches.closedAt })
+    .from(schema.kbProposalBatches)
+    .where(inArray(schema.kbProposalBatches.id, want));
+  const missing = want.filter((id) => !rows.some((r) => r.id === id));
+  if (missing.length) return fail("unknown_batch", `no such batch: ${missing.join(", ")}`, 404);
+  const closed = rows.filter((r) => r.closedAt).map((r) => r.id);
+  if (closed.length) return fail("batch_closed", `closed batches: ${closed.join(", ")}`, 409);
+  if (self) {
+    const reach = await dependencyClosure(db, want);
+    if (reach.includes(self)) return fail("dependency_cycle", "that batch already depends on this one", 409);
+  }
+  return want;
+}
+
+/** Every batch `ids` depend on, transitively, dependencies first. */
+async function dependencyClosure(db: Tx | ReturnType<typeof getDb>, ids: string[]): Promise<string[]> {
+  const order: string[] = [];
+  const seen = new Set<string>();
+  const visit = async (id: string, depth: number) => {
+    if (seen.has(id) || depth > 20) return;
+    seen.add(id);
+    const [row] = await db
+      .select({ dependsOn: schema.kbProposalBatches.dependsOn })
+      .from(schema.kbProposalBatches)
+      .where(eq(schema.kbProposalBatches.id, id))
+      .limit(1);
+    for (const d of row?.dependsOn ?? []) await visit(d, depth + 1);
+    order.push(id);
+  };
+  for (const id of ids) await visit(id, 0);
+  return order;
+}
+
+/** A batch's own author edits its title, summary or dependencies while it
+ *  is not closed (U3, T-0771). */
+export async function updateBatch(
+  actor: Actor,
+  id: string,
+  input: { title?: string; summary?: string | null; dependsOn?: string[] },
+): Promise<Result<Batch>> {
+  const db = getDb();
+  const [batch] = await db.select().from(schema.kbProposalBatches).where(eq(schema.kbProposalBatches.id, id)).limit(1);
+  if (!batch) return fail("not_found", "batch not found", 404);
+  if (batch.client !== actor.client) return fail("not_yours", `only ${batch.client} may change this batch`, 403);
+  if (batch.closedAt) return fail("batch_closed", "the batch is closed", 409);
+  const patch: Partial<typeof schema.kbProposalBatches.$inferInsert> = { updatedAt: new Date() };
+  if (input.title !== undefined) patch.title = input.title;
+  if (input.summary !== undefined) patch.summary = input.summary;
+  if (input.dependsOn !== undefined) {
+    const deps = await checkDependencies(id, input.dependsOn);
+    if (isOpError(deps)) return deps;
+    patch.dependsOn = deps;
+  }
+  const [row] = await db.update(schema.kbProposalBatches).set(patch).where(eq(schema.kbProposalBatches.id, id)).returning();
+  return row;
+}
+
+/** Close a batch (U3, T-0771): withdraw what is still to decide and take
+ *  no more proposals. Its author may, and so may a signed-in admin at
+ *  /admin/kb. Applied and rejected proposals stay as they are. */
+export async function closeBatch(actor: Actor, id: string): Promise<Result<{ batch: Batch; withdrawn: number }>> {
+  const db = getDb();
+  const [batch] = await db.select().from(schema.kbProposalBatches).where(eq(schema.kbProposalBatches.id, id)).limit(1);
+  if (!batch) return fail("not_found", "batch not found", 404);
+  const web = actor.client === "web" && !actor.tokenId;
+  if (batch.client !== actor.client && !web) return fail("not_yours", `only ${batch.client} may close this batch`, 403);
+  if (batch.closedAt) return fail("batch_closed", "the batch is already closed", 409);
+  return db.transaction(async (tx) => {
+    const now = new Date();
+    const withdrawn = await tx
+      .update(schema.kbProposals)
+      .set({ status: "withdrawn", statusReason: "batch closed", updatedAt: now })
+      .where(and(eq(schema.kbProposals.batchId, id), inArray(schema.kbProposals.status, REVISABLE)))
+      .returning({ id: schema.kbProposals.id });
+    const [row] = await tx
+      .update(schema.kbProposalBatches)
+      .set({ closedAt: now, updatedAt: now })
+      .where(eq(schema.kbProposalBatches.id, id))
+      .returning();
+    return { batch: row, withdrawn: withdrawn.length };
+  });
+}
+
+/** Proposals the batch can still take (U4, T-0771). */
+export async function roomLeft(batchId: string): Promise<number> {
+  const [{ open }] = await getDb()
+    .select({ open: sql<number>`count(*)::int` })
+    .from(schema.kbProposals)
+    .where(and(eq(schema.kbProposals.batchId, batchId), inArray(schema.kbProposals.status, REVISABLE)));
+  return Math.max(0, MAX_OPEN_PER_BATCH - open);
+}
+
+/** The batches `batchId` depends on directly, each with how many of its
+ *  proposals are still to decide (U2, T-0773). */
+export async function dependencyStatus(batchId: string): Promise<Array<{ id: string; title: string; pending: number }>> {
+  const db = getDb();
+  const [row] = await db
+    .select({ dependsOn: schema.kbProposalBatches.dependsOn })
+    .from(schema.kbProposalBatches)
+    .where(eq(schema.kbProposalBatches.id, batchId))
+    .limit(1);
+  const deps = row?.dependsOn ?? [];
+  if (!deps.length) return [];
+  const b = schema.kbProposalBatches;
+  return db
+    .select({
+      id: b.id,
+      title: b.title,
+      // Spelled out: drizzle leaves columns unqualified in a select list.
+      pending: sql<number>`(select count(*)::int from kb_proposals p where p.batch_id = kb_proposal_batches.id and p.status in ('open','stale','failed'))`,
+    })
+    .from(b)
+    .where(inArray(b.id, deps));
+}
+
+/** Dependencies (transitively) that still have proposals to decide. */
+async function openDependencies(db: Tx | ReturnType<typeof getDb>, batchId: string): Promise<string[]> {
+  const deps = (await dependencyClosure(db, [batchId])).filter((x) => x !== batchId);
+  if (!deps.length) return [];
+  const rows = await db
+    .selectDistinct({ batchId: schema.kbProposals.batchId })
+    .from(schema.kbProposals)
+    .where(and(inArray(schema.kbProposals.batchId, deps), inArray(schema.kbProposals.status, REVISABLE)));
+  return deps.filter((d) => rows.some((r) => r.batchId === d));
 }
 
 export interface BatchListing {
@@ -82,6 +223,8 @@ export interface BatchListing {
   allNeutral: boolean;
   /** Proposals still to decide (open, stale, failed) by op (T-0760). */
   ops: Record<string, number>;
+  dependsOn: string[];
+  closedAt: string | null;
 }
 
 /** Batches newest first. `open`: those with a proposal still to decide
@@ -128,6 +271,8 @@ export async function listBatches(opts: { open: boolean; limit: number; before?:
       classes,
       allNeutral: counts.open > 0 && openNonNeutral === 0,
       ops,
+      dependsOn: x.dependsOn,
+      closedAt: x.closedAt ? x.closedAt.toISOString() : null,
     };
   });
 }
@@ -150,25 +295,35 @@ export async function getBatch(id: string): Promise<{ batch: Batch; proposals: P
  *  items (by id). */
 async function contextBefore(db: Tx | ReturnType<typeof getDb>, batchId: string, seq: number | null): Promise<OpContext> {
   const ctx = emptyContext();
+  // The batches it depends on count as applied before it (U2, T-0773).
+  const batches = await dependencyClosure(db, [batchId]);
   const rows = await db
-    .select({ op: schema.kbProposals.op, target: schema.kbProposals.target, payload: schema.kbProposals.payload, seq: schema.kbProposals.seq })
+    .select({
+      batchId: schema.kbProposals.batchId,
+      op: schema.kbProposals.op,
+      target: schema.kbProposals.target,
+      payload: schema.kbProposals.payload,
+      seq: schema.kbProposals.seq,
+    })
     .from(schema.kbProposals)
     .where(
       and(
-        eq(schema.kbProposals.batchId, batchId),
-        inArray(schema.kbProposals.op, ["source.add", ...CREATING_OPS]),
+        inArray(schema.kbProposals.batchId, batches),
+        inArray(schema.kbProposals.op, CONTEXT_OPS),
         inArray(schema.kbProposals.status, REVISABLE),
       ),
     );
   for (const r of rows) {
-    if (seq !== null && r.seq >= seq) continue;
+    if (r.batchId === batchId && seq !== null && r.seq >= seq) continue;
+    const spec = KB_OPS.get(r.op);
     if (r.op === "source.add") ctx.pendingSources.add(r.target);
-    for (const id of KB_OPS.get(r.op)?.creates?.(r.target, r.payload as Values) ?? []) ctx.pendingItems.add(id);
+    for (const id of spec?.creates?.(r.target, r.payload as Values) ?? []) ctx.pendingItems.add(id);
+    for (const key of (await spec?.addsLinks?.(db, r.target, r.payload as Values)) ?? []) ctx.pendingLinks.add(key);
   }
   return ctx;
 }
 
-const CREATING_OPS = [...KB_OPS.values()].filter((o) => o.creates).map((o) => o.op);
+const CONTEXT_OPS = ["source.add", ...[...KB_OPS.values()].filter((o) => o.creates || o.addsLinks).map((o) => o.op)];
 
 export interface FileInput {
   op: string;
@@ -209,11 +364,12 @@ async function validate(
 export async function fileProposal(actor: Actor, batchId: string, input: FileInput): Promise<Result<Proposal>> {
   const db = getDb();
   const [batch] = await db
-    .select({ id: schema.kbProposalBatches.id })
+    .select({ id: schema.kbProposalBatches.id, closedAt: schema.kbProposalBatches.closedAt })
     .from(schema.kbProposalBatches)
     .where(eq(schema.kbProposalBatches.id, batchId))
     .limit(1);
   if (!batch) return fail("not_found", "batch not found", 404);
+  if (batch.closedAt) return fail("batch_closed", "the batch is closed; start another", 409);
   const [{ open }] = await db
     .select({ open: sql<number>`count(*)::int` })
     .from(schema.kbProposals)
@@ -354,6 +510,7 @@ export async function rejectProposals(
 
 export interface ApplyOutcome {
   id: string;
+  batchId: string;
   status: "applied" | "stale" | "failed";
   reason: string | null;
 }
@@ -372,24 +529,37 @@ class Rollback extends Error {
  *  written, each with an audit row. */
 async function applyRows(tx: Tx, actor: Actor, rows: Proposal[], now: Date): Promise<ApplyOutcome[]> {
   const outcomes: ApplyOutcome[] = [];
+  // Which earlier proposal in this approval last wrote each target, so a
+  // stale one can say what changed it (U5).
+  const wrote = new Map<string, { seq: number; batchId: string }>();
   for (const p of rows) {
     const spec = KB_OPS.get(p.op);
     let outcome: ApplyOutcome;
     if (!spec) {
-      outcome = { id: p.id, status: "failed", reason: `unknown op ${p.op}` };
+      outcome = { id: p.id, batchId: p.batchId, status: "failed", reason: `unknown op ${p.op}` };
     } else {
       const payload = p.payload as Values;
       const current = await spec.current(tx, p.target, payload);
-      if (!current) outcome = { id: p.id, status: "failed", reason: "its target no longer exists, or what it relies on wasn't applied" };
-      else if (!sameValues(current, p.expected)) {
-        outcome = { id: p.id, status: "stale", reason: "changed since it was filed; revise it to pick up the new values" };
+      if (!current) outcome = { id: p.id, batchId: p.batchId, status: "failed", reason: "its target no longer exists, or what it relies on wasn't applied" };
+      else if (!(spec.matches ? spec.matches(current, p.expected as Values, payload) : sameValues(current, p.expected))) {
+        const by = wrote.get(`${spec.target}:${p.target}`);
+        const near = by && by.batchId === p.batchId ? `#${by.seq} earlier in this batch` : by ? `#${by.seq} of batch ${by.batchId}` : null;
+        outcome = {
+          id: p.id,
+          batchId: p.batchId,
+          status: "stale",
+          reason: near
+            ? `proposal ${near} changes the same ${spec.target}; revise this one with no changes to refresh it after that`
+            : "changed since it was filed; revise it to pick up the new values",
+        };
       } else {
         // Earlier proposals are written by now, so the database itself is the context.
         const checked = await spec.check(tx, p.target, payload, emptyContext());
-        if (isOpError(checked)) outcome = { id: p.id, status: "failed", reason: checked.message };
+        if (isOpError(checked)) outcome = { id: p.id, batchId: p.batchId, status: "failed", reason: checked.message };
         else {
           await spec.apply(tx, p.target, payload);
-          outcome = { id: p.id, status: "applied", reason: null };
+          outcome = { id: p.id, batchId: p.batchId, status: "applied", reason: null };
+          wrote.set(`${spec.target}:${p.target}`, { seq: p.seq, batchId: p.batchId });
         }
       }
     }
@@ -433,7 +603,19 @@ async function applyAndMeasure(
   const outcomes = await applyRows(tx, actor, rows, now);
   const applied = rows.filter((r) => outcomes.find((o) => o.id === r.id)?.status === "applied").map(asApplied);
   const after = await measureGraph(tx);
-  const report = await buildImpactReport(tx, before, after, applied, pre);
+  const others = await tx
+    .select({ batchId: schema.kbProposals.batchId, op: schema.kbProposals.op, target: schema.kbProposals.target, payload: schema.kbProposals.payload })
+    .from(schema.kbProposals)
+    .where(
+      and(
+        inArray(schema.kbProposals.op, ["recipe.add", "item.add"]),
+        eq(schema.kbProposals.status, "open"),
+        rows.length ? notInArray(schema.kbProposals.batchId, [...new Set(rows.map((r) => r.batchId))]) : undefined,
+      ),
+    );
+  const report = await buildImpactReport(tx, before, after, applied, pre, {
+    otherOpen: others.map((o) => ({ batchId: o.batchId, op: o.op, target: o.target, payload: o.payload as Values })),
+  });
   return { outcomes, report };
 }
 
@@ -471,6 +653,10 @@ export async function approveProposals(
   if (!picks.length) return fail("nothing_selected", "name at least one proposal", 400);
   const db = getDb();
   const want = new Map(picks.map((p) => [p.id, p.revision]));
+  const waiting = await openDependencies(db, batchId);
+  if (waiting.length) {
+    return fail("depends_on_open", `decide the batches this one depends on first: ${waiting.join(", ")}`, 409);
+  }
 
   let result: Result<{ outcomes: ApplyOutcome[]; report: ImpactReport | null }> | ImpactRefusal;
   try {
@@ -525,33 +711,43 @@ export async function approveProposals(
 }
 
 /**
- * The impact report for a batch's open proposals (or the named ones), as
- * approving them now would make it: applied in a transaction that is
- * always rolled back. Also says which would apply, go stale or fail.
+ * The impact report for batches' open proposals (or one batch's named
+ * ones), as approving them now would make it: applied in a transaction
+ * that is always rolled back. Several batches are applied in the order
+ * given (U11, T-0772), each after the batches it depends on that are still
+ * open (U2, T-0773). Also says which would apply, go stale or fail.
  */
 export async function previewImpact(
   actor: Actor,
-  batchId: string,
+  batchIds: string[],
   ids?: string[],
-): Promise<Result<{ outcomes: ApplyOutcome[]; report: ImpactReport }>> {
+): Promise<Result<{ outcomes: ApplyOutcome[]; report: ImpactReport; batches: string[] }>> {
   const db = getDb();
+  const found = await db
+    .select({ id: schema.kbProposalBatches.id })
+    .from(schema.kbProposalBatches)
+    .where(inArray(schema.kbProposalBatches.id, batchIds));
+  const missing = batchIds.filter((id) => !found.some((f) => f.id === id));
+  if (missing.length) return fail("not_found", `no such batch: ${missing.join(", ")}`, 404);
+  const order = await dependencyClosure(db, batchIds);
   try {
     await db.transaction(async (tx) => {
-      const rows = await tx
-        .select()
-        .from(schema.kbProposals)
-        .where(
-          and(
-            eq(schema.kbProposals.batchId, batchId),
-            eq(schema.kbProposals.status, "open"),
-            ids?.length ? inArray(schema.kbProposals.id, ids) : undefined,
-          ),
-        )
-        .orderBy(asc(schema.kbProposals.seq));
-      throw new Rollback(await applyAndMeasure(tx, actor, rows, new Date()));
+      const rows: Proposal[] = [];
+      for (const b of order) {
+        const named = ids?.length && batchIds.length === 1 && b === batchIds[0] ? ids : undefined;
+        rows.push(
+          ...(await tx
+            .select()
+            .from(schema.kbProposals)
+            .where(and(eq(schema.kbProposals.batchId, b), eq(schema.kbProposals.status, "open"), named ? inArray(schema.kbProposals.id, named) : undefined))
+            .orderBy(asc(schema.kbProposals.seq))),
+        );
+      }
+      const batches = order.filter((b) => rows.some((r) => r.batchId === b) || batchIds.includes(b));
+      throw new Rollback({ ...(await applyAndMeasure(tx, actor, rows, new Date())), batches });
     });
   } catch (e) {
-    if (e instanceof Rollback) return e.value as { outcomes: ApplyOutcome[]; report: ImpactReport };
+    if (e instanceof Rollback) return e.value as { outcomes: ApplyOutcome[]; report: ImpactReport; batches: string[] };
     throw e;
   }
   throw new Error("unreachable");
@@ -585,6 +781,7 @@ export async function revertProposal(
     return fail("changed_since", "it has changed since this was applied; revert by hand", 409);
   }
   const batch = await createBatch(actor, { title: `Revert: ${p.op} on ${p.target}`, summary: `Undoes proposal ${p.id}` });
+  if (isOpError(batch)) return batch;
   const filed = await fileProposal(actor, batch.id, {
     op: spec.inverseOp ?? p.op,
     target: p.target,

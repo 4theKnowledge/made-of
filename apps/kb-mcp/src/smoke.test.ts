@@ -40,6 +40,7 @@ describe.skipIf(!up)("kb-mcp over stdio (local stack)", () => {
         "kb_proposals_list",
         "kb_item_get",
         "kb_item_search",
+        "kb_items_lookup",
         "kb_kinds_list",
         "kb_link_evidence_get",
         "kb_pictogram_style",
@@ -51,8 +52,9 @@ describe.skipIf(!up)("kb-mcp over stdio (local stack)", () => {
     expect(tools.every((t) => t.annotations?.destructiveHint === false)).toBe(true);
     // Writes are proposals (Phase 3 and 4): nothing changes until an admin
     // approves. kb_proposal_approve exists against the local stack only.
+    // Batch edit and close touch only the batch record (T-0771).
     const writes = tools.filter((t) => t.annotations?.readOnlyHint !== true).map((t) => t.name);
-    expect(writes.filter((n) => !/^kb_(propose_[a-z_]+|batch_new|proposal_(revise|withdraw|approve))$/.test(n))).toEqual([]);
+    expect(writes.filter((n) => !/^kb_(propose_[a-z_]+|batch_(new|edit|close)|proposal_(revise|withdraw|approve))$/.test(n))).toEqual([]);
     expect(tools.map((t) => t.name).filter((n) => /delete|apply|force/.test(n))).toEqual([]);
   });
 

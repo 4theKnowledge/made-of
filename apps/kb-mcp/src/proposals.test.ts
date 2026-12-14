@@ -200,7 +200,11 @@ describe.skipIf(!up)("proposals over stdio (local stack)", () => {
     });
     expect(proposal.playClass).toBe("L");
 
-    const { report, outcomes } = await call("kb_batch_impact", { batchId: play });
+    // Compact by default (U10): counts, and only what wouldn't apply.
+    const { report, counts, notApplied } = await call("kb_batch_impact", { batchId: play });
+    expect(counts).toEqual({ applied: 1 });
+    expect(notApplied).toEqual([]);
+    const { outcomes } = await call("kb_batch_impact", { batchIds: [play], full: true });
     expect(outcomes[0].status).toBe("applied");
     expect(report.blocking).toEqual([]);
     expect(report.runs).toEqual([]);

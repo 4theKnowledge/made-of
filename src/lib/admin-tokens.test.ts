@@ -12,6 +12,11 @@ describe("admin token scope list (T-0690)", () => {
     expect(tokenRouteScope("POST", `/api/admin/kb/batches/${ID}/proposals`)).toBe("kb:propose");
     expect(tokenRouteScope("PATCH", `/api/admin/kb/proposals/${ID}`)).toBe("kb:propose");
     expect(tokenRouteScope("GET", "/api/admin/kb/tokens/me")).toBe("any");
+    // T-0771..T-0773
+    expect(tokenRouteScope("GET", "/api/admin/kb/items/lookup")).toBe("kb:read");
+    expect(tokenRouteScope("GET", "/api/admin/kb/impact")).toBe("kb:read");
+    expect(tokenRouteScope("PATCH", `/api/admin/kb/batches/${ID}`)).toBe("kb:propose");
+    expect(tokenRouteScope("POST", `/api/admin/kb/batches/${ID}/close`)).toBe("kb:propose");
   });
 
   it("refuses deciding, minting and every other admin route", () => {

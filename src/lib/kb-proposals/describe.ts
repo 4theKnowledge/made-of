@@ -63,6 +63,7 @@ function payloadItems(p: P): string[] {
   const strs = (x: unknown) => (Array.isArray(x) ? x.filter((y): y is string => typeof y === "string") : []);
   const parts = (x: unknown) => (Array.isArray(x) ? x.map((y) => (y as { item?: string }).item).filter((y): y is string => !!y) : []);
   if (typeof v.to === "string") ids.push(v.to);
+  if (typeof v.part === "string") ids.push(v.part);
   ids.push(...parts(v.parts), ...parts(v.add), ...strs(v.remove), ...strs(v.add));
   if (typeof e.from === "string") ids.push(e.from);
   if (typeof e.to === "string") ids.push(e.to);
@@ -85,6 +86,7 @@ const OP_WORD: Record<string, string> = {
   "recipe.add": "recipe",
   "recipe.parts": "recipe parts",
   "link.add": "link",
+  "evidence.part": "evidence",
   "link.note": "note",
   "link.confidence": "confidence",
   "item.text": "text",

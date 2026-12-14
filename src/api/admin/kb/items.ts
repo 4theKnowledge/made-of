@@ -5,10 +5,11 @@ import { requireAdminFor } from "@/lib/admin-guard";
 const TIERS = new Set(["F", "N", "M", "C", "P", "S"]);
 const STATUSES = new Set(["draft", "review", "live"]);
 
-/** GET /api/admin/kb/items?q=&tier=&kind=&status=&theme=&cursor=&limit= —
+/** GET /api/admin/kb/items?q=&tier=&kind=&status=&theme=&proposed=1&cursor=&limit= —
  *  item search for the KB MCP (T-0687): id, slug, name, tier, kind, status
  *  and flags, by name, at most 50 a page. `q` matches name or slug; `theme`
  *  keeps members of that Combine theme. The cursor is the last name seen.
+ *  `proposed=1` adds the items open proposals would add that match `q`.
  *  Contract: KbItemSearchResponse. */
 export async function GET(req: Request) {
   const guard = await requireAdminFor(req);
@@ -61,5 +62,21 @@ export async function GET(req: Request) {
     .limit(limit + 1);
   const more = rows.length > limit;
   const items = rows.slice(0, limit);
-  return Response.json({ items, cursor: more ? items[items.length - 1].name : null });
+  // Items open proposals would add (U6, T-0771): the duplicate check
+  // covers other agents' batches too. First page only.
+  const proposed = q && p.get("proposed") === "1" && !cursor ? await proposedItems(q) : undefined;
+  return Response.json({ items, cursor: more ? items[items.length - 1].name : null, ...(proposed ? { proposed } : {}) });
+}
+
+/** Open `item.add` proposals whose name or slug contains `q`. */
+async function proposedItems(q: string) {
+  const k = schema.kbProposals;
+  const like = `%${q.replace(/[\\%_]/g, (c) => `\\${c}`)}%`;
+  const rows = await getDb()
+    .select({ slug: k.target, name: sql<string>`${k.payload}->>'name'`, batchId: k.batchId, proposalId: k.id, status: k.status })
+    .from(k)
+    .where(and(eq(k.op, "item.add"), inArray(k.status, ["open", "stale", "failed"]), or(ilike(k.target, like), sql`${k.payload}->>'name' ilike ${like}`)))
+    .orderBy(asc(k.target))
+    .limit(50);
+  return rows;
 }

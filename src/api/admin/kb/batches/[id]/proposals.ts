@@ -1,6 +1,6 @@
 import { KbProposalCreate } from "@made-of/contract/admin-kb";
 import { invalidBody, jsonBody } from "@/lib/kb-evidence";
-import { fileProposal } from "@/lib/kb-proposals/engine";
+import { fileProposal, roomLeft } from "@/lib/kb-proposals/engine";
 import { isOpError } from "@/lib/kb-ops/ops";
 import { actorFor, opErrorResponse, proposalJson, UUID } from "../../_proposals";
 
@@ -8,7 +8,7 @@ import { actorFor, opErrorResponse, proposalJson, UUID } from "../../_proposals"
  *  Nothing is written to the knowledge base: the op checks the payload
  *  (target exists, sources exist, it changes something) and records the
  *  values it would replace. Contract: KbProposalCreate in,
- *  KbProposalResponse out; 400/404/409 with `{ error, message }`. */
+ *  KbProposalResponse out (with `room`); 400/404/409 with `{ error, message }`. */
 export async function POST(req: Request, { params }: { params: Promise<{ id: string }> }) {
   const { actor, denied } = await actorFor(req);
   if (denied) return denied;
@@ -20,5 +20,6 @@ export async function POST(req: Request, { params }: { params: Promise<{ id: str
   if (!parsed.success) return invalidBody(parsed.error);
   const filed = await fileProposal(actor, id, parsed.data);
   if (isOpError(filed)) return opErrorResponse(filed);
-  return Response.json({ proposal: proposalJson(filed) }, { status: 201 });
+  // How many more the batch takes (U4, T-0771), so agents plan the split.
+  return Response.json({ proposal: proposalJson(filed), room: await roomLeft(id) }, { status: 201 });
 }

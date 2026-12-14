@@ -659,6 +659,13 @@ export const kbProposalBatches = pgTable(
     /** The client that filed it (`kb-mcp`, `web`). */
     client: text("client").notNull(),
     createdBy: text("created_by").references(() => authUser.id, { onDelete: "set null" }),
+    /** Batches whose items and sources this one may name before they are
+     *  approved (U2, T-0773). Approval waits until they have nothing left
+     *  to decide. */
+    dependsOn: uuid("depends_on").array().notNull().default(sql`'{}'::uuid[]`),
+    /** Closed by its author (U3, T-0771): its remaining proposals were
+     *  withdrawn and it takes no more. */
+    closedAt: timestamp("closed_at", { withTimezone: true }),
     createdAt: timestamp("created_at", { withTimezone: true }).notNull().defaultNow(),
     updatedAt: timestamp("updated_at", { withTimezone: true }).notNull().defaultNow(),
   },

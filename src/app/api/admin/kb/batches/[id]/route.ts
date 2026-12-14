@@ -9,4 +9,4 @@ export const dynamic = "force-dynamic";
 
 /** Shared with apps/server, which serves this path when SERVER_ORIGIN is
  *  set (T-0553); see @/api/admin/kb/batches/[id]. */
-export const { GET } = handlers;
+export const { GET, PATCH } = handlers;

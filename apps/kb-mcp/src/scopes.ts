@@ -15,6 +15,7 @@ const PROPOSE: Scope = "kb:propose";
 
 export const TOOL_SCOPES: Record<string, Scope | "local"> = {
   kb_item_search: READ,
+  kb_items_lookup: READ,
   kb_item_get: READ,
   kb_link_evidence_get: READ,
   kb_source_search: READ,
@@ -28,6 +29,8 @@ export const TOOL_SCOPES: Record<string, Scope | "local"> = {
   kb_proposals_list: READ,
   kb_batch_impact: READ,
   kb_batch_new: PROPOSE,
+  kb_batch_edit: PROPOSE,
+  kb_batch_close: PROPOSE,
   kb_proposal_revise: PROPOSE,
   kb_proposal_withdraw: PROPOSE,
   kb_propose_item_text: PROPOSE,

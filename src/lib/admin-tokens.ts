@@ -46,6 +46,7 @@ export const TOKEN_ROUTES: ReadonlyArray<{ method: "GET" | "POST" | "PATCH"; pat
 
   // Reads
   { method: "GET", path: /^\/api\/admin\/kb\/items$/, scope: "kb:read" },
+  { method: "GET", path: /^\/api\/admin\/kb\/items\/lookup$/, scope: "kb:read" },
   { method: "GET", path: /^\/api\/admin\/kb\/item$/, scope: "kb:read" },
   { method: "GET", path: /^\/api\/admin\/kb\/theme-summary$/, scope: "kb:read" },
   { method: "GET", path: new RegExp(`^/api/admin/links/${UUID}/evidence$`), scope: "kb:read" },
@@ -60,6 +61,7 @@ export const TOKEN_ROUTES: ReadonlyArray<{ method: "GET" | "POST" | "PATCH"; pat
   // A dry run: applied in a transaction that always rolls back. Heavier
   // than a read, so it has its own, tighter limit (see the gate).
   { method: "GET", path: new RegExp(`^/api/admin/kb/batches/${UUID}/impact$`), scope: "kb:read" },
+  { method: "GET", path: /^\/api\/admin\/kb\/impact$/, scope: "kb:read" },
 
   // Audits
   { method: "GET", path: /^\/api\/admin\/kb\/audit\/[a-z-]+$/, scope: "kb:audit" },
@@ -67,6 +69,8 @@ export const TOKEN_ROUTES: ReadonlyArray<{ method: "GET" | "POST" | "PATCH"; pat
   // Filing proposals writes nothing to the knowledge base.
   { method: "POST", path: /^\/api\/admin\/kb\/batches$/, scope: "kb:propose" },
   { method: "POST", path: new RegExp(`^/api/admin/kb/batches/${UUID}/proposals$`), scope: "kb:propose" },
+  { method: "PATCH", path: new RegExp(`^/api/admin/kb/batches/${UUID}$`), scope: "kb:propose" },
+  { method: "POST", path: new RegExp(`^/api/admin/kb/batches/${UUID}/close$`), scope: "kb:propose" },
   { method: "PATCH", path: new RegExp(`^/api/admin/kb/proposals/${UUID}$`), scope: "kb:propose" },
   { method: "POST", path: new RegExp(`^/api/admin/kb/proposals/${UUID}/withdraw$`), scope: "kb:propose" },
 ];

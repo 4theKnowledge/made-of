@@ -38,6 +38,17 @@ describe("route allowlist", () => {
     expect(isAllowed("POST", `/api/admin/kb/batches/${id}/proposals`, { op: "item.text", force: true })).toBe(false);
     expect(isAllowed("PATCH", `/api/admin/kb/proposals/${id}`, { rationale: "r" })).toBe(true);
     expect(isAllowed("PATCH", `/api/admin/kb/proposals/${id}`, { status: "applied" })).toBe(false);
+    // An empty revise refreshes a stale proposal (U5).
+    expect(isAllowed("PATCH", `/api/admin/kb/proposals/${id}`, {})).toBe(true);
+    // Batches: edit, close, depend on another (U2, U3).
+    expect(isAllowed("POST", "/api/admin/kb/batches", { title: "t", dependsOn: [id] })).toBe(true);
+    expect(isAllowed("PATCH", `/api/admin/kb/batches/${id}`, { summary: "s" })).toBe(true);
+    expect(isAllowed("PATCH", `/api/admin/kb/batches/${id}`, {})).toBe(false);
+    expect(isAllowed("PATCH", `/api/admin/kb/batches/${id}`, { closedAt: null })).toBe(false);
+    expect(isAllowed("POST", `/api/admin/kb/batches/${id}/close`)).toBe(true);
+    expect(isAllowed("POST", `/api/admin/kb/batches/${id}/close`, { force: true })).toBe(false);
+    expect(isAllowed("GET", "/api/admin/kb/items/lookup")).toBe(true);
+    expect(isAllowed("GET", "/api/admin/kb/impact")).toBe(true);
     expect(isAllowed("POST", `/api/admin/kb/proposals/${id}/withdraw`)).toBe(true);
     expect(isAllowed("POST", `/api/admin/kb/proposals/${id}/revert`)).toBe(false);
     expect(isAllowed("POST", `/api/admin/kb/batches/${id}/reject`, { proposals: [id], note: "n" })).toBe(false);

@@ -21,9 +21,11 @@ interface Route {
   /** The body keys a write may carry; an empty list means no body. */
   keys?: readonly string[];
   localOnly?: boolean;
+  /** A body with none of `keys` is allowed too (a revise that only refreshes). */
+  emptyOk?: boolean;
 }
 
-const r = (method: Method, path: RegExp, keys?: readonly string[], localOnly = false): Route => ({ method, path, keys, localOnly });
+const r = (method: Method, path: RegExp, keys?: readonly string[], localOnly = false, emptyOk = false): Route => ({ method, path, keys, localOnly, emptyOk });
 
 const ROUTES: Route[] = [
   // The token describing itself (prod: the tools to register come from its scopes)
@@ -31,6 +33,7 @@ const ROUTES: Route[] = [
 
   // Reads and audits
   r("GET", /^\/api\/admin\/kb\/items$/),
+  r("GET", /^\/api\/admin\/kb\/items\/lookup$/),
   r("GET", /^\/api\/admin\/kb\/item$/),
   r("GET", /^\/api\/admin\/kb\/audit\/[a-z-]+$/),
   r("GET", /^\/api\/admin\/kb\/theme-summary$/),
@@ -47,9 +50,12 @@ const ROUTES: Route[] = [
   r("GET", new RegExp(`^/api/admin/kb/proposals/${UUID}$`)),
   // The impact report is a dry run: applied in a transaction that always rolls back.
   r("GET", new RegExp(`^/api/admin/kb/batches/${UUID}/impact$`)),
-  r("POST", /^\/api\/admin\/kb\/batches$/, ["title", "taskId", "summary"]),
+  r("GET", /^\/api\/admin\/kb\/impact$/),
+  r("POST", /^\/api\/admin\/kb\/batches$/, ["title", "taskId", "summary", "dependsOn"]),
+  r("PATCH", new RegExp(`^/api/admin/kb/batches/${UUID}$`), ["title", "summary", "dependsOn"]),
+  r("POST", new RegExp(`^/api/admin/kb/batches/${UUID}/close$`), []),
   r("POST", new RegExp(`^/api/admin/kb/batches/${UUID}/proposals$`), ["op", "target", "payload", "rationale", "sources"]),
-  r("PATCH", new RegExp(`^/api/admin/kb/proposals/${UUID}$`), ["target", "payload", "rationale", "sources"]),
+  r("PATCH", new RegExp(`^/api/admin/kb/proposals/${UUID}$`), ["target", "payload", "rationale", "sources"], false, true),
   r("POST", new RegExp(`^/api/admin/kb/proposals/${UUID}/withdraw$`), []),
 
   // Approval: local tests only. In production only a signed-in admin approves, at /admin/kb.
@@ -57,7 +63,7 @@ const ROUTES: Route[] = [
 ];
 
 export function isAllowed(method: string, path: string, body?: unknown, target: TargetName = "local"): boolean {
-  return ROUTES.some(({ method: m, path: re, keys, localOnly }) => {
+  return ROUTES.some(({ method: m, path: re, keys, localOnly, emptyOk }) => {
     if (m !== method || !re.test(path)) return false;
     if (localOnly && target !== "local") return false;
     if (method === "GET") return body === undefined;
@@ -65,7 +71,7 @@ export function isAllowed(method: string, path: string, body?: unknown, target: 
     if (keys.length === 0) return body === undefined || (isObject(body) && Object.keys(body).length === 0);
     if (!isObject(body)) return false;
     const sent = Object.keys(body);
-    return sent.length > 0 && sent.every((k) => keys.includes(k));
+    return (sent.length > 0 || !!emptyOk) && sent.every((k) => keys.includes(k));
   });
 }
 

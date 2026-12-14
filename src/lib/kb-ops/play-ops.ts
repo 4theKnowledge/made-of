@@ -25,6 +25,7 @@ import {
   fieldEdit,
   itemRef,
   itemTaken,
+  linkKey,
   missingItems,
   nonEmpty,
   notFound,
@@ -58,6 +59,7 @@ const normaliseParts = (parts: unknown[] | undefined): Part[] =>
   }));
 
 const partSig = (p: { type: string; item: string }) => `${p.type}:${p.item}`;
+const recipeSig = (parts: Array<{ type: string; item: string }>) => parts.map(partSig).sort().join("+");
 
 /** Refuse canary items and unknown ones among `ids`. */
 async function checkItems(db: Exec, ids: string[], ctx: OpContext): Promise<OpError | null> {
@@ -221,6 +223,7 @@ export const PLAY_OPS: OpSpec[] = [
       });
     },
     touches: (from, p) => [from, p.to as string],
+    addsLinks: async (_db, from, p) => [linkKey(from, p.type as string, p.to as string)],
   },
   {
     op: "link.remove",
@@ -404,10 +407,14 @@ export const PLAY_OPS: OpSpec[] = [
       const bad = await checkItems(db, [itemId, ...items], ctx);
       if (bad) return bad;
       const expected = await this.current(db, itemId, {});
-      const sig = parts.map(partSig).sort().join("+");
-      if ((expected!.recipes as string[]).includes(sig)) return err("duplicate_recipe", "the item has that recipe", 409);
+      if ((expected!.recipes as string[]).includes(recipeSig(parts))) return err("duplicate_recipe", "the item has that recipe", 409);
       return { payload: { label: trimOrNull((p.label as string | null | undefined) ?? null), parts }, expected: expected!, target: itemId };
     },
+    // Adding a recipe never conflicts with other recipes of the item (it
+    // goes last), so an earlier recipe.add in the same batch, or an admin's
+    // edit, doesn't make it stale: only its own recipe already being there
+    // does (T-0768). Proposals filed before this kept their old `expected`.
+    matches: (current, _expected, p) => !(current.recipes as string[]).includes(recipeSig(p.parts as Part[])),
     async apply(tx, itemId, p) {
       const [last] = await tx
         .select({ position: schema.recipes.position })
@@ -422,6 +429,7 @@ export const PLAY_OPS: OpSpec[] = [
       await insertParts(tx, recipe.id, p.parts as Part[]);
     },
     touches: (itemId, p) => [itemId, ...(p.parts as Part[]).map((x) => x.item)],
+    addsLinks: async (_db, itemId, p) => (p.parts as Part[]).map((x) => linkKey(itemId, x.type, x.item)),
   },
   {
     op: "recipe.parts",
@@ -469,6 +477,12 @@ export const PLAY_OPS: OpSpec[] = [
       await insertParts(tx, recipeId, p.add as Part[]);
     },
     touches: (_id, p) => [...(p.add as Part[]).map((x) => x.item), ...(p.remove as string[])],
+    async addsLinks(db, recipeId, p) {
+      const add = p.add as Part[];
+      if (!add.length) return [];
+      const [r] = await db.select({ itemId: schema.recipes.itemId }).from(schema.recipes).where(eq(schema.recipes.id, recipeId)).limit(1);
+      return r ? add.map((x) => linkKey(r.itemId, x.type, x.item)) : [];
+    },
   },
   {
     op: "recipe.reorder",

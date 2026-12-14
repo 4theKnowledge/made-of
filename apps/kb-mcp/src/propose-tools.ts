@@ -22,6 +22,8 @@ const SOURCE_CODE = z.string().regex(/^src:[a-z0-9][a-z0-9.-]{0,78}$/, "src:<sur
 const SOURCE_KIND = z.enum(["paper", "book", "review", "news", "government", "university", "museum", "industry", "encyclopedia"]);
 const EVIDENCE_TYPE = z.string().regex(/^[a-z][a-z-]{1,30}$/).describe("A lowercase category such as process, historical, chemistry, biological, geological");
 const STATUS = z.enum(["open", "withdrawn", "rejected", "applied", "stale", "failed"]);
+/** MAX_OPEN_PER_BATCH in src/lib/kb-proposals/engine.ts. */
+const MAX_OPEN = 200;
 
 const BATCH = UUID.describe("The batch from kb_batch_new");
 const RATIONALE = z.string().min(10).max(2000).describe("Why, in plain words: what you read and why this is better");
@@ -44,6 +46,14 @@ const slugOf = (name: string) =>
     .replace(/[^a-z0-9]+/g, "-")
     .replace(/^-|-$/g, "");
 
+/** An impact answer with only the outcomes that wouldn't apply (U10). */
+export function compactImpact(data: { outcomes: Array<{ status: string }> } & Record<string, unknown>) {
+  const counts: Record<string, number> = {};
+  for (const o of data.outcomes) counts[o.status] = (counts[o.status] ?? 0) + 1;
+  const { outcomes, ...rest } = data;
+  return { counts, notApplied: outcomes.filter((o) => o.status !== "applied"), ...rest };
+}
+
 /** Filing a proposal changes nothing in the knowledge base. */
 const PROPOSE = { readOnlyHint: false, destructiveHint: false, idempotentHint: false, openWorldHint: false } as const;
 const READ_ONLY = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
@@ -64,10 +74,6 @@ export function registerProposeTools(server: McpServer, api: AdminClient): void 
   };
   const defined = <T extends Record<string, unknown>>(o: T) =>
     Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
-  const nonEmpty = (o: Record<string, unknown>) => {
-    if (!Object.keys(o).length) throw new Error("nothing to change");
-    return o;
-  };
   const file = (batchId: string, op: string, target: string, payload: Record<string, unknown>, rationale: string, sources?: string[]) =>
     run(
       () =>
@@ -83,16 +89,59 @@ export function registerProposeTools(server: McpServer, api: AdminClient): void 
     "kb_batch_new",
     {
       title: "Start a batch of proposals",
-      description:
+      description: [
         "Start a batch for one piece of work, tied to its pm task. Keep a batch to one kind of change (say, evidence for twenty links) so it can be reviewed in one sitting. Every proposal tool files into a batch.",
+        `A batch holds at most ${MAX_OPEN} open proposals (a new item costs about 4: source, item, recipe, publish); give plannedProposals and the batch is refused when it won't fit. Every filing answers with the room left.`,
+        "dependsOn: batches whose new items and sources this one may name before they are approved (slug refs and source codes resolve across them). The reviewer must decide those batches first; kb_batch_impact applies them first.",
+        "You can fix the title, summary and dependsOn later with kb_batch_edit, and close a batch you abandon with kb_batch_close.",
+      ].join("\n"),
       inputSchema: {
         title: z.string().min(3).max(200),
         taskId: z.string().regex(/^T-\d{4,}$/).optional().describe("The pm task, e.g. T-0700"),
         summary: z.string().max(2000).optional().describe("What the batch is for, for the reviewer"),
+        dependsOn: z.array(UUID).max(10).optional().describe("Batches whose new items or sources this one uses"),
+        plannedProposals: z.number().int().min(1).optional().describe("How many proposals you plan to file"),
       },
       annotations: PROPOSE,
     },
-    (body) => run(() => api.request("POST", "/api/admin/kb/batches", { body: defined(body) })),
+    ({ plannedProposals, ...body }) => {
+      if (plannedProposals && plannedProposals > MAX_OPEN) {
+        return out(`Error: ${plannedProposals} proposals won't fit; a batch holds at most ${MAX_OPEN} open. Split the work into ${Math.ceil(plannedProposals / MAX_OPEN)} or more batches (about 40 new items each).`, true);
+      }
+      return run(() => api.request("POST", "/api/admin/kb/batches", { body: defined(body) }));
+    },
+  );
+
+  server.registerTool(
+    "kb_batch_edit",
+    {
+      title: "Edit a batch",
+      description: "Change a batch you started: its title, its summary (keep it true to what the batch now holds), or the batches it depends on. Not once it is closed.",
+      inputSchema: {
+        batchId: BATCH,
+        title: z.string().min(3).max(200).optional(),
+        summary: z.string().max(2000).nullable().optional(),
+        dependsOn: z.array(UUID).max(10).optional().describe("Replaces the list"),
+      },
+      annotations: PROPOSE,
+    },
+    ({ batchId, ...fields }) => {
+      const body = defined(fields);
+      if (!Object.keys(body).length) return out("Error: nothing to change", true);
+      return run(() => api.request("PATCH", `/api/admin/kb/batches/${batchId}`, { body }));
+    },
+  );
+
+  server.registerTool(
+    "kb_batch_close",
+    {
+      title: "Close a batch",
+      description:
+        "Close a batch you started and won't finish (an empty placeholder, or work moved elsewhere): its proposals still to decide are withdrawn, and it takes no more. Applied and rejected proposals stay as they are.",
+      inputSchema: { batchId: BATCH },
+      annotations: PROPOSE,
+    },
+    ({ batchId }) => run(() => api.request("POST", `/api/admin/kb/batches/${batchId}/close`)),
   );
 
   server.registerTool(
@@ -145,7 +194,7 @@ export function registerProposeTools(server: McpServer, api: AdminClient): void 
     {
       title: "Revise a proposal",
       description:
-        "Change an open, stale or failed proposal you filed: its payload (same shape the propose tool sent, as an object), target, rationale or sources. It is re-checked, what it replaces is captured again, and it goes back to open.",
+        "Change an open, stale or failed proposal you filed: its payload (same shape the propose tool sent, as an object), target, rationale or sources. It is re-checked, what it replaces is captured again, and it goes back to open. With no fields it only refreshes: use that on a stale proposal whose payload is still right (the stale reason says what changed).",
       inputSchema: {
         proposalId: UUID,
         payload: z.record(z.string(), z.unknown()).optional(),
@@ -156,7 +205,7 @@ export function registerProposeTools(server: McpServer, api: AdminClient): void 
       annotations: PROPOSE,
     },
     ({ proposalId, ...fields }) =>
-      run(() => api.request("PATCH", `/api/admin/kb/proposals/${proposalId}`, { body: nonEmpty(defined(fields)) })),
+      run(() => api.request("PATCH", `/api/admin/kb/proposals/${proposalId}`, { body: defined(fields) })),
   );
 
   server.registerTool(
@@ -236,13 +285,21 @@ export function registerProposeTools(server: McpServer, api: AdminClient): void 
     {
       title: "Propose evidence for a link",
       description: [
-        "Class N (neutral). Without evidenceId: a new evidence entry on linkId. With evidenceId: correct that entry (only the fields you give; sources replaces the list).",
+        "Class N (neutral). With linkId: a new evidence entry on that link. With part: a new entry on a link named by its ends, which may be added earlier in this batch (or a batch it depends on) by kb_propose_recipe or kb_propose_link, so a new item gets its evidence in the same batch. With evidenceId: correct that entry (only the fields you give; sources replaces the list).",
         "Cite sources by code: existing ones (kb_source_search) or ones proposed earlier in the same batch (kb_propose_source). The reviewer approves them together.",
         "Only cite what you have read: you must have fetched the page or found the book, and the summary must say in plain words what that source says about this link. Record disagreement with stance contradicts. Canary links refuse evidence.",
       ].join("\n"),
       inputSchema: {
         batchId: BATCH,
         linkId: UUID.optional(),
+        part: z
+          .object({
+            item: ITEM.describe("The item the link belongs to: the recipe's output, or an item-level link's from"),
+            linkType: z.enum(["f", "w", "n", "e", "s"]),
+            part: ITEM.describe("The part (or the item-level link's to)"),
+            recipe: z.string().max(80).nullable().optional().describe("The recipe's label, when the item has the part in several recipes (\"\" for an unlabelled one)"),
+          })
+          .optional(),
         evidenceId: UUID.optional(),
         type: EVIDENCE_TYPE.optional(),
         stance: z.enum(["supports", "contradicts"]).optional(),
@@ -252,12 +309,18 @@ export function registerProposeTools(server: McpServer, api: AdminClient): void 
       },
       annotations: PROPOSE,
     },
-    async ({ batchId, linkId, evidenceId, rationale, ...fields }) => {
-      if (!!linkId === !!evidenceId) return out("Error: give linkId (new entry) or evidenceId (correction), not both", true);
-      if (linkId) {
+    async ({ batchId, linkId, part, evidenceId, rationale, ...fields }) => {
+      if ([linkId, part, evidenceId].filter(Boolean).length !== 1) {
+        return out("Error: give one of linkId or part (new entry) or evidenceId (correction)", true);
+      }
+      if (linkId || part) {
         const missing = (["type", "stance", "summary", "sources"] as const).filter((k) => fields[k] === undefined);
         if (missing.length) return out(`Error: a new entry needs ${missing.join(", ")}`, true);
-        return file(batchId, "evidence.add", linkId, fields, rationale, fields.sources);
+        if (part) {
+          const { item, ...ends } = part;
+          return file(batchId, "evidence.part", item, defined({ ...fields, ...ends }), rationale, fields.sources);
+        }
+        return file(batchId, "evidence.add", linkId!, fields, rationale, fields.sources);
       }
       const patch = defined(fields);
       if (!Object.keys(patch).length) return out("Error: nothing to change", true);
@@ -333,17 +396,32 @@ export function registerProposeTools(server: McpServer, api: AdminClient): void 
   server.registerTool(
     "kb_batch_impact",
     {
-      title: "Impact of a batch on play",
+      title: "Impact of batches on play",
       description: [
-        "The play-impact report for a batch's open proposals (or the ones named): the server applies them in a transaction, measures, and rolls back, so nothing changes.",
-        "Says which would apply, go stale or fail, and per theme the recipes and promotes added or removed, base ingredients, members made unbuildable, runs that would end, completion drops, and the Combine daily and Daily link days touched.",
+        "The play-impact report for a batch's open proposals (or the ones named), or for several batches approved together in the order given (batchIds): the server applies them in a transaction, measures, and rolls back, so nothing changes. Batches they depend on that are still open are applied first.",
+        "Says which would apply, go stale or fail, and per theme the recipes and promotes added or removed, base ingredients, ages (and the items whose age moved most), members made unbuildable, runs that would end, completion drops, the Combine daily and Daily link days touched, items becoming universal keys (partners), and recipes that share their ingredients with another item, live or in another open batch (shared).",
         "Blocking results stop the reviewer from approving: fix them (revise or withdraw) before asking for review. Warnings the reviewer must accept; say in the batch summary why they are worth it.",
+        "By default only proposals that wouldn't apply are listed, with counts for the rest; full lists every outcome. Limited to 6 calls a minute: run it once per batch, not in a loop.",
       ].join("\n"),
-      inputSchema: { batchId: UUID, proposalIds: z.array(UUID).max(200).optional() },
+      inputSchema: {
+        batchId: UUID.optional(),
+        batchIds: z.array(UUID).min(1).max(20).optional().describe("Several batches, measured together in this order"),
+        proposalIds: z.array(UUID).max(200).optional().describe("With batchId only: just these proposals"),
+        full: z.boolean().default(false),
+      },
       annotations: READ_ONLY,
     },
-    ({ batchId, proposalIds }) =>
-      run(() => api.request("GET", `/api/admin/kb/batches/${batchId}/impact`, { query: { ids: proposalIds?.join(",") } })),
+    async ({ batchId, batchIds, proposalIds, full }) => {
+      if (!!batchId === !!batchIds) return out("Error: give batchId or batchIds", true);
+      return run(async () => {
+        const data = (await (batchId
+          ? api.request("GET", `/api/admin/kb/batches/${batchId}/impact`, { query: { ids: proposalIds?.join(",") } })
+          : api.request("GET", "/api/admin/kb/impact", { query: { batches: batchIds!.join(",") } }))) as {
+          outcomes: Array<{ status: string }>;
+        } & Record<string, unknown>;
+        return full ? data : compactImpact(data);
+      });
+    },
   );
 
   server.registerTool(

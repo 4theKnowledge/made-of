@@ -295,6 +295,13 @@
       "when": 1797244173767,
       "tag": "0041_combine_bundles",
       "breakpoints": true
+    },
+    {
+      "idx": 42,
+      "version": "7",
+      "when": 1797246318251,
+      "tag": "0042_kb_batch_links",
+      "breakpoints": true
     }
   ]
 }

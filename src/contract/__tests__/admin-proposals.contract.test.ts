@@ -131,7 +131,7 @@ describe("knowledge-base proposals", () => {
 
     const res = await approve(b, [p]);
     expect(res.status, res.text).toBe(200);
-    expect(KbApproveResponse.parse(res.json).outcomes).toEqual([{ id: p.id, status: "applied", reason: null }]);
+    expect(KbApproveResponse.parse(res.json).outcomes).toEqual([{ id: p.id, batchId: b, status: "applied", reason: null }]);
     expect(await factNow()).toBe(fact);
     expect((await admin.get(`/i/${item.slug}`)).text).toContain(fact);
 

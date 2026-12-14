@@ -47,7 +47,7 @@ export function registerTools(server: McpServer, api: AdminClient): void {
     {
       title: "Search items",
       description:
-        "Read-only. Find knowledge-base items by name or slug, optionally by tier (F N M C P S), kind, status (draft/review/live) or Combine theme. Returns id, slug, name, tier, kind, status, flags and recipe count, 50 a page by name; pass the returned cursor for the next page.",
+        "Read-only. Find knowledge-base items by name or slug, optionally by tier (F N M C P S), kind, status (draft/review/live) or Combine theme. Returns id, slug, name, tier, kind, status, flags and recipe count, 50 a page by name; pass the returned cursor for the next page. With q, `proposed` also lists items open proposals in any batch would add (the duplicate check before kb_propose_item).",
       inputSchema: {
         q: z.string().max(100).optional().describe("Text in the name or slug"),
         tier: z.enum(["F", "N", "M", "C", "P", "S"]).optional(),
@@ -55,10 +55,27 @@ export function registerTools(server: McpServer, api: AdminClient): void {
         status: z.enum(["draft", "review", "live"]).optional(),
         theme: z.string().max(40).optional().describe("A Combine theme code, see kb_themes_list"),
         cursor: z.string().max(200).optional(),
+        includeProposed: z.boolean().default(true).describe("Also list matching items open item.add proposals would add"),
       },
       annotations: READ,
     },
-    (args) => run(() => api.request("GET", "/api/admin/kb/items", { query: args })),
+    ({ includeProposed, ...args }) =>
+      run(() => api.request("GET", "/api/admin/kb/items", { query: { ...args, proposed: includeProposed && args.q ? "1" : undefined } })),
+  );
+
+  server.registerTool(
+    "kb_items_lookup",
+    {
+      title: "Look up many items",
+      description:
+        "Read-only. Up to 100 items by slug or id in one call: each one's id, name and status, whether it is a member of `theme`, and the open proposal (batch) that would add it if it doesn't exist yet. Use it to check a batch's parts before filing.",
+      inputSchema: {
+        refs: z.array(z.string().min(1).max(120)).min(1).max(100).describe("Item slugs (hyphenated) or ids"),
+        theme: z.string().max(40).optional().describe("A Combine theme code, e.g. everything"),
+      },
+      annotations: READ,
+    },
+    ({ refs, theme }) => run(() => api.request("GET", "/api/admin/kb/items/lookup", { query: { refs: refs.join(","), theme } })),
   );
 
   server.registerTool(

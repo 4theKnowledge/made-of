@@ -4,7 +4,7 @@
  * cockpit's loaders (src/app/admin/kb/data.ts) and GET /api/admin/kb/history.
  */
 
-import { getBatch, listProposals } from "@/lib/kb-proposals/engine";
+import { dependencyStatus, getBatch, listProposals } from "@/lib/kb-proposals/engine";
 import { describeProposals, targetKey, type ItemName, type SourceView, type TargetView } from "@/lib/kb-proposals/describe";
 import { KB_OPS } from "@/lib/kb-ops/ops";
 import { batchJson, proposalJson } from "@/api/admin/kb/_proposals";
@@ -30,10 +30,16 @@ async function withViews(rows: Parameters<typeof proposalJson>[0][]) {
 
 export async function loadBatchView(
   id: string,
-): Promise<{ batch: BatchJson; proposals: ProposalView[]; sources: Record<string, SourceView>; items: Record<string, ItemName> } | null> {
+): Promise<{
+  batch: BatchJson;
+  dependencies: Awaited<ReturnType<typeof dependencyStatus>>;
+  proposals: ProposalView[];
+  sources: Record<string, SourceView>;
+  items: Record<string, ItemName>;
+} | null> {
   const found = await getBatch(id);
   if (!found) return null;
-  return { batch: batchJson(found.batch), ...(await withViews(found.proposals)) };
+  return { batch: batchJson(found.batch), dependencies: await dependencyStatus(id), ...(await withViews(found.proposals)) };
 }
 
 /** What was decided, newest first: applied, rejected and withdrawn proposals. */

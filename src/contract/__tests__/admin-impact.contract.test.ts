@@ -141,7 +141,7 @@ describe("play-affecting proposals", () => {
     expect(p).toMatchObject({ playClass: "C", status: "open" });
 
     const dry = await impact(b);
-    expect(dry.outcomes).toEqual([{ id: p.id, status: "applied", reason: null }]);
+    expect(dry.outcomes).toEqual([{ id: p.id, batchId: b, status: "applied", reason: null }]);
     expect(dry.report.blocking).toEqual([]);
     const theme = dry.report.themes.find((t) => t.theme === THEME)!;
     expect(theme.changed).toBe(true);
@@ -227,10 +227,11 @@ describe("play-affecting proposals", () => {
     expect((await db.select().from(schema.links).where(eq(schema.links.id, link.id))).length).toBe(0);
   });
 
-  it("a new item, its recipe and its publishing go in one batch", async () => {
+  it("a new item, two recipes and its publishing go in one batch (T-0768)", async () => {
     const db = getDb();
     const bundle = buildThemeBundle(buildSnapshot(await loadRowsFromDb({ liveOnly: true })), THEME, 0, "endless");
     const fundamentals = bundle.base.slice(0, 2).map((id) => ({ id }));
+    const others = bundle.base.slice(2, 4).map((id) => ({ id }));
     const [kind] = await db.select({ code: schema.kinds.code }).from(schema.kinds).limit(1);
     const b = await batch("New item");
     const name = `kb impact ${tag}`;
@@ -240,19 +241,30 @@ describe("play-affecting proposals", () => {
     const recipe = proposalOf(
       await file(b, { op: "recipe.add", target: newItemSlug, payload: { parts: fundamentals.map((f) => ({ type: "f", item: f.id })) } }),
     );
-    const publish = proposalOf(await file(b, { op: "item.publish", target: newItemSlug, payload: {} }));
+    // A second recipe for the same item no longer goes stale behind the first.
+    const second = proposalOf(
+      await file(b, { op: "recipe.add", target: newItemSlug, payload: { label: "second", parts: others.map((f) => ({ type: "f", item: f.id })) } }),
+    );
+    let publish = proposalOf(await file(b, { op: "item.publish", target: newItemSlug, payload: {} }));
+    // A revise with no changes refreshes it (U5).
+    const refreshed = await admin.req("PATCH", `/api/admin/kb/proposals/${publish.id}`, { body: {}, headers: MCP });
+    expect(refreshed.status, refreshed.text).toBe(200);
+    expect(proposalOf(refreshed).revision).toBe(publish.revision + 1);
+    publish = proposalOf(refreshed);
     const id = itemIdForSlug(newItemSlug);
     expect([recipe.target, publish.target]).toEqual([id, id]);
     expect(add.target).toBe(newItemSlug);
 
     // Publishing alone fails: the item isn't there.
     const alone = await impact(b);
-    expect(alone.outcomes.map((o) => o.status)).toEqual(["applied", "applied", "applied"]);
+    expect(alone.outcomes.map((o) => o.status)).toEqual(["applied", "applied", "applied", "applied"]);
     expect(alone.report.notes.join(" ")).toContain("Newly published");
     expect((await db.select().from(schema.items).where(eq(schema.items.id, id))).length).toBe(0);
 
-    const done = KbApproveResponse.parse((await approve(b, [add, recipe, publish], alone.report.key)).json);
-    expect(done.outcomes.map((o) => o.status)).toEqual(["applied", "applied", "applied"]);
+    const done = KbApproveResponse.parse((await approve(b, [add, recipe, second, publish], alone.report.key)).json);
+    expect(done.outcomes.map((o) => o.status)).toEqual(["applied", "applied", "applied", "applied"]);
+    const recipes = await db.select({ label: schema.recipes.label }).from(schema.recipes).where(eq(schema.recipes.itemId, id));
+    expect(recipes.map((r) => r.label).sort()).toEqual([null, "second"].sort());
     const [row] = await db.select({ status: schema.items.status, slug: schema.items.slug }).from(schema.items).where(eq(schema.items.id, id));
     expect(row).toEqual({ status: "live", slug: newItemSlug });
     expect((await admin.get(`/i/${newItemSlug}`)).status).toBe(200);

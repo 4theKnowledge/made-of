@@ -56,12 +56,18 @@ async function Inbox() {
                 {new Date(b.createdAt).toLocaleDateString()}
               </div>
               {b.summary && <div style={{ fontSize: 13, marginTop: 4 }}>{b.summary}</div>}
+              {b.dependsOn.length > 0 && (
+                <div style={{ ...muted, fontSize: 13, marginTop: 4 }}>
+                  Depends on {b.dependsOn.length === 1 ? "another batch" : `${b.dependsOn.length} other batches`}: decide{" "}
+                  {b.dependsOn.length === 1 ? "it" : "them"} first.
+                </div>
+              )}
             </div>
             <div style={{ display: "flex", gap: 8 }}>
               <Link href={`/admin/kb/batches/${b.id}`} className="btn">
                 Review {pending}
               </Link>
-              {b.allNeutral && <InboxApprove batchId={b.id} count={b.counts.open} />}
+              {b.allNeutral && !b.dependsOn.length && <InboxApprove batchId={b.id} count={b.counts.open} />}
             </div>
           </section>
         );

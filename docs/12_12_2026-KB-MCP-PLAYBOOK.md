@@ -653,7 +653,8 @@ Names are `kb_<area>_<verb>`. "Class" is from section 3. Reads and audits
 
 | Tool | Purpose | Inputs | Backed by |
 | --- | --- | --- | --- |
-| `kb_item_search` | Find items by name/slug/tier/kind/status/theme | `q`, `tier?`, `kind?`, `status?`, `theme?`, `cursor?` | `GET /api/admin/kb/items` (built) |
+| `kb_item_search` | Find items by name/slug/tier/kind/status/theme; with `q`, also the items open `item.add` proposals in any batch would add (U6) | `q`, `tier?`, `kind?`, `status?`, `theme?`, `cursor?`, `includeProposed` (default true) | `GET /api/admin/kb/items` (built) |
+| `kb_items_lookup` | Up to 100 items by slug or id: status, membership of `theme`, and the open proposal that would add a missing one (U7) | `refs`, `theme?` | `GET /api/admin/kb/items/lookup` (built, T-0771) |
 | `kb_item_get` | One item: fields, themes, recipes with named parts and how Combine sees each, item links out, links in, evidence count per link | `id` or `slug` | `GET /api/admin/kb/item` (built) |
 | `kb_link_evidence_get` | Evidence entries and sources for one link | `linkId` | `GET /api/admin/links/[id]/evidence` (built) |
 | `kb_source_search` | Existing sources by code, title, authors, url, so citations are reused | `q` | `GET /api/admin/sources` (built) |
@@ -688,13 +689,18 @@ most 50 findings per page; the summary counts findings per code.
 
 | Tool | Does |
 | --- | --- |
-| `kb_batch_new` | Start a batch: title, pm task id, summary |
+| `kb_batch_new` | Start a batch: title, pm task id, summary, and the batches whose new items and sources it may name (`dependsOn`, U2). `plannedProposals` over 200 is refused before the batch is made (U4) |
+| `kb_batch_edit` | Its author changes the title, summary or `dependsOn` while it is not closed (U3) |
+| `kb_batch_close` | Its author closes an abandoned or empty batch: what is still to decide is withdrawn, and it takes no more (U3) |
 | `kb_batches_list` | Batches still to decide, or all, with counts by status |
 | `kb_batch_get` | A batch's proposals in order, with expected values, status, review note and each target in words |
 | `kb_proposals_list` | Proposals by batch, status, op or target (open, stale, failed, rejected with notes, applied) |
-| `kb_proposal_revise` | Change an open, stale or failed proposal's payload or rationale; recaptures expected values |
+| `kb_proposal_revise` | Change an open, stale or failed proposal's payload or rationale; recaptures expected values. With nothing changed it only refreshes a stale proposal (U5) |
 | `kb_proposal_withdraw` | Withdraw an open proposal (agents' own only) |
-| `kb_batch_impact` | The play-impact report for a batch's open proposals, or the named ones: which would apply, and what that does to play (read-only, a rolled-back dry run; built in Phase 4) |
+| `kb_batch_impact` | The play-impact report for a batch's open proposals, or the named ones, or for several batches together in order (`batchIds`, U11): which would apply, and what that does to play (read-only, a rolled-back dry run; built in Phase 4). Open batches it depends on are applied first. Lists only proposals that wouldn't apply unless `full` (U10). The report adds age moves (U9), partner counts with a `universal_key` warning (U13) and recipes shared with another item, live or in another open batch (U8) |
+
+Filing answers with `room`, the proposals the batch can still take (U4).
+The U-numbers are the gaps in `docs/runbooks/14_12_2026-KB-MCP-TOOL-GAPS.md`.
 
 ### 6.4 Propose tools
 
@@ -709,7 +715,7 @@ and `rationale`, filing a proposal instead of calling the route.
 | --- | --- | --- |
 | `kb_propose_item_text`, `kb_propose_item_rename` (built) | `item.text`, `item.rename` | N |
 | `kb_propose_link_note`, `kb_propose_recipe_label` (built) | `link.note`, `recipe.label` | N |
-| `kb_propose_evidence` (add with `linkId`, edit with `evidenceId`; built) | `evidence.add`, `evidence.edit` | N |
+| `kb_propose_evidence` (add with `linkId`, or with `part` naming the link by its item, type and part so it can follow the recipe or link that adds it in the same batch, U12; edit with `evidenceId`; built) | `evidence.add`, `evidence.part`, `evidence.edit` | N |
 | `kb_propose_source` (`action` add or edit, by code; built) | `source.add`, `source.edit` | N |
 | `kb_propose_pictogram` (dry-run sanitiser first; built) | `item.pictogram`, `kind.pictogram`, `theme.pictogram` | N |
 | `kb_propose_link` (`action` add, citing sources, or remove; built) | `link.add`, `link.remove` (item-level) | L |
@@ -766,6 +772,8 @@ evidence → 4, 8.3 confidence → 5, 8.4 canaries → 6, 8.5 pictograms → 7,
 ---
 
 ## 9. Gaps to close before the MCP writes
+
+Gaps found later, in use, are in `docs/runbooks/14_12_2026-KB-MCP-TOOL-GAPS.md`.
 
 | # | Gap | Why it matters | Fix |
 | --- | --- | --- | --- |

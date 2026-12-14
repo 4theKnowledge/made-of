@@ -13,6 +13,7 @@ import { PLAY_OPS, PlayChange } from "./PlayChange";
 
 const mono: React.CSSProperties = { fontFamily: "var(--mono, monospace)", fontSize: 12 };
 const muted: React.CSSProperties = { color: "var(--muted)" };
+const LINK_WORD: Record<string, string> = { f: "made from", w: "made with", n: "depends on", s: "comes from", e: "evolved from" };
 
 export const STATUS_COLOUR: Record<string, string> = {
   open: "var(--accent)",
@@ -173,9 +174,18 @@ export function ProposalChange({
 }) {
   if (p.op.endsWith(".pictogram")) return <PictogramDiff p={p} />;
   if (PLAY_OPS.has(p.op)) return <PlayChange p={p} items={items} />;
-  if (p.op === "evidence.add") {
+  if (p.op === "evidence.add" || p.op === "evidence.part") {
+    const part = typeof p.payload.part === "string" ? p.payload.part : null;
     return (
       <div style={{ fontSize: 14 }}>
+        {part && (
+          // U12 (T-0774): the link is named by its ends; it may be added
+          // earlier in the batch.
+          <div style={{ ...muted, fontSize: 13, marginBottom: 4 }}>
+            On the link {LINK_WORD[String(p.payload.linkType)] ?? String(p.payload.linkType)} {items[part]?.name ?? part}
+            {typeof p.payload.recipe === "string" ? ` (recipe “${p.payload.recipe || "unlabelled"}”)` : ""}
+          </div>
+        )}
         <div>
           <Badge text={String(p.payload.stance)} colour={p.payload.stance === "supports" ? "var(--good)" : "var(--bad)"} />{" "}
           <span style={{ ...mono, ...muted }}>{String(p.payload.type)}</span>

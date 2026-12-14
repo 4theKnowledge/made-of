@@ -19,7 +19,7 @@
  * would.
  */
 
-import { and, eq, ne } from "drizzle-orm";
+import { and, eq, inArray, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
 import { schema } from "@/db/client";
 import { EvidenceCreate, EvidencePatch, SourceCreate, SourcePatch } from "@made-of/contract/admin-kb";
@@ -38,6 +38,7 @@ import {
   err,
   fieldEdit,
   itemRef,
+  linkKey,
   nonEmpty,
   notFound,
   pick,
@@ -102,6 +103,40 @@ async function loadSourceByCode(db: Exec, code: string): Promise<Values | null> 
   const [row] = await db.select(SourceFields).from(schema.sources).where(eq(schema.sources.code, code)).limit(1);
   return row ?? null;
 }
+
+/** The links named by their ends (U12): recipe parts of `item`'s recipes
+ *  (only the recipe labelled `recipe`, when given), or its item-level
+ *  link of that type to `part`. */
+async function linksByEnds(db: Exec, item: string, type: string, part: string, recipe: string | null) {
+  if (type === "s" || (type === "n" && recipe === null)) {
+    const rows = await db
+      .select({ id: schema.links.id, isCanary: schema.links.isCanary })
+      .from(schema.links)
+      .where(and(eq(schema.links.itemId, item), eq(schema.links.type, type as "s"), eq(schema.links.targetItemId, part)));
+    if (rows.length || type === "s") return rows;
+  }
+  const recipes = await db
+    .select({ id: schema.recipes.id })
+    .from(schema.recipes)
+    .where(and(eq(schema.recipes.itemId, item), recipe === null ? undefined : recipe === "" ? isNull(schema.recipes.label) : eq(schema.recipes.label, recipe)));
+  if (!recipes.length) return [];
+  return db
+    .select({ id: schema.links.id, isCanary: schema.links.isCanary })
+    .from(schema.links)
+    .where(
+      and(
+        inArray(schema.links.recipeId, recipes.map((r) => r.id)),
+        eq(schema.links.type, type as "f"),
+        eq(schema.links.targetItemId, part),
+      ),
+    );
+}
+
+const PartEvidence = EvidenceCreate.extend({
+  linkType: z.enum(["f", "w", "n", "e", "s"]),
+  part: z.string().trim().min(1).max(120),
+  recipe: z.string().max(80).nullable().optional(),
+}).strict();
 
 const OPS: OpSpec[] = [
   fieldEdit({
@@ -283,6 +318,48 @@ const OPS: OpSpec[] = [
       await insertEvidence(
         tx,
         linkId,
+        { type: p.type as string, stance: p.stance as "supports" | "contradicts", summary: p.summary as string },
+        ids,
+      );
+    },
+  },
+  {
+    // Evidence on a link named by its ends rather than its id, so it can
+    // follow the recipe.add, recipe.parts or link.add that creates the link
+    // in the same batch (U12, T-0774). The target is the item the link
+    // belongs to: a recipe's output, or an item-level link's `from`.
+    op: "evidence.part",
+    playClass: "N",
+    target: "item",
+    summary: "A new evidence entry on a link named by its ends (item, linkType, part; recipe label when the item has several), which may be added earlier in the batch",
+    payload: PartEvidence as unknown as z.ZodType<Values>,
+    cites: (p) => p.sources as string[],
+    async current(db, item, p) {
+      const found = await linksByEnds(db, item, p.linkType as string, p.part as string, (p.recipe as string | null | undefined) ?? null);
+      if (found.length !== 1) return null;
+      return { isCanary: found[0].isCanary };
+    },
+    async check(db, raw, p, ctx) {
+      const item = itemRef(raw);
+      const payload: Values = { ...p, part: itemRef(p.part as string), recipe: p.recipe === undefined ? null : p.recipe };
+      const recipe = payload.recipe as string | null;
+      const found = await linksByEnds(db, item, payload.linkType as string, payload.part as string, recipe);
+      const pending = ctx.pendingLinks.has(linkKey(item, payload.linkType as string, payload.part as string));
+      if (found.length > 1 && !pending) return err("ambiguous_link", "the item has that part in several recipes; give the recipe's label (\"\" for an unlabelled one)", 409);
+      if (!found.length && !pending) return err("not_found", "no such link, and no earlier proposal in the batch (or a batch it depends on) adds it", 404);
+      if (found.length && pending) return err("ambiguous_link", "the link exists and the batch adds another like it; name the recipe by its label", 409);
+      if (found[0]?.isCanary) return err("canary_link", "a canary link takes no evidence", 409);
+      const missing = await missingSources(db, payload.sources as string[], ctx);
+      if (missing.length) return err("unknown_source", `unknown sources: ${missing.join(", ")}`);
+      return { payload, expected: { isCanary: false }, target: item };
+    },
+    async apply(tx, item, p) {
+      const found = await linksByEnds(tx, item, p.linkType as string, p.part as string, (p.recipe as string | null) ?? null);
+      if (found.length !== 1) throw new Error("evidence.part: the link is not unique at apply");
+      const ids = await sourceIds(tx, p.sources as string[]);
+      await insertEvidence(
+        tx,
+        found[0].id,
         { type: p.type as string, stance: p.stance as "supports" | "contradicts", summary: p.summary as string },
         ids,
       );

@@ -64,6 +64,9 @@ import * as adminKbHistory from "@/api/admin/kb/history";
 import * as adminKbAuditTrends from "@/api/admin/kb/audit-trends";
 import * as adminKbItem from "@/api/admin/kb/item";
 import * as adminKbItems from "@/api/admin/kb/items";
+import * as adminKbItemsLookup from "@/api/admin/kb/items/lookup";
+import * as adminKbImpact from "@/api/admin/kb/impact";
+import * as adminKbBatchClose from "@/api/admin/kb/batches/[id]/close";
 import * as adminKbBatches from "@/api/admin/kb/batches";
 import * as adminKbBatchById from "@/api/admin/kb/batches/[id]";
 import * as adminKbBatchProposals from "@/api/admin/kb/batches/[id]/proposals";
@@ -139,8 +142,11 @@ export const ADMIN_ROUTES: RouteTable = [
   ["/api/admin/kb/audit/:name", adminKbAuditByName], // GET
   ["/api/admin/kb/item", adminKbItem], // GET
   ["/api/admin/kb/items", adminKbItems], // GET
+  ["/api/admin/kb/items/lookup", adminKbItemsLookup], // GET
+  ["/api/admin/kb/impact", adminKbImpact], // GET
   ["/api/admin/kb/batches", adminKbBatches], // GET, POST
-  ["/api/admin/kb/batches/:id", adminKbBatchById], // GET
+  ["/api/admin/kb/batches/:id", adminKbBatchById], // GET, PATCH
+  ["/api/admin/kb/batches/:id/close", adminKbBatchClose], // POST
   ["/api/admin/kb/batches/:id/proposals", adminKbBatchProposals], // POST
   ["/api/admin/kb/batches/:id/approve", adminKbBatchApprove], // POST
   ["/api/admin/kb/batches/:id/reject", adminKbBatchReject], // POST

@@ -1,0 +1,2 @@
+ALTER TABLE "kb_proposal_batches" ADD COLUMN "depends_on" uuid[] DEFAULT '{}'::uuid[] NOT NULL;--> statement-breakpoint
+ALTER TABLE "kb_proposal_batches" ADD COLUMN "closed_at" timestamp with time zone;

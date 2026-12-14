@@ -59,5 +59,7 @@ export function batchJson(b: BatchRow) {
     client: b.client,
     createdAt: b.createdAt.toISOString(),
     updatedAt: b.updatedAt.toISOString(),
+    dependsOn: b.dependsOn,
+    closedAt: iso(b.closedAt),
   };
 }

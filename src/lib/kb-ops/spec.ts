@@ -26,9 +26,15 @@ export interface OpContext {
   pendingSources: Set<string>;
   /** Ids of items an earlier `item.add` creates. */
   pendingItems: Set<string>;
+  /** Links earlier proposals add, as `linkKey`s (U12, T-0774). */
+  pendingLinks: Set<string>;
 }
 
-export const emptyContext = (): OpContext => ({ pendingSources: new Set(), pendingItems: new Set() });
+export const emptyContext = (): OpContext => ({ pendingSources: new Set(), pendingItems: new Set(), pendingLinks: new Set() });
+
+/** A link named by its ends: the item it belongs to (a recipe's output, or
+ *  an item-level link's `from`), its type and the part or `to` item. */
+export const linkKey = (item: string, type: string, part: string) => `${item}|${type}|${part}`;
 
 export type TargetKind = "item" | "link" | "recipe" | "evidence" | "kind" | "theme" | "source";
 
@@ -49,6 +55,11 @@ export interface OpSpec {
   check(db: Exec, target: string, payload: Values, ctx: OpContext): Promise<Checked | OpError>;
   current(db: Exec, target: string, payload: Values): Promise<Values | null>;
   apply(tx: Tx, target: string, payload: Values): Promise<void>;
+  /** Whether `current` at approval still matches what was captured at
+   *  filing (default: equal). An op that can't conflict with other edits
+   *  to its target narrows it (recipe.add: only its own recipe appearing
+   *  makes it stale, T-0768). */
+  matches?(current: Values, expected: Values, payload: Values): boolean;
   /** The payload that undoes it (and the op, when another op undoes it). */
   inverse?(payload: Values, expected: Values): Values;
   inverseOp?: string;
@@ -61,6 +72,9 @@ export interface OpSpec {
   needsSources?: boolean;
   /** Item ids this op creates, for later proposals in the batch. */
   creates?(target: string, payload: Values): string[];
+  /** Links the op adds, as `linkKey`s, so evidence later in the batch may
+   *  name them before they exist (U12, T-0774). */
+  addsLinks?(db: Exec, target: string, payload: Values): Promise<string[]>;
   /** Item ids the op touches (for the impact report's theme lookup). */
   touches?(target: string, payload: Values): string[];
 }
