@@ -4,7 +4,7 @@ import { localDayKey } from '@/screens/link/game';
 
 /**
  * Play's data, asked for while the splash is still up (T-0673), so Play
- * opens with its starters, badges and streaks instead of popping them in.
+ * opens with its Explore card, badges and streaks instead of popping them in.
  * The root layout starts it and holds the splash until it settles (capped);
  * Play takes the answer once. A refresh or a new day fetches afresh.
  */

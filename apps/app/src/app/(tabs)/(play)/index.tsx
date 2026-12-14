@@ -94,13 +94,10 @@ export default function PlayScreen() {
         <Text variant="title">Made Of</Text>
         <Text variant="muted">Discover what the universe is made of.</Text>
       </View>
-      <View style={{ gap: Spacing.three }}>
-        <SearchField
-          // A fresh value per tap, so Explore focuses its field every time.
-          onPress={() => router.navigate({ pathname: '/explore', params: { focus: String(Date.now()) } })}
-        />
-        <Starters items={h?.starters ?? []} />
-      </View>
+      <SearchField
+        // A fresh value per tap, so Explore focuses its field every time.
+        onPress={() => router.navigate({ pathname: '/explore', params: { focus: String(Date.now()) } })}
+      />
 
       <ExploreToday picks={h?.explore ?? []} />
 
@@ -356,34 +353,12 @@ function ExploreToday({ picks }: { picks: (ItemCard & { fact: string })[] }) {
 }
 
 /** A row of small item chips that open those item pages directly. */
-function Starters({ items }: { items: ItemCard[] }) {
-  const c = useTheme();
-  if (items.length === 0) return null;
-  return (
-    <View style={styles.starters}>
-      {items.map((it) => (
-        <Pressable
-          key={it.code}
-          onPress={() => router.push({ pathname: '/item/[code]', params: { code: it.code } })}
-          accessibilityRole="link"
-          accessibilityLabel={`Open ${it.name}`}
-          style={({ pressed }) => [styles.starter, { borderColor: c.line, backgroundColor: pressed ? c.soft : c.surface }]}>
-          <View style={[styles.dot, { backgroundColor: TierFill[it.tier] }]} />
-          <Text style={{ fontFamily: Fonts.medium, fontSize: 14 }}>{cap(it.name)}</Text>
-        </Pressable>
-      ))}
-    </View>
-  );
-}
 
 const styles = StyleSheet.create({
   header: { gap: 2 },
-  starters: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   explore: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10, paddingHorizontal: 16 },
   exploreName: { fontFamily: Fonts.bold, fontSize: 16, lineHeight: 21 },
   another: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
-  starter: { flexDirection: 'row', alignItems: 'center', gap: 8, borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, minHeight: 36 },
-  dot: { width: 12, height: 12, borderRadius: 3, borderWidth: 1, borderColor: TileInk },
   sectionLabel: { fontSize: 11, letterSpacing: 1, textTransform: 'uppercase', paddingHorizontal: 4 },
   section: { borderWidth: Border.width, borderRadius: Border.radius * 2, overflow: 'hidden' },
   separator: { height: StyleSheet.hairlineWidth, marginLeft: 16 + 72 + 12 },
