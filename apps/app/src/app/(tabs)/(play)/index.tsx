@@ -105,6 +105,18 @@ export default function PlayScreen() {
 
       <Section label="Dailies">
         <Row
+          title="Daily Combine"
+          badge={combineDone ? 'Done' : undefined}
+          done={combineDone ? 'won' : undefined}
+          detail={
+            combineDone
+              ? `${coreSize ? `All ${coreSize} found` : 'List complete'} · back tomorrow${combineStreak}`
+              : `${coreSize ? `Everything · find ${coreSize} things` : 'Everything theme'}${combineStreak}`
+          }
+          leading={<GlyphTile kind="combine" />}
+          onPress={() => router.push({ pathname: '/combine', params: { mode: 'daily' } })}
+        />
+        <Row
           title={l ? `Daily Link #${l.number}` : 'Daily Link'}
           badge={linkBadge === 'solved' ? 'Solved' : linkBadge === 'gave-up' ? 'Played' : undefined}
           done={linkBadge === 'solved' ? 'won' : linkBadge === 'gave-up' ? 'played' : undefined}
@@ -133,27 +145,9 @@ export default function PlayScreen() {
           }
           onPress={l ? () => router.push('/link') : undefined}
         />
-        <Row
-          title="Daily Combine"
-          badge={combineDone ? 'Done' : undefined}
-          done={combineDone ? 'won' : undefined}
-          detail={
-            combineDone
-              ? `${coreSize ? `All ${coreSize} found` : 'List complete'} · back tomorrow${combineStreak}`
-              : `${coreSize ? `Everything · find ${coreSize} things` : 'Everything theme'}${combineStreak}`
-          }
-          leading={<GlyphTile kind="combine" />}
-          onPress={() => router.push({ pathname: '/combine', params: { mode: 'daily' } })}
-        />
       </Section>
 
       <Section label="Games">
-        <Row
-          title="Link"
-          detail="Start to goal, with a par to beat"
-          leading={<GlyphTile kind="link" />}
-          onPress={() => router.push('/link')}
-        />
         <Row
           title="Combine"
           detail={themeNames ? `Endless: ${themeNames}` : 'Endless runs, high scores'}
@@ -168,6 +162,12 @@ export default function PlayScreen() {
             onPress={() => router.push({ pathname: '/combine', params: { mode: 'endless', theme: 'everything', tutorial: '1' } })}
           />
         ) : null}
+        <Row
+          title="Link"
+          detail="Start to goal, with a par to beat"
+          leading={<GlyphTile kind="link" />}
+          onPress={() => router.push('/link')}
+        />
       </Section>
     </Screen>
   );
