@@ -40,8 +40,24 @@ export function bundleContentKey(s: SerialisedBundle): string {
 /* ---------- live bundles, cached per snapshot ---------- */
 
 /** Bundles by live snapshot + mode + theme. Keyed on the snapshot object,
- *  so an admin edit (which swaps the snapshot) drops the cache. */
-const liveCache = new WeakMap<object, Map<string, ThemeBundle>>();
+ *  so an admin edit (which swaps the snapshot) drops the cache. Holds the
+ *  build's promise, not its result, so starts that arrive while it builds
+ *  share it (T-0782): after a big approval, each "try again" used to start
+ *  another full build of the same bundle and they piled up on one core. */
+const liveCache = new WeakMap<object, Map<string, Promise<ThemeBundle>>>();
+
+/** Share one in-flight promise per key; forget it if it fails, so the next
+ *  caller retries instead of getting the same error forever. */
+function shared<T>(byKey: Map<string, Promise<T>>, key: string, make: () => Promise<T>): Promise<T> {
+  const hit = byKey.get(key);
+  if (hit) return hit;
+  const p = make();
+  byKey.set(key, p);
+  p.catch(() => {
+    if (byKey.get(key) === p) byKey.delete(key);
+  });
+  return p;
+}
 
 /** The live bundle for (mode, theme), built once per snapshot. */
 export async function cachedBundle(mode: ServerMode, theme: string, dailyKey: string | null): Promise<ThemeBundle> {
@@ -51,12 +67,7 @@ export async function cachedBundle(mode: ServerMode, theme: string, dailyKey: st
     byKey = new Map();
     liveCache.set(live, byKey);
   }
-  const key = `${mode}|${theme}|${dailyKey ?? ""}`;
-  const hit = byKey.get(key);
-  if (hit) return hit;
-  const built = await bundleForRun(mode, theme, dailyKey);
-  byKey.set(key, built);
-  return built;
+  return shared(byKey, `${mode}|${theme}|${dailyKey ?? ""}`, () => bundleForRun(mode, theme, dailyKey));
 }
 
 /* ---------- pinned bundles ---------- */
@@ -122,14 +133,17 @@ export async function pinLiveBundle(
   theme: string,
   dailyKey: string | null,
 ): Promise<{ key: string; bundle: ThemeBundle; serialised: SerialisedBundle }> {
-  const { known, record } = await liveSlot(mode, theme, dailyKey);
+  const { known, record, pinning } = await liveSlot(mode, theme, dailyKey);
   if (known) {
     const p = await loadPinnedBundle(known);
     if (p) return { key: known, ...p };
   }
-  const res = await pinBundle(await cachedBundle(mode, theme, dailyKey), mode, theme);
-  record(res.key);
-  return res;
+  // One pin (serialise, hash, store) per snapshot and slot at a time (T-0782).
+  return shared(pinning, "pin", async () => {
+    const res = await pinBundle(await cachedBundle(mode, theme, dailyKey), mode, theme);
+    record(res.key);
+    return res;
+  });
 }
 
 /** The live snapshot's known key for (mode, theme, day), and a way to
@@ -143,8 +157,21 @@ async function liveSlot(mode: ServerMode, theme: string, dailyKey: string | null
   }
   const slot = `${mode}|${theme}|${dailyKey ?? ""}`;
   const map = byKey;
-  return { known: map.get(slot) ?? null, record: (key: string) => map.set(slot, key) };
+  let inflight = pinsInFlight.get(live);
+  if (!inflight) {
+    inflight = new Map();
+    pinsInFlight.set(live, inflight);
+  }
+  let pinning = inflight.get(slot);
+  if (!pinning) {
+    pinning = new Map();
+    inflight.set(slot, pinning);
+  }
+  return { known: map.get(slot) ?? null, record: (key: string) => map.set(slot, key), pinning };
 }
+
+/** In-flight live pins per snapshot and slot (T-0782). */
+const pinsInFlight = new WeakMap<object, Map<string, Map<string, Promise<{ key: string; bundle: ThemeBundle; serialised: SerialisedBundle }>>>>();
 
 /** The content key of the live bundle for (mode, theme, day), without
  *  storing it: for comparing a run's pinned key with what's live now
