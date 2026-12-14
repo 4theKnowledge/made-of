@@ -18,7 +18,7 @@
  */
 
 import { createHash, randomBytes } from "node:crypto";
-import { and, desc, eq, isNull, sql } from "drizzle-orm";
+import { and, desc, eq, isNull, lt, or } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 
 export const TOKEN_PREFIX = "mo_kb_";
@@ -133,7 +133,9 @@ export async function touchToken(id: string, ip: string | null, now = new Date()
       .where(
         and(
           eq(schema.adminTokens.id, id),
-          sql`(${schema.adminTokens.lastUsedAt} is null or ${schema.adminTokens.lastUsedAt} < ${new Date(now.getTime() - 60_000)})`,
+          // Typed operators, not a raw sql template: postgres-js can't bind a
+          // bare Date there, and every use failed (T-0780).
+          or(isNull(schema.adminTokens.lastUsedAt), lt(schema.adminTokens.lastUsedAt, new Date(now.getTime() - 60_000))),
         ),
       );
   } catch (err) {
