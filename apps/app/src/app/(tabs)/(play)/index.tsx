@@ -18,6 +18,7 @@ import { gameKey, localDayKey } from '@/screens/link/game';
 import { takeHome } from '@/lib/home-prefetch';
 import { useTutorialSeen } from '@/screens/combine/tutorial';
 import { readDailyRecord } from '@/screens/combine/use-combine-run';
+import { dailyNumber } from '../../../../../../packages/core/src/combine/daily-number';
 
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
@@ -105,7 +106,7 @@ export default function PlayScreen() {
 
       <Section label="Dailies">
         <Row
-          title="Daily Combine"
+          title={`Daily Combine #${dailyNumber(day)}`}
           badge={combineDone ? 'Done' : undefined}
           done={combineDone ? 'won' : undefined}
           detail={
@@ -208,8 +209,9 @@ function Row({
   leading: ReactNode;
   badge?: string;
   /**
-   * A finished daily (T-0710): `won` tints the row green with a solid badge
-   * and a check where the chevron was; `played` (gave up) a quiet tint.
+   * A finished daily (T-0710): `won` tints the row green with a check where
+   * the chevron was, and no badge (T-0786); `played` (gave up) a quiet tint
+   * and its badge.
    */
   done?: 'won' | 'played';
   onPress?: () => void;
@@ -235,14 +237,13 @@ function Row({
           <Text numberOfLines={1} style={[styles.title, { color: soon ? c.muted : c.ink }]}>
             {title}
           </Text>
-          {badge ? (
+          {/* A won daily's check says it (T-0786); the badge stays in the label. */}
+          {badge && done !== 'won' ? (
             <Text
               variant="mono"
               style={[
                 styles.badge,
-                done === 'won'
-                  ? { color: c.bg, backgroundColor: c.good, borderColor: c.good }
-                  : done === 'played'
+                done === 'played'
                     ? { color: c.muted, borderColor: c.line }
                     : { color: c.good, borderColor: c.good },
               ]}>
