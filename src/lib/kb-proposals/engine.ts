@@ -15,6 +15,7 @@ import { and, asc, desc, eq, inArray, lt, max, notInArray, sql } from "drizzle-o
 import { getDb, schema } from "@/db/client";
 import type { KbProposalStatus } from "@/db/schema";
 import { reloadSnapshot } from "@/graph/live";
+import { stampFacts, staleFacts } from "@/lib/fact-stamp";
 import { invalidateRunsForThemes } from "@/combine/run-store";
 import { resolveSourceCodes, type Tx } from "@/lib/kb-evidence";
 import { KB_OPS, emptyContext, isOpError, sameValues, type OpContext, type OpError, type Values } from "@/lib/kb-ops/ops";
@@ -588,6 +589,18 @@ async function applyRows(tx: Tx, actor: Actor, rows: Proposal[], now: Date): Pro
       });
     }
   }
+  // Stamp facts set here with the recipes they were written against, after
+  // the whole batch, so a recipe added in the same batch counts (T-0788).
+  const factItems = rows
+    .filter((p) => outcomes.find((o) => o.id === p.id)?.status === "applied")
+    .flatMap((p) =>
+      p.op === "item.text" && "fact" in (p.payload as Values)
+        ? [p.target]
+        : p.op === "item.add"
+          ? (KB_OPS.get(p.op)?.creates?.(p.target, p.payload as Values) ?? [])
+          : [],
+    );
+  if (factItems.length) await stampFacts(tx, factItems);
   return outcomes;
 }
 
@@ -599,8 +612,10 @@ async function applyAndMeasure(
   now: Date,
 ): Promise<{ outcomes: ApplyOutcome[]; report: ImpactReport }> {
   const asApplied = (r: Proposal) => ({ op: r.op, target: r.target, payload: r.payload as Values });
-  const [before, pre] = await Promise.all([measureGraph(tx), measurePreApply(tx, rows.map(asApplied))]);
+  const [before, pre, staleBefore] = await Promise.all([measureGraph(tx), measurePreApply(tx, rows.map(asApplied)), staleFacts(tx)]);
   const outcomes = await applyRows(tx, actor, rows, now);
+  const wasStale = new Set(staleBefore.map((s) => s.id));
+  const factsStale = (await staleFacts(tx)).filter((s) => !wasStale.has(s.id)).map((s) => s.name);
   const applied = rows.filter((r) => outcomes.find((o) => o.id === r.id)?.status === "applied").map(asApplied);
   const after = await measureGraph(tx);
   const others = await tx
@@ -615,6 +630,7 @@ async function applyAndMeasure(
     );
   const report = await buildImpactReport(tx, before, after, applied, pre, {
     otherOpen: others.map((o) => ({ batchId: o.batchId, op: o.op, target: o.target, payload: o.payload as Values })),
+    factsStale,
   });
   return { outcomes, report };
 }

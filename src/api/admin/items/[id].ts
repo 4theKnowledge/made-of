@@ -10,6 +10,7 @@ import { firstAppearedFields, normaliseName, pictogramValue, trimOrNull } from "
 import type { ItemKind, ItemStatus, Tier } from "@/db/schema";
 import { invalidateRunsForItems, invalidateRunsForThemes } from "@/combine/run-store";
 import { reloadSnapshot } from "@/graph/live";
+import { stampFacts } from "@/lib/fact-stamp";
 
 export async function GET(
   req: Request,
@@ -98,6 +99,8 @@ export async function PATCH(
         .where(eq(schema.items.id, id))
         .returning();
       updated = row;
+      // A fact saved here is written against today's recipes (T-0788).
+      if (row && "fact" in patch) await stampFacts(tx, [id]);
       if (!row) return;
       if (needsAudit) await assertInvariants(tx);
     });

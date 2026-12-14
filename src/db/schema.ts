@@ -188,6 +188,10 @@ export const items = pgTable(
     firstAppearedYa: bigint("first_appeared_ya", { mode: "number" }),
     symbol: text("symbol"),
     fact: text("fact").notNull().default(""),
+    // Hash of the recipes the fact was written against (T-0788,
+    // src/lib/fact-stamp.ts). Null: never stamped. A mismatch with the
+    // item's current recipes means the fact may be stale.
+    factRecipeKey: text("fact_recipe_key"),
     // Item-specific SVG inner-markup. When null, Pictogram.tsx falls back
     // to the kind's pictogram (and, for elements, the symbol tile). 32×32
     // viewBox, admin-authored.

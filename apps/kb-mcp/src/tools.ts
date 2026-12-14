@@ -22,6 +22,7 @@ export const AUDITS = [
   "canaries",
   "recipe-shape",
   "ids",
+  "facts",
 ] as const;
 
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
@@ -189,10 +190,11 @@ export function registerTools(server: McpServer, api: AdminClient): void {
         "reachability: theme validator per published theme (or the one given): unbuildable members, members dealt raw because their over-7-part recipe is dropped (oversized_ingredient), dealt-but-unused orphans, members not live.",
         "orphans: items not reaching big bang, dead-end raws, live items in no theme.",
         "duplicates: near-duplicate names (case, punctuation, plurals) and items made by an identical recipe (info only: Combine lets the player pick which item a shared recipe makes).",
-        "pictograms: missing pictograms, kind fallbacks, kinds without one, markup the sanitiser rejects.",
+        "pictograms: missing pictograms, kind fallbacks, kinds without one, markup the sanitiser rejects. Elements with a symbol are left out: their tile shows the symbol.",
         "canaries: canary counts and any recipe-scoped, evidenced or inert canary. Never copy canary details into public text.",
         "recipe-shape: recipe sizes: over 7 parts plays only for an end product (endgame_recipe, info) and is dropped when another recipe uses the item (oversized_ingredient, error); over 36 never fits the board. Also empty recipes, collapsed self-references, recipe-scoped s links, item-level f/w/e links.",
         "ids: items whose id isn't the UUIDv5 of their slug.",
+        "facts: facts against their recipes (T-0788): fact_missing, fact_unstamped (never written against its recipes) and fact_stale (the recipes changed since; rewrite it with kb_propose_item_text).",
       ].join("\n"),
       inputSchema: {
         audit: z.enum(AUDITS),

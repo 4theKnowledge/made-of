@@ -47,17 +47,25 @@ When in doubt, apply the test before the examples below.
 
 - **Yes:** materials, foods, objects, tools, machines, buildings, living
   things (through evolution or domestication), minerals and gems, elements,
-  cosmic objects (star, supernova), and built places (house, farm,
+  cosmic objects of the origin chain (star, sun, supernova, nebula, black
+  hole, galaxy), and built places (house, farm,
   factory, power plant).
 - **Natural landscapes, no** (decided 14 Dec 2026): mountain, beach,
   desert, cave, island, forest, river, volcano. They are features, not
   things made of something, and their recipes end up loose. Their
   materials (rock, sand, magma, granite, limestone) are fine. Hot spring
   pool predates this rule; leave it unless it is reviewed on its own.
-- **Water in another form, yes:** cloud, rain, snow, ice.
+- **Planets, moons and comets, no** (decided 14 Dec 2026): earth, moon,
+  Mars, Saturn, comet, asteroid. They are places in the sky, not things
+  anything is made into, and their recipes are lists of layers (earth =
+  rock + iron + water). The origin chain stays: star, sun, supernova,
+  nebula, black hole, galaxy, which are how the elements came to be.
+- **Weather, no** (decided 14 Dec 2026): cloud, rain, snow, fog, hail,
+  frost, and anything made from them (snowman, igloo). Water as a material
+  is fine: water, ice, steam.
 - **Things that happen, no:** wind, tornado, thunderstorm, rainbow, aurora,
   and similar events. Their recipes end up loose (rainbow = rain + sun) and
-  can't carry evidence. Lightning is borderline: add it only with a recipe
+  can't carry evidence. Lightning is weather: leave it out.
   a source states.
 - **Energy as an abstract, no.** There is no `heat` item and there won't be
   one: heat truthfully belongs in almost every recipe, so it would be a key
@@ -89,12 +97,12 @@ When in doubt, apply the test before the examples below.
   reasoning from the label alone (kitchen tools and machines are P, power
   plant is S, raw minerals are N).
 - **Kind:** from the existing vocabulary (`kb_kinds_list`), and correct:
-  a cloud is not a `mineral`, a sickle is a `tool`. Changing a kind into or
+  ice is a `substance`, not a `mineral`, a sickle is a `tool`. Changing a kind into or
   out of `object`, `food`, `tool`, `part` or `information` changes which
   items count for ship missions. A new kind needs a label, description and
   fallback pictogram.
-- **Fact:** one or two plain, true sentences a source supports. No claims
-  from memory.
+- **Fact:** one or two plain, true sentences that describe the thing and
+  thread through what it is made of. See 2.1.
 - **firstAppeared:** only when a source gives it. Formats in use: `1830`,
   `~1650`, `~-350` (BC), `~-6000`, `15ka`. Leave it empty rather than guess.
 - **Status:** new items are `draft`. Publishing, Everything membership and
@@ -107,6 +115,78 @@ When in doubt, apply the test before the examples below.
   `kb_propose_evidence` with `part` names the link by its item, type and
   part, so it can follow the recipe that adds it (U12). A draft item can't
   take a pictogram: note it as a follow-up.
+
+### 2.1 Facts (decided 15 Dec 2026, T-0789)
+
+A fact is what a player reads when they discover the item: in Combine's
+discovery toast, on the item card and page, and in its link preview. It
+does two jobs at once: it says what the thing is or how it works, and it
+walks through what it is made of, so the player sees the recipe in it.
+The loudspeaker is the model:
+
+> A coil of wire pushes against a magnet to shake a paper cone, and the
+> shaking air is the sound.
+
+Its parts are magnet, copper wire, paper and plastic. The fact never lists
+them; it uses them.
+
+**The style**
+
+- **One or two plain sentences**, about 220 characters at most. No lists,
+  no semicolon chains of parts.
+- **Name the parts in everyday words**, close enough that a player makes
+  the link to the tile without being handed its name: "a coil of wire" for
+  copper wire, "a paper cone" for paper, "a ladder of two steel rails" for
+  steel. Not "copper wire, paper and plastic".
+- **When the tile name already is the everyday word, use it**: milk, salt,
+  clay, cement, water, olive oil, shears. Elements are always named
+  (hydrogen, iron).
+- **Many parts: name the telling three or four**, the ones that make the
+  thing what it is, not all of them. A smartphone: "a screen under glass,
+  chips on a circuit board, a battery and a camera lens".
+- **Keep a good hook** from the old fact (a date, a number, a surprise) and
+  add the materials to it rather than dropping it.
+- **Raw items with no recipe say where they come from**, from their
+  comes-from (`s`) or evolved-from (`e`) links: iron is thrown out when
+  stars explode, salt is what's left when seawater dries.
+- **A recipe that is just the plant or animal** (rice from rice plant):
+  say so plainly ("the grain picked from a rice plant") and add nothing
+  from memory to dress it up.
+- **When a link note says the tile simplifies** (a battery's copper wire is
+  really foil), the fact describes the real thing. The fact must be true;
+  the hint can be looser.
+- **Leave a fact that already does this.** If the old fact describes the
+  thing and already names its parts (water: two hydrogen atoms and one
+  oxygen), don't rewrite it for the sake of it; re-filing the same text
+  only re-stamps it.
+
+**What it may say**
+
+Only what the item's recipe parts, their link notes, the old fact or a
+cited source support. No claims from memory, no invented dates, and
+firstAppeared is not a hook unless a note or source backs it. Small
+plain-English glosses ("ground" coffee, a chair "with a back") are a
+judgment call for the reviewer; when in doubt leave them out. Never use a
+canary link.
+
+**Examples from the pilot**
+
+| Item | Fact |
+|---|---|
+| lorry | A diesel engine on a ladder of two steel rails, rolling on road wheels. Karl Benz built the first lorry with an internal combustion engine in 1895. |
+| brick | A block of clay baked hard in a kiln. The first bricks were just mud dried in the sun; firing them came thousands of years later. |
+| pencil | Graphite and clay in a painted wooden case, with a rubber held on by a metal band. A famous 1958 essay, "I, Pencil", said no one person on Earth knows how to make one from scratch. |
+| honey | Nectar sipped from flowers, which bees thicken and seal in wax. Kept dry, it practically never spoils. |
+| iron | Iron is where fusion in stars ends, so making anything heavier costs a star energy. It is thrown out when stars explode. |
+
+**Drift.** Every fact is stamped with the recipes it was written against
+(`items.fact_recipe_key`, T-0788), when its proposal is approved or it is
+saved in the admin editor. A batch that changes a stamped item's recipes
+gets a `fact_stale` warning in its impact report: rewrite the fact in the
+same batch, or straight after. The `facts` audit lists `fact_stale`,
+`fact_unstamped` (never written against its recipes) and `fact_missing`.
+A new item's fact follows this style from the start, in the same batch as
+its recipe.
 
 ## 3. Recipes and links
 

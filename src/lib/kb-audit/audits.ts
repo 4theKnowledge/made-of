@@ -16,6 +16,7 @@ import { BOARD_CELLS, collectRecipeParts, isEndgameSize, isPlayableRecipe, MAX_I
 import { validateTheme } from "@made-of/core/combine/theme-validator";
 import { sanitisePictogram } from "@made-of/core/pictograms/sanitise";
 import type { GraphAudit } from "@/data/invariants";
+import { factRecipeKey, type FactLink } from "@/lib/fact-stamp";
 
 export type Severity = "error" | "warning" | "info";
 
@@ -29,6 +30,11 @@ export interface AuditItem {
   isCanary: boolean;
   isCombineExcluded: boolean;
   pictogram: string | null;
+  /** Element symbol: the tile shows it instead of a pictogram. */
+  symbol?: string | null;
+  fact?: string;
+  /** The recipes the fact was written against (T-0788); null: never stamped. */
+  factRecipeKey?: string | null;
 }
 
 export interface AuditRecipe {
@@ -125,6 +131,7 @@ export const AUDIT_NAMES = [
   "canaries",
   "recipe-shape",
   "ids",
+  "facts",
 ] as const;
 export type AuditName = (typeof AUDIT_NAMES)[number];
 
@@ -556,6 +563,8 @@ export function auditPictograms(input: AuditInput, opts: AuditOptions = {}): Aud
   for (const it of idx.live.values()) {
     if (it.isCanary || !inTheme(idx, opts, it.id)) continue;
     const kindPicto = input.kinds.get(it.kind) ?? null;
+    // Elements show their symbol, never a pictogram (style guide).
+    if (!it.pictogram && it.symbol) continue;
     if (it.pictogram) {
       own++;
       const s = sanitisePictogram(it.pictogram);
@@ -677,6 +686,34 @@ export function auditIds(input: AuditInput, opts: AuditOptions = {}): AuditResul
   return { findings: sortFindings(findings), summary: {} };
 }
 
+/** Facts against their recipes (T-0788): missing, never stamped, and
+ *  stale (the recipes changed since the fact was written). */
+export function auditFacts(input: AuditInput, opts: AuditOptions = {}): AuditResult {
+  const idx = index(input);
+  const recipeOf = new Map(input.recipes.map((r) => [r.id, r.itemId]));
+  const linksOf = new Map<string, FactLink[]>();
+  for (const l of input.links) {
+    const owner = l.recipeId ? recipeOf.get(l.recipeId) : l.itemId;
+    if (!owner) continue;
+    linksOf.set(owner, [...(linksOf.get(owner) ?? []), { recipeId: l.recipeId, type: l.type, targetItemId: l.targetItemId, isCanary: l.isCanary }]);
+  }
+  const findings: Finding[] = [];
+  let current = 0;
+  for (const it of idx.live.values()) {
+    if (it.isCanary || !inTheme(idx, opts, it.id)) continue;
+    if (!it.fact?.trim()) {
+      findings.push({ code: "fact_missing", severity: "warning", message: `No fact: ${it.name}`, ...withItem(idx, it.id) });
+    } else if (!it.factRecipeKey) {
+      findings.push({ code: "fact_unstamped", severity: "info", message: `Fact never written against its recipes: ${it.name}`, ...withItem(idx, it.id) });
+    } else if (factRecipeKey(linksOf.get(it.id) ?? []) !== it.factRecipeKey) {
+      findings.push({ code: "fact_stale", severity: "warning", message: `Recipes changed since the fact was written: ${it.name}`, ...withItem(idx, it.id), detail: { fact: it.fact } });
+    } else {
+      current++;
+    }
+  }
+  return { findings: sortFindings(findings), summary: { current } };
+}
+
 export function runAudit(name: AuditName, input: AuditInput, opts: AuditOptions = {}): AuditResult {
   switch (name) {
     case "evidence":
@@ -699,5 +736,7 @@ export function runAudit(name: AuditName, input: AuditInput, opts: AuditOptions 
       return auditRecipeShape(input, opts);
     case "ids":
       return auditIds(input, opts);
+    case "facts":
+      return auditFacts(input, opts);
   }
 }

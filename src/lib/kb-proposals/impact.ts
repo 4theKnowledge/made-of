@@ -220,10 +220,20 @@ export async function buildImpactReport(
   after: GraphState,
   applied: Applied[],
   pre: PreApply,
-  opts: { otherOpen?: OtherOpen[] } = {},
+  opts: { otherOpen?: OtherOpen[]; factsStale?: string[] } = {},
 ): Promise<ImpactReport> {
   const blocking: ImpactFinding[] = [];
   const warnings: ImpactFinding[] = [];
+
+  // Facts written against recipes this changes (T-0788).
+  if (opts.factsStale?.length) {
+    const names = opts.factsStale.slice(0, LIST_CAP);
+    const more = opts.factsStale.length - names.length;
+    warnings.push({
+      code: "fact_stale",
+      message: `${plural(opts.factsStale.length, "fact was", "facts were")} written against recipes this changes: ${names.join(", ")}${more > 0 ? ` and ${more} more` : ""}. Rewrite them (kb_propose_item_text) so they name what the item is made of now`,
+    });
+  }
   const notes: string[] = [];
   const names = new Map<string, string>();
   for (const i of [...before.input.items, ...after.input.items]) names.set(i.id, i.name);

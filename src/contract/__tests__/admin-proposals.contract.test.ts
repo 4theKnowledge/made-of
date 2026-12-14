@@ -150,6 +150,61 @@ describe("knowledge-base proposals", () => {
     expect((await admin.post(`/api/admin/kb/proposals/${p.id}/revert`)).status).toBe(409);
   });
 
+  it("stamps an approved fact with its recipes, and a recipe change makes it stale (T-0788)", async () => {
+    const db = getDb();
+    const keyNow = async () =>
+      (await db.select({ k: schema.items.factRecipeKey }).from(schema.items).where(eq(schema.items.id, item.id)))[0].k;
+    const facts = async () => {
+      const res = await admin.get(`/api/admin/kb/audit/facts?code=fact_stale&limit=50`);
+      expect(res.status, res.text).toBe(200);
+      return (res.json as { findings: Array<{ item?: { id: string } }> }).findings.map((f) => f.item?.id);
+    };
+    const b = await batch("Fact stamp");
+    const p = proposalOf(await file(b, { op: "item.text", target: item.id, payload: { fact: `Stamped fact ${tag}.` } }));
+    expect((await approve(b, [p])).status).toBe(200);
+    const key = await keyNow();
+    expect(key).toMatch(/^[0-9a-f]{16}$/);
+    expect(await facts()).not.toContain(item.id);
+
+    // A batch that adds a recipe warns, before approval, that the fact is stale.
+    const [src] = await db.select({ code: schema.sources.code }).from(schema.sources).limit(1);
+    const part = (
+      await db
+        .select({ id: schema.items.id })
+        .from(schema.items)
+        .where(and(eq(schema.items.status, "live"), eq(schema.items.isCanary, false)))
+        .limit(2)
+    ).find((x) => x.id !== item.id)!;
+    const rb = await batch("Recipe changes a stamped fact");
+    await file(rb, {
+      op: "recipe.add",
+      target: item.id,
+      payload: { label: `test ${tag}`, parts: [{ item: part.id, type: "f", confidence: "established" }] },
+      sources: [src.code],
+    });
+    const imp = await admin.get(`/api/admin/kb/batches/${rb}/impact`);
+    expect(imp.status, imp.text).toBe(200);
+    const warnings = (imp.json as { report: { warnings: Array<{ code: string; message: string }> } }).report.warnings;
+    expect(warnings.find((w) => w.code === "fact_stale")?.message).toContain(item.name);
+
+    // An admin edit elsewhere adds a link: the fact no longer matches.
+    const [other] = await db.select({ id: schema.items.id }).from(schema.items).where(eq(schema.items.isCanary, false)).limit(2);
+    const [added] = await db
+      .insert(schema.links)
+      .values({ itemId: item.id, type: "n", targetItemId: other.id === item.id ? (await db.select({ id: schema.items.id }).from(schema.items).limit(2))[1].id : other.id, confidence: "hypothesis" })
+      .returning({ id: schema.links.id });
+    try {
+      expect(await facts()).toContain(item.id);
+      // Saving the fact again in the editor re-stamps it.
+      expect((await admin.req("PATCH", `/api/admin/items/${item.id}`, { body: { fact: `Stamped fact ${tag}.` } })).status).toBe(200);
+      expect(await keyNow()).not.toBe(key);
+      expect(await facts()).not.toContain(item.id);
+    } finally {
+      await db.delete(schema.links).where(eq(schema.links.id, added.id));
+      await db.update(schema.items).set({ fact: item.fact, factRecipeKey: null }).where(eq(schema.items.id, item.id));
+    }
+  });
+
   it("checks what it is given", async () => {
     const b = await batch("Checks");
     expect((await file(b, { op: "item.delete", target: item.id, payload: {} }, 400)).json).toMatchObject({ error: "unknown_op" });

@@ -26,6 +26,9 @@ export async function loadAuditInput(db: Exec = getDb()): Promise<AuditInput> {
           isCanary: schema.items.isCanary,
           isCombineExcluded: schema.items.isCombineExcluded,
           pictogram: schema.items.pictogram,
+          symbol: schema.items.symbol,
+          fact: schema.items.fact,
+          factRecipeKey: schema.items.factRecipeKey,
         })
         .from(schema.items),
       db

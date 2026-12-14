@@ -7,6 +7,7 @@ import {
   auditIds,
   auditOrphans,
   auditPictograms,
+  auditFacts,
   auditPromotions,
   auditReachability,
   auditRecipeShape,
@@ -14,6 +15,7 @@ import {
   type AuditItem,
   type AuditLink,
 } from "./audits";
+import { factRecipeKey } from "@/lib/fact-stamp";
 
 /*
  * A small KB:
@@ -179,6 +181,31 @@ describe("KB audits", () => {
     expect(r.findings.find((f) => f.code === "pictogram_rejected")?.item?.name).toBe("fire");
     expect(count(r, "kind_without_pictogram")).toBe(1);
     expect(count(r, "no_pictogram")).toBe(7);
+  });
+
+  it("pictograms: an element with a symbol is not missing a pictogram", () => {
+    const input = fixture();
+    input.items.find((i) => i.name === "ice")!.symbol = "Ic";
+    expect(count(auditPictograms(input), "no_pictogram")).toBe(6);
+  });
+
+  it("facts: missing, never stamped, stale and current (T-0788)", () => {
+    const input = fixture();
+    const byName = (nm: string) => input.items.find((i) => i.name === nm)!;
+    const linksOf = (nm: string) => {
+      const rids = new Set(input.recipes.filter((r) => r.itemId === byName(nm).id).map((r) => r.id));
+      return input.links.filter((l) => (l.recipeId && rids.has(l.recipeId)) || l.itemId === byName(nm).id);
+    };
+    for (const it of input.items) it.fact = `About ${it.name}.`;
+    byName("ice").fact = "";
+    byName("steam").factRecipeKey = factRecipeKey(linksOf("steam"));
+    // Kettle's fact was written against a recipe it no longer has.
+    byName("kettle").factRecipeKey = factRecipeKey([{ recipeId: "old", type: "f", targetItemId: "v5-water", isCanary: false }]);
+    const r = auditFacts(input);
+    expect(r.findings.find((f) => f.code === "fact_missing")?.item?.name).toBe("ice");
+    expect(r.findings.filter((f) => f.code === "fact_stale").map((f) => f.item?.name)).toEqual(["kettle"]);
+    expect(r.summary.current).toBe(1);
+    expect(count(r, "fact_unstamped")).toBeGreaterThan(0);
   });
 
   it("canaries: evidence on a canary is flagged; item-level is fine", () => {

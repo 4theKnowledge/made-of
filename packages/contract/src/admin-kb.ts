@@ -145,6 +145,7 @@ export const KbAuditName = z.enum([
   "canaries",
   "recipe-shape",
   "ids",
+  "facts",
 ]);
 
 export const KbFinding = z.object({
