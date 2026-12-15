@@ -59,6 +59,7 @@ How this relates to other docs:
 - **Now-playing bar** (D19): on top of the tab bar on every page except that game's own screen (the tab bar reports its height; no system accessory since T-0639). Tap resumes; swipe down minimises to a chip.
 - **Content stops above the tab bar** (T-0639, replacing T-0570's scroll-under): the bar is opaque, so pages inside the tabs have no bottom safe area of their own and pad only for the now-playing bar. Use the `Screen` frame; don't add your own bottom padding.
 - **Tapping a tile opens its item page** everywhere (lists, bowtie, chain). Evidence and other secondary actions get their own clearly separate control (C44). No arrow buttons.
+- **An item page ends with when it was added** (T-0792): "Added 14 Dec 2026", small, muted and centred under the origin chain, on the player's calendar. The date is `items.live_at`, which a database trigger sets the first time the item goes live, so republishing keeps it. Launch content has none and shows nothing. Not in Combine, where a date would hint at which items are new.
 - **Pull to refresh on every screen** (T-0558), games included: it reloads the server's view and never resets a game.
 
 ## 4. Game screens

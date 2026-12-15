@@ -217,6 +217,11 @@ export const items = pgTable(
     updatedAt: timestamp("updated_at", { withTimezone: true })
       .notNull()
       .defaultNow(),
+    // When the item first went live (T-0792): "Added <date>" on its page.
+    // Set by the items_live_at trigger (migration 0044) whenever status
+    // becomes live and this is null, whatever the write path; republishing
+    // keeps the first date. Null for launch content.
+    liveAt: timestamp("live_at", { withTimezone: true }),
   },
   (t) => [
     index("items_tier_idx").on(t.tier),

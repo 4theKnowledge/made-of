@@ -66,6 +66,8 @@ export const ExploreViewContract = {
     originChain: z.array(ExploreItem),
     ancestorCount: NonNegInt,
     stepsFromBigBang: NonNegInt.nullable(),
+    /** When the item first went live, ISO (T-0792); null for launch content. */
+    addedAt: z.string().datetime({ offset: true }).nullable().optional(),
   }),
 };
 

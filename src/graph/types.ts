@@ -25,6 +25,9 @@ export interface GraphNode {
   kind: ItemKind;
   firstAppeared: string | null;
   firstAppearedYa: number | null;
+  /** When the item first went live, ISO (items.live_at, T-0792); null for
+   *  launch content and for snapshots built from the KB file. */
+  liveAt?: string | null;
   symbol: string | null;
   fact: string;
   /** Item-specific SVG inner-markup. When null, Pictogram.tsx falls back

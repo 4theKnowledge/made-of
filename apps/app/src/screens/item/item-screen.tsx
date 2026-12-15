@@ -135,8 +135,22 @@ function Body({
       <LinkList v={v} onOpen={(e) => openItem(e.item.code)} onEvidence={onEvidence} />
 
       {v.originChain.length > 1 && <Origin item={v.item} chain={v.originChain} />}
+
+      {v.addedAt ? (
+        <Text variant="muted" style={styles.added}>
+          Added {addedText(v.addedAt)}
+        </Text>
+      ) : null}
     </>
   );
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+
+/** "14 Dec 2026", on the player's own calendar (T-0792). */
+function addedText(iso: string): string {
+  const d = new Date(iso);
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
 }
 
 /**
@@ -223,6 +237,8 @@ function ShareButton({ item }: { item: ExploreItem }) {
 
 const styles = StyleSheet.create({
   small: { fontSize: 11, lineHeight: 15 },
+  // The quiet foot of the page: when the item went live (T-0792).
+  added: { fontSize: 13, lineHeight: 18, textAlign: 'center' },
   chain: { marginTop: 4, marginHorizontal: -8 },
   step: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingHorizontal: 8, paddingVertical: 6, borderRadius: 3, minHeight: 44 },
   // Centred under the 32pt tile (8pt row padding + 16 - 1).

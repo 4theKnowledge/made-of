@@ -40,4 +40,7 @@ export interface ExploreView {
   ancestorCount: number;
   /** Steps from big bang (chain length minus one). */
   stepsFromBigBang: number | null;
+  /** When the item first went live, ISO (T-0792): "Added <date>". Null for
+   *  launch content. Optional so older servers' views still type-check. */
+  addedAt?: string | null;
 }

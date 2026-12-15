@@ -46,6 +46,8 @@ describe("Explore view", () => {
   it("one item, its links and one origin chain", async () => {
     const body = expectContract("GET /api/view/[code]", await guest().get(`/api/view/${water}`));
     expect(body.item.code).toBe(water);
+    // When it went live (T-0792): an ISO date, or null for launch content.
+    expect(body.addedAt === null || typeof body.addedAt === "string").toBe(true);
     expectError(await guest().get("/api/view/zzzzzzzz"), 404);
   });
 });

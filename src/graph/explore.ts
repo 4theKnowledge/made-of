@@ -91,5 +91,6 @@ export async function getExploreView(
     originChain,
     ancestorCount,
     stepsFromBigBang,
+    addedAt: node.liveAt ?? null,
   };
 }

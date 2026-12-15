@@ -42,6 +42,7 @@ export function buildSnapshot(rows: SeedRows): Snapshot {
       kind: it.kind,
       firstAppeared: it.firstAppeared ?? null,
       firstAppearedYa: it.firstAppearedYa ?? null,
+      liveAt: it.liveAt ? new Date(it.liveAt).toISOString() : null,
       symbol: it.symbol ?? null,
       fact: it.fact ?? "",
       pictogram: (it as { pictogram?: string | null }).pictogram ?? null,
