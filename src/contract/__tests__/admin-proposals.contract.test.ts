@@ -195,6 +195,18 @@ describe("knowledge-base proposals", () => {
       .returning({ id: schema.links.id });
     try {
       expect(await facts()).toContain(item.id);
+      // Confirming the fact as it stands re-stamps it without changing it (T-0791).
+      const cb = await batch("Fact confirm");
+      await file(cb, { op: "item.fact_confirm", target: item.id, payload: { fact: "Not the fact." } }, 409);
+      const c = proposalOf(await file(cb, { op: "item.fact_confirm", target: item.id, payload: { fact: `Stamped fact ${tag}.` } }));
+      expect(c).toMatchObject({ playClass: "N", expected: { fact: `Stamped fact ${tag}.` } });
+      expect((await approve(cb, [c])).status).toBe(200);
+      expect(await factNow()).toBe(`Stamped fact ${tag}.`);
+      expect(await facts()).not.toContain(item.id);
+      // Confirming it again changes nothing, so it is refused.
+      await file(cb, { op: "item.fact_confirm", target: item.id, payload: { fact: `Stamped fact ${tag}.` } }, 409);
+      await db.update(schema.items).set({ factRecipeKey: key }).where(eq(schema.items.id, item.id));
+      expect(await facts()).toContain(item.id);
       // Saving the fact again in the editor re-stamps it.
       expect((await admin.req("PATCH", `/api/admin/items/${item.id}`, { body: { fact: `Stamped fact ${tag}.` } })).status).toBe(200);
       expect(await keyNow()).not.toBe(key);

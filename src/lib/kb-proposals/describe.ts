@@ -90,6 +90,7 @@ const OP_WORD: Record<string, string> = {
   "link.note": "note",
   "link.confidence": "confidence",
   "item.text": "text",
+  "item.fact_confirm": "fact confirmed",
   "theme.members": "members",
 };
 

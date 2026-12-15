@@ -183,7 +183,9 @@ canary link.
 (`items.fact_recipe_key`, T-0788), when its proposal is approved or it is
 saved in the admin editor. A batch that changes a stamped item's recipes
 gets a `fact_stale` warning in its impact report: rewrite the fact in the
-same batch, or straight after. The `facts` audit lists `fact_stale`,
+same batch, or straight after, or, when it still reads true, confirm it
+with `kb_propose_fact_confirm` (no text change; approval re-stamps it,
+T-0791). A fact kept as it is in a rewrite is confirmed the same way. The `facts` audit lists `fact_stale`,
 `fact_unstamped` (never written against its recipes) and `fact_missing`.
 A new item's fact follows this style from the start, in the same batch as
 its recipe.

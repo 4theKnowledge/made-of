@@ -453,7 +453,7 @@ Named after what they do, mapped onto the admin routes' logic:
 
 | Class | Operations |
 | --- | --- |
-| N | `item.text` (fact, firstAppeared, symbol, tags), `item.rename`, `item.pictogram`, `kind.pictogram`, `theme.pictogram`, `link.note`, `recipe.label`, `evidence.add`, `evidence.edit`, `source.add`, `source.edit` |
+| N | `item.text` (fact, firstAppeared, symbol, tags), `item.fact_confirm` (stamps a fact as still true for its recipes, no text change; T-0791), `item.rename`, `item.pictogram`, `kind.pictogram`, `theme.pictogram`, `link.note`, `recipe.label`, `evidence.add`, `evidence.edit`, `source.add`, `source.edit` |
 | L | `link.add` (item-level n or s), `link.remove` (item-level only), `link.confidence` (with the evidence that justifies it), `canary.*` (owner only; not built: canaries stay out of proposals) |
 | C | `item.add` (always `draft`, UUIDv5 id), `item.publish`, `item.archive`, `item.structure` (tier, kind, isCombineExcluded), `recipe.add`, `recipe.parts` (add or remove parts in place), `recipe.reorder`, `theme.members` (add or remove; removal shows player counts) |
 
@@ -714,6 +714,7 @@ and `rationale`, filing a proposal instead of calling the route.
 | Tool | Operations | Class |
 | --- | --- | --- |
 | `kb_propose_item_text`, `kb_propose_item_rename` (built) | `item.text`, `item.rename` | N |
+| `kb_propose_fact_confirm` (built, T-0791) | `item.fact_confirm` | N |
 | `kb_propose_link_note`, `kb_propose_recipe_label` (built) | `link.note`, `recipe.label` | N |
 | `kb_propose_evidence` (add with `linkId`, or with `part` naming the link by its item, type and part so it can follow the recipe or link that adds it in the same batch, U12; edit with `evidenceId`; built) | `evidence.add`, `evidence.part`, `evidence.edit` | N |
 | `kb_propose_source` (`action` add or edit, by code; built) | `source.add`, `source.edit` | N |

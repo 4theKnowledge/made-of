@@ -247,6 +247,18 @@ export function registerProposeTools(server: McpServer, api: AdminClient): void 
   );
 
   server.registerTool(
+    "kb_propose_fact_confirm",
+    {
+      title: "Confirm an item's fact as it stands",
+      description:
+        "Class N (neutral). Confirm that an item's current fact still reads true against its current recipes, without changing it; approval stamps it (the facts audit stops listing it as fact_unstamped or fact_stale). Give the fact exactly as it is now. To change the text use kb_propose_item_text instead.",
+      inputSchema: { batchId: BATCH, itemId: UUID, fact: z.string().min(1).max(2000), rationale: RATIONALE, read: READ },
+      annotations: PROPOSE,
+    },
+    ({ batchId, itemId, fact, rationale, read }) => file(batchId, "item.fact_confirm", itemId, { fact }, rationale, read),
+  );
+
+  server.registerTool(
     "kb_propose_item_rename",
     {
       title: "Propose renaming an item",

@@ -594,7 +594,7 @@ async function applyRows(tx: Tx, actor: Actor, rows: Proposal[], now: Date): Pro
   const factItems = rows
     .filter((p) => outcomes.find((o) => o.id === p.id)?.status === "applied")
     .flatMap((p) =>
-      p.op === "item.text" && "fact" in (p.payload as Values)
+      (p.op === "item.text" && "fact" in (p.payload as Values)) || p.op === "item.fact_confirm"
         ? [p.target]
         : p.op === "item.add"
           ? (KB_OPS.get(p.op)?.creates?.(p.target, p.payload as Values) ?? [])

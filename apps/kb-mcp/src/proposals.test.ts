@@ -106,6 +106,7 @@ describe.skipIf(!up)("proposals over stdio (local stack)", () => {
       "kb_proposal_revise",
       "kb_proposal_withdraw",
       "kb_propose_item_text",
+      "kb_propose_fact_confirm",
       "kb_propose_item_rename",
       "kb_propose_link_note",
       "kb_propose_recipe_label",

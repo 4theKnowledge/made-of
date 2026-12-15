@@ -13,6 +13,7 @@ const WORDS: Record<string, [one: string, many: string]> = {
   "item.publish": ["publish", "publishes"],
   "item.rename": ["rename", "renames"],
   "item.text": ["text edit", "text edits"],
+  "item.fact_confirm": ["fact confirmed", "facts confirmed"],
   "item.structure": ["tier or kind change", "tier or kind changes"],
   "item.pictogram": ["pictogram", "pictograms"],
   "kind.pictogram": ["kind pictogram", "kind pictograms"],

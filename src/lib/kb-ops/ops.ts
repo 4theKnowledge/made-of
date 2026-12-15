@@ -32,6 +32,7 @@ import {
   type Exec,
 } from "@/lib/kb-evidence";
 import { firstAppearedFields, normaliseName, pictogramValue, trimOrNull } from "./fields";
+import { currentFactKeys } from "@/lib/fact-stamp";
 import { PLAY_OPS } from "./play-ops";
 import {
   byUuid,
@@ -171,6 +172,42 @@ const OPS: OpSpec[] = [
       await tx.update(schema.items).set(patch).where(eq(schema.items.id, id));
     },
   }),
+  {
+    // Confirm a fact still reads true against the item's current recipes,
+    // without changing it: approval stamps it (T-0791). For facts that
+    // already fit the style, and for a fact_stale fact that is still true.
+    op: "item.fact_confirm",
+    playClass: "N",
+    target: "item",
+    summary: "Confirm an item's fact still matches its recipes, without changing it (stamps it)",
+    payload: z.object({ fact: z.string().trim().min(1).max(2000) }).strict() as z.ZodType<Values>,
+    async check(db, rawTarget, p) {
+      const target = itemRef(rawTarget);
+      const [row] = await byUuid(target, () =>
+        db
+          .select({ fact: schema.items.fact, key: schema.items.factRecipeKey })
+          .from(schema.items)
+          .where(eq(schema.items.id, target))
+          .limit(1),
+      ) ?? [];
+      if (!row) return notFound("item");
+      if (!row.fact?.trim()) return err("no_fact", "the item has no fact to confirm");
+      if (row.fact.trim() !== (p.fact as string)) {
+        return err("fact_differs", "that is not the item's current fact: change it with item.text", 409);
+      }
+      const now = (await currentFactKeys(db, [target])).get(target);
+      if (row.key && row.key === now) return err("no_change", "the fact is already stamped against its current recipes", 409);
+      return { payload: { fact: row.fact }, expected: { fact: row.fact }, target };
+    },
+    async current(db, target) {
+      const row = await loadItem(db, target);
+      return row ? { fact: row.fact ?? null } : null;
+    },
+    // The stamp is written once the whole batch has applied (engine), so a
+    // recipe changed earlier in the same batch is the one it is stamped with.
+    async apply() {},
+    applied: (p) => ({ fact: p.fact }),
+  },
   fieldEdit({
     op: "item.rename",
     target: "item",

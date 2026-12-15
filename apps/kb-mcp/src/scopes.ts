@@ -34,6 +34,7 @@ export const TOOL_SCOPES: Record<string, Scope | "local"> = {
   kb_proposal_revise: PROPOSE,
   kb_proposal_withdraw: PROPOSE,
   kb_propose_item_text: PROPOSE,
+  kb_propose_fact_confirm: PROPOSE,
   kb_propose_item_rename: PROPOSE,
   kb_propose_link_note: PROPOSE,
   kb_propose_recipe_label: PROPOSE,
