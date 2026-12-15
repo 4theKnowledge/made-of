@@ -4,9 +4,9 @@ Status: deferred (16 Dec 2026, T-0803; owner decisions added T-0805). Planned, n
 
 ## 1. What exists today
 
-Combine has 17 tile looks, picked from the game menu's Look sheet (T-0797, T-0799, T-0800, T-0801, T-0804, T-0806), each with its own effects (T-0798). The design is in `docs/11_12_2026-APP-DESIGN.md` under "Look" and "Look effects".
+Combine has 17 tile looks, picked from the game menu's Look sheet (T-0797, T-0799, T-0800, T-0801, T-0804, T-0806), each with its own effects (T-0798); four of them join touching tiles on the board (T-0808). The design is in `docs/11_12_2026-APP-DESIGN.md` under "Look" and "Look effects".
 
-- **Looks are data.** They live in `packages/core/src/combine/looks.ts` (`LOOKS`, `lookFor`, `tierStyle`, `lookFx`). Each look sets colours, an optional pattern, mark, gradient, gloss, studs, tilt and effects.
+- **Looks are data.** They live in `packages/core/src/combine/looks.ts` (`LOOKS`, `lookFor`, `tierStyle`, `lookFx`). Each look sets colours, an optional pattern, mark, gradient, gloss, studs, tilt, effects and how it joins its neighbours.
 - **The test guards every look.** `looks.test.ts` checks name contrast, that the tiers stay apart, and that a tier mark is visible. Any new look must pass it, seasonal ones included.
 - **The pick is device-only.** It's stored in the `tileLook` device setting (`apps/app/src/lib/settings.ts`). The server knows nothing about looks.
 - **All looks are free and always available.** There are no unlocks, no dates and no purchases.

@@ -10,7 +10,7 @@ import type { CatalogItem } from './api';
 import { cap } from './format';
 import Animated, { interpolate, useAnimatedStyle, useReducedMotion } from 'react-native-reanimated';
 
-import { CLASSIC_LOOK, JIGSAW_DEPTH, jigsawEdges, jigsawPath, lookFx, mosaicLead, mosaicPanes, mosaicShades, phaseFor, tierStyle, tiltFor, useSheenClock, useTileLook, type LookTier, type TileLook } from './look';
+import { CLASSIC_LOOK, JIGSAW_DEPTH, SIDE_E, SIDE_N, SIDE_S, SIDE_W, jigsawEdges, jigsawPath, lookFx, mosaicLead, mosaicPanes, mosaicShades, phaseFor, tierStyle, tiltFor, useSheenClock, useTileLook, type LookTier, type TileLook } from './look';
 
 /**
  * The face of a board tile (the web's `.cbc.full` / `.cbp`): tier fill,
@@ -30,6 +30,9 @@ export const TileFace = memo(function TileFace({
   classic = false,
   look: forced,
   piece = 0,
+  flat = 0,
+  under = false,
+  join,
   style,
   children,
 }: {
@@ -41,6 +44,16 @@ export const TileFace = memo(function TileFace({
   look?: TileLook;
   /** Puzzle: the square's parity (row + column), so neighbouring pieces interlock. */
   piece?: number;
+  /** Puzzle: sides on the board's edge (a side mask), drawn straight like a frame piece (T-0808). */
+  flat?: number;
+  /** Toy bricks: a brick sits on this one, so its studs don't show (T-0808). */
+  under?: boolean;
+  /**
+   * The board's touching tiles (T-0808): `sides` is a side mask, `reach` half the gap. In a look
+   * that joins with a lead line (Stained glass, Pixel, Toy bricks) the tile reaches across half
+   * the gap on those sides with half its border, square-cornered, so two tiles share one line.
+   */
+  join?: { sides: number; reach: number };
   /** Draw the pictogram as an outline in this colour (the collection's not-found silhouettes). */
   ink?: string;
   item: CatalogItem;
@@ -58,6 +71,7 @@ export const TileFace = memo(function TileFace({
   const look = forced ?? (classic ? CLASSIC_LOOK : picked);
   const ts = tierStyle(look, item.tier);
   const jig = look.shape === 'jigsaw' && !bare;
+  const sides = !bare && join && (look.join === 'lead' || look.join === 'stack') ? join.sides : 0;
   const art = Math.max(0, label ? size * 0.5 : size * 0.7);
   let face: ReactNode;
   if (svg) {
@@ -104,12 +118,13 @@ export const TileFace = memo(function TileFace({
         jig ? styles.jigsaw : null,
         // Stickers lean, each its own way; a caller's transform (a lifted tile) replaces it, so it straightens.
         !bare && look.tilt ? { transform: [{ rotate: `${tiltFor(look, item.slug)}deg` }] } : null,
+        sides ? joinStyle(look, size, sides, join!.reach) : null,
         faded && styles.faded,
         crumbling && styles.crumbling,
         style,
       ]}>
-      {jig ? <JigsawBody size={size} piece={piece} fill={crumbling ? greyed(ts.fill) : ts.fill} look={look} faded={faded} /> : null}
-      {bare ? null : <LookOverlay look={look} tier={item.tier} unit={size} seed={phaseFor(item.slug)} />}
+      {jig ? <JigsawBody size={size} piece={piece} flat={flat} fill={crumbling ? greyed(ts.fill) : ts.fill} look={look} faded={faded} /> : null}
+      {bare ? null : <LookOverlay look={look} tier={item.tier} unit={size} seed={phaseFor(item.slug)} studs={!under} />}
       {crumbling ? <Hatch size={size} /> : null}
       {face}
       {label && (
@@ -168,7 +183,7 @@ function reink(nodes: PictoNode[], ink: string, paper: string, ground: string): 
  * corner tab, Newsprint's halftone and top band, Pixel's dither. `unit` is the tile's size,
  * which scales the mark; the overlay fills whatever box it is in (frames are not square).
  */
-export function LookOverlay({ look, tier, unit, seed = 0 }: { look: TileLook; tier: LookTier; unit: number; seed?: number }) {
+export function LookOverlay({ look, tier, unit, seed = 0, studs = true }: { look: TileLook; tier: LookTier; unit: number; seed?: number; studs?: boolean }) {
   if (!look.pattern && !look.mark && !look.gradient && !look.gloss && !look.studs) return null;
   const p = look.pattern;
   const step = p === 'grid' ? Math.max(5, unit / 6) : p === 'dots' ? 4 : 3;
@@ -235,7 +250,7 @@ export function LookOverlay({ look, tier, unit, seed = 0 }: { look: TileLook; ti
       {look.mark?.shape === 'band' ? <Rect x={0} y={0} width="100%" height={band} fill={look.mark.color[tier]} /> : null}
     </Svg>
   );
-  if (!look.studs) return svg;
+  if (!look.studs || !studs) return svg;
   // Toy bricks (T-0804): two studs standing on the top edge, seen from the side, in the brick's
   // colour with the ink outline and no bottom edge, so the tile reads as a brick from the front.
   const studH = Math.max(3, Math.round(unit * 0.09));
@@ -299,10 +314,10 @@ const styles = StyleSheet.create({
  * A Puzzle tile (T-0806): the piece's hard shadow, the piece in the tier colour and its ink
  * outline, in an SVG that reaches past the tile's box by the knob depth on every side.
  */
-function JigsawBody({ size, piece, fill, look, faded }: { size: number; piece: number; fill: string; look: TileLook; faded: boolean }) {
+function JigsawBody({ size, piece, flat, fill, look, faded }: { size: number; piece: number; flat: number; fill: string; look: TileLook; faded: boolean }) {
   if (!(size > 0)) return null;
   const m = Math.ceil(size * JIGSAW_DEPTH) + look.shadow + 1;
-  const d = jigsawPath(size, jigsawEdges(piece), m);
+  const d = jigsawPath(size, jigsawEdges(piece, flat), m);
   const box = size + m * 2;
   return (
     <Svg pointerEvents="none" width={box} height={box} style={{ position: 'absolute', left: -m, top: -m }} aria-hidden>
@@ -335,6 +350,33 @@ function Sheen({ size, radius, phase }: { size: number; radius: number; phase: n
 }
 
 /** The web's `grayscale(.85)` on a flat fill: 85% of the way to the colour's own grey. */
+/** A joined tile's box (T-0808): wider by `reach` on each joined side, half the border there, square corners. */
+function joinStyle(look: TileLook, size: number, sides: number, reach: number): ViewStyle {
+  const n = sides & SIDE_N ? reach : 0;
+  const e = sides & SIDE_E ? reach : 0;
+  const s = sides & SIDE_S ? reach : 0;
+  const w = sides & SIDE_W ? reach : 0;
+  const bw = (r: number) => (r ? look.border / 2 : look.border);
+  const corner = (a: number, b: number) => (a || b ? 0 : look.radius);
+  return {
+    width: size + e + w,
+    height: size + n + s,
+    // Negative margins keep the layout size, so the tile stays centred on its square.
+    marginTop: -n,
+    marginRight: -e,
+    marginBottom: -s,
+    marginLeft: -w,
+    borderTopWidth: bw(n),
+    borderRightWidth: bw(e),
+    borderBottomWidth: bw(s),
+    borderLeftWidth: bw(w),
+    borderTopLeftRadius: corner(n, w),
+    borderTopRightRadius: corner(n, e),
+    borderBottomRightRadius: corner(s, e),
+    borderBottomLeftRadius: corner(s, w),
+  };
+}
+
 function greyed(hex: string): string {
   const n = parseInt(hex.slice(1), 16);
   const [r, g, b] = [(n >> 16) & 255, (n >> 8) & 255, n & 255];

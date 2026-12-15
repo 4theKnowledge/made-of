@@ -29,7 +29,7 @@ import type { CatalogItem, CombineView, Preview } from './api';
 import { BOARD_BORDER, BOARD_GAP, BOARD_PAD, cellAt, cellSize, type DragShared } from './drag';
 import { DragName } from './drag-name';
 import { cap } from './format';
-import { lookFx, lookPalette, tierStyle, useTileLook } from './look';
+import { boardEdges, boardJoins, lookFx, lookPalette, neighbourMask, SIDE_N, tierStyle, useTileLook, type TileLook } from './look';
 import { TileFace } from './tile';
 import type { CellFx, Fx, HelperMode, Trace } from './use-combine-run';
 import { CHALLENGE_PACE } from './hud';
@@ -119,6 +119,15 @@ export function Board({
     };
   });
   const challenge = !!view.missions?.some((m) => m.challenge);
+  // Touching tiles join (T-0808): not a tile being moved, nor a crumbling or shored one (it
+  // stands apart, and its badge sits over the gap).
+  const joinBoard = useMemo(
+    () =>
+      tl.join
+        ? view.board.map((id, i) => (id == null || i === moveSource || (view.crumb[i]?.id === id && (view.crumb[i]?.warn ?? 0) > 0) || view.shored[i] ? null : id))
+        : null,
+    [tl.join, view.board, view.crumb, view.shored, moveSource],
+  );
   return (
     <Animated.View
       ref={boardRef}
@@ -129,6 +138,7 @@ export function Board({
         { width: size, height: size, borderColor: challenge ? colors.bad : 'transparent', backgroundColor: challenge ? `${colors.bad}24` : colors.soft },
       ]}>
       {challenge ? <Glow color={colors.bad} radius={4} ring={1.5} blur={18} pace={CHALLENGE_PACE} /> : null}
+      {joinBoard && tl.join === 'link' ? <LinkLayer board={joinBoard} n={n} cell={cell} look={tl} items={items} /> : null}
       {view.board.map((id, i) => {
         const ghost = fx.ghosts[i]?.id;
         const member = fx.trace && !fx.trace.solo && fx.trace.members.includes(i) ? tierStyle(tl, fx.trace.tier).signature : null;
@@ -142,6 +152,7 @@ export function Board({
             index={i}
             n={n}
             size={cell}
+            sides={joinBoard && joinBoard[i] != null ? neighbourMask(joinBoard, n, i) : 0}
             item={shownId ? (items.get(shownId) ?? null) : null}
             empty={id == null && !ghost}
             cellFx={fx.cells[i]?.fx ?? null}
@@ -183,6 +194,45 @@ export function Board({
       ) : null}
       {fx.trace ? <ChainOverlay key={fx.trace.key} trace={fx.trace} n={n} cell={cell} reduceMotion={reduceMotion} /> : null}
     </Animated.View>
+  );
+}
+
+/**
+ * Neon's links (T-0808): a glowing bar in the gap between two touching tiles, half its width
+ * in each tile's colour.
+ */
+function LinkLayer({ board, n, cell, look, items }: { board: readonly (string | null)[]; n: number; cell: number; look: TileLook; items: ReadonlyMap<string, CatalogItem> }) {
+  const at = (i: number) => ({ x: BOARD_PAD + (i % n) * (cell + BOARD_GAP), y: BOARD_PAD + Math.floor(i / n) * (cell + BOARD_GAP) });
+  const glow = (i: number) => {
+    const it = items.get(board[i]!);
+    return it ? tierStyle(look, it.tier).edge : look.ink;
+  };
+  // A bar along the gap, a third of the tile long: a strip on each side, in that tile's colour.
+  const len = Math.round(cell * 0.4);
+  const t = BOARD_GAP / 2;
+  return (
+    <View pointerEvents="none" style={StyleSheet.absoluteFill}>
+      {boardJoins(board, n).pairs.map(({ a, b, dir }) => {
+        const p = at(a);
+        const mid = (cell - len) / 2;
+        const parts =
+          dir === 'h'
+            ? [
+                { left: p.x + cell, top: p.y + mid, width: t, height: len, c: glow(a) },
+                { left: p.x + cell + t, top: p.y + mid, width: t, height: len, c: glow(b) },
+              ]
+            : [
+                { left: p.x + mid, top: p.y + cell, width: len, height: t, c: glow(a) },
+                { left: p.x + mid, top: p.y + cell + t, width: len, height: t, c: glow(b) },
+              ];
+        return parts.map((q, k) => (
+          <View
+            key={`${a}-${b}-${k}`}
+            style={{ position: 'absolute', left: q.left, top: q.top, width: q.width, height: q.height, backgroundColor: q.c, boxShadow: `0 0 8px ${q.c}` }}
+          />
+        ));
+      })}
+    </View>
   );
 }
 
@@ -284,6 +334,7 @@ const Cell = memo(function Cell({
   index,
   n,
   size,
+  sides = 0,
   item,
   empty,
   cellFx,
@@ -322,6 +373,8 @@ const Cell = memo(function Cell({
   index: number;
   n: number;
   size: number;
+  /** Touching tiles this one joins (a side mask, T-0808); 0 in a look that doesn't join. */
+  sides?: number;
   item: CatalogItem | null;
   empty: boolean;
   cellFx: CellFx | null;
@@ -667,6 +720,9 @@ const Cell = memo(function Cell({
               item={item}
               size={size}
               piece={(index % n) + Math.floor(index / n)}
+              flat={boardEdges(n, index)}
+              under={tl.join === 'stack' && (sides & SIDE_N) !== 0}
+              join={sides ? { sides, reach: BOARD_GAP / 2 } : undefined}
               crumbling={crumbleLeft > 0 && !shored && !cellFx}
               style={[
                 moving && { boxShadow: `3px 5px 0 ${TileInk}`, transform: [{ translateY: -3 }] },
@@ -694,7 +750,7 @@ const Cell = memo(function Cell({
           {movable && item ? <DragName name={item.name} style={nameTag} verdict={verdict} pop={vpop} bad={colors.bad} /> : null}
           {item && !empty ? null : previewItem ? (
             <View style={styles.center}>
-              <TileFace item={previewItem} size={size * 0.72} label={false} faded piece={(index % n) + Math.floor(index / n)} />
+              <TileFace item={previewItem} size={size * 0.72} label={false} faded piece={(index % n) + Math.floor(index / n)} flat={boardEdges(n, index)} />
               {previewAlts > 1 ? <Text style={[styles.alts, { color: accent }]}>+{previewAlts - 1}</Text> : null}
             </View>
           ) : null}

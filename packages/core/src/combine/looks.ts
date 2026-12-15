@@ -55,6 +55,13 @@ export interface TileLook {
   shape?: "jigsaw";
   /** Studs standing on the top edge, seen from the side (Toy bricks). */
   studs?: boolean;
+  /**
+   * How touching tiles on the board join (T-0808): `stack` bricks hide the studs under a brick
+   * and fill the gaps between them with the ink, like a wall; `lead` fills the gaps (and the
+   * corners where four meet) with the ink, so tiles read as one window or one outline; `link`
+   * lays a glowing tube across each gap, half in each tile's colour.
+   */
+  join?: "stack" | "lead" | "link";
   /** Border colour for every tier, instead of the ink (Stickers' white die-cut edge). */
   edge?: string;
   /** A soft drop shadow instead of a hard one. */
@@ -129,6 +136,7 @@ export const LOOKS: readonly TileLook[] = [
     glow: true,
     paper: "#12141A",
     fx: { halo: "tier", burst: "sparkle", crumble: "glitch" },
+    join: "link",
     border: 1.5,
     radius: 7,
     shadow: 0,
@@ -176,6 +184,7 @@ export const LOOKS: readonly TileLook[] = [
     patternInk: "rgba(0,0,0,0.10)",
     mono: true,
     fx: { place: "snap", burst: "pixels", crumble: "glitch" },
+    join: "lead",
     border: 3,
     radius: 0,
     shadow: 4,
@@ -232,6 +241,7 @@ export const LOOKS: readonly TileLook[] = [
     gloss: true,
     pattern: "mosaic",
     fx: { place: "float", burst: "sparkle", halo: "tier" },
+    join: "lead",
     border: 3.5,
     radius: 2,
     shadow: 0,
@@ -244,6 +254,7 @@ export const LOOKS: readonly TileLook[] = [
     ink: "#141414",
     studs: true,
     fx: { place: "bounce", burst: "confetti" },
+    join: "stack",
     border: 1.5,
     radius: 3,
     shadow: 2,
@@ -479,8 +490,61 @@ export const JIGSAW_DEPTH = 0.2;
  * sockets top and bottom, parity 1 the reverse. Neighbouring squares have opposite parity,
  * so wherever two pieces meet, a knob meets a socket.
  */
-export function jigsawEdges(piece: number): JigsawEdges {
-  return piece % 2 ? [1, -1, 1, -1] : [-1, 1, -1, 1];
+export function jigsawEdges(piece: number, flat = 0): JigsawEdges {
+  const e = piece % 2 ? [1, -1, 1, -1] : [-1, 1, -1, 1];
+  // `flat`: a side mask (T-0808), the board's edge, where a piece has a straight side like a real frame piece.
+  return [flat & 1 ? 0 : e[0], flat & 2 ? 0 : e[1], flat & 4 ? 0 : e[2], flat & 8 ? 0 : e[3]];
+}
+
+/* ---------- neighbours on the board (T-0808) ---------- */
+
+/** Side bits, in the jigsaw edges' order: top, right, bottom, left. */
+export const SIDE_N = 1;
+export const SIDE_E = 2;
+export const SIDE_S = 4;
+export const SIDE_W = 8;
+
+/** Which sides of square `i` on an `n`-wide board have a tile next to them. */
+export function neighbourMask(board: readonly (string | null)[], n: number, i: number): number {
+  const r = Math.floor(i / n);
+  const c = i % n;
+  const at = (j: number) => j >= 0 && j < board.length && board[j] != null;
+  return (
+    (r > 0 && at(i - n) ? SIDE_N : 0) |
+    (c < n - 1 && at(i + 1) ? SIDE_E : 0) |
+    (at(i + n) ? SIDE_S : 0) |
+    (c > 0 && at(i - 1) ? SIDE_W : 0)
+  );
+}
+
+/** Which sides of square `i` lie on the board's edge. */
+export function boardEdges(n: number, i: number, cells = n * n): number {
+  const r = Math.floor(i / n);
+  const c = i % n;
+  return (r === 0 ? SIDE_N : 0) | (c === n - 1 ? SIDE_E : 0) | (i + n >= cells ? SIDE_S : 0) | (c === 0 ? SIDE_W : 0);
+}
+
+export interface BoardJoins {
+  /** Touching pairs: `a` is left of or above `b`. */
+  pairs: { a: number; b: number; dir: "h" | "v" }[];
+  /** Squares whose bottom-right corner four tiles meet at. */
+  corners: number[];
+}
+
+/** The joins between touching tiles, leaving out the squares in `skip` (a tile being moved). */
+export function boardJoins(board: readonly (string | null)[], n: number, skip: readonly number[] = []): BoardJoins {
+  const on = (j: number) => j >= 0 && j < board.length && board[j] != null && !skip.includes(j);
+  const pairs: BoardJoins["pairs"] = [];
+  const corners: number[] = [];
+  for (let i = 0; i < board.length; i++) {
+    if (!on(i)) continue;
+    const right = i % n < n - 1 && on(i + 1);
+    const down = on(i + n);
+    if (right) pairs.push({ a: i, b: i + 1, dir: "h" });
+    if (down) pairs.push({ a: i, b: i + n, dir: "v" });
+    if (right && down && on(i + n + 1)) corners.push(i);
+  }
+  return { pairs, corners };
 }
 
 /** The classic knob along an edge running 0..1, as (along, out) points of cubic curves. */

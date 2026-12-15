@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLASSIC_FX, JIGSAW_DEPTH, jigsawEdges, jigsawPath, LOOK_IDS, LOOK_TIERS, LOOKS, lookFor, lookFx, lookPalette, mosaicLead, mosaicPanes, mosaicShades, phaseFor, tierStyle, tiltFor } from "./looks";
+import { boardEdges, boardJoins, CLASSIC_FX, JIGSAW_DEPTH, jigsawEdges, neighbourMask, SIDE_E, SIDE_N, SIDE_S, SIDE_W, jigsawPath, LOOK_IDS, LOOK_TIERS, LOOKS, lookFor, lookFx, lookPalette, mosaicLead, mosaicPanes, mosaicShades, phaseFor, tierStyle, tiltFor } from "./looks";
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -91,6 +91,47 @@ describe("Combine looks (T-0797)", () => {
       expect(contrast(mosaicLead(fill), "#0D0D0D")).toBeGreaterThan(1.5);
       expect(contrast(mosaicLead(fill), fill)).toBeGreaterThan(1.8);
     }
+  });
+
+  it("jigsawEdges: a flat side mask straightens those sides only (T-0808)", () => {
+    expect(jigsawEdges(0, SIDE_N | SIDE_W)).toEqual([0, 1, -1, 0]);
+    expect(jigsawEdges(1, SIDE_E | SIDE_S)).toEqual([1, 0, 0, -1]);
+    expect(jigsawEdges(1, 0)).toEqual(jigsawEdges(1));
+  });
+
+  it("neighbourMask: the sides with a tile next to them, never across the board's edge (T-0808)", () => {
+    // 3x3: tiles at 1, 3, 4, 5, 7 (a plus) and 2 (top right).
+    const b = [null, "a", "b", "c", "d", "e", null, "f", null];
+    expect(neighbourMask(b, 3, 4)).toBe(SIDE_N | SIDE_E | SIDE_S | SIDE_W);
+    expect(neighbourMask(b, 3, 2)).toBe(SIDE_W | SIDE_S);
+    // 3 is the left of row 1: 2 (end of row 0) is not its left neighbour.
+    expect(neighbourMask(b, 3, 3)).toBe(SIDE_E);
+    expect(neighbourMask(b, 3, 5)).toBe(SIDE_N | SIDE_W);
+    expect(neighbourMask(b, 3, 7)).toBe(SIDE_N);
+  });
+
+  it("boardEdges: the sides on the board's edge (T-0808)", () => {
+    expect(boardEdges(3, 0)).toBe(SIDE_N | SIDE_W);
+    expect(boardEdges(3, 4)).toBe(0);
+    expect(boardEdges(3, 8)).toBe(SIDE_E | SIDE_S);
+    expect(boardEdges(3, 5)).toBe(SIDE_E);
+  });
+
+  it("boardJoins: each touching pair once, corners where four meet, skipping a moved tile (T-0808)", () => {
+    const b = ["a", "b", null, "c", "d", null, null, null, "e"];
+    const j = boardJoins(b, 3);
+    expect(j.pairs).toEqual([
+      { a: 0, b: 1, dir: "h" },
+      { a: 0, b: 3, dir: "v" },
+      { a: 1, b: 4, dir: "v" },
+      { a: 3, b: 4, dir: "h" },
+    ]);
+    expect(j.corners).toEqual([0]);
+    const moved = boardJoins(b, 3, [4]);
+    expect(moved.pairs).toEqual([{ a: 0, b: 1, dir: "h" }, { a: 0, b: 3, dir: "v" }]);
+    expect(moved.corners).toEqual([]);
+    // Row ends don't wrap: 2 and 3 are not a pair.
+    expect(boardJoins(["", "", "x", "y"].map((x) => x || null), 2).pairs).toEqual([{ a: 2, b: 3, dir: "h" }]);
   });
 
   it("jigsawEdges: neighbouring squares always interlock", () => {
