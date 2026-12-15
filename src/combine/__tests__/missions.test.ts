@@ -44,6 +44,34 @@ describe("endless missions (T-0458)", () => {
     }
   });
 
+  it("deals and counts sub-kind missions only when the bundle has sub-kinds (T-0802)", () => {
+    // Before sub-kinds, no mission ever targets one.
+    for (let seed = 1; seed <= 30; seed++) for (const m of fresh(seed).missions!) expect(m.target === "drink" && m.kind === "kind").toBe(false);
+    // Give every made food a sub-kind: half drinks, half dishes.
+    const items = new Map(everything.items);
+    let i = 0;
+    for (const [id, it] of items) if (it.kind === "food") items.set(id, { ...it, subkind: i++ % 2 ? "drink" : "dish" });
+    const withSubs = { ...everything, items };
+    const subs = new Set(["drink", "dish"]);
+    let dealt = 0;
+    for (let seed = 1; seed <= 200 && !dealt; seed++) {
+      const s = newGame("everything", withSubs, { seed, size: 6 }).state;
+      for (let n = 0; n < 40 && !dealt; n++) {
+        const m = drawMission({ bundle: withSubs, rng: s.rng, found: [...items.keys()], lifetimeKnown: [], active: [], board: s.board, hold: s.hold, nextId: n, moves: 0, level: 0, deadlines: false } as never);
+        if (m?.kind === "kind" && m.target && subs.has(m.target)) dealt++;
+      }
+    }
+    expect(dealt).toBeGreaterThan(0);
+    const drink = [...items.values()].find((x) => x.subkind === "drink")!;
+    const dish = [...items.values()].find((x) => x.subkind === "dish")!;
+    const m: Mission = { id: 1, kind: "kind", target: "drink", need: 2, have: 0, reward: 100, helper: null, dealtAt: 0, turns: null };
+    expect(advanceMission(m, withSubs, { out: dish.id, uniqueFind: false, mult: 1, shipped: false })).toBe(false);
+    expect(advanceMission(m, withSubs, { out: drink.id, uniqueFind: false, mult: 1, shipped: false })).toBe(true);
+    // A food mission still counts every food, sub-kind or not.
+    const food: Mission = { ...m, target: "food", have: 0 };
+    expect(advanceMission(food, withSubs, { out: dish.id, uniqueFind: false, mult: 1, shipped: false })).toBe(true);
+  });
+
   it("advances by kind", () => {
     const mk = (kind: Mission["kind"], target: string | null, need = 1): Mission =>
       ({ id: 1, kind, target, need, have: 0, reward: 100, helper: null, dealtAt: 0, turns: null });

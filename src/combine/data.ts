@@ -374,6 +374,7 @@ function makeItemView(node: GraphNode): CombineItem {
     symbol: node.symbol,
     fact: node.fact,
     kind: node.kind,
+    ...(node.subkind ? { subkind: node.subkind } : {}),
     pictogram: node.pictogram ?? null,
     ...(lore ? { lore } : {}),
   };

@@ -58,6 +58,12 @@ const HELPERS: MissionHelper[] = ["swaps", "hints", "pulls", "mv"];
  *  make and use. Terminal cosmic or living items (the sun, birds) don't. */
 const FINISHED_KINDS = new Set(["object", "food", "tool", "part", "information"]);
 
+/** Is `id` of this kind, or of this sub-kind (T-0802)? */
+export function isOfKind(bundle: ThemeBundle, id: string, kind: string | null): boolean {
+  const it = bundle.items.get(id);
+  return !!it && !!kind && (it.kind === kind || it.subkind === kind);
+}
+
 /** Is `id` a finished thing: nothing uses it, and it's a made object? */
 export function isFinishedThing(bundle: ThemeBundle, id: string): boolean {
   return bundle.terminal.has(id) && FINISHED_KINDS.has(bundle.items.get(id)?.kind ?? "");
@@ -237,13 +243,30 @@ export function drawMission(v: MissionView): Mission | null {
   // The item kinds already on show (a make's target kind, a kind
   // mission's kind) and made this run, for variety (T-0615).
   const kindOfItem = (id: string) => bundle.items.get(id)?.kind ?? "";
+  // Sub-kinds (T-0802) count as kinds too, alongside their parent kind.
+  // Bundles without sub-kinds never reach these, so their runs deal as before.
+  const subkindOfItem = (id: string) => bundle.items.get(id)?.subkind;
+  const parentOf = new Map<string, string>();
+  for (const it of bundle.items.values()) if (it.subkind) parentOf.set(it.subkind, it.kind);
   const shownKinds = new Set<string>();
   for (const m of v.active) {
-    if (m.kind === "make" && m.target) shownKinds.add(kindOfItem(m.target));
-    if (m.kind === "kind" && m.target) shownKinds.add(m.target);
+    if (m.kind === "make" && m.target) {
+      shownKinds.add(kindOfItem(m.target));
+      const sub = subkindOfItem(m.target);
+      if (sub) shownKinds.add(sub);
+    }
+    if (m.kind === "kind" && m.target) {
+      shownKinds.add(m.target);
+      const parent = parentOf.get(m.target);
+      if (parent) shownKinds.add(parent);
+    }
   }
   const madeByKind = new Map<string, number>();
-  for (const id of v.found) madeByKind.set(kindOfItem(id), (madeByKind.get(kindOfItem(id)) ?? 0) + 1);
+  for (const id of v.found) {
+    madeByKind.set(kindOfItem(id), (madeByKind.get(kindOfItem(id)) ?? 0) + 1);
+    const sub = subkindOfItem(id);
+    if (sub) madeByKind.set(sub, (madeByKind.get(sub) ?? 0) + 1);
+  }
 
   const level = Math.max(0, v.level ?? 0);
   // make: an output not made this run, leaning towards ones new to the
@@ -256,13 +279,15 @@ export function drawMission(v: MissionView): Mission | null {
   }
   const makePool = [...sizeByOut.keys()].sort();
 
-  // kind: a kind with at least two distinct makeable outputs.
+  // kind: a kind or sub-kind with at least two distinct makeable outputs.
   const outsByKind = new Map<string, Set<string>>();
   for (const r of recipes) {
-    const k = bundle.items.get(r.out)?.kind;
-    if (!k) continue;
-    if (!outsByKind.has(k)) outsByKind.set(k, new Set());
-    outsByKind.get(k)!.add(r.out);
+    const it = bundle.items.get(r.out);
+    if (!it?.kind) continue;
+    for (const k of it.subkind ? [it.kind, it.subkind] : [it.kind]) {
+      if (!outsByKind.has(k)) outsByKind.set(k, new Set());
+      outsByKind.get(k)!.add(r.out);
+    }
   }
   const kindPool = [...outsByKind.entries()]
     .filter(([k, s]) => s.size >= 2 && !activeTargets.has(k))
@@ -373,7 +398,7 @@ export function advanceMission(m: Mission, bundle: ThemeBundle, t: MissionTick):
   if (m.have >= m.need) return false;
   let hit = false;
   if (m.kind === "make") hit = t.out === m.target;
-  else if (m.kind === "kind") hit = bundle.items.get(t.out)?.kind === m.target;
+  else if (m.kind === "kind") hit = isOfKind(bundle, t.out, m.target);
   else if (m.kind === "ship") hit = t.shipped && isFinishedThing(bundle, t.out);
   else if (m.kind === "chain") hit = t.mult >= CHAIN_MULT;
   else if (m.kind === "fresh") hit = t.uniqueFind;

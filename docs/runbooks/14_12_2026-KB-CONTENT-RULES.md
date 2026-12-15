@@ -246,12 +246,18 @@ tests; to be filed as kind changes, one batch, class C):
 within a big kind (food has 250 items, object 225). An item's sub-kind is
 optional and must belong to its kind. The game never reads sub-kinds:
 missions and the dealer go on reading the kind, so a sub-kind edit
-changes nothing a player can do (class N) until missions use them.
-**Missions will use them** (decided 16 Dec 2026): kind missions drawn
-from sub-kinds ("make three drinks", "make two vehicles") give missions
-more variety than twelve kinds can. That step changes the deal, so it
-bumps `ENGINE_VERSION`, ships an EAS Update and comes after items have
-their sub-kinds; once it lands, a sub-kind edit becomes play-affecting. Sub-kinds are rows
+reaches new runs only, like any content edit (runs replay on the
+bundle they started with, T-0767). **Missions use them** (decided 16 Dec
+2026): a kind mission can target a sub-kind ("Make 3 drinks", "Make 2
+vehicles") as well as a kind, which gives missions more variety than
+twelve kinds can; a sub-kind counts towards its kind's missions too. A
+bundle item carries `subkind` only when it has one, so bundles built
+before sub-kinds, and every run on them, deal exactly as before: no
+`ENGINE_VERSION` bump. A sub-kind's mission noun ("drink", "drinks")
+lives in `KIND_NOUN` in `packages/core/src/combine/mission-examples.ts`;
+a new sub-kind without one reads "<label> thing". The ops stay class N
+even so: a sub-kind edit changes which missions new runs can deal, the
+way a new item does, and ends no run. Sub-kinds are rows
 in the kinds table with a `parent` (one level deep) and an item's is
 `items.subkind`; an item's `kind` is always top-level, and the API refuses
 a sub-kind there. Proposed with `kb_propose_subkind`,

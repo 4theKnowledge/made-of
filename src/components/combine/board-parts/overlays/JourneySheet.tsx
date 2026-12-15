@@ -219,7 +219,7 @@ function MissionCard({
     const examples = missionExamples(
       m,
       known,
-      (id) => bundle.items.get(id)?.kind,
+      (id) => [bundle.items.get(id)?.kind, bundle.items.get(id)?.subkind],
       (id) => isFinishedThing(bundle, id),
     );
     body = (

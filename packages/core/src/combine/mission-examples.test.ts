@@ -16,6 +16,14 @@ describe("mission examples (T-0594)", () => {
     expect(missionExamples({ kind: "kind", target: "cosmic" }, known, kindOf, finished)).toEqual(["star"]);
   });
 
+  it("a sub-kind mission shows known items of that sub-kind and reads its noun (T-0802)", () => {
+    const of = (id: string) => (id === "cola" ? ["food", "drink"] : id === "bread" ? ["food", "baking"] : [kinds[id]]);
+    expect(missionExamples({ kind: "kind", target: "drink" }, ["bread", "cola"], of, finished)).toEqual(["cola"]);
+    expect(missionExamples({ kind: "kind", target: "food" }, ["bread", "cola", "rock"], of, finished)).toEqual(["bread", "cola"]);
+    expect(missionTitle({ kind: "kind", target: "drink", need: 3 }, () => undefined)).toBe("Make 3 drinks");
+    expect(missionTitle({ kind: "kind", target: "electronic-part", need: 1 }, () => undefined)).toBe("Make an electronic part");
+  });
+
   it("a ship mission shows known finished things; other missions none", () => {
     const known = ["star", "bread"];
     expect(missionExamples({ kind: "ship", target: null }, known, kindOf, finished)).toEqual(["bread"]);

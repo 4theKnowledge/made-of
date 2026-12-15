@@ -136,7 +136,7 @@ export function affordances(bundle: ThemeBundle, state: GameState, scopeKnown: r
       const ids = missionExamples(
         m,
         knownIds,
-        (id) => bundle.items.get(id)?.kind,
+        (id) => [bundle.items.get(id)?.kind, bundle.items.get(id)?.subkind],
         (id) => isFinishedThing(bundle, id),
       ).slice(0, MISSION_EXAMPLES_SHOWN);
       if (ids.length) examples[m.id] = ids;
