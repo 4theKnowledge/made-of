@@ -16,7 +16,7 @@
 export type LookTier = "F" | "N" | "M" | "C" | "P" | "S";
 export const LOOK_TIERS: readonly LookTier[] = ["F", "N", "M", "C", "P", "S"];
 
-export type LookPattern = "grid" | "dots" | "dither";
+export type LookPattern = "grid" | "dots" | "dither" | "scanlines";
 
 export interface TileLook {
   id: LookId;
@@ -31,6 +31,18 @@ export interface TileLook {
   accent?: Record<LookTier, string>;
   /** With `accent`: a soft glow in the accent instead of a hard shadow. */
   glow?: boolean;
+  /** A two-stop gradient over the fill per tier, top-left to bottom-right (Holo). */
+  gradient?: Record<LookTier, readonly [string, string]>;
+  /** A glossy highlight in the top-left corner (Candy, Stained glass, Holo). */
+  gloss?: boolean;
+  /** A row of studs along the top edge (Toy bricks). */
+  studs?: boolean;
+  /** Border colour for every tier, instead of the ink (Stickers' white die-cut edge). */
+  edge?: string;
+  /** A soft drop shadow instead of a hard one. */
+  soft?: boolean;
+  /** Tilt each tile up to this many degrees either way, fixed per item (Stickers). */
+  tilt?: number;
   /** A tier-coloured mark on the tile: a corner tab or a band across the top. */
   mark?: { shape: "tab" | "band"; color: Record<LookTier, string> };
   /** The pictogram's body fill ("#fff" in Classic); "none" draws outlines only. */
@@ -50,7 +62,24 @@ export interface TileLook {
   shadow: number;
 }
 
-export const LOOK_IDS = ["classic", "neon", "blueprint", "newsprint", "pixel", "soft", "bold", "retro"] as const;
+export const LOOK_IDS = [
+  "classic",
+  "neon",
+  "blueprint",
+  "newsprint",
+  "pixel",
+  "candy",
+  "stickers",
+  "terminal",
+  "stained-glass",
+  "toy-bricks",
+  "holo",
+  "chalkboard",
+  "botanical",
+  "soft",
+  "bold",
+  "retro",
+] as const;
 export type LookId = (typeof LOOK_IDS)[number];
 
 const all = (c: string): Record<LookTier, string> => ({ F: c, N: c, M: c, C: c, P: c, S: c });
@@ -127,6 +156,112 @@ export const LOOKS: readonly TileLook[] = [
     shadow: 4,
   },
   {
+    id: "candy",
+    name: "Candy",
+    tag: "Sweet, shiny and round",
+    fill: { F: "#E9B8FF", N: "#A6F0C4", M: "#FFEF86", C: "#9FE9FF", P: "#FFB0C8", S: "#C6C0FF" },
+    ink: "#3B1240",
+    gloss: true,
+    border: 2,
+    radius: 12,
+    shadow: 3,
+  },
+  {
+    id: "stickers",
+    name: "Stickers",
+    tag: "Die-cut and stuck on",
+    fill: { F: "#C7A6FF", N: "#9BE58A", M: "#FFD45C", C: "#7FDDE0", P: "#FF9F86", S: "#9FB4FF" },
+    ink: "#111417",
+    edge: "#FFFFFF",
+    soft: true,
+    tilt: 4,
+    border: 3,
+    radius: 9,
+    shadow: 0,
+  },
+  {
+    id: "terminal",
+    name: "Terminal",
+    tag: "Phosphor on a dark screen",
+    fill: all("#0A0F0B"),
+    ink: "#0A0F0B",
+    accent: { F: "#D2A8FF", N: "#5CFF7A", M: "#FFB43D", C: "#4FE3FF", P: "#FF6E6E", S: "#E6F2E6" },
+    glow: true,
+    paper: "#0A0F0B",
+    pattern: "scanlines",
+    patternInk: "rgba(255,255,255,0.06)",
+    mono: true,
+    border: 1,
+    radius: 0,
+    shadow: 0,
+  },
+  {
+    id: "stained-glass",
+    name: "Stained glass",
+    tag: "Jewel colours in lead",
+    fill: { F: "#B48CE8", N: "#7CCB78", M: "#F2C04A", C: "#5EC7C9", P: "#EE7F6C", S: "#7E9BE8" },
+    ink: "#0D0D0D",
+    gloss: true,
+    border: 3.5,
+    radius: 2,
+    shadow: 0,
+  },
+  {
+    id: "toy-bricks",
+    name: "Toy bricks",
+    tag: "Snap-together plastic",
+    fill: { F: "#B48CF2", N: "#5FCB4E", M: "#FFC928", C: "#3FC6D6", P: "#FF7552", S: "#6E93F2" },
+    ink: "#141414",
+    studs: true,
+    border: 1.5,
+    radius: 3,
+    shadow: 2,
+  },
+  {
+    id: "holo",
+    name: "Holo",
+    tag: "Pearly rainbow foil",
+    fill: { F: "#E3C8FF", N: "#C9F5D2", M: "#FFF0B8", C: "#BDF1F2", P: "#FFC9D2", S: "#C2CCFF" },
+    gradient: {
+      F: ["#E3C8FF", "#FFD1EC"],
+      N: ["#C9F5D2", "#D4F0FF"],
+      M: ["#FFF0B8", "#FFD3C2"],
+      C: ["#BDF1F2", "#D9D2FF"],
+      P: ["#FFC9D2", "#FFE9B8"],
+      S: ["#C2CCFF", "#E8C9FF"],
+    },
+    ink: "#2B2440",
+    gloss: true,
+    soft: true,
+    border: 1.5,
+    radius: 6,
+    shadow: 0,
+  },
+  {
+    id: "chalkboard",
+    name: "Chalkboard",
+    tag: "Soft chalk on slate",
+    fill: all("#2E3D36"),
+    ink: "#2E3D36",
+    accent: { F: "#D9C4FF", N: "#C4F0B0", M: "#FFE69C", C: "#AEEBE8", P: "#FFBFAA", S: "#BFD0FF" },
+    paper: "#2E3D36",
+    pattern: "dots",
+    patternInk: "rgba(255,255,255,0.07)",
+    border: 1.5,
+    radius: 4,
+    shadow: 0,
+  },
+  {
+    id: "botanical",
+    name: "Botanical",
+    tag: "Sage, moss and terracotta",
+    fill: { F: "#DEC4E4", N: "#B4CBA0", M: "#E8D29C", C: "#A4C9BF", P: "#E3A88C", S: "#ADBEDC" },
+    ink: "#2F3A2C",
+    border: 1,
+    radius: 6,
+    shadow: 0,
+  },
+  {
     id: "soft",
     name: "Soft",
     tag: "Pale and rounded",
@@ -181,13 +316,27 @@ export interface TierStyle {
 export function tierStyle(look: TileLook, tier: LookTier, lift = 0): TierStyle {
   const ink = look.accent?.[tier] ?? look.ink;
   const s = look.shadow + lift;
-  const shadow = look.glow ? `0 0 ${8 + lift * 2}px ${ink}` : s > 0 ? `${s}px ${s}px 0 ${look.ink}` : "none";
+  const shadow = look.glow
+    ? `0 0 ${8 + lift * 2}px ${ink}`
+    : look.soft
+      ? `0 ${2 + lift}px ${4 + lift * 2}px rgba(0,0,0,0.3)`
+      : s > 0
+        ? `${s}px ${s}px 0 ${look.ink}`
+        : "none";
   return {
     fill: look.fill[tier],
     ink,
-    edge: ink,
+    edge: look.edge ?? ink,
     paper: look.paper ?? "#fff",
     shadow,
     signature: look.mark?.color[tier] ?? look.accent?.[tier] ?? look.fill[tier],
   };
+}
+
+/** A tile's tilt in degrees in this look: fixed per item (a hash of its slug), so it never wobbles. */
+export function tiltFor(look: TileLook, slug: string): number {
+  if (!look.tilt) return 0;
+  let h = 2166136261;
+  for (let i = 0; i < slug.length; i++) h = Math.imul(h ^ slug.charCodeAt(i), 16777619);
+  return Math.round((((h >>> 0) % 1000) / 999 * 2 - 1) * look.tilt * 10) / 10;
 }

@@ -1,4 +1,3 @@
-import { BottomSheet, RNHostView } from '@expo/ui';
 import { useIsFocused } from 'expo-router';
 import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
@@ -11,6 +10,7 @@ import { setSetting } from '@/lib/settings';
 import { LOOKS, type TileLook } from '../../../../../packages/core/src/combine/looks';
 import type { CatalogItem } from './api';
 import { closeLookSheet, useLookSheetOpen, useTileLook } from './look';
+import { Sheet } from './sheets';
 import { TileFace } from './tile';
 
 /**
@@ -37,17 +37,15 @@ function LookSheet({ open, onClose, colors }: { open: boolean; onClose: () => vo
   const rows: TileLook[][] = [];
   for (let i = 0; i < LOOKS.length; i += 2) rows.push(LOOKS.slice(i, i + 2));
   return (
-    <BottomSheet isPresented={open} onDismiss={onClose} containerColor={colors.surface}>
-      <RNHostView matchContents={{ vertical: true }}>
+    // The shared content-fit sheet (T-0626): as tall as the cards, and scrolling when that is
+    // taller than the screen, so every look stays reachable however many there are (T-0801).
+    <Sheet open={open} onClose={onClose} colors={colors} label="Look">
         <View
-          style={styles.sheet}
+          style={styles.body}
           onLayout={(e) => {
-            const w = Math.floor(e.nativeEvent.layout.width) - SHEET_PAD * 2;
+            const w = Math.floor(e.nativeEvent.layout.width);
             if (w > 0 && w <= windowW - SHEET_PAD * 2 && w !== measuredW) setMeasuredW(w);
-          }}
-          accessibilityLabel="Look"
-          accessibilityViewIsModal
-          onAccessibilityEscape={onClose}>
+          }}>
           <View style={styles.head}>
             <Text style={[styles.k, { color: colors.ink }]} accessibilityRole="header">
               Look
@@ -74,8 +72,7 @@ function LookSheet({ open, onClose, colors }: { open: boolean; onClose: () => vo
             ))}
           </View>
         </View>
-      </RNHostView>
-    </BottomSheet>
+    </Sheet>
   );
 }
 
@@ -124,11 +121,12 @@ function LookCard({ look, on, colors, width, onPress }: { look: TileLook; on: bo
   );
 }
 
+/** The shared Sheet's side padding (sheets.tsx styles.sheet). */
 const SHEET_PAD = 20;
 const GAP = 10;
 
 const styles = StyleSheet.create({
-  sheet: { paddingHorizontal: SHEET_PAD, paddingTop: 16, paddingBottom: 24, gap: 10 },
+  body: { gap: 10, paddingBottom: 16 },
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
   k: { fontFamily: Fonts.monoMedium, fontSize: 11, lineHeight: 14, letterSpacing: 0.9, textTransform: 'uppercase' },
   kValue: { fontFamily: Fonts.mono, fontSize: 11, lineHeight: 14 },

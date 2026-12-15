@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LOOK_IDS, LOOK_TIERS, LOOKS, lookFor, tierStyle } from "./looks";
+import { LOOK_IDS, LOOK_TIERS, LOOKS, lookFor, tierStyle, tiltFor } from "./looks";
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -35,6 +35,21 @@ describe("Combine looks (T-0797)", () => {
     expect(tierStyle(lookFor("soft"), "F").shadow).toBe("none");
   });
 
+  it("tiltFor: none without a tilt; fixed per item and within the look's range", () => {
+    expect(tiltFor(lookFor("classic"), "iron")).toBe(0);
+    const st = lookFor("stickers");
+    const tilts = ["iron", "water", "carbon", "salt", "rock", "star"].map((s) => tiltFor(st, s));
+    expect(tiltFor(st, "iron")).toBe(tilts[0]);
+    for (const t of tilts) expect(Math.abs(t)).toBeLessThanOrEqual(st.tilt!);
+    expect(new Set(tilts).size).toBeGreaterThan(3);
+  });
+
+  it("Stickers: a white edge and a soft shadow", () => {
+    const s = tierStyle(lookFor("stickers"), "N");
+    expect(s.edge).toBe("#FFFFFF");
+    expect(s.shadow).toBe("0 2px 4px rgba(0,0,0,0.3)");
+  });
+
   it("lists every id once, Classic first", () => {
     expect(LOOKS.map((l) => l.id)).toEqual([...LOOK_IDS]);
     expect(LOOKS[0].id).toBe("classic");
@@ -55,7 +70,8 @@ describe("Combine looks (T-0797)", () => {
     it(`${look.name}: names are readable on every tier (contrast >= 4.5)`, () => {
       for (const t of LOOK_TIERS) {
         const s = tierStyle(look, t);
-        expect(contrast(s.ink, s.fill), `${look.id} ${t}`).toBeGreaterThanOrEqual(4.5);
+        for (const ground of [s.fill, ...(look.gradient?.[t] ?? [])])
+          expect(contrast(s.ink, ground), `${look.id} ${t} on ${ground}`).toBeGreaterThanOrEqual(4.5);
       }
     });
 

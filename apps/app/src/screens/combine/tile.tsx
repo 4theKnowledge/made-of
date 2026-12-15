@@ -1,6 +1,6 @@
 import { memo, type ComponentType, type ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import Svg, { Circle, Defs, Ellipse, G, Line, Path, Pattern, Polygon, Polyline, Rect } from 'react-native-svg';
+import Svg, { Circle, Defs, Ellipse, G, Line, LinearGradient, Path, Pattern, Polygon, Polyline, Rect, Stop } from 'react-native-svg';
 
 import { Text } from '@/components/text';
 import { Fonts, TileInk } from '@/constants/theme';
@@ -8,7 +8,7 @@ import { parsePictogram, usePictogram, type PictoNode, type PictoTag } from '@/l
 
 import type { CatalogItem } from './api';
 import { cap } from './format';
-import { CLASSIC_LOOK, tierStyle, useTileLook, type LookTier, type TileLook } from './look';
+import { CLASSIC_LOOK, tierStyle, tiltFor, useTileLook, type LookTier, type TileLook } from './look';
 
 /**
  * The face of a board tile (the web's `.cbc.full` / `.cbp`): tier fill,
@@ -55,16 +55,19 @@ export const TileFace = memo(function TileFace({
   const art = Math.max(0, label ? size * 0.5 : size * 0.7);
   let face: ReactNode;
   if (svg) {
+    // In a View, so it paints over the look's overlay on web too (an absolute layer outranks a bare svg there).
     face = (
-      <Svg width={art} height={art} viewBox="0 0 32 32" aria-hidden>
-        {renderNodes(
-          ink
-            ? recolor(parsePictogram(svg), ink)
-            : ts.ink !== TileInk || ts.paper !== '#fff'
-              ? reink(parsePictogram(svg), ts.ink, ts.paper, ts.fill)
-              : parsePictogram(svg),
-        )}
-      </Svg>
+      <View>
+        <Svg width={art} height={art} viewBox="0 0 32 32" aria-hidden>
+          {renderNodes(
+            ink
+              ? recolor(parsePictogram(svg), ink)
+              : ts.ink !== TileInk || ts.paper !== '#fff'
+                ? reink(parsePictogram(svg), ts.ink, ts.paper, ts.fill)
+                : parsePictogram(svg),
+          )}
+        </Svg>
+      </View>
     );
   } else if (svg === null) {
     face = (
@@ -91,6 +94,8 @@ export const TileFace = memo(function TileFace({
           borderRadius: look.radius,
           boxShadow: ts.shadow,
         },
+        // Stickers lean, each its own way; a caller's transform (a lifted tile) replaces it, so it straightens.
+        !bare && look.tilt ? { transform: [{ rotate: `${tiltFor(look, item.slug)}deg` }] } : null,
         faded && styles.faded,
         crumbling && styles.crumbling,
         style,
@@ -154,30 +159,48 @@ function reink(nodes: PictoNode[], ink: string, paper: string, ground: string): 
  * which scales the mark; the overlay fills whatever box it is in (frames are not square).
  */
 export function LookOverlay({ look, tier, unit }: { look: TileLook; tier: LookTier; unit: number }) {
-  if (!look.pattern && !look.mark) return null;
+  if (!look.pattern && !look.mark && !look.gradient && !look.gloss && !look.studs) return null;
   const p = look.pattern;
   const step = p === 'grid' ? Math.max(5, unit / 6) : p === 'dots' ? 4 : 3;
-  const id = `lp-${look.id}`;
+  const pid = `lp-${look.id}`;
+  const gid = `lg-${look.id}-${tier}`;
   const tab = Math.max(8, unit * 0.34);
   const band = Math.max(3, unit * 0.1);
+  const stud = Math.max(2, unit * 0.075);
+  const grad = look.gradient?.[tier];
   return (
     <Svg pointerEvents="none" width="100%" height="100%" style={StyleSheet.absoluteFill} aria-hidden>
-      {p ? (
-        <>
-          <Defs>
-            <Pattern id={id} width={step} height={step} patternUnits="userSpaceOnUse">
-              {p === 'grid' ? (
-                <Path d={`M ${step} 0 L 0 0 0 ${step}`} fill="none" stroke={look.patternInk} strokeWidth={0.75} />
-              ) : p === 'dots' ? (
-                <Circle cx={step / 2} cy={step / 2} r={0.85} fill={look.patternInk} />
-              ) : (
-                <Rect x={0} y={0} width={step / 2} height={step / 2} fill={look.patternInk} />
-              )}
-            </Pattern>
-          </Defs>
-          <Rect x={0} y={0} width="100%" height="100%" fill={`url(#${id})`} />
-        </>
+      <Defs>
+        {grad ? (
+          <LinearGradient id={gid} x1="0" y1="0" x2="1" y2="1">
+            <Stop offset="0" stopColor={grad[0]} />
+            <Stop offset="1" stopColor={grad[1]} />
+          </LinearGradient>
+        ) : null}
+        {p ? (
+          <Pattern id={pid} width={step} height={step} patternUnits="userSpaceOnUse">
+            {p === 'grid' ? (
+              <Path d={`M ${step} 0 L 0 0 0 ${step}`} fill="none" stroke={look.patternInk} strokeWidth={0.75} />
+            ) : p === 'dots' ? (
+              <Circle cx={step / 2} cy={step / 2} r={0.85} fill={look.patternInk} />
+            ) : p === 'scanlines' ? (
+              <Rect x={0} y={0} width={step} height={1} fill={look.patternInk} />
+            ) : (
+              <Rect x={0} y={0} width={step / 2} height={step / 2} fill={look.patternInk} />
+            )}
+          </Pattern>
+        ) : null}
+      </Defs>
+      {grad ? <Rect x={0} y={0} width="100%" height="100%" fill={`url(#${gid})`} /> : null}
+      {p ? <Rect x={0} y={0} width="100%" height="100%" fill={`url(#${pid})`} /> : null}
+      {look.gloss ? (
+        <Ellipse cx={unit * 0.28} cy={unit * 0.16} rx={unit * 0.22} ry={unit * 0.08} fill="rgba(255,255,255,0.55)" transform={`rotate(-20 ${unit * 0.28} ${unit * 0.16})`} />
       ) : null}
+      {look.studs
+        ? [0.25, 0.5, 0.75].map((f) => (
+            <Circle key={f} cx={`${f * 100}%`} cy={stud * 1.6} r={stud} fill="rgba(255,255,255,0.35)" stroke="rgba(0,0,0,0.35)" strokeWidth={1} />
+          ))
+        : null}
       {look.mark?.shape === 'tab' ? <Polygon points={`0,0 ${tab},0 0,${tab}`} fill={look.mark.color[tier]} /> : null}
       {look.mark?.shape === 'band' ? <Rect x={0} y={0} width="100%" height={band} fill={look.mark.color[tier]} /> : null}
     </Svg>

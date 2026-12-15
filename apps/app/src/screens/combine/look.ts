@@ -4,7 +4,7 @@ import { getSettings, useSettings } from '@/lib/settings';
 
 import { lookFor, type TileLook } from '../../../../../packages/core/src/combine/looks';
 
-export { tierStyle, type LookTier, type TierStyle } from '../../../../../packages/core/src/combine/looks';
+export { tierStyle, tiltFor, type LookTier, type TierStyle } from '../../../../../packages/core/src/combine/looks';
 export type { TileLook };
 
 /** Classic, for pictograms on frames a look doesn't draw. */
