@@ -7,10 +7,9 @@
 
 import type { GraphNode } from "./types";
 
-/** How long an item carries its New tag. */
-export const NEW_TAG_DAYS = 14;
-/** How far back Play's "New this week" looks. */
-export const NEW_WEEK_DAYS = 7;
+/** How long an item counts as new: its New tag and Play's "New this
+ *  week" use the same window (T-0796). */
+export const NEW_DAYS = 7;
 /** At most this many items in "New this week". */
 export const NEW_WEEK_MAX = 6;
 
@@ -22,19 +21,19 @@ function liveFor(node: GraphNode, now: number): number | null {
   return Number.isNaN(at) ? null : now - at;
 }
 
-/** True while an item is within NEW_TAG_DAYS of going live. */
+/** True while an item is within NEW_DAYS of going live. */
 export function isNewNode(node: GraphNode, now = Date.now()): boolean {
   const age = liveFor(node, now);
-  return age !== null && age >= 0 && age <= NEW_TAG_DAYS * DAY_MS;
+  return age !== null && age >= 0 && age <= NEW_DAYS * DAY_MS;
 }
 
-/** Items live within NEW_WEEK_DAYS, newest first, canaries out. */
+/** Items live within NEW_DAYS, newest first, canaries out. */
 export function newThisWeek(nodes: Iterable<GraphNode>, now = Date.now(), max = NEW_WEEK_MAX): GraphNode[] {
   const recent: GraphNode[] = [];
   for (const node of nodes) {
     if (node.isCanary) continue;
     const age = liveFor(node, now);
-    if (age !== null && age >= 0 && age <= NEW_WEEK_DAYS * DAY_MS) recent.push(node);
+    if (age !== null && age >= 0 && age <= NEW_DAYS * DAY_MS) recent.push(node);
   }
   return recent.sort((a, b) => Date.parse(b.liveAt!) - Date.parse(a.liveAt!) || a.name.localeCompare(b.name)).slice(0, max);
 }

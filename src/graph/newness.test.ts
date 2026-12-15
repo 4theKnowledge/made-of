@@ -8,10 +8,10 @@ const node = (name: string, daysAgo: number | null, extra: Partial<GraphNode> = 
   ({ name, liveAt: daysAgo === null ? null : new Date(NOW - daysAgo * DAY).toISOString(), isCanary: false, ...extra }) as GraphNode;
 
 describe("isNewNode (T-0795)", () => {
-  it("is new for 14 days after going live", () => {
+  it("is new for 7 days after going live (T-0796)", () => {
     expect(isNewNode(node("a", 0), NOW)).toBe(true);
-    expect(isNewNode(node("a", 13.9), NOW)).toBe(true);
-    expect(isNewNode(node("a", 14.1), NOW)).toBe(false);
+    expect(isNewNode(node("a", 6.9), NOW)).toBe(true);
+    expect(isNewNode(node("a", 7.1), NOW)).toBe(false);
   });
   it("launch content (no live_at) is never new", () => {
     expect(isNewNode(node("a", null), NOW)).toBe(false);

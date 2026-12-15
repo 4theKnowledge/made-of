@@ -83,7 +83,7 @@ export const Search = {
           tier: Tier,
           kind: z.string(),
           symbol: z.string().nullable(),
-          /** Live within the last 14 days (T-0795); omitted otherwise. */
+          /** Live within the last 7 days (T-0795, T-0796); omitted otherwise. */
           isNew: z.literal(true).optional(),
         }),
       )
@@ -153,7 +153,7 @@ export const ItemsDirectory = {
         tier: Tier,
         kind: z.string().min(1),
         symbol: z.string().nullable(),
-        /** Live within the last 14 days (T-0795); omitted otherwise. */
+        /** Live within the last 7 days (T-0795, T-0796); omitted otherwise. */
         isNew: z.literal(true).optional(),
       }),
     ),

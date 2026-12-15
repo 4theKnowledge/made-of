@@ -5,7 +5,7 @@ import { Fonts } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 
 /**
- * "New" on an item that went live in the last 14 days (T-0795; the server
+ * "New" on an item that went live in the last 7 days (T-0795; the server
  * decides, `isNew`). A small accent outline pill beside a name, in Explore
  * and search only: never in Combine, where it would hint at recent content.
  * Screen readers hear "new" through the row's label, not this.
