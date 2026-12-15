@@ -8,7 +8,9 @@ import { parsePictogram, usePictogram, type PictoNode, type PictoTag } from '@/l
 
 import type { CatalogItem } from './api';
 import { cap } from './format';
-import { CLASSIC_LOOK, tierStyle, tiltFor, useTileLook, type LookTier, type TileLook } from './look';
+import Animated, { interpolate, useAnimatedStyle, useReducedMotion } from 'react-native-reanimated';
+
+import { CLASSIC_LOOK, lookFx, phaseFor, tierStyle, tiltFor, useSheenClock, useTileLook, type LookTier, type TileLook } from './look';
 
 /**
  * The face of a board tile (the web's `.cbc.full` / `.cbp`): tier fill,
@@ -112,6 +114,7 @@ export const TileFace = memo(function TileFace({
           {cap(item.name)}
         </Text>
       )}
+      {!bare && !crumbling && !faded && lookFx(look).shimmer ? <Sheen size={size} radius={look.radius} phase={phaseFor(item.slug)} /> : null}
       {children}
     </View>
   );
@@ -233,6 +236,28 @@ const styles = StyleSheet.create({
   crumbling: { opacity: 0.6 },
   name: { fontFamily: Fonts.bold, color: TileInk, textAlign: 'center', maxWidth: '96%' },
 });
+
+/**
+ * Holo's foil sheen (T-0798): a pale diagonal band sweeps the tile once per turn of the
+ * shared clock, at this tile's own phase, then rests. Clipped to the tile; none with reduce motion.
+ */
+function Sheen({ size, radius, phase }: { size: number; radius: number; phase: number }) {
+  const clock = useSheenClock();
+  const still = useReducedMotion();
+  const band = useAnimatedStyle(() => {
+    const t = (clock.get() + phase) % 1;
+    return {
+      opacity: t < 0.3 ? interpolate(t, [0, 0.05, 0.25, 0.3], [0, 0.55, 0.55, 0]) : 0,
+      transform: [{ translateX: interpolate(t, [0, 0.3], [-size, size], 'clamp') }, { rotate: '20deg' }],
+    };
+  });
+  if (still) return null;
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, { overflow: 'hidden', borderRadius: Math.max(0, radius - 1) }]}>
+      <Animated.View style={[{ position: 'absolute', top: -size * 0.25, left: size * 0.3, width: size * 0.28, height: size * 1.5, backgroundColor: 'rgba(255,255,255,0.8)' }, band]} />
+    </View>
+  );
+}
 
 /** The web's `grayscale(.85)` on a flat fill: 85% of the way to the colour's own grey. */
 function greyed(hex: string): string {

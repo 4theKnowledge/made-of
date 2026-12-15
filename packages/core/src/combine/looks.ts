@@ -18,6 +18,22 @@ export const LOOK_TIERS: readonly LookTier[] = ["F", "N", "M", "C", "P", "S"];
 
 export type LookPattern = "grid" | "dots" | "dither" | "scanlines";
 
+/** How a look moves on the board (T-0798). Classic's values are today's board. */
+export interface LookFx {
+  /** A tile landing: drop (today), bounce (overshoot), snap (stepped), float (fade and settle). */
+  place: "drop" | "bounce" | "snap" | "float";
+  /** A discovery's extra burst: none (today), confetti, sparkle or pixels. */
+  burst: "none" | "confetti" | "sparkle" | "pixels";
+  /** The discovery halo's colour: ink (today) or the tile's tier colour. */
+  halo: "ink" | "tier";
+  /** A tile crumbling away: crumble (today), peel (a sticker lifting off) or glitch. */
+  crumble: "crumble" | "peel" | "glitch";
+  /** A foil sheen sweeps each tile in turn. */
+  shimmer: boolean;
+}
+
+export const CLASSIC_FX: LookFx = { place: "drop", burst: "none", halo: "ink", crumble: "crumble", shimmer: false };
+
 export interface TileLook {
   id: LookId;
   name: string;
@@ -52,6 +68,8 @@ export interface TileLook {
   patternInk?: string;
   /** Names in mono capitals. */
   mono?: boolean;
+  /** How it moves; anything left out is Classic's. */
+  fx?: Partial<LookFx>;
   /** Border width, pt. */
   border: number;
   /** Dashed border. */
@@ -107,6 +125,7 @@ export const LOOKS: readonly TileLook[] = [
     accent: { F: "#C49BFF", N: "#6BF08A", M: "#FFD84A", C: "#3FE3F0", P: "#FF7E8E", S: "#8AAEFF" },
     glow: true,
     paper: "#12141A",
+    fx: { halo: "tier", burst: "sparkle", crumble: "glitch" },
     border: 1.5,
     radius: 7,
     shadow: 0,
@@ -122,6 +141,7 @@ export const LOOKS: readonly TileLook[] = [
     pattern: "grid",
     patternInk: "rgba(238,244,255,0.16)",
     mono: true,
+    fx: { place: "snap" },
     border: 1,
     dashed: true,
     radius: 2,
@@ -138,6 +158,7 @@ export const LOOKS: readonly TileLook[] = [
     pattern: "dots",
     patternInk: "rgba(26,26,26,0.10)",
     mono: true,
+    fx: { place: "snap" },
     border: 1.5,
     radius: 0,
     shadow: 2,
@@ -151,6 +172,7 @@ export const LOOKS: readonly TileLook[] = [
     pattern: "dither",
     patternInk: "rgba(0,0,0,0.10)",
     mono: true,
+    fx: { place: "snap", burst: "pixels", crumble: "glitch" },
     border: 3,
     radius: 0,
     shadow: 4,
@@ -162,6 +184,7 @@ export const LOOKS: readonly TileLook[] = [
     fill: { F: "#E9B8FF", N: "#A6F0C4", M: "#FFEF86", C: "#9FE9FF", P: "#FFB0C8", S: "#C6C0FF" },
     ink: "#3B1240",
     gloss: true,
+    fx: { place: "bounce", burst: "confetti", halo: "tier" },
     border: 2,
     radius: 12,
     shadow: 3,
@@ -175,6 +198,7 @@ export const LOOKS: readonly TileLook[] = [
     edge: "#FFFFFF",
     soft: true,
     tilt: 4,
+    fx: { place: "bounce", burst: "confetti", crumble: "peel" },
     border: 3,
     radius: 9,
     shadow: 0,
@@ -191,6 +215,7 @@ export const LOOKS: readonly TileLook[] = [
     pattern: "scanlines",
     patternInk: "rgba(255,255,255,0.06)",
     mono: true,
+    fx: { place: "snap", burst: "pixels", halo: "tier", crumble: "glitch" },
     border: 1,
     radius: 0,
     shadow: 0,
@@ -202,6 +227,7 @@ export const LOOKS: readonly TileLook[] = [
     fill: { F: "#B48CE8", N: "#7CCB78", M: "#F2C04A", C: "#5EC7C9", P: "#EE7F6C", S: "#7E9BE8" },
     ink: "#0D0D0D",
     gloss: true,
+    fx: { place: "float", burst: "sparkle", halo: "tier" },
     border: 3.5,
     radius: 2,
     shadow: 0,
@@ -213,6 +239,7 @@ export const LOOKS: readonly TileLook[] = [
     fill: { F: "#B48CF2", N: "#5FCB4E", M: "#FFC928", C: "#3FC6D6", P: "#FF7552", S: "#6E93F2" },
     ink: "#141414",
     studs: true,
+    fx: { place: "bounce", burst: "confetti" },
     border: 1.5,
     radius: 3,
     shadow: 2,
@@ -233,6 +260,7 @@ export const LOOKS: readonly TileLook[] = [
     ink: "#2B2440",
     gloss: true,
     soft: true,
+    fx: { place: "float", burst: "sparkle", halo: "tier", shimmer: true },
     border: 1.5,
     radius: 6,
     shadow: 0,
@@ -247,6 +275,7 @@ export const LOOKS: readonly TileLook[] = [
     paper: "#2E3D36",
     pattern: "dots",
     patternInk: "rgba(255,255,255,0.07)",
+    fx: { place: "float", halo: "tier" },
     border: 1.5,
     radius: 4,
     shadow: 0,
@@ -257,6 +286,7 @@ export const LOOKS: readonly TileLook[] = [
     tag: "Sage, moss and terracotta",
     fill: { F: "#DEC4E4", N: "#B4CBA0", M: "#E8D29C", C: "#A4C9BF", P: "#E3A88C", S: "#ADBEDC" },
     ink: "#2F3A2C",
+    fx: { place: "float" },
     border: 1,
     radius: 6,
     shadow: 0,
@@ -267,6 +297,7 @@ export const LOOKS: readonly TileLook[] = [
     tag: "Pale and rounded",
     fill: { F: "#E6D2FA", N: "#D6EDCB", M: "#FBE3AE", C: "#CBECE8", P: "#FAD0C3", S: "#C9D9F7" },
     ink: "#2A2E35",
+    fx: { place: "float" },
     border: 1,
     radius: 9,
     shadow: 0,
@@ -277,6 +308,7 @@ export const LOOKS: readonly TileLook[] = [
     tag: "Bright, heavy outlines",
     fill: { F: "#B39BF7", N: "#8FD47A", M: "#FFC23D", C: "#5FD0C8", P: "#FF8A6B", S: "#8AA2F2" },
     ink: "#0B0D10",
+    fx: { place: "bounce" },
     border: 2.5,
     radius: 2,
     shadow: 3,
@@ -287,6 +319,7 @@ export const LOOKS: readonly TileLook[] = [
     tag: "Muted print colours",
     fill: { F: "#B9A7DA", N: "#A7C796", M: "#E6BE6E", C: "#8FC4BE", P: "#E09A86", S: "#9DAED8" },
     ink: "#2A2119",
+    fx: { place: "snap" },
     border: 2,
     radius: 0,
     shadow: 3,
@@ -339,4 +372,21 @@ export function tiltFor(look: TileLook, slug: string): number {
   let h = 2166136261;
   for (let i = 0; i < slug.length; i++) h = Math.imul(h ^ slug.charCodeAt(i), 16777619);
   return Math.round((((h >>> 0) % 1000) / 999 * 2 - 1) * look.tilt * 10) / 10;
+}
+
+/** A look's movement, Classic's for anything it leaves out. */
+export function lookFx(look: TileLook): LookFx {
+  return { ...CLASSIC_FX, ...look.fx };
+}
+
+/** Each tier's telling colour in a look, in tier order (confetti). */
+export function lookPalette(look: TileLook): string[] {
+  return LOOK_TIERS.map((t) => tierStyle(look, t).signature);
+}
+
+/** A stable 0..1 phase per item, so animations that take turns don't move in step. */
+export function phaseFor(slug: string): number {
+  let h = 2166136261;
+  for (let i = 0; i < slug.length; i++) h = Math.imul(h ^ slug.charCodeAt(i), 16777619);
+  return ((h >>> 0) % 1000) / 1000;
 }

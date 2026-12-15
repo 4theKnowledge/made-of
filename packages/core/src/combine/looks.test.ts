@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LOOK_IDS, LOOK_TIERS, LOOKS, lookFor, tierStyle, tiltFor } from "./looks";
+import { CLASSIC_FX, LOOK_IDS, LOOK_TIERS, LOOKS, lookFor, lookFx, lookPalette, phaseFor, tierStyle, tiltFor } from "./looks";
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -48,6 +48,21 @@ describe("Combine looks (T-0797)", () => {
     const s = tierStyle(lookFor("stickers"), "N");
     expect(s.edge).toBe("#FFFFFF");
     expect(s.shadow).toBe("0 2px 4px rgba(0,0,0,0.3)");
+  });
+
+  it("lookFx: Classic moves as today's board; a look overrides only what it sets", () => {
+    expect(lookFx(lookFor("classic"))).toEqual({ place: "drop", burst: "none", halo: "ink", crumble: "crumble", shimmer: false });
+    expect(lookFx(lookFor("holo"))).toMatchObject({ shimmer: true, burst: "sparkle", crumble: "crumble" });
+    for (const look of LOOKS) expect(Object.keys(lookFx(look)).sort()).toEqual(Object.keys(CLASSIC_FX).sort());
+  });
+
+  it("lookPalette gives six colours; phaseFor is stable and in 0..1", () => {
+    expect(lookPalette(lookFor("candy"))).toHaveLength(6);
+    expect(phaseFor("iron")).toBe(phaseFor("iron"));
+    for (const s of ["iron", "water", "salt"]) {
+      expect(phaseFor(s)).toBeGreaterThanOrEqual(0);
+      expect(phaseFor(s)).toBeLessThan(1);
+    }
   });
 
   it("lists every id once, Classic first", () => {

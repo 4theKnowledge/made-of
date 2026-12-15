@@ -29,7 +29,7 @@ import type { CatalogItem, CombineView, Preview } from './api';
 import { BOARD_BORDER, BOARD_GAP, BOARD_PAD, cellAt, cellSize, type DragShared } from './drag';
 import { DragName } from './drag-name';
 import { cap } from './format';
-import { tierStyle, useTileLook } from './look';
+import { lookFx, lookPalette, tierStyle, useTileLook } from './look';
 import { TileFace } from './tile';
 import type { CellFx, Fx, HelperMode, Trace } from './use-combine-run';
 import { CHALLENGE_PACE } from './hud';
@@ -369,6 +369,9 @@ const Cell = memo(function Cell({
   const ring = useSharedValue(0);
   const halo = useSharedValue(0);
   const aura = useSharedValue(0);
+  // The player's look decides how a tile lands, crumbles and is found (T-0798); Classic is the web's.
+  const tl = useTileLook();
+  const fx = lookFx(tl);
 
   // The web's per-cell keyframes (globals.css .cbc.placed/.fuse/.cbpopc/...),
   // one run per effect patch for this cell.
@@ -387,9 +390,28 @@ const Cell = memo(function Cell({
     const io = Easing.inOut(Easing.quad);
     const ein = Easing.in(Easing.quad);
     switch (cellFx) {
-      case 'placed': // cbdrop .22s ease-out
-        scale.set(1.18);
-        scale.set(withTiming(1, { duration: 220, easing: Easing.out(Easing.quad) }));
+      case 'placed':
+        if (fx.place === 'bounce') {
+          // Overshoot and settle, like something springy dropped in.
+          scale.set(0.62);
+          scale.set(withTiming(1, { duration: 400, easing: Easing.bezier(0.25, 1.9, 0.45, 0.85) }));
+        } else if (fx.place === 'snap') {
+          // Two hard steps, no easing: a sprite landing.
+          scale.set(1.2);
+          scale.set(withSequence(withDelay(70, withTiming(1.08, { duration: 0 })), withDelay(70, withTiming(1, { duration: 0 }))));
+        } else if (fx.place === 'float') {
+          // Fades in and settles, light as paper.
+          fade.set(0.15);
+          scale.set(1.07);
+          lift.set(-4);
+          fade.set(withTiming(1, { duration: 340, easing: Easing.out(Easing.quad) }));
+          scale.set(withTiming(1, { duration: 380, easing: Easing.out(Easing.cubic) }));
+          lift.set(withTiming(0, { duration: 380, easing: Easing.out(Easing.cubic) }));
+        } else {
+          // cbdrop .22s ease-out
+          scale.set(1.18);
+          scale.set(withTiming(1, { duration: 220, easing: Easing.out(Easing.quad) }));
+        }
         break;
       case 'fuse': // cbfuse .3s, with the accent ring
         ring.set(1);
@@ -414,7 +436,22 @@ const Cell = memo(function Cell({
           ),
         );
         break;
-      case 'crumble': // cbcrumble .45s ease-in
+      case 'crumble':
+        if (fx.crumble === 'peel') {
+          // A sticker lifting off by a corner.
+          turn.set(withTiming(22, { duration: 430, easing: ein }));
+          lift.set(withTiming(-16, { duration: 430, easing: ein }));
+          scale.set(withSequence(withTiming(1.06, { duration: 140 }), withTiming(0.85, { duration: 290, easing: ein })));
+          fade.set(withSequence(withTiming(1, { duration: 160 }), withTiming(0, { duration: 270, easing: ein })));
+          break;
+        }
+        if (fx.crumble === 'glitch') {
+          // Jitters and flickers out, like a bad signal.
+          shake.set(withSequence(...[3, -4, 2, -3, 4, -2, 0].map((x, i) => withDelay(i ? 50 : 0, withTiming(x, { duration: 0 })))));
+          fade.set(withSequence(...[1, 0.3, 0.9, 0.15, 0.7, 0].map((o, i) => withDelay(i ? 60 : 0, withTiming(o, { duration: 0 })))));
+          break;
+        }
+        // cbcrumble .45s ease-in
         turn.set(withSequence(withTiming(-6, { duration: 135, easing: ein }), withTiming(12, { duration: 315, easing: ein })));
         scale.set(withSequence(withTiming(0.95, { duration: 135, easing: ein }), withTiming(0.4, { duration: 315, easing: ein })));
         lift.set(withSequence(withTiming(0, { duration: 135 }), withTiming(10, { duration: 315, easing: ein })));
@@ -567,6 +604,10 @@ const Cell = memo(function Cell({
     return { opacity: a === 0 || a === 1 ? 0 : interpolate(a, [0, 0.25, 1], [0.3, 0.75, 0]) };
   });
   const accent = colors.accent;
+  // A look can light the discovery in the tile's own tier colour (T-0798).
+  const tint = fx.halo === 'tier' && item ? tierStyle(tl, item.tier).signature : null;
+  const haloTint = tint ? { borderColor: tint } : null;
+  const sparkTint = tint ? { backgroundColor: tint } : null;
   // The square under a dragged tile (T-0660): tinted, ringed, glowing and a
   // touch bigger, so it reads apart from the thin candidate outlines.
   const hoverOn = useDerivedValue<number>(() =>
@@ -666,9 +707,12 @@ const Cell = memo(function Cell({
         {member && !cellFx ? <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.aura, { borderColor: member, boxShadow: `0 0 12px ${member}` }, auraStyle]} /> : null}
         {cellFx === 'discover' ? (
           <>
-            <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.halo, haloA]} />
-            <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.halo, haloB]} />
-            <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.spark, spark]} />
+            <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.halo, haloTint, haloA]} />
+            <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.halo, haloTint, haloB]} />
+            <Animated.View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.spark, sparkTint, spark]} />
+            {fx.burst !== 'none' && item && !reduceMotion ? (
+              <Burst kind={fx.burst} size={size} progress={halo} colors={fx.burst === 'confetti' ? lookPalette(tl) : [tierStyle(tl, item.tier).signature, tierStyle(tl, item.tier).ink]} />
+            ) : null}
           </>
         ) : null}
         {float ? (
@@ -689,6 +733,50 @@ const Cell = memo(function Cell({
     </GestureDetector>
   );
 });
+
+/**
+ * A discovery's burst (T-0798): eight bits fly out from the tile on the halo's own
+ * progress and fade. Confetti spins squares in the look's tier colours; sparkle sends
+ * diamonds in the tile's colour; pixels step out square by square, no easing.
+ */
+function Burst({ kind, size, progress, colors }: { kind: 'confetti' | 'sparkle' | 'pixels'; size: number; progress: SharedValue<number>; colors: string[] }) {
+  return (
+    <View pointerEvents="none" style={[StyleSheet.absoluteFill, styles.burst]}>
+      {Array.from({ length: 8 }, (_, i) => (
+        <Bit key={i} i={i} kind={kind} size={size} progress={progress} color={colors[i % colors.length]} />
+      ))}
+    </View>
+  );
+}
+
+function Bit({ i, kind, size, progress, color }: { i: number; kind: 'confetti' | 'sparkle' | 'pixels'; size: number; progress: SharedValue<number>; color: string }) {
+  const angle = (i / 8) * Math.PI * 2 + (kind === 'pixels' ? 0 : 0.35);
+  const reach = size * (kind === 'sparkle' ? 0.95 : 0.85) * (i % 2 ? 0.8 : 1);
+  const bit = Math.max(4, Math.round(size * (kind === 'sparkle' ? 0.11 : 0.1)));
+  const style = useAnimatedStyle(() => {
+    const raw = progress.get();
+    const h = kind === 'pixels' ? Math.floor(raw * 5) / 5 : raw;
+    const out = kind === 'pixels' ? h : 1 - (1 - h) * (1 - h);
+    return {
+      opacity: raw === 0 ? 0 : interpolate(h, [0, 0.1, 0.7, 1], [0, 1, 1, 0]),
+      transform: [
+        { translateX: Math.cos(angle) * reach * out },
+        { translateY: Math.sin(angle) * reach * out + (kind === 'confetti' ? h * h * size * 0.35 : 0) },
+        { rotate: kind === 'confetti' ? `${h * (i % 2 ? 300 : -300)}deg` : kind === 'sparkle' ? '45deg' : '0deg' },
+        { scale: kind === 'sparkle' ? interpolate(h, [0, 0.3, 1], [0.4, 1.2, 0.5]) : 1 },
+      ],
+    };
+  });
+  return (
+    <Animated.View
+      style={[
+        { position: 'absolute', left: size / 2 - bit / 2, top: size / 2 - bit / 2, width: bit, height: bit, backgroundColor: color },
+        kind === 'confetti' && { height: bit * 0.6, borderRadius: 1 },
+        style,
+      ]}
+    />
+  );
+}
 
 const NO_CELLS: readonly number[] = [];
 const NO_OPEN: readonly boolean[] = [];
@@ -749,6 +837,7 @@ const styles = StyleSheet.create({
   aura: { borderWidth: 3, borderRadius: 5, margin: -3 },
   halo: { borderWidth: 6, borderRadius: 6, borderColor: TileInk, zIndex: 3 },
   spark: { margin: -6, borderRadius: 999, backgroundColor: TileInk, zIndex: 4 },
+  burst: { zIndex: 5, overflow: 'visible' },
   float: { position: 'absolute', top: -14, left: -20, right: -20, alignItems: 'center', zIndex: 6 },
   floatText: {
     fontFamily: Fonts.bold,

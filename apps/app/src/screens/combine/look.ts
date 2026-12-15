@@ -1,10 +1,11 @@
 import { useSyncExternalStore } from 'react';
+import { Easing, makeMutable, withRepeat, withTiming, type SharedValue } from 'react-native-reanimated';
 
 import { getSettings, useSettings } from '@/lib/settings';
 
 import { lookFor, type TileLook } from '../../../../../packages/core/src/combine/looks';
 
-export { tierStyle, tiltFor, type LookTier, type TierStyle } from '../../../../../packages/core/src/combine/looks';
+export { lookFx, lookPalette, phaseFor, tierStyle, tiltFor, type LookFx, type LookTier, type TierStyle } from '../../../../../packages/core/src/combine/looks';
 export type { TileLook };
 
 /** Classic, for pictograms on frames a look doesn't draw. */
@@ -44,4 +45,18 @@ export function useLookSheetOpen(): boolean {
     () => open,
     () => false,
   );
+}
+
+/**
+ * One clock for every tile's foil sheen (T-0798, Holo): 0..1 every SHEEN_MS, started the
+ * first time a sheen mounts. Tiles read it with their own phase, so they shine in turn.
+ */
+export const SHEEN_MS = 3600;
+let sheenClock: SharedValue<number> | null = null;
+export function useSheenClock(): SharedValue<number> {
+  if (!sheenClock) {
+    sheenClock = makeMutable(0);
+    sheenClock.set(withRepeat(withTiming(1, { duration: SHEEN_MS, easing: Easing.linear }), -1, false));
+  }
+  return sheenClock;
 }
