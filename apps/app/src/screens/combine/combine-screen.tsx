@@ -32,6 +32,7 @@ import { ActionRow, HoldGhost, HoldTray, Tray, useDragGhost } from './rack';
 import { RecipesSheet } from './recipes-sheet';
 import { RewardSheet } from './reward-sheet';
 import { ScoresSheet } from './scores-sheet';
+import { LookHost } from './look-sheet';
 import { SoundHost } from './sound-sheet';
 import {
   CbButton,
@@ -781,6 +782,7 @@ function Game({
         scoreBy={v?.scoreBy}
         missions={!!v?.missions}
       />
+      <LookHost colors={c} />
       <SoundHost colors={c} challenge={!!v?.missions?.some((m) => m.challenge) && !v.over} />
       <MoreSheet
         open={sheets.sheet === 'more'}

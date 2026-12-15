@@ -1,0 +1,57 @@
+import { describe, expect, it } from "vitest";
+import { LOOK_IDS, LOOK_TIERS, LOOKS, lookFor } from "./looks";
+
+const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
+const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
+const luminance = (hex: string) => {
+  const [r, g, b] = rgb(hex).map(lin);
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b;
+};
+const contrast = (a: string, b: string) => {
+  const [hi, lo] = [luminance(a), luminance(b)].sort((x, y) => y - x);
+  return (hi + 0.05) / (lo + 0.05);
+};
+/** CIE L*a*b* (D65) and the CIE76 distance between two colours. */
+const lab = (hex: string) => {
+  const [r, g, b] = rgb(hex).map(lin);
+  const xyz = [
+    (0.4124 * r + 0.3576 * g + 0.1805 * b) / 0.95047,
+    0.2126 * r + 0.7152 * g + 0.0722 * b,
+    (0.0193 * r + 0.1192 * g + 0.9505 * b) / 1.08883,
+  ].map((t) => (t > 216 / 24389 ? Math.cbrt(t) : (841 / 108) * t + 4 / 29));
+  return [116 * xyz[1] - 16, 500 * (xyz[0] - xyz[1]), 200 * (xyz[1] - xyz[2])];
+};
+const distance = (a: string, b: string) => {
+  const [p, q] = [lab(a), lab(b)];
+  return Math.hypot(p[0] - q[0], p[1] - q[1], p[2] - q[2]);
+};
+
+describe("Combine looks (T-0797)", () => {
+  it("lists every id once, Classic first", () => {
+    expect(LOOKS.map((l) => l.id)).toEqual([...LOOK_IDS]);
+    expect(LOOKS[0].id).toBe("classic");
+  });
+
+  it("Classic is today's tiles exactly", () => {
+    const c = lookFor("classic");
+    expect(c.fill).toEqual({ F: "#C9B8F5", N: "#B5DDA4", M: "#F5C96B", C: "#9ED9D5", P: "#F4A38C", S: "#A9B8E8" });
+    expect([c.ink, c.border, c.radius, c.shadow]).toEqual(["#111417", 1.5, 3, 2]);
+  });
+
+  it("an unknown or missing id falls back to Classic", () => {
+    expect(lookFor("neon").id).toBe("classic");
+    expect(lookFor(undefined).id).toBe("classic");
+  });
+
+  for (const look of LOOKS) {
+    it(`${look.name}: names are readable on every tier (contrast >= 4.5)`, () => {
+      for (const t of LOOK_TIERS) expect(contrast(look.ink, look.fill[t]), `${look.id} ${t}`).toBeGreaterThanOrEqual(4.5);
+    });
+
+    it(`${look.name}: the six tiers stay apart (CIE76 >= 12)`, () => {
+      for (const a of LOOK_TIERS)
+        for (const b of LOOK_TIERS)
+          if (a < b) expect(distance(look.fill[a], look.fill[b]), `${look.id} ${a}/${b}`).toBeGreaterThanOrEqual(12);
+    });
+  }
+});

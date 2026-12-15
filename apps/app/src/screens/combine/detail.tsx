@@ -14,6 +14,7 @@ import { EvidenceToggle, EvidenceView, type EvidenceState } from './evidence-vie
 import { cap } from './format';
 import { ReactionButtons } from './reactions';
 import { CbButton, COACH, HELPER_ICON, Sheet, SheetHeader, useSheetCoach } from './sheets';
+import { useTileLook } from './look';
 import { TileFace } from './tile';
 
 /**
@@ -328,6 +329,7 @@ export function CollectionSheet({
   onItem: (id: string) => void;
   onRetry: () => void;
 }) {
+  const tl = useTileLook();
   const [tab, setTab] = useState<'grid' | 'list'>('grid');
   const [sort, setSort] = useState<SortKey>('recent');
   const b = book?.data ?? null;
@@ -479,12 +481,12 @@ export function CollectionSheet({
                             onPress={() => onItem(id)}
                             accessibilityRole="button"
                             accessibilityLabel={`${cap(it.name)}${thisRun.has(id) ? ', found this round' : ''}${made ? `, made ${made} time${made === 1 ? '' : 's'} this game` : ''}`}
-                            style={[styles.bk, { backgroundColor: TierFill[it.tier], borderColor: TileInk }, made > 0 && { boxShadow: 'inset 0 0 0 1.5px rgba(17,20,23,0.55)' }]}>
+                            style={[styles.bk, { backgroundColor: tl.fill[it.tier], borderColor: tl.ink }, made > 0 && { boxShadow: 'inset 0 0 0 1.5px rgba(17,20,23,0.55)' }]}>
                             <TileFace item={it} size={36} label={false} style={styles.bkPic} />
-                            <Text numberOfLines={1} style={[styles.bkName, { color: TileInk }]}>
+                            <Text numberOfLines={1} style={[styles.bkName, { color: tl.ink }]}>
                               {cap(it.name)}
                             </Text>
-                            <Text style={[styles.bkSmall, { color: TileInk }]}>{relativeTime(at)}</Text>
+                            <Text style={[styles.bkSmall, { color: tl.ink }]}>{relativeTime(at)}</Text>
                             {thisRun.has(id) ? <View style={[styles.dot, { backgroundColor: colors.accent }]} /> : null}
                             {b.mastery[id]?.mastered ? (
                               <View style={[styles.masteryBadge, { backgroundColor: colors.good }]}>

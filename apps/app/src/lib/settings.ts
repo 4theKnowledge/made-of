@@ -16,6 +16,8 @@ export interface Settings {
   music: string;
   /** Combine's sound-effects pack ('off' for none). Checked in screens/combine/sound.ts. */
   sfxPack: string;
+  /** Combine's tile look (T-0797; packages/core combine/looks.ts, 'classic' by default). */
+  tileLook: string;
   /** The first-launch welcome cards were finished or skipped (D15). */
   welcomeSeen: boolean;
 }
@@ -25,6 +27,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sound: true,
   music: 'piano',
   sfxPack: 'classic',
+  tileLook: 'classic',
   welcomeSeen: false,
 };
 

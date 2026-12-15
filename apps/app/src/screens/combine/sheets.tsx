@@ -7,7 +7,7 @@ import Svg, { Circle, Path } from 'react-native-svg';
 
 import { Glow } from '@/components/glow';
 import { Text } from '@/components/text';
-import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
+import { Fonts, TileInk, type Palette } from '@/constants/theme';
 import { useSetting, useSettings } from '@/lib/settings';
 
 import { displayOrder, optionKeys, pickerId } from './choice-keys';
@@ -18,6 +18,7 @@ import { Lives } from './hud';
 import { ManifestGrid, ManifestTile, ManifestTiles, NextDailyCountdown } from './manifest';
 import { openSoundSheet } from './sound';
 import { Spot } from './spot';
+import { useTileLook } from './look';
 import { TileFace } from './tile';
 import type { HelperMode, Result } from './use-combine-run';
 
@@ -1050,6 +1051,7 @@ export function ChoiceSheet({
   onChoose: (i: number) => void;
   onCancel: () => void;
 }) {
+  const tl = useTileLook();
   const c = view.choosing;
   // The cards keep the order they opened in (T-0664): the server's answer
   // can reorder the hidden options the phone guessed, and cards jumping
@@ -1092,9 +1094,9 @@ export function ChoiceSheet({
   const unk = { borderStyle: 'dashed' as const, borderColor: colors.accent, backgroundColor: `${colors.accent}1F` };
   const chip = (it: CatalogItem | undefined, key: string) =>
     it ? (
-      <View key={key} style={[styles.chip, { backgroundColor: TierFill[it.tier] }]}>
+      <View key={key} style={[styles.chip, { backgroundColor: tl.fill[it.tier], borderColor: tl.ink }]}>
         <Picto item={it} size={20} />
-        <Text style={styles.chipName}>{cap(it.name)}</Text>
+        <Text style={[styles.chipName, { color: tl.ink }]}>{cap(it.name)}</Text>
       </View>
     ) : (
       <View key={key} style={[styles.chip, unk]} accessibilityLabel="Unknown item">
@@ -1160,7 +1162,7 @@ export function ChoiceSheet({
                   style={({ pressed }) => [
                     styles.opt,
                     styles.optSquare,
-                    out ? { backgroundColor: TierFill[out.tier] } : [unk, styles.flat],
+                    out ? { backgroundColor: tl.fill[out.tier] } : [unk, styles.flat],
                     made > 0 && { opacity: 0.72 },
                     pressed && styles.pressed,
                   ]}>

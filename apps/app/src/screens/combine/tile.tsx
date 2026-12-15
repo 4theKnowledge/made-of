@@ -3,16 +3,18 @@ import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
 import Svg, { Circle, Ellipse, G, Line, Path, Polygon, Polyline, Rect } from 'react-native-svg';
 
 import { Text } from '@/components/text';
-import { Fonts, TierFill, TileInk } from '@/constants/theme';
+import { Fonts, TileInk } from '@/constants/theme';
 import { parsePictogram, usePictogram, type PictoNode, type PictoTag } from '@/lib/pictograms';
 
 import type { CatalogItem } from './api';
 import { cap } from './format';
+import { lookShadow, useTileLook } from './look';
 
 /**
  * The face of a board tile (the web's `.cbc.full` / `.cbp`): tier fill,
- * 1.5px ink border, 2px hard shadow, the pictogram at about half size and
- * the name beneath it. Pictograms load by name from the API and are cached
+ * ink border, hard shadow, the pictogram at about half size and the name
+ * beneath it. Fill, ink, border, corners and shadow come from the player's
+ * look (T-0797; Classic is 1.5px border, 3pt corners, 2px shadow). Pictograms load by name from the API and are cached
  * (src/lib/pictograms.ts), like every other tile in the app.
  */
 export const TileFace = memo(function TileFace({
@@ -38,17 +40,20 @@ export const TileFace = memo(function TileFace({
   children?: ReactNode;
 }) {
   const svg = usePictogram(item.name, item.kind, item.symbol != null);
+  const look = useTileLook();
   const art = Math.max(0, label ? size * 0.5 : size * 0.7);
   let face: ReactNode;
   if (svg) {
     face = (
       <Svg width={art} height={art} viewBox="0 0 32 32" aria-hidden>
-        {renderNodes(ink ? recolor(parsePictogram(svg), ink) : parsePictogram(svg))}
+        {renderNodes(
+          ink ? recolor(parsePictogram(svg), ink) : look.ink !== TileInk ? reink(parsePictogram(svg), look.ink) : parsePictogram(svg),
+        )}
       </Svg>
     );
   } else if (svg === null) {
     face = (
-      <Text style={{ fontFamily: Fonts.monoMedium, color: ink ?? TileInk, fontSize: art * 0.5, lineHeight: art * 0.62 }}>
+      <Text style={{ fontFamily: Fonts.monoMedium, color: ink ?? look.ink, fontSize: art * 0.5, lineHeight: art * 0.62 }}>
         {item.symbol ?? item.name.charAt(0).toUpperCase()}
       </Text>
     );
@@ -61,7 +66,15 @@ export const TileFace = memo(function TileFace({
     <View
       style={[
         styles.tile,
-        { width: size, height: size, backgroundColor: crumbling ? greyed(TierFill[item.tier]) : TierFill[item.tier] },
+        {
+          width: size,
+          height: size,
+          backgroundColor: crumbling ? greyed(look.fill[item.tier]) : look.fill[item.tier],
+          borderWidth: look.border,
+          borderColor: look.ink,
+          borderRadius: look.radius,
+          boxShadow: lookShadow(look),
+        },
         faded && styles.faded,
         crumbling && styles.crumbling,
         style,
@@ -69,7 +82,7 @@ export const TileFace = memo(function TileFace({
       {crumbling ? <Hatch size={size} /> : null}
       {face}
       {label && (
-        <Text numberOfLines={2} style={[styles.name, { fontSize: font, lineHeight: font * 1.08 }]}>
+        <Text numberOfLines={2} style={[styles.name, { color: look.ink, fontSize: font, lineHeight: font * 1.08 }]}>
           {cap(item.name)}
         </Text>
       )}
@@ -97,6 +110,15 @@ function recolor(nodes: PictoNode[], color: string): PictoNode[] {
       Object.entries(n.props).map(([k, v]) => [k, v === TileInk ? color : v === '#fff' && k === 'fill' ? 'none' : v === '#fff' ? color : v]),
     ),
     children: recolor(n.children, color),
+  }));
+}
+
+/** The pictogram's ink strokes in another look's ink, fills kept (T-0797). */
+function reink(nodes: PictoNode[], color: string): PictoNode[] {
+  return nodes.map((n) => ({
+    ...n,
+    props: Object.fromEntries(Object.entries(n.props).map(([k, v]) => [k, v === TileInk ? color : v])),
+    children: reink(n.children, color),
   }));
 }
 

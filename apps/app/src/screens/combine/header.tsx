@@ -14,6 +14,7 @@ import type { SFSymbol } from 'sf-symbols-typescript';
 
 import type { CombineTheme, CombineView } from './api';
 import { MISSIONS_PER_LEVEL, shortDay, START_LIVES } from './format';
+import { openLookSheet } from './look';
 import { openSoundSheet } from './sound';
 import { Spot } from './spot';
 
@@ -469,6 +470,7 @@ export function HeaderRight({
         displayInline: true,
         subactions: [
           { id: 'sound', title: 'Sound', image: soundOn ? 'speaker.wave.2' : 'speaker.slash' },
+          { id: 'look', title: 'Look', image: 'paintpalette' },
           { id: 'haptics', title: 'Haptics', image: 'iphone.radiowaves.left.and.right', state: on(haptics) },
         ],
       },
@@ -501,6 +503,9 @@ export function HeaderRight({
             case 'sound':
               // The web's More → Sound: the Music and sound sheet (T-0575).
               return openSoundSheet();
+            case 'look':
+              // Combine looks (T-0797): how the tiles are drawn.
+              return openLookSheet();
             case 'haptics':
               return setHaptics(!haptics);
             case 'share':

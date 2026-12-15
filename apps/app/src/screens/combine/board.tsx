@@ -29,6 +29,7 @@ import type { CatalogItem, CombineView, Preview } from './api';
 import { BOARD_BORDER, BOARD_GAP, BOARD_PAD, cellAt, cellSize, type DragShared } from './drag';
 import { DragName } from './drag-name';
 import { cap } from './format';
+import { useTileLook } from './look';
 import { TileFace } from './tile';
 import type { CellFx, Fx, HelperMode, Trace } from './use-combine-run';
 import { CHALLENGE_PACE } from './hud';
@@ -94,6 +95,7 @@ export function Board({
   /** Long-press a tile: its detail card. */
   onCellInfo: (cell: number) => void;
 }) {
+  const tl = useTileLook();
   const n = view.n;
   const cell = cellSize(size, n);
   // Move by drag: the tile being dragged, for its landing preview (T-0660).
@@ -129,7 +131,7 @@ export function Board({
       {challenge ? <Glow color={colors.bad} radius={4} ring={1.5} blur={18} pace={CHALLENGE_PACE} /> : null}
       {view.board.map((id, i) => {
         const ghost = fx.ghosts[i]?.id;
-        const member = fx.trace && !fx.trace.solo && fx.trace.members.includes(i) ? TierFill[fx.trace.tier] : null;
+        const member = fx.trace && !fx.trace.solo && fx.trace.members.includes(i) ? tl.fill[fx.trace.tier] : null;
         const shownId = ghost ?? id;
         const c = view.crumb[i];
         const warn = id && c && c.id === id ? (c.warn ?? 0) : 0;
@@ -193,11 +195,12 @@ const AnimatedCircle = Animated.createAnimatedComponent(Circle);
  * lighter, faster solo variant.
  */
 function ChainOverlay({ trace, n, cell, reduceMotion }: { trace: Trace; n: number; cell: number; reduceMotion: boolean }) {
+  const tl = useTileLook();
   const centre = (i: number) => ({
     x: BOARD_PAD + (i % n) * (cell + BOARD_GAP) + cell / 2,
     y: BOARD_PAD + Math.floor(i / n) * (cell + BOARD_GAP) + cell / 2,
   });
-  const stroke = TierFill[trace.tier];
+  const stroke = tl.fill[trace.tier];
   return (
     <View pointerEvents="none" style={StyleSheet.absoluteFill}>
       <Svg width="100%" height="100%">
