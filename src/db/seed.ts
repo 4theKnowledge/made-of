@@ -190,6 +190,14 @@ async function upsertItems(tx: any, items: any[]) {
         },
       });
   }
+  // The seed's items are launch content (T-0795): no "Added" date and no New
+  // tag. Inserting them as live fires the items_live_at trigger, so clear
+  // the date for exactly these rows; items published later (the KB, bulk
+  // upload) keep theirs. An update not of status doesn't refire the trigger.
+  const ids = items.map((it) => it.id).filter(Boolean);
+  for (let i = 0; i < ids.length; i += 500) {
+    await tx.update(schema.items).set({ liveAt: null }).where(inArray(schema.items.id, ids.slice(i, i + 500)));
+  }
 }
 
 main().catch(async (err) => {

@@ -48,6 +48,11 @@ export const Home = {
     explore: z
       .array(ItemCard.extend({ fact: z.string().min(1), pictogram: z.string().nullable().optional() }))
       .max(8),
+    /**
+     * New this week (T-0795): items live within 7 days, newest first, at
+     * most 6. Optional only so a server from before it still validates.
+     */
+    newItems: z.array(ItemCard).max(6).optional(),
     /** The caller's active Combine runs, newest first. */
     runs: z.array(RunSummary),
   }),

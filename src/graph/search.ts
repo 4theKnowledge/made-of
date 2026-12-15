@@ -6,6 +6,7 @@
 
 import type { LiveSnapshot } from "./live";
 import type { GraphNode } from "./types";
+import { isNewNode } from "./newness";
 
 export interface SearchHit {
   code: string;
@@ -14,6 +15,8 @@ export interface SearchHit {
   tier: string;
   kind: string;
   symbol: string | null;
+  /** Recently live (T-0795); omitted otherwise. */
+  isNew?: true;
 }
 
 export const SEARCH_MAX_RESULTS = 10;
@@ -23,6 +26,7 @@ export function searchLive(
   live: LiveSnapshot,
   rawQuery: string,
   max = SEARCH_MAX_RESULTS,
+  now = Date.now(),
 ): SearchHit[] {
   const q = rawQuery.trim().toLowerCase();
   if (q.length < 2) return [];
@@ -38,6 +42,7 @@ export function searchLive(
       tier: node.tier,
       kind: node.kind,
       symbol: node.symbol,
+      ...(isNewNode(node, now) ? { isNew: true as const } : {}),
     });
   };
 

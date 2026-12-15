@@ -16,6 +16,7 @@ import { ItemTile } from '@/components/item-tile';
 import { LoadState } from '@/components/load-state';
 import { SCROLL_UNDER_TAB_BAR, TabBarProbe, useNowPlayingInset, useUnderTabBarInset } from '@/components/now-playing-bar';
 import { SafeArea } from '@/components/safe-area';
+import { NewTag } from '@/components/new-tag';
 import { SearchField } from '@/components/search-field';
 import { refreshBanner } from '@/components/site-banner';
 import { Text } from '@/components/text';
@@ -227,7 +228,7 @@ function Row({ item, railed }: { item: DirectoryEntry; railed: boolean }) {
     <Pressable
       onPress={() => router.push({ pathname: '/item/[code]', params: { code: item.code } })}
       accessibilityRole="link"
-      accessibilityLabel={`${name}, ${TierName[item.tier]}`}
+      accessibilityLabel={`${name}, ${TierName[item.tier]}${item.isNew ? ', new' : ''}`}
       style={({ pressed }) => [
         styles.row,
         { borderColor: c.line, backgroundColor: pressed ? c.soft : c.surface, paddingRight: Spacing.four + (railed ? RAIL_W : 0) },
@@ -236,6 +237,7 @@ function Row({ item, railed }: { item: DirectoryEntry; railed: boolean }) {
       <Text numberOfLines={1} style={styles.name}>
         {name}
       </Text>
+      {item.isNew ? <NewTag /> : null}
       <View style={[styles.badge, { backgroundColor: c.tierText[item.tier] }]} accessibilityElementsHidden>
         <Text style={[styles.badgeText, { color: c.surface }]}>{item.tier}</Text>
       </View>

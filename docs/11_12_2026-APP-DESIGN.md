@@ -60,6 +60,7 @@ How this relates to other docs:
 - **Content stops above the tab bar** (T-0639, replacing T-0570's scroll-under): the bar is opaque, so pages inside the tabs have no bottom safe area of their own and pad only for the now-playing bar. Use the `Screen` frame; don't add your own bottom padding.
 - **Tapping a tile opens its item page** everywhere (lists, bowtie, chain). Evidence and other secondary actions get their own clearly separate control (C44). No arrow buttons.
 - **An item page ends with when it was added** (T-0792): "Added 14 Dec 2026", small, muted and centred under the origin chain, on the player's calendar. The date is `items.live_at`, which a database trigger sets the first time the item goes live, so republishing keeps it. Launch content has none and shows nothing. Not in Combine, where a date would hint at which items are new.
+- **New items are marked** (T-0795), from the same date. An item live in the last 14 days carries a small "New" pill (accent outline, mono caps; `components/new-tag.tsx`) beside its name in Explore's list, which is also the search; the server decides (`isNew`). Play has a "New this week" section under Explore today: up to 6 items live in the last 7 days, newest first, as 96pt cards (tile over name) in a row that scrolls sideways, hidden when nothing is new. Never in Combine. Seeded items count as launch content: the seed clears their date.
 - **Pull to refresh on every screen** (T-0558), games included: it reloads the server's view and never resets a game.
 
 ## 4. Game screens

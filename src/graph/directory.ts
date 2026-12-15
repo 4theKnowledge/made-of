@@ -11,11 +11,12 @@
 import type { z } from "zod";
 import type { ItemsDirectory } from "@made-of/contract/items";
 import type { LiveSnapshot } from "./live";
+import { isNewNode } from "./newness";
 
 export type DirectoryView = z.infer<(typeof ItemsDirectory)["response"]>;
 export type DirectoryEntry = DirectoryView["items"][number];
 
-export function directoryOf(live: LiveSnapshot): DirectoryView {
+export function directoryOf(live: LiveSnapshot, now = Date.now()): DirectoryView {
   const items: DirectoryEntry[] = [];
   for (const node of live.snapshot.nodes.values()) {
     if (node.isCanary) continue;
@@ -28,6 +29,8 @@ export function directoryOf(live: LiveSnapshot): DirectoryView {
       tier: node.tier,
       kind: node.kind,
       symbol: node.symbol ?? null,
+      // Recently live (T-0795); omitted otherwise.
+      ...(isNewNode(node, now) ? { isNew: true } : {}),
     });
   }
   items.sort((a, b) => a.name.localeCompare(b.name));

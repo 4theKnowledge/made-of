@@ -75,6 +75,8 @@ describe("GET /api/home", () => {
     expect(home.combine.finished).toBeNull();
     expect(home.themes.length).toBeGreaterThan(0);
     expect(home.starters.length).toBeGreaterThan(0);
+    // New this week (T-0795): always a list (seeded content is launch content).
+    expect(Array.isArray(home.newItems)).toBe(true);
     expect(res.text).not.toMatch(SECRET_KEYS);
   });
 

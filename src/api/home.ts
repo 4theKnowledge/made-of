@@ -34,6 +34,7 @@ import { linkDayPuzzles } from "@/graph/link-days";
 import { linkResult } from "@/graph/link-runs";
 import { explorePicks } from "@/graph/explore-pick";
 import { getLiveSnapshot } from "@/graph/live";
+import { newThisWeek } from "@/graph/newness";
 import { computeCombineDailyRecord, type CombineDailyRow } from "@/lib/stats/combine-daily";
 import { computeLinkStats, type LinkRow } from "@/lib/stats/link";
 
@@ -114,6 +115,7 @@ async function home(req: Request): Promise<Response> {
       combine: { theme, finished, target },
       themes,
       starters,
+      newItems: newThisWeek(live.snapshot.nodes.values()).map((node) => card(live, node)),
       explore: explorePicks(live.snapshot.nodes.values(), day).map((node) => ({
         ...card(live, node),
         fact: node.fact.trim(),

@@ -1,6 +1,6 @@
 import { router, useFocusEffect } from 'expo-router';
 import { Fragment, useCallback, useState, type ReactNode } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import Svg, { Circle, Path, Rect } from 'react-native-svg';
 
 import { ItemTile } from '@/components/item-tile';
@@ -100,6 +100,8 @@ export default function PlayScreen() {
       />
 
       <ExploreToday picks={h?.explore ?? []} />
+
+      <NewThisWeek items={h?.newItems ?? []} />
 
       <Section label="Dailies">
         <Row
@@ -308,6 +310,38 @@ function GlyphTile({ kind }: { kind: 'link' | 'combine' | 'learn' }) {
  * steps through the day's few extra picks and back round (T-0710). Older
  * servers send no picks.
  */
+/**
+ * New this week (T-0795): items that went live in the last 7 days, newest
+ * first (the server's `newItems`, at most 6). A row of tiles that scrolls
+ * sideways; each opens its item page. Hidden when nothing is new.
+ */
+function NewThisWeek({ items }: { items: ItemCard[] }) {
+  const c = useTheme();
+  if (items.length === 0) return null;
+  return (
+    <View style={{ gap: Spacing.two }}>
+      <Text variant="mono" accessibilityRole="header" style={styles.sectionLabel}>
+        New this week
+      </Text>
+      <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={styles.newRow}>
+        {items.map((it) => (
+          <Pressable
+            key={it.code}
+            onPress={() => router.push({ pathname: '/item/[code]', params: { code: it.code } })}
+            accessibilityRole="link"
+            accessibilityLabel={`Open ${it.name}, new`}
+            style={({ pressed }) => [styles.newCard, { borderColor: c.line, backgroundColor: pressed ? c.soft : c.surface }]}>
+            <ItemTile name={it.name} tier={it.tier} symbol={it.symbol} kind={it.kind} size="sm" />
+            <Text numberOfLines={2} style={styles.newName}>
+              {cap(it.name)}
+            </Text>
+          </Pressable>
+        ))}
+      </ScrollView>
+    </View>
+  );
+}
+
 function ExploreToday({ picks }: { picks: (ItemCard & { fact: string })[] }) {
   const c = useTheme();
   const [i, setI] = useState(0);
@@ -360,6 +394,9 @@ const styles = StyleSheet.create({
   exploreName: { fontFamily: Fonts.bold, fontSize: 16, lineHeight: 21 },
   another: { minHeight: 44, alignItems: 'center', justifyContent: 'center' },
   sectionLabel: { fontSize: 11, letterSpacing: 1, textTransform: 'uppercase', paddingHorizontal: 4 },
+  newRow: { gap: Spacing.two, paddingHorizontal: 2 },
+  newCard: { width: 96, alignItems: 'center', gap: 6, paddingVertical: 10, paddingHorizontal: 6, borderWidth: 1, borderRadius: Border.radius * 2 },
+  newName: { fontFamily: Fonts.medium, fontSize: 13, lineHeight: 16, textAlign: 'center' },
   section: { borderWidth: Border.width, borderRadius: Border.radius * 2, overflow: 'hidden' },
   separator: { height: StyleSheet.hairlineWidth, marginLeft: 16 + 72 + 12 },
   row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 68, paddingVertical: 10, paddingHorizontal: 16 },
