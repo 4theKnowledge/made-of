@@ -1,6 +1,6 @@
 import { BottomSheet, RNHostView } from '@expo/ui';
 import { useIsFocused } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Text } from '@/components/text';
@@ -27,12 +27,27 @@ export function LookHost({ colors }: { colors: Palette }) {
 
 function LookSheet({ open, onClose, colors }: { open: boolean; onClose: () => void; colors: Palette }) {
   const current = useTileLook();
-  // Two cards a row, in whole points, from the window (the sheet spans it, less its padding).
-  const cardW = Math.floor((useWindowDimensions().width - SHEET_PAD * 2 - GAP) / 2);
+  // Two cards a row, in whole points, from the sheet's measured content width; until the first
+  // layout lands it comes from the window. Never wider than the window allows (the Sound sheet's
+  // T-0662 trap: a pass while the sheet opens can report more), and rows are built explicitly so
+  // a fraction of a point can't wrap the grid to one column (T-0800).
+  const windowW = useWindowDimensions().width;
+  const [measuredW, setMeasuredW] = useState(0);
+  const cardW = Math.floor(((measuredW || windowW - SHEET_PAD * 2) - GAP) / 2);
+  const rows: TileLook[][] = [];
+  for (let i = 0; i < LOOKS.length; i += 2) rows.push(LOOKS.slice(i, i + 2));
   return (
     <BottomSheet isPresented={open} onDismiss={onClose} containerColor={colors.surface}>
       <RNHostView matchContents={{ vertical: true }}>
-        <View style={styles.sheet} accessibilityLabel="Look" accessibilityViewIsModal onAccessibilityEscape={onClose}>
+        <View
+          style={styles.sheet}
+          onLayout={(e) => {
+            const w = Math.floor(e.nativeEvent.layout.width) - SHEET_PAD * 2;
+            if (w > 0 && w <= windowW - SHEET_PAD * 2 && w !== measuredW) setMeasuredW(w);
+          }}
+          accessibilityLabel="Look"
+          accessibilityViewIsModal
+          onAccessibilityEscape={onClose}>
           <View style={styles.head}>
             <Text style={[styles.k, { color: colors.ink }]} accessibilityRole="header">
               Look
@@ -40,18 +55,22 @@ function LookSheet({ open, onClose, colors }: { open: boolean; onClose: () => vo
             <Text style={[styles.kValue, { color: colors.muted }]}>{current.name}</Text>
           </View>
           <View accessibilityRole="radiogroup" accessibilityLabel="Tile look" style={styles.grid}>
-            {LOOKS.map((look) => (
-              <LookCard
-                key={look.id}
-                look={look}
-                on={look.id === current.id}
-                colors={colors}
-                width={cardW}
-                onPress={() => {
-                  if (look.id !== current.id) haptic('pick');
-                  setSetting('tileLook', look.id);
-                }}
-              />
+            {rows.map((row) => (
+              <View key={row[0].id} style={styles.row}>
+                {row.map((look) => (
+                  <LookCard
+                    key={look.id}
+                    look={look}
+                    on={look.id === current.id}
+                    colors={colors}
+                    width={cardW}
+                    onPress={() => {
+                      if (look.id !== current.id) haptic('pick');
+                      setSetting('tileLook', look.id);
+                    }}
+                  />
+                ))}
+              </View>
             ))}
           </View>
         </View>
@@ -69,7 +88,7 @@ const SAMPLES: CatalogItem[] = [
 
 /** One look: three tiles drawn in it by the board's own TileFace, then its name and line; picked, ink-filled like a sound tile. */
 function LookCard({ look, on, colors, width, onPress }: { look: TileLook; on: boolean; colors: Palette; width: number; onPress: () => void }) {
-  const tile = Math.floor((width - 24 - 2 * 6) / 3);
+  const tile = Math.min(34, Math.floor((width - 20 - 2 * 6) / 3));
   return (
     <Pressable
       onPress={onPress}
@@ -98,7 +117,7 @@ function LookCard({ look, on, colors, width, onPress }: { look: TileLook; on: bo
       <Text style={[styles.name, { color: on ? colors.onSelected : colors.ink }]} numberOfLines={1}>
         {look.name}
       </Text>
-      <Text style={[styles.tag, { color: on ? colors.onSelected : colors.muted }]} numberOfLines={2}>
+      <Text style={[styles.tag, { color: on ? colors.onSelected : colors.muted }]} numberOfLines={1}>
         {look.tag}
       </Text>
     </Pressable>
@@ -113,9 +132,11 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
   k: { fontFamily: Fonts.monoMedium, fontSize: 11, lineHeight: 14, letterSpacing: 0.9, textTransform: 'uppercase' },
   kValue: { fontFamily: Fonts.mono, fontSize: 11, lineHeight: 14 },
-  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
-  card: { flexGrow: 0, flexShrink: 0, gap: 2, padding: 10, paddingTop: 12, borderWidth: 2, borderRadius: 4 },
-  samples: { flexDirection: 'row', gap: 6, marginBottom: 8, paddingRight: 2 },
-  name: { fontFamily: Fonts.bold, fontSize: 15, lineHeight: 18 },
-  tag: { fontSize: 12, lineHeight: 15, minHeight: 30 },
+  grid: { gap: GAP },
+  row: { flexDirection: 'row', gap: GAP },
+  // Width comes from `width` (whole points), never from flex or the text: no grow, no shrink.
+  card: { flexGrow: 0, flexShrink: 0, gap: 1, paddingVertical: 8, paddingHorizontal: 10, borderWidth: 2, borderRadius: 4 },
+  samples: { flexDirection: 'row', gap: 6, marginBottom: 6, paddingTop: 2 },
+  name: { fontFamily: Fonts.bold, fontSize: 14, lineHeight: 17 },
+  tag: { fontSize: 11.5, lineHeight: 14 },
 });

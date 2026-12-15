@@ -59,7 +59,7 @@ const all = (c: string): Record<LookTier, string> => ({ F: c, N: c, M: c, C: c, 
 const CLASSIC: TileLook = {
   id: "classic",
   name: "Classic",
-  tag: "Pastel tiles, ink outlines",
+  tag: "Pastels with ink lines",
   fill: { F: "#C9B8F5", N: "#B5DDA4", M: "#F5C96B", C: "#9ED9D5", P: "#F4A38C", S: "#A9B8E8" },
   ink: "#111417",
   border: 1.5,
@@ -101,7 +101,7 @@ export const LOOKS: readonly TileLook[] = [
   {
     id: "newsprint",
     name: "Newsprint",
-    tag: "Black ink, halftone, spot colour",
+    tag: "Black ink and halftone",
     fill: all("#F1EADB"),
     ink: "#1A1A1A",
     mark: { shape: "band", color: { F: "#7A4FC9", N: "#3D8A2E", M: "#D99A0B", C: "#1C8C95", P: "#C8442F", S: "#3C5FB0" } },
@@ -116,7 +116,7 @@ export const LOOKS: readonly TileLook[] = [
   {
     id: "pixel",
     name: "Pixel",
-    tag: "8-bit brights, chunky and square",
+    tag: "Chunky 8-bit brights",
     fill: { F: "#B68CFF", N: "#7FE36C", M: "#FFD33F", C: "#4FDCE3", P: "#FF8D6E", S: "#88A6FF" },
     ink: "#000000",
     pattern: "dither",
@@ -129,7 +129,7 @@ export const LOOKS: readonly TileLook[] = [
   {
     id: "soft",
     name: "Soft",
-    tag: "Light pastels, round corners",
+    tag: "Pale and rounded",
     fill: { F: "#E6D2FA", N: "#D6EDCB", M: "#FBE3AE", C: "#CBECE8", P: "#FAD0C3", S: "#C9D9F7" },
     ink: "#2A2E35",
     border: 1,
@@ -139,7 +139,7 @@ export const LOOKS: readonly TileLook[] = [
   {
     id: "bold",
     name: "Bold",
-    tag: "Bright fills, heavy outlines",
+    tag: "Bright, heavy outlines",
     fill: { F: "#B39BF7", N: "#8FD47A", M: "#FFC23D", C: "#5FD0C8", P: "#FF8A6B", S: "#8AA2F2" },
     ink: "#0B0D10",
     border: 2.5,
@@ -149,7 +149,7 @@ export const LOOKS: readonly TileLook[] = [
   {
     id: "retro",
     name: "Retro",
-    tag: "Muted print colours, square",
+    tag: "Muted print colours",
     fill: { F: "#B9A7DA", N: "#A7C796", M: "#E6BE6E", C: "#8FC4BE", P: "#E09A86", S: "#9DAED8" },
     ink: "#2A2119",
     border: 2,
