@@ -1,6 +1,6 @@
 # Combine looks: seasonal, earned and bought
 
-Status: deferred (16 Dec 2026, T-0803). Planned, not started. Nothing here is built yet. The open questions in section 8 need the owner before phases C and D start.
+Status: deferred (16 Dec 2026, T-0803; owner decisions added T-0805). Planned, not started. Nothing here is built yet. Section 8 lists what is decided and what is still open; phase C needs the list of earned looks and phase D needs a pricing choice.
 
 ## 1. What exists today
 
@@ -16,9 +16,9 @@ Combine has 16 tile looks, picked from the game menu's Look sheet (T-0797, T-079
 
 1. **Cosmetic only.** A look never changes scoring, dealing or anything the engine reads. Looks need no `ENGINE_VERSION` or `ENGINE_REVISION` bump, ever. If a look idea needs the engine, it isn't a look.
 2. **The server owns who has what** (hard rule: entitlements are enforced on the server). Which looks a player may use is decided and stored on the server. The app only shows what the server allows. Picking a locked look on a modified app must still draw Classic, because the server's list is what the app checks.
-3. **Free looks stay free.** The 16 looks of December 2026 stay available to everyone. Earned and bought looks are added on top; existing looks are never taken away.
+3. **Some of today's looks will most likely be earned** (owner, 16 Dec 2026; which ones is open). Classic and a few others stay free for everyone. A look a player already uses when it becomes earned is granted to them (`source='grant'`), so nobody loses the look they play in.
 4. **Ask before money.** Pricing, paid looks and any change to what is public need the owner's yes first (CLAUDE.md).
-5. **Store rules for digital goods.** In the iOS and Android apps, a look bought for money must be sold through Apple's and Google's in-app purchase. A Stripe checkout for looks inside the app would break store rules.
+5. **Store rules for digital goods.** In the iOS and Android apps, anything bought for money that unlocks content must go through Apple's and Google's in-app purchase, so every pricing option in section 6 assumes store purchase in the app.
 6. **Every look passes the readability test.** Seasonal and paid looks get no exception from `looks.test.ts`.
 7. **No child data.** If looks ever reach child profiles, unlocks are stored without anything about the child beyond what the profile already holds.
 
@@ -39,10 +39,8 @@ Looks that appear for a window each year, such as Snow (December), Spooky (late 
 
 1. **Catalogue.** Seasonal looks are data in `looks.ts` like the others, plus a `season` field: `{ from: "MM-DD", to: "MM-DD" }`. A window may wrap the year end.
 2. **The server decides the season.** `owned` includes a seasonal look only inside its window, using server time. It never uses device time, so a player can't unlock one by changing their phone's clock.
-3. **After the window.** Choose one rule (open question 1):
-   - **Keep:** anyone who picked it during the window keeps it.
-   - **Return:** it goes away until next year, and a player using it falls back to Classic at the next launch.
-4. **Sheet.** Seasonal looks sit first in the Look sheet with a small "Until 6 Jan" tag. This reuses the New tag style (`components/new-tag.tsx`).
+3. **After the window it goes away until next year** (owner, 16 Dec 2026). A player using it falls back to the look they had before, or Classic, at the next launch, and it comes back for everyone in next year's window.
+4. **Sheet.** Seasonal looks sit first in the Look sheet with a small "Until 6 Jan" tag; outside the window they are not shown at all. This reuses the New tag style (`components/new-tag.tsx`).
 5. **Effects.** Seasonal looks can carry their own `fx` (snowfall burst, falling-leaf crumble). New burst kinds go in `board.tsx` `Burst` alongside confetti, sparkle and pixels. Use Reanimated on views only, so they ship as an update.
 6. **Admin preview.** `/admin/share`'s pattern: a page showing each look's tiles so a seasonal look can be checked before its window opens.
 
@@ -62,42 +60,47 @@ Looks unlocked by playing well. This fits Combine as a high-score game first: un
 2. **Stored unlocks.** A `look_unlocks` table: `user_id`, `look`, `unlocked_at`, `source` (`earn` | `season` | `purchase` | `grant`). It is written when a run finishes (the `/finish` route) and backfilled once from existing records, so current players get what they have already earned.
 3. **The moment.** When a finished run unlocks a look, the result sheet shows "New look: Neon" with its sample tiles and a "Try it" button. It must not hide the score, which comes first.
 4. **Locked looks in the sheet.** Shown with a lock and what earns them ("Reach chapter 5"). Tapping one shows the rule, not the look.
-5. **Which looks.** Whether existing looks move behind unlocks is open question 2. Principle 3 says no; new looks are the ones to earn.
+5. **Which looks.** Some of today's 16 most likely move behind unlocks, alongside new ones (principle 3). The list is open question 1; a sensible split keeps the calm everyday looks free (Classic, Soft, Bold, Retro, Botanical) and makes the showier ones earned (Neon, Holo, Stained glass, Terminal, Pixel and so on).
 
 Exit criteria:
 - Unlocks are computed and stored on the server, with unit tests per rule kind and a contract test.
 - The backfill has run on prod after a read-only rehearsal (prod is the playtest environment, so rehearse there read-only first).
 - A modified app can't use a look the server hasn't granted.
 
-## 6. Phase D: bought looks
+## 6. Phase D: paying for looks (pricing options)
 
-Only after the owner decides pricing (open questions 3 and 4). Nothing in this phase starts without that yes.
+Undecided (owner, 16 Dec 2026). How payment is built is planned separately once a pricing option is chosen; it is not part of this runbook. Every option assumes looks stay cosmetic, the earned path stays open, and prices sit on the stores' standard tiers.
 
-1. **Store products.** One non-consumable product per look or per pack, in App Store Connect and Google Play. This needs a store build: in-app purchase is a native module (for example `expo-iap` or RevenueCat). Adding a paid service such as RevenueCat needs the owner's yes.
-2. **Server verification.** The app sends the store receipt to `POST /api/combine/looks/purchase`. The server verifies it with Apple or Google, then writes `look_unlocks` with `source='purchase'`. Restores go through the same route. The client never decides it owns a look.
-3. **Web.** Never sells looks. If a family plan or Plus ever includes looks, it grants them through the same `look_unlocks` table (`source='grant'`), checked server-side like every entitlement.
-4. **Previews.** A bought look can be tried on the board before buying (the Look sheet's "Try" plays it on a demo board, never in a real run). This reuses the tutorial's demo tile.
-5. **Refunds.** A refunded purchase removes the unlock, via store server notifications. The player falls back to Classic.
+| Option | What the player gets | Typical price range in casual puzzle games | For | Against |
+| --- | --- | --- | --- | --- |
+| **1. No paid looks** | Looks are earned or free; nothing to buy | Nil | Simplest; no store work; the game stays about the score | No revenue from looks |
+| **2. Earn or buy** | Every earned look can also be unlocked straight away for a small price | About 1 to 2 (USD or local equivalent) per look | Fair: patient players earn it, keen ones skip the wait; nobody is locked out for good | Many small products to manage; per-look prices can feel nickel-and-dime |
+| **3. Look packs** | Themed packs of three or four looks (e.g. "Arcade": Pixel, Terminal, Neon) | About 2 to 4 per pack | Fewer products; packs give a theme to sell; new packs over time | Players who want one look must buy several |
+| **4. All looks, once** | One purchase unlocks every look, now and future ones | About 5 to 8, once | One clear offer; no store of tiny items; good value feels generous | Future looks earn nothing more; one price must suit everyone |
+| **5. Part of a supporter plan** | Looks (and seasonal looks on day one) come with a paid plan alongside other perks | Whatever the plan costs | Builds on the existing `subscriptions` and entitlement checks; looks become a perk, not a shop | Only works once a plan exists with enough other value |
+| **6. Supporter tip** | Pay-what-you-like tiers that each grant a "thank you" look | About 1, 3 or 5 | Warm, low-pressure; good for a small community | Small amounts; hard to plan around |
 
-Exit criteria:
-- A sandbox purchase, restore and refund each work end to end on iOS and Android.
-- Receipts are verified server-side.
-- The owner has signed off on prices and the store listings.
+Options combine: for example 2 or 4 for one-off buyers plus 5 for plan members. A reasonable starting point is option 1 now (ship earned looks first) and then one of 4 or 5, which give one clear offer instead of a shop of small items. Earned looks stay earnable in every option.
 
 ## 7. Files this will touch
 
-- `packages/core/src/combine/looks.ts`, `looks.test.ts`: `season`, `earn` and `product` fields and their checks.
+- `packages/core/src/combine/looks.ts`, `looks.test.ts`: `season` and `earn` fields and their checks.
 - `packages/contract`: look endpoints' schemas.
 - `src/db/schema.ts` and a migration: `combine_look`, `look_unlocks`.
-- `apps/server` routes: `/api/combine/look`, `/api/combine/looks/purchase`, the unlock step in `/finish`.
+- `apps/server` routes: `/api/combine/look`, the unlock step in `/finish`.
 - `apps/app/src/screens/combine/look-sheet.tsx`, `look.ts`: owned, locked and seasonal states.
 - `apps/app/src/lib/settings.ts`: `tileLook` becomes a cache.
 - `docs/11_12_2026-APP-DESIGN.md`: each phase's decisions, in the same change.
 
-## 8. Open questions (for the owner)
+## 8. Decisions and open questions
 
-1. Seasonal looks: keep them after the window, or return them until next year?
-2. Should any of today's 16 looks become earned, or only new ones?
-3. Paid looks at all? If yes: single looks, packs, or included in a plan?
-4. Prices, and whether RevenueCat (paid service) or a direct store integration.
-5. Which seasons first, and who designs them (agents propose, the owner approves)?
+Decided (owner, 16 Dec 2026):
+
+- A seasonal look goes away after its window and comes back next year.
+- Some of today's 16 looks will most likely be earned.
+
+Open:
+
+1. Which of today's 16 become earned (section 5 suggests a split), and the rule for each.
+2. Whether looks are paid at all, and which pricing option in section 6.
+3. Which season comes first, and who designs it (agents propose, the owner approves).
