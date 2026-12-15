@@ -4,7 +4,11 @@ import { getSettings, useSettings } from '@/lib/settings';
 
 import { lookFor, type TileLook } from '../../../../../packages/core/src/combine/looks';
 
+export { tierStyle, type LookTier, type TierStyle } from '../../../../../packages/core/src/combine/looks';
 export type { TileLook };
+
+/** Classic, for pictograms on frames a look doesn't draw. */
+export const CLASSIC_LOOK: TileLook = lookFor('classic');
 
 /**
  * The player's Combine look (T-0797), from the device settings. Every tile
@@ -18,12 +22,6 @@ export function useTileLook(): TileLook {
 /** The current look outside React. */
 export function currentLook(): TileLook {
   return lookFor(getSettings().tileLook);
-}
-
-/** The look's hard shadow, or none. */
-export function lookShadow(look: TileLook, extra = 0): string {
-  const s = look.shadow + extra;
-  return s > 0 ? `${s}px ${s}px 0 ${look.ink}` : 'none';
 }
 
 /** Open/close state for the Look sheet (LookHost renders it). */

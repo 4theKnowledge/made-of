@@ -18,8 +18,8 @@ import { Lives } from './hud';
 import { ManifestGrid, ManifestTile, ManifestTiles, NextDailyCountdown } from './manifest';
 import { openSoundSheet } from './sound';
 import { Spot } from './spot';
-import { useTileLook } from './look';
-import { TileFace } from './tile';
+import { tierStyle, useTileLook } from './look';
+import { LookOverlay, TileFace } from './tile';
 import type { HelperMode, Result } from './use-combine-run';
 
 /** Wait for the More sheet to go before the sound sheet comes up (two native sheets can't overlap). */
@@ -1021,7 +1021,7 @@ const HISTORY_FIT_MAX = 16;
 /** The engine is waiting for a choice: shown over the board, not dismissable unless cancellable. */
 /** A tile's pictogram alone, small (the web's `.ic` in a chip or option). */
 function Picto({ item, size }: { item: CatalogItem; size: number }) {
-  return <TileFace item={item} size={size} label={false} style={styles.bare} />;
+  return <TileFace item={item} size={size} label={false} bare style={styles.bare} />;
 }
 
 /**
@@ -1094,9 +1094,10 @@ export function ChoiceSheet({
   const unk = { borderStyle: 'dashed' as const, borderColor: colors.accent, backgroundColor: `${colors.accent}1F` };
   const chip = (it: CatalogItem | undefined, key: string) =>
     it ? (
-      <View key={key} style={[styles.chip, { backgroundColor: tl.fill[it.tier], borderColor: tl.ink }]}>
+      <View key={key} style={[styles.chip, { backgroundColor: tierStyle(tl, it.tier).fill, borderColor: tierStyle(tl, it.tier).edge }]}>
+        <LookOverlay look={tl} tier={it.tier} unit={20} />
         <Picto item={it} size={20} />
-        <Text style={[styles.chipName, { color: tl.ink }]}>{cap(it.name)}</Text>
+        <Text style={[styles.chipName, { color: tierStyle(tl, it.tier).ink }]}>{cap(it.name)}</Text>
       </View>
     ) : (
       <View key={key} style={[styles.chip, unk]} accessibilityLabel="Unknown item">
@@ -1162,14 +1163,15 @@ export function ChoiceSheet({
                   style={({ pressed }) => [
                     styles.opt,
                     styles.optSquare,
-                    out ? { backgroundColor: tl.fill[out.tier] } : [unk, styles.flat],
+                    out ? { backgroundColor: tierStyle(tl, out.tier).fill, borderColor: tierStyle(tl, out.tier).edge } : [unk, styles.flat],
                     made > 0 && { opacity: 0.72 },
                     pressed && styles.pressed,
                   ]}>
                   {out ? (
                     <>
+                      <LookOverlay look={tl} tier={out.tier} unit={cardW} />
                       <Picto item={out} size={Math.min(44, Math.round(cardW * 0.46))} />
-                      <Text style={styles.optName} numberOfLines={2}>
+                      <Text style={[styles.optName, { color: tierStyle(tl, out.tier).ink }]} numberOfLines={2}>
                         {cap(out.name)}
                       </Text>
                     </>

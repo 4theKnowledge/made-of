@@ -14,8 +14,8 @@ import { EvidenceToggle, EvidenceView, type EvidenceState } from './evidence-vie
 import { cap } from './format';
 import { ReactionButtons } from './reactions';
 import { CbButton, COACH, HELPER_ICON, Sheet, SheetHeader, useSheetCoach } from './sheets';
-import { useTileLook } from './look';
-import { TileFace } from './tile';
+import { tierStyle, useTileLook } from './look';
+import { LookOverlay, TileFace } from './tile';
 
 /**
  * The detail card and the collection book (T-0557), the web's DetailCard
@@ -481,12 +481,13 @@ export function CollectionSheet({
                             onPress={() => onItem(id)}
                             accessibilityRole="button"
                             accessibilityLabel={`${cap(it.name)}${thisRun.has(id) ? ', found this round' : ''}${made ? `, made ${made} time${made === 1 ? '' : 's'} this game` : ''}`}
-                            style={[styles.bk, { backgroundColor: tl.fill[it.tier], borderColor: tl.ink }, made > 0 && { boxShadow: 'inset 0 0 0 1.5px rgba(17,20,23,0.55)' }]}>
-                            <TileFace item={it} size={36} label={false} style={styles.bkPic} />
-                            <Text numberOfLines={1} style={[styles.bkName, { color: tl.ink }]}>
+                            style={[styles.bk, { backgroundColor: tierStyle(tl, it.tier).fill, borderColor: tierStyle(tl, it.tier).edge }, made > 0 && { boxShadow: 'inset 0 0 0 1.5px rgba(17,20,23,0.55)' }]}>
+                            <LookOverlay look={tl} tier={it.tier} unit={36} />
+                            <TileFace item={it} size={36} label={false} bare style={styles.bkPic} />
+                            <Text numberOfLines={1} style={[styles.bkName, { color: tierStyle(tl, it.tier).ink }]}>
                               {cap(it.name)}
                             </Text>
-                            <Text style={[styles.bkSmall, { color: tl.ink }]}>{relativeTime(at)}</Text>
+                            <Text style={[styles.bkSmall, { color: tierStyle(tl, it.tier).ink }]}>{relativeTime(at)}</Text>
                             {thisRun.has(id) ? <View style={[styles.dot, { backgroundColor: colors.accent }]} /> : null}
                             {b.mastery[id]?.mastered ? (
                               <View style={[styles.masteryBadge, { backgroundColor: colors.good }]}>

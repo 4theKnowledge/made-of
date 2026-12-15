@@ -1,6 +1,6 @@
 import { memo, type ComponentType, type ReactNode } from 'react';
 import { StyleSheet, View, type StyleProp, type ViewStyle } from 'react-native';
-import Svg, { Circle, Ellipse, G, Line, Path, Polygon, Polyline, Rect } from 'react-native-svg';
+import Svg, { Circle, Defs, Ellipse, G, Line, Path, Pattern, Polygon, Polyline, Rect } from 'react-native-svg';
 
 import { Text } from '@/components/text';
 import { Fonts, TileInk } from '@/constants/theme';
@@ -8,7 +8,7 @@ import { parsePictogram, usePictogram, type PictoNode, type PictoTag } from '@/l
 
 import type { CatalogItem } from './api';
 import { cap } from './format';
-import { lookShadow, useTileLook } from './look';
+import { CLASSIC_LOOK, tierStyle, useTileLook, type LookTier, type TileLook } from './look';
 
 /**
  * The face of a board tile (the web's `.cbc.full` / `.cbp`): tier fill,
@@ -24,9 +24,18 @@ export const TileFace = memo(function TileFace({
   faded = false,
   crumbling = false,
   ink,
+  bare = false,
+  classic = false,
+  look: forced,
   style,
   children,
 }: {
+  /** The parent frame is the tile (manifest, collection, choice cards): no pattern or mark here. */
+  bare?: boolean;
+  /** Draw in Classic whatever the look: a pictogram on a frame the look doesn't draw (toasts). */
+  classic?: boolean;
+  /** Draw in this look, not the player's (the Look sheet's samples). */
+  look?: TileLook;
   /** Draw the pictogram as an outline in this colour (the collection's not-found silhouettes). */
   ink?: string;
   item: CatalogItem;
@@ -40,20 +49,26 @@ export const TileFace = memo(function TileFace({
   children?: ReactNode;
 }) {
   const svg = usePictogram(item.name, item.kind, item.symbol != null);
-  const look = useTileLook();
+  const picked = useTileLook();
+  const look = forced ?? (classic ? CLASSIC_LOOK : picked);
+  const ts = tierStyle(look, item.tier);
   const art = Math.max(0, label ? size * 0.5 : size * 0.7);
   let face: ReactNode;
   if (svg) {
     face = (
       <Svg width={art} height={art} viewBox="0 0 32 32" aria-hidden>
         {renderNodes(
-          ink ? recolor(parsePictogram(svg), ink) : look.ink !== TileInk ? reink(parsePictogram(svg), look.ink) : parsePictogram(svg),
+          ink
+            ? recolor(parsePictogram(svg), ink)
+            : ts.ink !== TileInk || ts.paper !== '#fff'
+              ? reink(parsePictogram(svg), ts.ink, ts.paper, ts.fill)
+              : parsePictogram(svg),
         )}
       </Svg>
     );
   } else if (svg === null) {
     face = (
-      <Text style={{ fontFamily: Fonts.monoMedium, color: ink ?? look.ink, fontSize: art * 0.5, lineHeight: art * 0.62 }}>
+      <Text style={{ fontFamily: Fonts.monoMedium, color: ink ?? ts.ink, fontSize: art * 0.5, lineHeight: art * 0.62 }}>
         {item.symbol ?? item.name.charAt(0).toUpperCase()}
       </Text>
     );
@@ -69,20 +84,26 @@ export const TileFace = memo(function TileFace({
         {
           width: size,
           height: size,
-          backgroundColor: crumbling ? greyed(look.fill[item.tier]) : look.fill[item.tier],
+          backgroundColor: crumbling ? greyed(ts.fill) : ts.fill,
           borderWidth: look.border,
-          borderColor: look.ink,
+          borderColor: ts.edge,
+          borderStyle: look.dashed ? 'dashed' : 'solid',
           borderRadius: look.radius,
-          boxShadow: lookShadow(look),
+          boxShadow: ts.shadow,
         },
         faded && styles.faded,
         crumbling && styles.crumbling,
         style,
       ]}>
+      {bare ? null : <LookOverlay look={look} tier={item.tier} unit={size} />}
       {crumbling ? <Hatch size={size} /> : null}
       {face}
       {label && (
-        <Text numberOfLines={2} style={[styles.name, { color: look.ink, fontSize: font, lineHeight: font * 1.08 }]}>
+        <Text numberOfLines={2} style={[
+            styles.name,
+            { color: ts.ink, fontSize: font, lineHeight: font * 1.08 },
+            look.mono && { fontFamily: Fonts.monoMedium, textTransform: 'uppercase', fontSize: font * 0.86, letterSpacing: 0.2 },
+          ]}>
           {cap(item.name)}
         </Text>
       )}
@@ -113,13 +134,54 @@ function recolor(nodes: PictoNode[], color: string): PictoNode[] {
   }));
 }
 
-/** The pictogram's ink strokes in another look's ink, fills kept (T-0797). */
-function reink(nodes: PictoNode[], color: string): PictoNode[] {
+/**
+ * A pictogram in a look's colours (T-0797, T-0799): ink lines and fills in `ink`,
+ * white bodies in `paper`, and white strokes (cut-out highlights on ink) in the tile's fill.
+ */
+function reink(nodes: PictoNode[], ink: string, paper: string, ground: string): PictoNode[] {
   return nodes.map((n) => ({
     ...n,
-    props: Object.fromEntries(Object.entries(n.props).map(([k, v]) => [k, v === TileInk ? color : v])),
-    children: reink(n.children, color),
+    props: Object.fromEntries(
+      Object.entries(n.props).map(([k, v]) => [k, v === TileInk ? ink : v === '#fff' ? (k === 'fill' ? paper : ground) : v]),
+    ),
+    children: reink(n.children, ink, paper, ground),
   }));
+}
+
+/**
+ * A look's pattern and tier mark (T-0799), under the tile's content: Blueprint's grid and
+ * corner tab, Newsprint's halftone and top band, Pixel's dither. `unit` is the tile's size,
+ * which scales the mark; the overlay fills whatever box it is in (frames are not square).
+ */
+export function LookOverlay({ look, tier, unit }: { look: TileLook; tier: LookTier; unit: number }) {
+  if (!look.pattern && !look.mark) return null;
+  const p = look.pattern;
+  const step = p === 'grid' ? Math.max(5, unit / 6) : p === 'dots' ? 4 : 3;
+  const id = `lp-${look.id}`;
+  const tab = Math.max(8, unit * 0.34);
+  const band = Math.max(3, unit * 0.1);
+  return (
+    <Svg pointerEvents="none" width="100%" height="100%" style={StyleSheet.absoluteFill} aria-hidden>
+      {p ? (
+        <>
+          <Defs>
+            <Pattern id={id} width={step} height={step} patternUnits="userSpaceOnUse">
+              {p === 'grid' ? (
+                <Path d={`M ${step} 0 L 0 0 0 ${step}`} fill="none" stroke={look.patternInk} strokeWidth={0.75} />
+              ) : p === 'dots' ? (
+                <Circle cx={step / 2} cy={step / 2} r={0.85} fill={look.patternInk} />
+              ) : (
+                <Rect x={0} y={0} width={step / 2} height={step / 2} fill={look.patternInk} />
+              )}
+            </Pattern>
+          </Defs>
+          <Rect x={0} y={0} width="100%" height="100%" fill={`url(#${id})`} />
+        </>
+      ) : null}
+      {look.mark?.shape === 'tab' ? <Polygon points={`0,0 ${tab},0 0,${tab}`} fill={look.mark.color[tier]} /> : null}
+      {look.mark?.shape === 'band' ? <Rect x={0} y={0} width="100%" height={band} fill={look.mark.color[tier]} /> : null}
+    </Svg>
+  );
 }
 
 export function renderNodes(nodes: PictoNode[]): ReactNode[] {

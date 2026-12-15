@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LOOK_IDS, LOOK_TIERS, LOOKS, lookFor } from "./looks";
+import { LOOK_IDS, LOOK_TIERS, LOOKS, lookFor, tierStyle } from "./looks";
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -27,6 +27,14 @@ const distance = (a: string, b: string) => {
 };
 
 describe("Combine looks (T-0797)", () => {
+  it("tierStyle: Classic is today's tile; Neon lights each tier in its accent", () => {
+    expect(tierStyle(lookFor("classic"), "M")).toMatchObject({ fill: "#F5C96B", ink: "#111417", paper: "#fff", shadow: "2px 2px 0 #111417" });
+    const n = tierStyle(lookFor("neon"), "C");
+    expect(n.edge).toBe(n.ink);
+    expect(n.shadow).toBe(`0 0 8px ${n.ink}`);
+    expect(tierStyle(lookFor("soft"), "F").shadow).toBe("none");
+  });
+
   it("lists every id once, Classic first", () => {
     expect(LOOKS.map((l) => l.id)).toEqual([...LOOK_IDS]);
     expect(LOOKS[0].id).toBe("classic");
@@ -39,19 +47,28 @@ describe("Combine looks (T-0797)", () => {
   });
 
   it("an unknown or missing id falls back to Classic", () => {
-    expect(lookFor("neon").id).toBe("classic");
+    expect(lookFor("plaid").id).toBe("classic");
     expect(lookFor(undefined).id).toBe("classic");
   });
 
   for (const look of LOOKS) {
     it(`${look.name}: names are readable on every tier (contrast >= 4.5)`, () => {
-      for (const t of LOOK_TIERS) expect(contrast(look.ink, look.fill[t]), `${look.id} ${t}`).toBeGreaterThanOrEqual(4.5);
+      for (const t of LOOK_TIERS) {
+        const s = tierStyle(look, t);
+        expect(contrast(s.ink, s.fill), `${look.id} ${t}`).toBeGreaterThanOrEqual(4.5);
+      }
     });
 
     it(`${look.name}: the six tiers stay apart (CIE76 >= 12)`, () => {
       for (const a of LOOK_TIERS)
         for (const b of LOOK_TIERS)
-          if (a < b) expect(distance(look.fill[a], look.fill[b]), `${look.id} ${a}/${b}`).toBeGreaterThanOrEqual(12);
+          if (a < b)
+            expect(distance(tierStyle(look, a).signature, tierStyle(look, b).signature), `${look.id} ${a}/${b}`).toBeGreaterThanOrEqual(12);
     });
+
+    if (look.mark)
+      it(`${look.name}: the tier mark shows against the tile (contrast >= 1.6)`, () => {
+        for (const t of LOOK_TIERS) expect(contrast(look.mark!.color[t], look.fill[t]), `${look.id} ${t}`).toBeGreaterThanOrEqual(1.6);
+      });
   }
 });

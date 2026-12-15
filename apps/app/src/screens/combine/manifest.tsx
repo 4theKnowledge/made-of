@@ -6,8 +6,8 @@ import { Fonts, TileInk, type Palette } from '@/constants/theme';
 
 import type { CatalogItem } from './api';
 import { cap } from './format';
-import { lookShadow, useTileLook } from './look';
-import { TileFace } from './tile';
+import { tierStyle, useTileLook } from './look';
+import { LookOverlay, TileFace } from './tile';
 
 /** The web's `.cbmanifest` sizes: tighter at phone widths (≤420px). */
 function manifestSizes(screenW: number) {
@@ -88,6 +88,7 @@ export function ManifestTile({
   locked?: boolean;
 }) {
   const tl = useTileLook();
+  const ts = tierStyle(tl, item.tier);
   const base = manifestSizes(useWindowDimensions().width);
   // A wide tile (a short daily list's three columns, T-0670) scales its
   // pictogram, name and padding with its width; the dense grids keep theirs.
@@ -103,14 +104,15 @@ export function ManifestTile({
       accessibilityLabel={label}
       style={[
         styles.tile,
-        { width, backgroundColor: tl.fill[item.tier], borderColor: tl.ink, borderWidth: tl.border, borderRadius: tl.radius + 1, boxShadow: lookShadow(tl), paddingTop: z.pad[0], paddingHorizontal: z.pad[1], paddingBottom: z.pad[2] },
+        { width, backgroundColor: ts.fill, borderColor: ts.edge, borderWidth: tl.border, borderStyle: tl.dashed ? 'dashed' : 'solid', borderRadius: tl.radius + 1, boxShadow: ts.shadow, paddingTop: z.pad[0], paddingHorizontal: z.pad[1], paddingBottom: z.pad[2] },
         look === 'found' && { opacity: 0.55 },
         look === 'missed' && { opacity: 0.45, filter: [{ saturate: 0.3 }] },
         locked && { opacity: 0.35 },
         ring && { outlineWidth: 2, outlineColor: colors.accent, outlineOffset: 2, outlineStyle: 'solid' },
       ]}>
-      <TileFace item={item} size={z.pic} label={false} style={[styles.bare, { width: z.pic, height: z.pic }, look === 'found' && { opacity: 0.7 }]} />
-      <Text numberOfLines={2} style={[styles.name, { color: tl.ink, fontSize: z.font, lineHeight: Math.round(z.font * 1.15 * 10) / 10 }, look === 'found' && { color: 'rgba(17,20,23,0.7)' }]}>
+      <LookOverlay look={tl} tier={item.tier} unit={width} />
+      <TileFace item={item} size={z.pic} label={false} bare style={[styles.bare, { width: z.pic, height: z.pic }, look === 'found' && { opacity: 0.7 }]} />
+      <Text numberOfLines={2} style={[styles.name, { color: ts.ink, fontSize: z.font, lineHeight: Math.round(z.font * 1.15 * 10) / 10 }, tl.mono && styles.mono, look === 'found' && { opacity: 0.7 }]}>
         {cap(item.name)}
       </Text>
       {count > 1 ? (
@@ -227,6 +229,7 @@ const styles = StyleSheet.create({
   },
   bare: { borderWidth: 0, boxShadow: 'none', backgroundColor: 'transparent' },
   name: { fontFamily: Fonts.bold, letterSpacing: 0.1, color: TileInk, textAlign: 'center', maxWidth: '100%' },
+  mono: { fontFamily: Fonts.monoMedium, textTransform: 'uppercase', letterSpacing: 0.2 },
   count: {
     position: 'absolute',
     top: 4,

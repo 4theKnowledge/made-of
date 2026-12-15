@@ -1,19 +1,21 @@
 import { BottomSheet, RNHostView } from '@expo/ui';
 import { useIsFocused } from 'expo-router';
 import { useEffect } from 'react';
-import { Pressable, StyleSheet, View } from 'react-native';
+import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 
 import { Text } from '@/components/text';
 import { Fonts, type Palette } from '@/constants/theme';
 import { haptic } from '@/lib/haptics';
 import { setSetting } from '@/lib/settings';
 
-import { LOOK_TIERS, LOOKS, type TileLook } from '../../../../../packages/core/src/combine/looks';
-import { closeLookSheet, lookShadow, useLookSheetOpen, useTileLook } from './look';
+import { LOOKS, type TileLook } from '../../../../../packages/core/src/combine/looks';
+import type { CatalogItem } from './api';
+import { closeLookSheet, useLookSheetOpen, useTileLook } from './look';
+import { TileFace } from './tile';
 
 /**
- * The Look sheet (T-0797): how Combine's tiles are drawn. One radio row per
- * look, each showing the six tiers in that look; a pick applies at once, so
+ * The Look sheet (T-0797, T-0799): how Combine's tiles are drawn. A two-column
+ * grid of radio cards, each showing three tiles drawn in that look; a pick applies at once, so
  * the board behind the sheet restyles as you choose. Saved on this device,
  * like the sound choices. Opened from the game menu, next to Sound.
  */
@@ -25,6 +27,8 @@ export function LookHost({ colors }: { colors: Palette }) {
 
 function LookSheet({ open, onClose, colors }: { open: boolean; onClose: () => void; colors: Palette }) {
   const current = useTileLook();
+  // Two cards a row, in whole points, from the window (the sheet spans it, less its padding).
+  const cardW = Math.floor((useWindowDimensions().width - SHEET_PAD * 2 - GAP) / 2);
   return (
     <BottomSheet isPresented={open} onDismiss={onClose} containerColor={colors.surface}>
       <RNHostView matchContents={{ vertical: true }}>
@@ -35,13 +39,14 @@ function LookSheet({ open, onClose, colors }: { open: boolean; onClose: () => vo
             </Text>
             <Text style={[styles.kValue, { color: colors.muted }]}>{current.name}</Text>
           </View>
-          <View accessibilityRole="radiogroup" accessibilityLabel="Tile look" style={styles.list}>
+          <View accessibilityRole="radiogroup" accessibilityLabel="Tile look" style={styles.grid}>
             {LOOKS.map((look) => (
-              <LookRow
+              <LookCard
                 key={look.id}
                 look={look}
                 on={look.id === current.id}
                 colors={colors}
+                width={cardW}
                 onPress={() => {
                   if (look.id !== current.id) haptic('pick');
                   setSetting('tileLook', look.id);
@@ -55,8 +60,16 @@ function LookSheet({ open, onClose, colors }: { open: boolean; onClose: () => vo
   );
 }
 
-/** One look: its six tier swatches as tiny tiles, its name and line; picked, ink-filled like a sound tile. */
-function LookRow({ look, on, colors, onPress }: { look: TileLook; on: boolean; colors: Palette; onPress: () => void }) {
+/** Three sample tiles per card: symbol tiles, so they need no pictogram fetch. */
+const SAMPLES: CatalogItem[] = [
+  { name: 'Iron', slug: 'iron', tier: 'F', kind: 'element', symbol: 'Fe' },
+  { name: 'Water', slug: 'water', tier: 'M', kind: 'compound', symbol: 'H₂O' },
+  { name: 'Carbon', slug: 'carbon', tier: 'C', kind: 'element', symbol: 'C' },
+];
+
+/** One look: three tiles drawn in it by the board's own TileFace, then its name and line; picked, ink-filled like a sound tile. */
+function LookCard({ look, on, colors, width, onPress }: { look: TileLook; on: boolean; colors: Palette; width: number; onPress: () => void }) {
+  const tile = Math.floor((width - 24 - 2 * 6) / 3);
   return (
     <Pressable
       onPress={onPress}
@@ -67,8 +80,9 @@ function LookRow({ look, on, colors, onPress }: { look: TileLook; on: boolean; c
       style={({ pressed }) => {
         const down = on || pressed;
         return [
-          styles.row,
+          styles.card,
           {
+            width,
             borderColor: colors.ink,
             backgroundColor: on ? colors.selected : pressed ? colors.soft : colors.surface,
             boxShadow: `${down ? 1 : 3}px ${down ? 1 : 3}px 0 ${colors.ink}`,
@@ -76,47 +90,32 @@ function LookRow({ look, on, colors, onPress }: { look: TileLook; on: boolean; c
           },
         ];
       }}>
-      <View style={styles.swatches} aria-hidden>
-        {LOOK_TIERS.map((t) => (
-          <View
-            key={t}
-            style={[
-              styles.swatch,
-              {
-                backgroundColor: look.fill[t],
-                borderColor: look.ink,
-                borderWidth: Math.min(look.border, 2),
-                borderRadius: Math.min(look.radius, 6),
-                boxShadow: look.shadow ? `1.5px 1.5px 0 ${look.ink}` : lookShadow(look),
-              },
-            ]}>
-            <Text style={[styles.swatchText, { color: look.ink }]}>{t}</Text>
-          </View>
+      <View style={styles.samples} aria-hidden>
+        {SAMPLES.map((it) => (
+          <TileFace key={it.slug} item={it} size={tile} label={false} look={look} />
         ))}
       </View>
-      <View style={styles.words}>
-        <Text style={[styles.name, { color: on ? colors.onSelected : colors.ink }]} numberOfLines={1}>
-          {look.name}
-        </Text>
-        <Text style={[styles.tag, { color: on ? colors.onSelected : colors.muted }]} numberOfLines={1}>
-          {look.tag}
-        </Text>
-      </View>
+      <Text style={[styles.name, { color: on ? colors.onSelected : colors.ink }]} numberOfLines={1}>
+        {look.name}
+      </Text>
+      <Text style={[styles.tag, { color: on ? colors.onSelected : colors.muted }]} numberOfLines={2}>
+        {look.tag}
+      </Text>
     </Pressable>
   );
 }
 
+const SHEET_PAD = 20;
+const GAP = 10;
+
 const styles = StyleSheet.create({
-  sheet: { paddingHorizontal: 20, paddingTop: 16, paddingBottom: 24, gap: 10 },
+  sheet: { paddingHorizontal: SHEET_PAD, paddingTop: 16, paddingBottom: 24, gap: 10 },
   head: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between', gap: 8 },
   k: { fontFamily: Fonts.monoMedium, fontSize: 11, lineHeight: 14, letterSpacing: 0.9, textTransform: 'uppercase' },
   kValue: { fontFamily: Fonts.mono, fontSize: 11, lineHeight: 14 },
-  list: { gap: 10 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, minHeight: 56, paddingVertical: 10, paddingHorizontal: 12, borderWidth: 2, borderRadius: 4 },
-  swatches: { flexDirection: 'row', gap: 4 },
-  swatch: { width: 22, height: 22, alignItems: 'center', justifyContent: 'center' },
-  swatchText: { fontFamily: Fonts.monoMedium, fontSize: 10, lineHeight: 12 },
-  words: { flex: 1, minWidth: 0, gap: 1 },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', gap: GAP },
+  card: { flexGrow: 0, flexShrink: 0, gap: 2, padding: 10, paddingTop: 12, borderWidth: 2, borderRadius: 4 },
+  samples: { flexDirection: 'row', gap: 6, marginBottom: 8, paddingRight: 2 },
   name: { fontFamily: Fonts.bold, fontSize: 15, lineHeight: 18 },
-  tag: { fontSize: 12.5, lineHeight: 16 },
+  tag: { fontSize: 12, lineHeight: 15, minHeight: 30 },
 });

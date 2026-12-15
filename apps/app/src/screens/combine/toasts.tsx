@@ -119,7 +119,7 @@ function DiscoveryToast({
         d.firstLifetime && { boxShadow: `4px 4px 0 ${TileInk}, 0 0 0 3px rgba(17,20,23,0.5)` },
       ]}>
       <Animated.View style={picStyle} pointerEvents="none">
-        <TileFace item={item} size={48} label={false} style={styles.bare} />
+        <TileFace item={item} size={48} label={false} classic bare style={styles.bare} />
       </Animated.View>
       <View style={styles.body} pointerEvents="box-none">
         <View pointerEvents="none">
@@ -224,7 +224,7 @@ export function HintToast({ hint, items, colors, onDismiss }: { hint: HintResult
   return (
     <Card onPress={onDismiss} label={`Hint. ${headline}`} style={{ backgroundColor: TierFill.M, borderColor: TileInk }}>
       <View pointerEvents="none">
-        <TileFace item={item} size={48} label={false} style={styles.bare} />
+        <TileFace item={item} size={48} label={false} classic bare style={styles.bare} />
       </View>
       <View style={styles.body} pointerEvents="none">
         <Text style={styles.k}>Hint · tap to close</Text>
