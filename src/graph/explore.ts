@@ -37,6 +37,7 @@ export async function getExploreView(
       name: n.name,
       tier: n.tier,
       kind: n.kind,
+      subkindLabel: n.subkindLabel ?? null,
       symbol: n.symbol,
       firstAppeared: n.firstAppeared,
       firstAppearedYa: n.firstAppearedYa,

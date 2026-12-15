@@ -23,6 +23,10 @@ export interface GraphNode {
   name: string;
   tier: Tier;
   kind: ItemKind;
+  /** A sub-kind of `kind` and its label (T-0802): display only, never
+   *  read by Combine. */
+  subkind?: string | null;
+  subkindLabel?: string | null;
   firstAppeared: string | null;
   firstAppearedYa: number | null;
   /** When the item first went live, ISO (items.live_at, T-0792); null for

@@ -39,6 +39,8 @@ const ExploreItem = z.strictObject({
   name: z.string().min(1),
   tier: Tier,
   kind: z.string().min(1),
+  /** The sub-kind's label, shown in place of the kind's (T-0802). */
+  subkindLabel: z.string().nullable().optional(),
   symbol: z.string().nullable(),
   firstAppeared: z.string().nullable(),
   firstAppearedYa: z.number().nullable(),

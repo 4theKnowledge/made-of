@@ -542,7 +542,7 @@ function Focus({ v }: { v: ExploreView }) {
         </Text>
         <View style={styles.pills}>
           <Text style={[styles.pill, { backgroundColor: TileInk, color: fill, fontFamily: Fonts.monoMedium }]}>{TierName[it.tier]}</Text>
-          <Text style={styles.pill}>{kindLabel(it.kind)}</Text>
+          <Text style={styles.pill}>{it.subkindLabel ?? kindLabel(it.kind)}</Text>
         </View>
       </View>
     </View>

@@ -75,7 +75,7 @@ function Body({
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={{ fontFamily: Fonts.heavy, fontSize: 20, lineHeight: 24 }}>{cap(it.name)}</Text>
           <Text variant="mono" style={{ fontSize: 12 }}>
-            {TierName[it.tier]} · {kindLabel(it.kind)}
+            {TierName[it.tier]} · {it.subkindLabel ?? kindLabel(it.kind)}
           </Text>
         </View>
       </View>

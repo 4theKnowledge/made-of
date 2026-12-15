@@ -36,7 +36,7 @@ export async function loadRowsFromDb(opts?: {
 
   const liveIds = new Set(items.map((i) => i.id));
 
-  const [recipes, links, evidence, itemThemes, themes] = await Promise.all([
+  const [recipes, links, evidence, itemThemes, themes, kindRows] = await Promise.all([
     db.select().from(schema.recipes),
     db.select().from(schema.links),
     db
@@ -57,6 +57,7 @@ export async function loadRowsFromDb(opts?: {
         pictogram: schema.combineThemes.pictogram,
       })
       .from(schema.combineThemes),
+    db.select({ code: schema.kinds.code, label: schema.kinds.label }).from(schema.kinds),
   ]);
 
   const themeMeta = new Map<string, { code: string; label: string; description: string | null; collectionVersion: number; pictogram: string | null }>();
@@ -92,6 +93,7 @@ export async function loadRowsFromDb(opts?: {
     links: liveLinks,
     combineThemesByItem,
     themeMeta,
+    kindLabels: new Map(kindRows.map((k) => [k.code, k.label])),
     // These three are only needed by the seed/round-trip test. The runtime
     // graph does not need evidence or sources — the per-link evidence API
     // fetches them straight from Postgres on demand.

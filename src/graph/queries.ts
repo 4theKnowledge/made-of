@@ -36,6 +36,8 @@ export interface PageItem {
   name: string;
   tier: Tier;
   kind: ItemKind;
+  /** The sub-kind's label, shown in place of the kind's (T-0802). */
+  subkindLabel?: string | null;
   symbol: string | null;
   pictogram: string | null;
   firstAppeared: string | null;
@@ -93,6 +95,7 @@ export async function getItemPage(
     tier: node.tier,
     kind: node.kind,
     symbol: node.symbol,
+    subkindLabel: node.subkindLabel ?? null,
     pictogram: node.pictogram ?? null,
     firstAppeared: node.firstAppeared,
     firstAppearedYa: node.firstAppearedYa,

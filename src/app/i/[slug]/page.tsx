@@ -119,7 +119,7 @@ export default async function ItemPage({
           <div className="tierline">
             <span className="pills">
               <span className="pill t">{TIER[item.tier].name}</span>
-              <span className="pill">{KIND[item.kind]}</span>
+              <span className="pill">{item.subkindLabel ?? KIND[item.kind]}</span>
             </span>
           </div>
         </div>

@@ -40,6 +40,8 @@ export function buildSnapshot(rows: SeedRows): Snapshot {
       name: it.name,
       tier: it.tier,
       kind: it.kind,
+      subkind: it.subkind ?? null,
+      subkindLabel: it.subkind ? rows.kindLabels?.get(it.subkind) ?? null : null,
       firstAppeared: it.firstAppeared ?? null,
       firstAppearedYa: it.firstAppearedYa ?? null,
       liveAt: it.liveAt ? new Date(it.liveAt).toISOString() : null,

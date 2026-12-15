@@ -257,21 +257,21 @@ in the kinds table with a `parent` (one level deep) and an item's is
 a sub-kind there. Proposed with `kb_propose_subkind`,
 `kb_propose_item_subkind` and `kb_propose_kind_text`; the `kinds` audit
 lists undescribed kinds, mismatches and live items still without one.
-Still to come: the item page showing the sub-kind's label, and a
-pictogram fallback through the sub-kind.
+Item pages (web and app) show the sub-kind's label in place of the
+kind's. Still to come: a pictogram fallback through the sub-kind.
 
-Proposed sub-kinds (filed once the tables exist; small kinds get none):
+Sub-kinds (filed 16 Dec 2026; each one's description, in `kb_kinds_list`, says what is in it). Small kinds get none:
 
-| Kind | Sub-kinds |
+| Kind | Sub-kinds (code) |
 |---|---|
-| living | plant, animal, microbe, lineage (LUCA, early animals, mammals: groups that name a branch of the tree of life) |
-| food | produce (fruit, vegetables, nuts, eggs, milk as they come), ingredient (flour, sugar, spices, sauces, oils), dish, baking (bread, cakes, pastry), sweet, drink |
-| substance | metal, plastic, fibre and fabric, chemical, building material, coating (paint, ink, dye, glue), biomolecule |
-| object | clothing, furniture, vehicle, toy and game, sport, instrument, container, device, household |
-| tool | kitchen, hand tool, machine, science and medicine, farm and building |
-| part | machine part, electronic part, body part (organs and organelles) |
-| mineral | rock, ore, gem, fluid (water, air, oil, gas) |
-| place | building, works (factories, plants, mines), infrastructure (roads, dams, grids), natural site |
+| living | plant (`plant`), animal (`animal`), fungus (`fungus`), microbe (`microbe`), lineage (`lineage`) |
+| food | produce (`produce`), ingredient (`ingredient`), dish (`dish`), baking (`baking`), sweet (`sweet`), drink (`drink`) |
+| substance | metal (`metal`), plastic and rubber (`plastic`), fibre, fabric and paper (`fibre`), natural material (`natural-material`), building material (`building-material`), paint, ink and glue (`coating`), biomolecule (`biomolecule`), chemical (`chemical`), chip material (`chip-material`) |
+| object | clothing and accessories (`clothing`), furniture and fittings (`furniture`), vehicle (`vehicle`), toy and game (`toy`), celebration (`celebration`), sport (`sport`), musical instrument (`instrument`), container (`container`), device (`device`), stationery (`stationery`), art (`art`), household (`household`) |
+| tool | kitchen and home (`kitchen-home`), hand tool (`hand-tool`), machine (`machine`), science and medicine (`science-tool`), farm and building (`farm-tool`) |
+| part | body part (`body-part`), electronic part (`electronic-part`), component (`component`) |
+| mineral | rock and mineral (`rock`), ore (`ore`), gem (`gem`), fluid (`fluid`) |
+| place | building (`building`), works (`works`), infrastructure (`infrastructure`), outdoor place (`outdoor`) |
 | cosmic, element, information, energy | none: under 50 items each |
 
 A new sub-kind needs a label and a description that says what is in and

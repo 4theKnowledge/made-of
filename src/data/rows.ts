@@ -38,6 +38,9 @@ export interface SeedRows {
    *  from the DB; empty when building from the knowledge base file (the file
    *  format pre-dates themes-as-a-table). */
   combineThemesByItem?: Map<string, string[]>;
+  /** Kind code → label, for sub-kind labels on item pages (T-0802). Read from
+   *  the DB; absent when building from the knowledge base file. */
+  kindLabels?: Map<string, string>;
   /** Per-theme DB-backed metadata, keyed by theme code. Threaded into the
    *  Snapshot so `buildThemeBundle` can expose `collectionVersion` on the
    *  bundle's ThemeMeta (T-0217). Only populated when reading from the DB. */

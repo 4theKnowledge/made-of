@@ -6,6 +6,8 @@ export interface ExploreItem {
   name: string;
   tier: Tier;
   kind: ItemKind;
+  /** The sub-kind's label, shown in place of the kind's (T-0802). */
+  subkindLabel?: string | null;
   symbol: string | null;
   firstAppeared: string | null;
   firstAppearedYa: number | null;
