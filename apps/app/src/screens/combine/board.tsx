@@ -666,6 +666,7 @@ const Cell = memo(function Cell({
             <TileFace
               item={item}
               size={size}
+              piece={(index % n) + Math.floor(index / n)}
               crumbling={crumbleLeft > 0 && !shored && !cellFx}
               style={[
                 moving && { boxShadow: `3px 5px 0 ${TileInk}`, transform: [{ translateY: -3 }] },
@@ -693,7 +694,7 @@ const Cell = memo(function Cell({
           {movable && item ? <DragName name={item.name} style={nameTag} verdict={verdict} pop={vpop} bad={colors.bad} /> : null}
           {item && !empty ? null : previewItem ? (
             <View style={styles.center}>
-              <TileFace item={previewItem} size={size * 0.72} label={false} faded />
+              <TileFace item={previewItem} size={size * 0.72} label={false} faded piece={(index % n) + Math.floor(index / n)} />
               {previewAlts > 1 ? <Text style={[styles.alts, { color: accent }]}>+{previewAlts - 1}</Text> : null}
             </View>
           ) : null}

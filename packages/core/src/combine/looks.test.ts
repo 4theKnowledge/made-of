@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLASSIC_FX, LOOK_IDS, LOOK_TIERS, LOOKS, lookFor, lookFx, lookPalette, mosaicLead, mosaicPanes, mosaicShades, phaseFor, tierStyle, tiltFor } from "./looks";
+import { CLASSIC_FX, JIGSAW_DEPTH, jigsawEdges, jigsawPath, LOOK_IDS, LOOK_TIERS, LOOKS, lookFor, lookFx, lookPalette, mosaicLead, mosaicPanes, mosaicShades, phaseFor, tierStyle, tiltFor } from "./looks";
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -91,6 +91,35 @@ describe("Combine looks (T-0797)", () => {
       expect(contrast(mosaicLead(fill), "#0D0D0D")).toBeGreaterThan(1.5);
       expect(contrast(mosaicLead(fill), fill)).toBeGreaterThan(1.8);
     }
+  });
+
+  it("jigsawEdges: neighbouring squares always interlock", () => {
+    const [a, b] = [jigsawEdges(0), jigsawEdges(1)];
+    // a's right meets b's left; a's bottom meets b's top (and the other way round).
+    expect(a[1]).toBe(-b[3]);
+    expect(a[3]).toBe(-b[1]);
+    expect(a[2]).toBe(-b[0]);
+    expect(a[0]).toBe(-b[2]);
+    expect(jigsawEdges(2)).toEqual(a);
+  });
+
+  it("jigsawPath: closed, fixed, knobs reach the margin and sockets stay inside", () => {
+    const size = 60;
+    const m = size * JIGSAW_DEPTH;
+    const d = jigsawPath(size, [1, -1, 0, 1], m);
+    expect(d.startsWith(`M ${m} ${m}`)).toBe(true);
+    expect(d.endsWith("Z")).toBe(true);
+    expect(jigsawPath(size, [1, -1, 0, 1], m)).toBe(d);
+    expect(jigsawPath(0, [1, 1, 1, 1], 0)).toBe("");
+    const nums = d.match(/-?\d+(\.\d+)?/g)!.map(Number);
+    const xs = nums.filter((_, i) => i % 2 === 0);
+    const ys = nums.filter((_, i) => i % 2 === 1);
+    // The top knob reaches up to the margin's edge, the left knob to its left edge; nothing passes them.
+    expect(Math.min(...ys)).toBeCloseTo(0, 0);
+    expect(Math.min(...xs)).toBeCloseTo(0, 0);
+    // The right edge is a socket and the bottom flat: nothing passes the box there.
+    expect(Math.max(...xs)).toBeLessThanOrEqual(m + size);
+    expect(Math.max(...ys)).toBeLessThanOrEqual(m + size);
   });
 
   it("lists every id once, Classic first", () => {

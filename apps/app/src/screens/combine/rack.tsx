@@ -440,6 +440,8 @@ function DragTile({
             item={item}
             size={size}
             label={label}
+            // Puzzle (T-0806): neighbouring slots alternate, so the pieces in a row interlock.
+            piece={slot}
             style={[
               selected && { boxShadow: `3px 5px 0 ${TileInk}`, transform: [{ translateY: -3 }] },
               highlight && !selected && !lock && { boxShadow: `0 0 0 2.5px ${colors.accent}, 2px 2px 0 ${TileInk}` },

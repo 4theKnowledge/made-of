@@ -10,7 +10,7 @@ import type { CatalogItem } from './api';
 import { cap } from './format';
 import Animated, { interpolate, useAnimatedStyle, useReducedMotion } from 'react-native-reanimated';
 
-import { CLASSIC_LOOK, lookFx, mosaicLead, mosaicPanes, mosaicShades, phaseFor, tierStyle, tiltFor, useSheenClock, useTileLook, type LookTier, type TileLook } from './look';
+import { CLASSIC_LOOK, JIGSAW_DEPTH, jigsawEdges, jigsawPath, lookFx, mosaicLead, mosaicPanes, mosaicShades, phaseFor, tierStyle, tiltFor, useSheenClock, useTileLook, type LookTier, type TileLook } from './look';
 
 /**
  * The face of a board tile (the web's `.cbc.full` / `.cbp`): tier fill,
@@ -29,6 +29,7 @@ export const TileFace = memo(function TileFace({
   bare = false,
   classic = false,
   look: forced,
+  piece = 0,
   style,
   children,
 }: {
@@ -38,6 +39,8 @@ export const TileFace = memo(function TileFace({
   classic?: boolean;
   /** Draw in this look, not the player's (the Look sheet's samples). */
   look?: TileLook;
+  /** Puzzle: the square's parity (row + column), so neighbouring pieces interlock. */
+  piece?: number;
   /** Draw the pictogram as an outline in this colour (the collection's not-found silhouettes). */
   ink?: string;
   item: CatalogItem;
@@ -54,6 +57,7 @@ export const TileFace = memo(function TileFace({
   const picked = useTileLook();
   const look = forced ?? (classic ? CLASSIC_LOOK : picked);
   const ts = tierStyle(look, item.tier);
+  const jig = look.shape === 'jigsaw' && !bare;
   const art = Math.max(0, label ? size * 0.5 : size * 0.7);
   let face: ReactNode;
   if (svg) {
@@ -96,12 +100,15 @@ export const TileFace = memo(function TileFace({
           borderRadius: look.radius,
           boxShadow: ts.shadow,
         },
+        // A jigsaw piece is drawn by JigsawBody, not the box (T-0806).
+        jig ? styles.jigsaw : null,
         // Stickers lean, each its own way; a caller's transform (a lifted tile) replaces it, so it straightens.
         !bare && look.tilt ? { transform: [{ rotate: `${tiltFor(look, item.slug)}deg` }] } : null,
         faded && styles.faded,
         crumbling && styles.crumbling,
         style,
       ]}>
+      {jig ? <JigsawBody size={size} piece={piece} fill={crumbling ? greyed(ts.fill) : ts.fill} look={look} faded={faded} /> : null}
       {bare ? null : <LookOverlay look={look} tier={item.tier} unit={size} seed={phaseFor(item.slug)} />}
       {crumbling ? <Hatch size={size} /> : null}
       {face}
@@ -283,9 +290,27 @@ const styles = StyleSheet.create({
     paddingHorizontal: 2,
   },
   faded: { opacity: 0.4, boxShadow: 'none', borderStyle: 'dashed' },
+  jigsaw: { backgroundColor: 'transparent', borderWidth: 0, boxShadow: 'none' },
   crumbling: { opacity: 0.6 },
   name: { fontFamily: Fonts.bold, color: TileInk, textAlign: 'center', maxWidth: '96%' },
 });
+
+/**
+ * A Puzzle tile (T-0806): the piece's hard shadow, the piece in the tier colour and its ink
+ * outline, in an SVG that reaches past the tile's box by the knob depth on every side.
+ */
+function JigsawBody({ size, piece, fill, look, faded }: { size: number; piece: number; fill: string; look: TileLook; faded: boolean }) {
+  if (!(size > 0)) return null;
+  const m = Math.ceil(size * JIGSAW_DEPTH) + look.shadow + 1;
+  const d = jigsawPath(size, jigsawEdges(piece), m);
+  const box = size + m * 2;
+  return (
+    <Svg pointerEvents="none" width={box} height={box} style={{ position: 'absolute', left: -m, top: -m }} aria-hidden>
+      {look.shadow && !faded ? <Path d={d} fill={look.ink} transform={`translate(${look.shadow} ${look.shadow})`} /> : null}
+      <Path d={d} fill={fill} stroke={look.ink} strokeWidth={look.border} strokeLinejoin="round" strokeDasharray={faded ? '3 3' : undefined} />
+    </Svg>
+  );
+}
 
 /**
  * Holo's foil sheen (T-0798): a pale diagonal band sweeps the tile once per turn of the

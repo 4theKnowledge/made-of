@@ -4,7 +4,7 @@ Status: deferred (16 Dec 2026, T-0803; owner decisions added T-0805). Planned, n
 
 ## 1. What exists today
 
-Combine has 16 tile looks, picked from the game menu's Look sheet (T-0797, T-0799, T-0800, T-0801), each with its own effects (T-0798). The design is in `docs/11_12_2026-APP-DESIGN.md` under "Look" and "Look effects".
+Combine has 17 tile looks, picked from the game menu's Look sheet (T-0797, T-0799, T-0800, T-0801, T-0804, T-0806), each with its own effects (T-0798). The design is in `docs/11_12_2026-APP-DESIGN.md` under "Look" and "Look effects".
 
 - **Looks are data.** They live in `packages/core/src/combine/looks.ts` (`LOOKS`, `lookFor`, `tierStyle`, `lookFx`). Each look sets colours, an optional pattern, mark, gradient, gloss, studs, tilt and effects.
 - **The test guards every look.** `looks.test.ts` checks name contrast, that the tiers stay apart, and that a tier mark is visible. Any new look must pass it, seasonal ones included.
@@ -60,7 +60,7 @@ Looks unlocked by playing well. This fits Combine as a high-score game first: un
 2. **Stored unlocks.** A `look_unlocks` table: `user_id`, `look`, `unlocked_at`, `source` (`earn` | `season` | `purchase` | `grant`). It is written when a run finishes (the `/finish` route) and backfilled once from existing records, so current players get what they have already earned.
 3. **The moment.** When a finished run unlocks a look, the result sheet shows "New look: Neon" with its sample tiles and a "Try it" button. It must not hide the score, which comes first.
 4. **Locked looks in the sheet.** Shown with a lock and what earns them ("Reach chapter 5"). Tapping one shows the rule, not the look.
-5. **Which looks.** Some of today's 16 most likely move behind unlocks, alongside new ones (principle 3). The list is open question 1; a sensible split keeps the calm everyday looks free (Classic, Soft, Bold, Retro, Botanical) and makes the showier ones earned (Neon, Holo, Stained glass, Terminal, Pixel and so on).
+5. **Which looks.** Some of today's looks most likely move behind unlocks, alongside new ones (principle 3). The list is open question 1; a sensible split keeps the calm everyday looks free (Classic, Soft, Bold, Retro, Botanical) and makes the showier ones earned (Neon, Holo, Stained glass, Terminal, Pixel and so on).
 
 Exit criteria:
 - Unlocks are computed and stored on the server, with unit tests per rule kind and a contract test.
@@ -97,10 +97,10 @@ Options combine: for example 2 or 4 for one-off buyers plus 5 for plan members. 
 Decided (owner, 16 Dec 2026):
 
 - A seasonal look goes away after its window and comes back next year.
-- Some of today's 16 looks will most likely be earned.
+- Some of today's looks will most likely be earned.
 
 Open:
 
-1. Which of today's 16 become earned (section 5 suggests a split), and the rule for each.
+1. Which of today's looks become earned (section 5 suggests a split), and the rule for each.
 2. Whether looks are paid at all, and which pricing option in section 6.
 3. Which season comes first, and who designs it (agents propose, the owner approves).

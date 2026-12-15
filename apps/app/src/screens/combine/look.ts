@@ -5,7 +5,7 @@ import { getSettings, useSettings } from '@/lib/settings';
 
 import { lookFor, type TileLook } from '../../../../../packages/core/src/combine/looks';
 
-export { lookFx, lookPalette, mosaicLead, mosaicPanes, mosaicShades, phaseFor, tierStyle, tiltFor, type LookFx, type LookTier, type TierStyle } from '../../../../../packages/core/src/combine/looks';
+export { JIGSAW_DEPTH, jigsawEdges, jigsawPath, lookFx, lookPalette, mosaicLead, mosaicPanes, mosaicShades, phaseFor, tierStyle, tiltFor, type LookFx, type LookTier, type TierStyle } from '../../../../../packages/core/src/combine/looks';
 export type { TileLook };
 
 /** Classic, for pictograms on frames a look doesn't draw. */

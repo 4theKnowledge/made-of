@@ -107,8 +107,8 @@ function LookCard({ look, on, colors, width, onPress }: { look: TileLook; on: bo
         ];
       }}>
       <View style={styles.samples} aria-hidden>
-        {SAMPLES.map((it) => (
-          <TileFace key={it.slug} item={it} size={tile} label={false} look={look} />
+        {SAMPLES.map((it, i) => (
+          <TileFace key={it.slug} item={it} size={tile} label={false} look={look} piece={i} />
         ))}
       </View>
       <Text style={[styles.name, { color: on ? colors.onSelected : colors.ink }]} numberOfLines={1}>

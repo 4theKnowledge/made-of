@@ -51,6 +51,8 @@ export interface TileLook {
   gradient?: Record<LookTier, readonly [string, string]>;
   /** A glossy highlight in the top-left corner (Candy, Stained glass, Holo). */
   gloss?: boolean;
+  /** The tile is a jigsaw piece, not a box (Puzzle): knobs and sockets on its edges. */
+  shape?: "jigsaw";
   /** Studs standing on the top edge, seen from the side (Toy bricks). */
   studs?: boolean;
   /** Border colour for every tier, instead of the ink (Stickers' white die-cut edge). */
@@ -91,6 +93,7 @@ export const LOOK_IDS = [
   "terminal",
   "stained-glass",
   "toy-bricks",
+  "puzzle",
   "holo",
   "chalkboard",
   "botanical",
@@ -243,6 +246,18 @@ export const LOOKS: readonly TileLook[] = [
     fx: { place: "bounce", burst: "confetti" },
     border: 1.5,
     radius: 3,
+    shadow: 2,
+  },
+  {
+    id: "puzzle",
+    name: "Puzzle",
+    tag: "Interlocking jigsaw pieces",
+    fill: { F: "#C3A3F0", N: "#A9D98E", M: "#F6C760", C: "#8FD3D0", P: "#F39C85", S: "#9FB3EC" },
+    ink: "#1E1A16",
+    shape: "jigsaw",
+    fx: { place: "snap" },
+    border: 1.5,
+    radius: 0,
     shadow: 2,
   },
   {
@@ -451,4 +466,57 @@ export function mosaicLead(fill: string): string {
 /** Five shades of a tier colour for the mosaic, darkest to lightest; the fill is the middle one. */
 export function mosaicShades(fill: string): string[] {
   return [mix(fill, 0, 0.14), mix(fill, 0, 0.07), fill.toLowerCase(), mix(fill, 255, 0.2), mix(fill, 255, 0.38)];
+}
+
+/** A jigsaw edge: 1 a knob out, -1 a socket in, 0 flat. Order: top, right, bottom, left. */
+export type JigsawEdges = readonly [number, number, number, number];
+
+/** How deep a knob reaches past the piece's box, as a share of its size. */
+export const JIGSAW_DEPTH = 0.2;
+
+/**
+ * A piece's edges for its square's parity (T-0806): parity 0 has knobs left and right and
+ * sockets top and bottom, parity 1 the reverse. Neighbouring squares have opposite parity,
+ * so wherever two pieces meet, a knob meets a socket.
+ */
+export function jigsawEdges(piece: number): JigsawEdges {
+  return piece % 2 ? [1, -1, 1, -1] : [-1, 1, -1, 1];
+}
+
+/** The classic knob along an edge running 0..1, as (along, out) points of cubic curves. */
+const KNOB: [number, number][][] = [
+  [[0.41, 0], [0.42, 0.05], [0.395, 0.085]],
+  [[0.34, 0.165], [0.42, 0.2], [0.5, 0.2]],
+  [[0.58, 0.2], [0.66, 0.165], [0.605, 0.085]],
+  [[0.58, 0.05], [0.59, 0], [0.63, 0]],
+];
+
+/**
+ * The outline of a jigsaw piece of side `size`, drawn in a box with `margin` all round
+ * (so knobs have room): an SVG path, closed. Knob depth is JIGSAW_DEPTH of the size.
+ */
+export function jigsawPath(size: number, edges: JigsawEdges, margin: number): string {
+  // A tile not yet measured has no size: an empty path, not NaNs.
+  if (!(size > 0)) return "";
+  const m = margin;
+  const corners: [number, number][] = [[m, m], [m + size, m], [m + size, m + size], [m, m + size]];
+  const r = (n: number) => Math.round(n * 100) / 100;
+  let d = `M ${r(m)} ${r(m)}`;
+  for (let e = 0; e < 4; e++) {
+    const [x0, y0] = corners[e];
+    const [x1, y1] = corners[(e + 1) % 4];
+    const ux = (x1 - x0) / size;
+    const uy = (y1 - y0) / size;
+    // Outward normal: the edge direction turned left (the path runs clockwise on screen).
+    const nx = uy;
+    const ny = -ux;
+    const sign = edges[e];
+    const at = (t: number, h: number) => `${r(x0 + ux * t * size + nx * h * sign * size)} ${r(y0 + uy * t * size + ny * h * sign * size)}`;
+    if (sign !== 0) {
+      d += ` L ${at(0.37, 0)}`;
+      for (const c of KNOB) d += ` C ${c.map(([t, h]) => at(t, h)).join(" ")}`;
+    }
+    d += ` L ${r(x1)} ${r(y1)}`;
+  }
+  return `${d} Z`;
 }
