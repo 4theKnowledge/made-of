@@ -35,6 +35,16 @@ export interface AuditItem {
   fact?: string;
   /** The recipes the fact was written against (T-0788); null: never stamped. */
   factRecipeKey?: string | null;
+  /** A sub-kind of `kind` (T-0802), or null. */
+  subkind?: string | null;
+}
+
+export interface AuditKind {
+  code: string;
+  label: string;
+  description: string | null;
+  /** Set on a sub-kind: its top-level kind. */
+  parent: string | null;
 }
 
 export interface AuditRecipe {
@@ -81,8 +91,10 @@ export interface AuditInput {
   themes: AuditTheme[];
   /** Theme code → member item ids. */
   members: Map<string, Set<string>>;
-  /** Kind code → fallback pictogram (null when the kind has none). */
+  /** Top-level kind code → fallback pictogram (null when the kind has none). */
   kinds: Map<string, string | null>;
+  /** Every kind and sub-kind, for the kinds audit (T-0802). */
+  kindRows?: AuditKind[];
   /** The id each slug should have (UUIDv5), injected so this module stays
    *  free of the seed code. */
   idForSlug: (slug: string) => string;
@@ -132,6 +144,7 @@ export const AUDIT_NAMES = [
   "recipe-shape",
   "ids",
   "facts",
+  "kinds",
 ] as const;
 export type AuditName = (typeof AUDIT_NAMES)[number];
 
@@ -714,6 +727,58 @@ export function auditFacts(input: AuditInput, opts: AuditOptions = {}): AuditRes
   return { findings: sortFindings(findings), summary: { current } };
 }
 
+/** Kinds and sub-kinds (T-0802, content rules 2.2): kinds with no
+ *  description, items whose kind is a sub-kind or whose sub-kind belongs to
+ *  another kind, and live items of a kind that has sub-kinds but none set. */
+export function auditKinds(input: AuditInput, opts: AuditOptions = {}): AuditResult {
+  const idx = index(input);
+  const rows = input.kindRows ?? [];
+  const byCode = new Map(rows.map((k) => [k.code, k]));
+  const withSubs = new Set(rows.flatMap((k) => (k.parent ? [k.parent] : [])));
+  const findings: Finding[] = [];
+  if (!opts.theme) {
+    for (const k of rows) {
+      if (!k.description?.trim()) {
+        findings.push({
+          code: "kind_undescribed",
+          severity: "warning",
+          message: `${k.parent ? "Sub-kind" : "Kind"} with no description: ${k.label} (${k.code})`,
+          detail: { kind: k.code, parent: k.parent },
+        });
+      }
+    }
+  }
+  const unset = new Map<string, number>();
+  const bySub = new Map<string, number>();
+  for (const it of input.items) {
+    if (it.isCanary || it.status === "draft" || !inTheme(idx, opts, it.id)) continue;
+    const kind = byCode.get(it.kind);
+    if (kind?.parent) {
+      findings.push({ code: "kind_is_subkind", severity: "error", message: `${it.name}'s kind is a sub-kind (${it.kind} of ${kind.parent})`, ...withItem(idx, it.id) });
+      continue;
+    }
+    if (it.subkind) {
+      bySub.set(it.subkind, (bySub.get(it.subkind) ?? 0) + 1);
+      const sub = byCode.get(it.subkind);
+      if (sub?.parent !== it.kind) {
+        findings.push({
+          code: "subkind_mismatch",
+          severity: "error",
+          message: `${it.name} is ${it.kind}, but its sub-kind ${it.subkind} is ${sub?.parent ? `under ${sub.parent}` : "not a sub-kind"}`,
+          ...withItem(idx, it.id),
+        });
+      }
+    } else if (withSubs.has(it.kind) && it.status === "live") {
+      unset.set(it.kind, (unset.get(it.kind) ?? 0) + 1);
+      findings.push({ code: "no_subkind", severity: "info", message: `No sub-kind yet: ${it.name} (${it.kind})`, ...withItem(idx, it.id), detail: { kind: it.kind } });
+    }
+  }
+  return {
+    findings: sortFindings(findings),
+    summary: { noSubkindByKind: Object.fromEntries(unset), itemsBySubkind: Object.fromEntries(bySub) },
+  };
+}
+
 export function runAudit(name: AuditName, input: AuditInput, opts: AuditOptions = {}): AuditResult {
   switch (name) {
     case "evidence":
@@ -738,5 +803,7 @@ export function runAudit(name: AuditName, input: AuditInput, opts: AuditOptions 
       return auditIds(input, opts);
     case "facts":
       return auditFacts(input, opts);
+    case "kinds":
+      return auditKinds(input, opts);
   }
 }

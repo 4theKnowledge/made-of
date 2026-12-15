@@ -144,7 +144,16 @@ export const AdminDailyResetToday = {
 /** `GET /api/admin/kinds`: the kind vocabulary, in the admin's order. */
 export const AdminKindsList = {
   response: z.object({
-    kinds: z.array(z.object({ code: z.string(), label: z.string(), description: z.string().nullable(), position: z.number() })),
+    kinds: z.array(
+      z.object({
+        code: z.string(),
+        label: z.string(),
+        description: z.string().nullable(),
+        /** Set on a sub-kind: its top-level kind (T-0802). An item's `kind` is always top-level. */
+        parent: z.string().nullable(),
+        position: z.number(),
+      }),
+    ),
   }),
 };
 

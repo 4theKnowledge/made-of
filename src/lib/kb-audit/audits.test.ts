@@ -8,6 +8,7 @@ import {
   auditOrphans,
   auditPictograms,
   auditFacts,
+  auditKinds,
   auditPromotions,
   auditReachability,
   auditRecipeShape,
@@ -206,6 +207,29 @@ describe("KB audits", () => {
     expect(r.findings.filter((f) => f.code === "fact_stale").map((f) => f.item?.name)).toEqual(["kettle"]);
     expect(r.summary.current).toBe(1);
     expect(count(r, "fact_unstamped")).toBeGreaterThan(0);
+  });
+
+  it("kinds: undescribed kinds, a sub-kind as a kind, mismatched and missing sub-kinds (T-0802)", () => {
+    const input = fixture();
+    const byName = (nm: string) => input.items.find((i) => i.name === nm)!;
+    input.kindRows = [
+      { code: "substance", label: "Substance", description: "A material.", parent: null },
+      { code: "tool", label: "Tool", description: null, parent: null },
+      { code: "liquid", label: "Liquid", description: "Runs.", parent: "substance" },
+      { code: "kitchen", label: "Kitchen", description: "Kitchen tools.", parent: "tool" },
+    ];
+    for (const it of input.items) it.kind = "substance";
+    byName("water").subkind = "liquid";
+    byName("steam").subkind = "kitchen"; // a tool's sub-kind on a substance
+    byName("kettle").kind = "liquid"; // a sub-kind as the kind
+    const r = auditKinds(input);
+    expect(r.findings.filter((f) => f.code === "kind_undescribed").map((f) => f.detail?.kind)).toEqual(["tool"]);
+    expect(r.findings.find((f) => f.code === "subkind_mismatch")?.item?.name).toBe("steam");
+    expect(r.findings.find((f) => f.code === "kind_is_subkind")?.item?.name).toBe("kettle");
+    const unset = r.findings.filter((f) => f.code === "no_subkind").map((f) => f.item?.name);
+    expect(unset).toContain("ice");
+    expect(unset).not.toContain("water");
+    expect(r.summary.itemsBySubkind).toMatchObject({ liquid: 1 });
   });
 
   it("canaries: evidence on a canary is flagged; item-level is fine", () => {

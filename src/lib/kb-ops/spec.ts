@@ -28,9 +28,16 @@ export interface OpContext {
   pendingItems: Set<string>;
   /** Links earlier proposals add, as `linkKey`s (U12, T-0774). */
   pendingLinks: Set<string>;
+  /** Sub-kinds an earlier `kind.add` creates: code → parent (T-0802). */
+  pendingKinds: Map<string, string>;
 }
 
-export const emptyContext = (): OpContext => ({ pendingSources: new Set(), pendingItems: new Set(), pendingLinks: new Set() });
+export const emptyContext = (): OpContext => ({
+  pendingSources: new Set(),
+  pendingItems: new Set(),
+  pendingLinks: new Set(),
+  pendingKinds: new Map(),
+});
 
 /** A link named by its ends: the item it belongs to (a recipe's output, or
  *  an item-level link's `from`), its type and the part or `to` item. */
@@ -156,6 +163,20 @@ export async function resolveItems(db: Exec, ids: string[], ctx: OpContext): Pro
 export async function missingItems(db: Exec, ids: string[], ctx: OpContext): Promise<string[]> {
   const found = await resolveItems(db, ids, ctx);
   return [...new Set(ids)].filter((id) => !found.has(id));
+}
+
+/** A kind an item may have as its `kind`: it exists and is top-level, not
+ *  a sub-kind (T-0802). Combine reads items.kind, so a sub-kind there would
+ *  drop the item out of kind and ship missions. */
+export async function topKindError(db: Exec, code: string): Promise<OpError | null> {
+  const [row] = await db
+    .select({ code: schema.kinds.code, parent: schema.kinds.parent })
+    .from(schema.kinds)
+    .where(eq(schema.kinds.code, code))
+    .limit(1);
+  if (!row) return err("unknown_kind", `no kind ${code}`, 404);
+  if (row.parent) return err("subkind_as_kind", `${code} is a sub-kind of ${row.parent}: set kind ${row.parent} and subkind ${code}`);
+  return null;
 }
 
 /** Does an item with this slug or name exist? */

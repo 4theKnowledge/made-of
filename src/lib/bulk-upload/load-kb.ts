@@ -3,6 +3,7 @@
  * request; `buildPlan` is pure from here on.
  */
 
+import { isNull } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import type { KbIndex } from "./types";
 
@@ -13,7 +14,8 @@ export async function loadKbIndex(): Promise<KbIndex> {
       .select({ id: schema.items.id, slug: schema.items.slug, name: schema.items.name })
       .from(schema.items),
     db.select({ code: schema.sources.code }).from(schema.sources),
-    db.select({ code: schema.kinds.code }).from(schema.kinds),
+    // Top-level kinds only: an item's kind is never a sub-kind (T-0802).
+    db.select({ code: schema.kinds.code }).from(schema.kinds).where(isNull(schema.kinds.parent)),
   ]);
 
   const itemByName = new Map<string, { id: string; slug: string; name: string }>();

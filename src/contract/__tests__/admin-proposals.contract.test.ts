@@ -217,6 +217,53 @@ describe("knowledge-base proposals", () => {
     }
   });
 
+  it("adds a sub-kind and sets an item's sub-kind, and never lets a sub-kind be an item's kind (T-0802)", async () => {
+    const db = getDb();
+    const [{ kind }] = await db.select({ kind: schema.items.kind }).from(schema.items).where(eq(schema.items.id, item.id));
+    const sub = `t-${tag}`;
+    const other = (await db.select({ code: schema.kinds.code }).from(schema.kinds)).find((k) => k.code !== kind)!.code;
+    try {
+      const b = await batch("Sub-kinds");
+      const add = proposalOf(
+        await file(b, { op: "kind.add", target: sub, payload: { parent: kind, label: `Test ${tag}`, description: "Contract test sub-kind." } }),
+      );
+      expect(add).toMatchObject({ playClass: "N" });
+      // Refused: a top-level kind as a sub-kind, a sub-kind of a sub-kind.
+      expect((await file(b, { op: "item.subkind", target: item.id, payload: { subkind: other } }, 400)).json).toMatchObject({ error: "not_a_subkind" });
+      await file(b, { op: "kind.add", target: `${sub}-x`, payload: { parent: sub, label: "Nested", description: "No." } }, 404);
+      // The sub-kind added earlier in the batch counts.
+      const set = proposalOf(await file(b, { op: "item.subkind", target: item.id, payload: { subkind: sub } }));
+      expect((await approve(b, [add, set])).status).toBe(200);
+      const [row] = await db.select({ parent: schema.kinds.parent }).from(schema.kinds).where(eq(schema.kinds.code, sub));
+      expect(row.parent).toBe(kind);
+      const [it1] = await db.select({ subkind: schema.items.subkind }).from(schema.items).where(eq(schema.items.id, item.id));
+      expect(it1.subkind).toBe(sub);
+
+      const audit = await admin.get(`/api/admin/kb/audit/kinds?limit=50&code=subkind_mismatch`);
+      expect(audit.status, audit.text).toBe(200);
+      expect((audit.json as { findings: Array<{ item?: { id: string } }> }).findings.map((f) => f.item?.id)).not.toContain(item.id);
+
+      // A sub-kind is never an item's kind: not by proposal, not in the editor.
+      const c = await batch("Sub-kind as kind");
+      expect((await file(c, { op: "item.structure", target: item.id, payload: { kind: sub } }, 400)).json).toMatchObject({ error: "subkind_as_kind" });
+      expect((await admin.req("PATCH", `/api/admin/items/${item.id}`, { body: { kind: sub } })).status).toBe(400);
+      // A sub-kind of another kind is refused in the editor too.
+      expect((await admin.req("PATCH", `/api/admin/items/${item.id}`, { body: { subkind: other } })).status).toBe(400);
+
+      // Its description is a proposal like any text.
+      const t = proposalOf(await file(c, { op: "kind.text", target: sub, payload: { description: "Edited by the contract test." } }));
+      expect((await approve(c, [t])).status).toBe(200);
+      const [k2] = await db.select({ d: schema.kinds.description }).from(schema.kinds).where(eq(schema.kinds.code, sub));
+      expect(k2.d).toBe("Edited by the contract test.");
+
+      // The kind can't be deleted while it is in use.
+      expect((await admin.req("DELETE", `/api/admin/kinds/${sub}`)).status).toBe(409);
+    } finally {
+      await db.update(schema.items).set({ subkind: null }).where(eq(schema.items.id, item.id));
+      await db.delete(schema.kinds).where(eq(schema.kinds.code, sub));
+    }
+  });
+
   it("checks what it is given", async () => {
     const b = await batch("Checks");
     expect((await file(b, { op: "item.delete", target: item.id, payload: {} }, 400)).json).toMatchObject({ error: "unknown_op" });

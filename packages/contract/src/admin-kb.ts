@@ -146,6 +146,7 @@ export const KbAuditName = z.enum([
   "recipe-shape",
   "ids",
   "facts",
+  "kinds",
 ]);
 
 export const KbFinding = z.object({
@@ -191,7 +192,7 @@ export const KbThemeSummaryResponse = z.object({
 
 /* ---------- KB reads (T-0687) ---------- */
 
-/** `GET /api/admin/kb/items?q=&tier=&kind=&status=&theme=&cursor=&limit=`. */
+/** `GET /api/admin/kb/items?q=&tier=&kind=&subkind=&status=&theme=&cursor=&limit=`. */
 export const KbItemSearchResponse = z.object({
   items: z.array(
     z.object({
@@ -200,6 +201,8 @@ export const KbItemSearchResponse = z.object({
       name: z.string(),
       tier: z.string(),
       kind: z.string(),
+      /** A sub-kind of `kind`, or null (T-0802). */
+      subkind: z.string().nullable(),
       status: z.enum(["draft", "review", "live"]),
       isCanary: z.boolean(),
       isCombineExcluded: z.boolean(),
@@ -250,6 +253,7 @@ export const KbItemResponse = z.object({
     name: z.string(),
     tier: z.string(),
     kind: z.string(),
+    subkind: z.string().nullable(),
     status: z.enum(["draft", "review", "live"]),
     fact: z.string(),
     firstAppeared: z.string().nullable(),

@@ -96,11 +96,12 @@ When in doubt, apply the test before the examples below.
   S Synthetic. Match the tier of similar existing items rather than
   reasoning from the label alone (kitchen tools and machines are P, power
   plant is S, raw minerals are N).
-- **Kind:** from the existing vocabulary (`kb_kinds_list`), and correct:
-  ice is a `substance`, not a `mineral`, a sickle is a `tool`. Changing a kind into or
+- **Kind:** one of the twelve in `kb_kinds_list`, chosen by the tests in
+  2.2, in order. Kind is game logic, not just a label: Combine's kind
+  missions, ship missions and dealer read it, so changing a kind into or
   out of `object`, `food`, `tool`, `part` or `information` changes which
   items count for ship missions. A new kind needs a label, description and
-  fallback pictogram.
+  fallback pictogram, and is a game decision, not a content one.
 - **Fact:** one or two plain, true sentences that describe the thing and
   thread through what it is made of. See 2.1.
 - **firstAppeared:** only when a source gives it. Formats in use: `1830`,
@@ -189,6 +190,94 @@ T-0791). A fact kept as it is in a rewrite is confirmed the same way. The `facts
 `fact_unstamped` (never written against its recipes) and `fact_missing`.
 A new item's fact follows this style from the start, in the same batch as
 its recipe.
+
+### 2.2 Kinds (decided 16 Dec 2026, T-0802)
+
+A kind says what sort of thing an item is. There are twelve, they are
+flat, and every item has exactly one. Pick it by asking these questions
+**in order** and stopping at the first yes. The order settles the
+borderline cases: a cheese is food before it is a substance, a coal mine
+is a place before it is anything else.
+
+| # | Kind | Test: is it… | In | Not in |
+|---|---|---|---|---|
+| 1 | `cosmic` | a thing or event on the scale of stars and galaxies? | big bang, star, supernova, black hole | meteorite (mineral) |
+| 2 | `element` | one chemical element, as the element? | iron, oxygen, gold | aluminium metal, steel (substance) |
+| 3 | `living` | alive, or a group or lineage of living things? | apple tree, bee, yeast, mammals, LUCA | apple (food), wood (substance) |
+| 4 | `place` | somewhere you go, a building or a site fixed to the ground? | house, mine, refinery, data centre, hydrothermal vent | tent, campfire (object) |
+| 5 | `information` | made for the information it carries? | book, map, newspaper, vinyl record, postage stamp | painting (object) |
+| 6 | `food` | mainly eaten or drunk, or cooked with? | apple, flour, salt, lasagne, tea, tea bag | the plant it grows on (living) |
+| 7 | `energy` | a made fuel, or burning itself? | charcoal, coke, petrol, diesel, biogas, fire | coal, crude oil, natural gas (mineral: dug up, not made) |
+| 8 | `mineral` | found in nature as it is, not alive and not made? | rock, ore, gems, sand, water, air, crude oil | refined copper (substance) |
+| 9 | `substance` | a material, measured as an amount, used to make other things? | steel, glass, cotton, plastic, paint, DNA | shampoo, glitter (object: bought to use as they are) |
+| 10 | `part` | counted, and used built into something bigger? | gear, piston, wheel, engine, door, window, microchip, lung, ribosome | a finished machine you use on its own |
+| 11 | `tool` | counted, and its job is to make, cut, cook, clean, measure or work on other things? | knife, kettle, loom, tractor, broom, washing machine, microscope | a vehicle that only carries people (object) |
+| 12 | `object` | any other finished thing made for people to use, wear, ride, play with or keep? | chair, shirt, bicycle, guitar, doll, smartphone, soap | |
+
+Notes:
+
+- **Parts of living things are parts.** Organs and organelles (eye, lung,
+  chloroplast, ribosome) pass test 10, and sub-kinds keep them apart from
+  machine parts (below).
+- **Raw fuels stay minerals.** Coal, crude oil and natural gas are dug up
+  (test 8); what people make from them to burn is energy (test 7).
+- **Finished consumer goods that are materials** (shampoo, toothpaste,
+  glitter, play dough, cling film) are objects: they are bought to use as
+  they are, not to make things from, and they count as finished things for
+  ship missions.
+- **Ice** was ruled a substance before these tests (section 2, earlier
+  rule); by test 8 it would be a mineral, like water. Reviewer's call,
+  listed below.
+
+**Misfiled on prod at 16 Dec 2026** (1,007 items checked against the
+tests; to be filed as kind changes, one batch, class C):
+
+| Item | Now | Test says | Ship missions |
+|---|---|---|---|
+| data centre | information | place | leaves the finished set |
+| biogas | substance | energy | no change |
+| tea bag | object | food | no change |
+| window | object | part (doors are parts) | no change |
+| washing machine, printer, broom, sponge, wheelbarrow, telescope | object | tool | no change |
+| soil, leaf litter | living | reviewer's call (mineral or substance) | no change |
+| ice | substance | reviewer's call (mineral by test 8) | no change |
+
+**Sub-kinds.** A kind can have sub-kinds, one level deep, to group items
+within a big kind (food has 250 items, object 225). An item's sub-kind is
+optional and must belong to its kind. The game never reads sub-kinds:
+missions and the dealer go on reading the kind, so a sub-kind edit
+changes nothing a player can do (class N) until missions use them.
+**Missions will use them** (decided 16 Dec 2026): kind missions drawn
+from sub-kinds ("make three drinks", "make two vehicles") give missions
+more variety than twelve kinds can. That step changes the deal, so it
+bumps `ENGINE_VERSION`, ships an EAS Update and comes after items have
+their sub-kinds; once it lands, a sub-kind edit becomes play-affecting. Sub-kinds are rows
+in the kinds table with a `parent` (one level deep) and an item's is
+`items.subkind`; an item's `kind` is always top-level, and the API refuses
+a sub-kind there. Proposed with `kb_propose_subkind`,
+`kb_propose_item_subkind` and `kb_propose_kind_text`; the `kinds` audit
+lists undescribed kinds, mismatches and live items still without one.
+Still to come: the item page showing the sub-kind's label, and a
+pictogram fallback through the sub-kind.
+
+Proposed sub-kinds (filed once the tables exist; small kinds get none):
+
+| Kind | Sub-kinds |
+|---|---|
+| living | plant, animal, microbe, lineage (LUCA, early animals, mammals: groups that name a branch of the tree of life) |
+| food | produce (fruit, vegetables, nuts, eggs, milk as they come), ingredient (flour, sugar, spices, sauces, oils), dish, baking (bread, cakes, pastry), sweet, drink |
+| substance | metal, plastic, fibre and fabric, chemical, building material, coating (paint, ink, dye, glue), biomolecule |
+| object | clothing, furniture, vehicle, toy and game, sport, instrument, container, device, household |
+| tool | kitchen, hand tool, machine, science and medicine, farm and building |
+| part | machine part, electronic part, body part (organs and organelles) |
+| mineral | rock, ore, gem, fluid (water, air, oil, gas) |
+| place | building, works (factories, plants, mines), infrastructure (roads, dams, grids), natural site |
+| cosmic, element, information, energy | none: under 50 items each |
+
+A new sub-kind needs a label and a description that says what is in and
+what is not, like the table above. Add one when a kind's sub-kind would
+otherwise hold more than about 80 items, or when two clear groups share
+one.
 
 ## 3. Recipes and links
 

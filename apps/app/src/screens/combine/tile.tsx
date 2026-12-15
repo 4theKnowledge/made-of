@@ -10,7 +10,7 @@ import type { CatalogItem } from './api';
 import { cap } from './format';
 import Animated, { interpolate, useAnimatedStyle, useReducedMotion } from 'react-native-reanimated';
 
-import { CLASSIC_LOOK, lookFx, phaseFor, tierStyle, tiltFor, useSheenClock, useTileLook, type LookTier, type TileLook } from './look';
+import { CLASSIC_LOOK, lookFx, mosaicLead, mosaicPanes, mosaicShades, phaseFor, tierStyle, tiltFor, useSheenClock, useTileLook, type LookTier, type TileLook } from './look';
 
 /**
  * The face of a board tile (the web's `.cbc.full` / `.cbp`): tier fill,
@@ -102,7 +102,7 @@ export const TileFace = memo(function TileFace({
         crumbling && styles.crumbling,
         style,
       ]}>
-      {bare ? null : <LookOverlay look={look} tier={item.tier} unit={size} />}
+      {bare ? null : <LookOverlay look={look} tier={item.tier} unit={size} seed={phaseFor(item.slug)} />}
       {crumbling ? <Hatch size={size} /> : null}
       {face}
       {label && (
@@ -161,7 +161,7 @@ function reink(nodes: PictoNode[], ink: string, paper: string, ground: string): 
  * corner tab, Newsprint's halftone and top band, Pixel's dither. `unit` is the tile's size,
  * which scales the mark; the overlay fills whatever box it is in (frames are not square).
  */
-export function LookOverlay({ look, tier, unit }: { look: TileLook; tier: LookTier; unit: number }) {
+export function LookOverlay({ look, tier, unit, seed = 0 }: { look: TileLook; tier: LookTier; unit: number; seed?: number }) {
   if (!look.pattern && !look.mark && !look.gradient && !look.gloss && !look.studs) return null;
   const p = look.pattern;
   const step = p === 'grid' ? Math.max(5, unit / 6) : p === 'dots' ? 4 : 3;
@@ -169,9 +169,11 @@ export function LookOverlay({ look, tier, unit }: { look: TileLook; tier: LookTi
   const gid = `lg-${look.id}-${tier}`;
   const tab = Math.max(8, unit * 0.34);
   const band = Math.max(3, unit * 0.1);
-  const stud = Math.max(2, unit * 0.075);
   const grad = look.gradient?.[tier];
-  return (
+  const mosaic = p === 'mosaic';
+  const shades = mosaic ? mosaicShades(look.fill[tier]) : [];
+  const lead = mosaic ? mosaicLead(look.fill[tier]) : '';
+  const svg = (
     <Svg pointerEvents="none" width="100%" height="100%" style={StyleSheet.absoluteFill} aria-hidden>
       <Defs>
         {grad ? (
@@ -180,7 +182,15 @@ export function LookOverlay({ look, tier, unit }: { look: TileLook; tier: LookTi
             <Stop offset="1" stopColor={grad[1]} />
           </LinearGradient>
         ) : null}
-        {p ? (
+        {mosaic
+          ? shades.map((c, k) => (
+              <LinearGradient key={k} id={`${pid}-${tier}-${k}`} x1="0" y1="0" x2="1" y2="1">
+                <Stop offset="0" stopColor={shades[Math.min(4, k + 1)]} />
+                <Stop offset="1" stopColor={c} />
+              </LinearGradient>
+            ))
+          : null}
+        {p && !mosaic ? (
           <Pattern id={pid} width={step} height={step} patternUnits="userSpaceOnUse">
             {p === 'grid' ? (
               <Path d={`M ${step} 0 L 0 0 0 ${step}`} fill="none" stroke={look.patternInk} strokeWidth={0.75} />
@@ -195,18 +205,58 @@ export function LookOverlay({ look, tier, unit }: { look: TileLook; tier: LookTi
         ) : null}
       </Defs>
       {grad ? <Rect x={0} y={0} width="100%" height="100%" fill={`url(#${gid})`} /> : null}
-      {p ? <Rect x={0} y={0} width="100%" height="100%" fill={`url(#${pid})`} /> : null}
+      {p && !mosaic ? <Rect x={0} y={0} width="100%" height="100%" fill={`url(#${pid})`} /> : null}
+      {mosaic ? (
+        // Panes in a 100 x 100 box stretched over the tile, each a gradient of the tier colour, leaded in a deep shade of it.
+        <Svg width="100%" height="100%" viewBox="0 0 100 100" preserveAspectRatio="none">
+          {mosaicPanes(seed).map((pane, k) => (
+            <Polygon
+              key={k}
+              points={pane.points.map(([x, y]) => `${x},${y}`).join(' ')}
+              fill={`url(#${pid}-${tier}-${pane.shade})`}
+              stroke={lead}
+              strokeWidth={(100 / Math.max(unit, 20)) * 0.9}
+              strokeLinejoin="round"
+            />
+          ))}
+        </Svg>
+      ) : null}
       {look.gloss ? (
         <Ellipse cx={unit * 0.28} cy={unit * 0.16} rx={unit * 0.22} ry={unit * 0.08} fill="rgba(255,255,255,0.55)" transform={`rotate(-20 ${unit * 0.28} ${unit * 0.16})`} />
       ) : null}
-      {look.studs
-        ? [0.25, 0.5, 0.75].map((f) => (
-            <Circle key={f} cx={`${f * 100}%`} cy={stud * 1.6} r={stud} fill="rgba(255,255,255,0.35)" stroke="rgba(0,0,0,0.35)" strokeWidth={1} />
-          ))
-        : null}
       {look.mark?.shape === 'tab' ? <Polygon points={`0,0 ${tab},0 0,${tab}`} fill={look.mark.color[tier]} /> : null}
       {look.mark?.shape === 'band' ? <Rect x={0} y={0} width="100%" height={band} fill={look.mark.color[tier]} /> : null}
     </Svg>
+  );
+  if (!look.studs) return svg;
+  // Toy bricks (T-0804): two studs standing on the top edge, seen from the side, in the brick's
+  // colour with the ink outline and no bottom edge, so the tile reads as a brick from the front.
+  const studH = Math.max(3, Math.round(unit * 0.09));
+  const ink = tierStyle(look, tier).edge;
+  const line = Math.min(look.border, 1.5);
+  return (
+    <>
+      {svg}
+      {[0.17, 0.57].map((f) => (
+        <View
+          key={f}
+          pointerEvents="none"
+          style={{
+            position: 'absolute',
+            top: -(studH + look.border),
+            left: `${f * 100}%`,
+            width: '26%',
+            height: studH + look.border,
+            backgroundColor: look.fill[tier],
+            borderColor: ink,
+            borderWidth: line,
+            borderBottomWidth: 0,
+            borderTopLeftRadius: 2,
+            borderTopRightRadius: 2,
+          }}
+        />
+      ))}
+    </>
   );
 }
 

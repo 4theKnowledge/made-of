@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CLASSIC_FX, LOOK_IDS, LOOK_TIERS, LOOKS, lookFor, lookFx, lookPalette, phaseFor, tierStyle, tiltFor } from "./looks";
+import { CLASSIC_FX, LOOK_IDS, LOOK_TIERS, LOOKS, lookFor, lookFx, lookPalette, mosaicLead, mosaicPanes, mosaicShades, phaseFor, tierStyle, tiltFor } from "./looks";
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -65,6 +65,34 @@ describe("Combine looks (T-0797)", () => {
     }
   });
 
+  it("mosaicPanes: sixteen panes that tile the box, fixed per seed, different across seeds", () => {
+    const a = mosaicPanes(0.42);
+    expect(a).toHaveLength(16);
+    expect(mosaicPanes(0.42)).toBe(a);
+    expect(JSON.stringify(mosaicPanes(0.1))).not.toBe(JSON.stringify(a));
+    // Shoelace areas add up to the whole box: no gaps, no overlaps.
+    const area = (p: [number, number][]) => Math.abs(p.reduce((s, [x, y], i) => s + x * p[(i + 1) % p.length][1] - p[(i + 1) % p.length][0] * y, 0)) / 2;
+    expect(a.reduce((s, p) => s + area(p.points), 0)).toBeCloseTo(10000, 3);
+    for (const p of a) {
+      expect(p.shade).toBeGreaterThanOrEqual(0);
+      expect(p.shade).toBeLessThan(5);
+    }
+  });
+
+  it("mosaicShades: five shades with the fill in the middle", () => {
+    const s = mosaicShades("#B48CE8");
+    expect(s).toHaveLength(5);
+    expect(s[2]).toBe("#b48ce8");
+  });
+
+  it("mosaicLead: a deep shade of the tier colour, well apart from the ink", () => {
+    for (const t of LOOK_TIERS) {
+      const fill = lookFor("stained-glass").fill[t];
+      expect(contrast(mosaicLead(fill), "#0D0D0D")).toBeGreaterThan(1.5);
+      expect(contrast(mosaicLead(fill), fill)).toBeGreaterThan(1.8);
+    }
+  });
+
   it("lists every id once, Classic first", () => {
     expect(LOOKS.map((l) => l.id)).toEqual([...LOOK_IDS]);
     expect(LOOKS[0].id).toBe("classic");
@@ -85,7 +113,7 @@ describe("Combine looks (T-0797)", () => {
     it(`${look.name}: names are readable on every tier (contrast >= 4.5)`, () => {
       for (const t of LOOK_TIERS) {
         const s = tierStyle(look, t);
-        for (const ground of [s.fill, ...(look.gradient?.[t] ?? [])])
+        for (const ground of [s.fill, ...(look.gradient?.[t] ?? []), ...(look.pattern === "mosaic" ? mosaicShades(s.fill) : [])])
           expect(contrast(s.ink, ground), `${look.id} ${t} on ${ground}`).toBeGreaterThanOrEqual(4.5);
       }
     });

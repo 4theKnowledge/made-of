@@ -29,6 +29,7 @@ export async function loadAuditInput(db: Exec = getDb()): Promise<AuditInput> {
           symbol: schema.items.symbol,
           fact: schema.items.fact,
           factRecipeKey: schema.items.factRecipeKey,
+          subkind: schema.items.subkind,
         })
         .from(schema.items),
       db
@@ -58,7 +59,15 @@ export async function loadAuditInput(db: Exec = getDb()): Promise<AuditInput> {
       db
         .select({ itemId: schema.itemCombineThemes.itemId, themeCode: schema.itemCombineThemes.themeCode })
         .from(schema.itemCombineThemes),
-      db.select({ code: schema.kinds.code, pictogram: schema.kinds.pictogram }).from(schema.kinds),
+      db
+        .select({
+          code: schema.kinds.code,
+          label: schema.kinds.label,
+          description: schema.kinds.description,
+          parent: schema.kinds.parent,
+          pictogram: schema.kinds.pictogram,
+        })
+        .from(schema.kinds),
       auditDb(db),
     ]);
 
@@ -80,7 +89,9 @@ export async function loadAuditInput(db: Exec = getDb()): Promise<AuditInput> {
     sources,
     themes,
     members: memberMap,
-    kinds: new Map(kinds.map((k) => [k.code, k.pictogram])),
+    // Sub-kinds have no pictogram rule yet: the pictograms audit checks top-level kinds.
+    kinds: new Map(kinds.filter((k) => !k.parent).map((k) => [k.code, k.pictogram])),
+    kindRows: kinds.map(({ code, label, description, parent }) => ({ code, label, description, parent })),
     idForSlug: itemIdForSlug,
     invariants,
   };

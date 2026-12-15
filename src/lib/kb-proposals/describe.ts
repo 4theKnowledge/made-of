@@ -91,6 +91,7 @@ const OP_WORD: Record<string, string> = {
   "link.confidence": "confidence",
   "item.text": "text",
   "item.fact_confirm": "fact confirmed",
+  "item.subkind": "sub-kind",
   "theme.members": "members",
 };
 
@@ -239,6 +240,12 @@ export async function describeProposals(
   if (want.kind.length) {
     for (const code of want.kind) {
       const k = kindRows.find((r) => r.code === code);
+      const added = proposals.find((p) => p.op === "kind.add" && p.target === code);
+      if (!k && added) {
+        const a = added.payload as { label?: unknown; parent?: unknown };
+        targets[key("kind", code)] = { title: `Sub-kind: ${String(a.label ?? code)}`, detail: `new sub-kind of ${String(a.parent ?? "?")}`, href: "/admin/kinds", tile: null };
+        continue;
+      }
       targets[key("kind", code)] = {
         title: k ? `Kind: ${k.label}` : `(missing kind ${code})`,
         detail: code,

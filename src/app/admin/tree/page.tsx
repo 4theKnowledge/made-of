@@ -1,5 +1,6 @@
 import { Header } from "@/components/common/Header";
 import { Footer } from "@/components/common/Footer";
+import { isNull } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import { Breadcrumb } from "../Breadcrumb";
 import { TreeList, type TreeData } from "./TreeList";
@@ -45,7 +46,9 @@ export default async function AdminGraphPage() {
       .from(schema.recipes),
     db
       .select({ code: schema.kinds.code, label: schema.kinds.label, position: schema.kinds.position })
-      .from(schema.kinds),
+      .from(schema.kinds)
+      // The item kind picker: top-level kinds only (T-0802).
+      .where(isNull(schema.kinds.parent)),
     db
       .select({
         code: schema.combineThemes.code,

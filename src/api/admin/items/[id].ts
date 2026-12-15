@@ -7,6 +7,7 @@ import {
   isInvariantViolation,
 } from "@/lib/admin-guard";
 import { firstAppearedFields, normaliseName, pictogramValue, trimOrNull } from "@/lib/kb-ops/fields";
+import { topKindError } from "@/lib/kb-ops/spec";
 import type { ItemKind, ItemStatus, Tier } from "@/db/schema";
 import { invalidateRunsForItems, invalidateRunsForThemes } from "@/combine/run-store";
 import { reloadSnapshot } from "@/graph/live";
@@ -63,7 +64,17 @@ export async function PATCH(
   const patch: Partial<typeof schema.items.$inferInsert> = { updatedAt: new Date() };
   if (typeof body.name === "string") patch.name = normaliseName(body.name);
   if (typeof body.tier === "string") patch.tier = body.tier as Tier;
-  if (typeof body.kind === "string") patch.kind = body.kind as ItemKind;
+  if (typeof body.kind === "string") {
+    // An item's kind is always top-level (T-0802): Combine reads it.
+    const bad = await topKindError(getDb(), body.kind);
+    if (bad) return Response.json({ error: bad.error, message: bad.message }, { status: bad.status });
+    patch.kind = body.kind as ItemKind;
+  }
+  if ("subkind" in body || typeof body.kind === "string") {
+    const sub = await subkindFor(id, typeof body.kind === "string" ? body.kind : null, "subkind" in body ? (body.subkind as string | null) : undefined);
+    if (typeof sub === "object" && sub) return Response.json(sub, { status: 400 });
+    if (sub !== undefined) patch.subkind = sub as string | null;
+  }
   if ("firstAppeared" in body) Object.assign(patch, firstAppearedFields(body.firstAppeared as string | null));
   if ("symbol" in body) patch.symbol = trimOrNull(body.symbol as string | null);
   if (typeof body.fact === "string") patch.fact = body.fact;
@@ -176,4 +187,24 @@ export async function DELETE(
     if (isInvariantViolation(err)) return invariantResponse(err.audit);
     throw err;
   }
+}
+
+/** The sub-kind to write (T-0802): `undefined` leaves it, a code or null
+ *  sets it, an object is a 400 body. A kind change drops a sub-kind that no
+ *  longer fits, unless the same request sets one that does. */
+async function subkindFor(
+  id: string,
+  newKind: string | null,
+  asked: string | null | undefined,
+): Promise<string | null | undefined | { error: string; message: string }> {
+  const db = getDb();
+  const [item] = await db.select({ kind: schema.items.kind, subkind: schema.items.subkind }).from(schema.items).where(eq(schema.items.id, id)).limit(1);
+  if (!item) return undefined;
+  const kind = newKind ?? item.kind;
+  const want = asked === undefined ? item.subkind : asked ? String(asked).trim().toLowerCase() || null : null;
+  if (!want) return asked === undefined && !item.subkind ? undefined : null;
+  const [row] = await db.select({ parent: schema.kinds.parent }).from(schema.kinds).where(eq(schema.kinds.code, want)).limit(1);
+  if (row?.parent === kind) return asked === undefined ? undefined : want;
+  if (asked === undefined) return null; // the kind changed under it
+  return { error: "subkind_mismatch", message: `${want} is not a sub-kind of ${kind}` };
 }

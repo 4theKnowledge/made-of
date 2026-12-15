@@ -79,7 +79,7 @@ admin previews), `pm/ways_of_working.md`.
 | Table | What it holds | Edited today by |
 | --- | --- | --- |
 | `items` | `slug` (identity anchor for the UUIDv5 id), `name`, `tier`, `kind`, `fact`, `firstAppeared`, `symbol`, `pictogram`, `status` (`draft`/`review`/`live`), `isCanary`, `isCombineExcluded`, `tags[]` | `src/api/admin/items.ts`, `items/[id].ts`, `items/bulk.ts`, `items/[id]/publish.ts`, `unpublish.ts`, bulk upload |
-| `kinds` | Vocabulary of what an item is, plus a fallback pictogram | `src/api/admin/kinds.ts`, `kinds/[id].ts` |
+| `kinds` | Vocabulary of what an item is, plus a fallback pictogram; rows with a `parent` are sub-kinds, one level deep, and `items.subkind` names one (T-0802). An item's `kind` is always top-level | `src/api/admin/kinds.ts`, `kinds/[id].ts` |
 | `recipes` | One or more per item; `position` 0 is the primary | `src/api/admin/recipes.ts`, `recipes/[id].ts` |
 | `links` | `type` f/w/n/s/e, `confidence`, `note`, `isCanary`; exactly one of `recipeId`/`itemId` | `src/api/admin/links.ts`, `links/[id].ts` (shape is immutable; PATCH only confidence, note, isCanary) |
 | `link_evidence` | Per link: `type`, `stance` (supports/contradicts), `summary` | **bulk upload only** (`src/lib/bulk-upload/apply.ts`) |
@@ -112,7 +112,7 @@ admin previews), `pm/ways_of_working.md`.
 | --- | --- | --- |
 | Combine bundle | For each in-theme item, each recipe's **recipe-scoped f, w, n and e** links (item-level links never enter Combine). 1-part recipes become promotes; self-ref collapses and recipes bigger than the board (36 parts) are dropped (`isPlayableRecipe`, `src/combine/parts.ts`). Over 7 parts a recipe plays only as an endgame tile, when nothing else in the theme uses its output; otherwise it is dropped and the validator reports `oversized-ingredient` (`dropOversizedIngredients`, `packages/core/src/combine/recipe-size.ts`, T-0736). A recipe whose parts aren't all in the theme is dropped. | `src/combine/data.ts` |
 | Promote | A 1-part recipe never fires on placement (`r.all.length < 2`, `src/combine/match.ts`); the player uses the explicit `promote` action, which costs a turn | `src/combine/engine.ts` (`case "promote"`) |
-| Missions | Item `kind` (ship missions count `object`, `food`, `tool`, `part`, `information` as finished things) | `src/combine/missions.ts` (`FINISHED_KINDS`) |
+| Missions | Item `kind` (ship missions count `object`, `food`, `tool`, `part`, `information` as finished things); never `subkind`, until missions draw on sub-kinds (content rules 2.2) | `src/combine/missions.ts` (`FINISHED_KINDS`) |
 | Ages | Recipe count per theme; `combine_season.numAges` only grows, so an edit can announce "a new age" | `src/combine/data.ts`, `combineSeason` |
 | Combine daily | Frozen per-day payloads in `combine_dailies`; solve rates in `combine_difficulty`, keyed by the bundle, re-measured in the background for items whose chain changed | `src/combine/daily-schedule-db.ts`, `difficulty-db.ts`, `manifest-solver.ts` |
 | Theme completion | `collectionVersion` bumps on any membership change; completed players drop below 100% | `src/combine/completion-impact.ts`, `theme-version.ts` |
@@ -453,7 +453,7 @@ Named after what they do, mapped onto the admin routes' logic:
 
 | Class | Operations |
 | --- | --- |
-| N | `item.text` (fact, firstAppeared, symbol, tags), `item.fact_confirm` (stamps a fact as still true for its recipes, no text change; T-0791), `item.rename`, `item.pictogram`, `kind.pictogram`, `theme.pictogram`, `link.note`, `recipe.label`, `evidence.add`, `evidence.edit`, `source.add`, `source.edit` |
+| N | `item.text` (fact, firstAppeared, symbol, tags), `item.fact_confirm` (stamps a fact as still true for its recipes, no text change; T-0791), `item.rename`, `item.pictogram`, `item.subkind` (a sub-kind of the item's kind; T-0802), `kind.pictogram`, `kind.text` (label, description), `kind.add` (a sub-kind only; new top-level kinds are a game decision), `theme.pictogram`, `link.note`, `recipe.label`, `evidence.add`, `evidence.edit`, `source.add`, `source.edit` |
 | L | `link.add` (item-level n or s), `link.remove` (item-level only), `link.confidence` (with the evidence that justifies it), `canary.*` (owner only; not built: canaries stay out of proposals) |
 | C | `item.add` (always `draft`, UUIDv5 id), `item.publish`, `item.archive`, `item.structure` (tier, kind, isCombineExcluded), `recipe.add`, `recipe.parts` (add or remove parts in place), `recipe.reorder`, `theme.members` (add or remove; removal shows player counts) |
 
@@ -653,7 +653,7 @@ Names are `kb_<area>_<verb>`. "Class" is from section 3. Reads and audits
 
 | Tool | Purpose | Inputs | Backed by |
 | --- | --- | --- | --- |
-| `kb_item_search` | Find items by name/slug/tier/kind/status/theme; with `q`, also the items open `item.add` proposals in any batch would add (U6) | `q`, `tier?`, `kind?`, `status?`, `theme?`, `cursor?`, `includeProposed` (default true) | `GET /api/admin/kb/items` (built) |
+| `kb_item_search` | Find items by name/slug/tier/kind/sub-kind (`none`: not set yet)/status/theme; with `q`, also the items open `item.add` proposals in any batch would add (U6) | `q`, `tier?`, `kind?`, `status?`, `theme?`, `cursor?`, `includeProposed` (default true) | `GET /api/admin/kb/items` (built) |
 | `kb_items_lookup` | Up to 100 items by slug or id: status, membership of `theme`, and the open proposal that would add a missing one (U7) | `refs`, `theme?` | `GET /api/admin/kb/items/lookup` (built, T-0771) |
 | `kb_item_get` | One item: fields, themes, recipes with named parts and how Combine sees each, item links out, links in, evidence count per link | `id` or `slug` | `GET /api/admin/kb/item` (built) |
 | `kb_link_evidence_get` | Evidence entries and sources for one link | `linkId` | `GET /api/admin/links/[id]/evidence` (built) |
@@ -715,6 +715,7 @@ and `rationale`, filing a proposal instead of calling the route.
 | --- | --- | --- |
 | `kb_propose_item_text`, `kb_propose_item_rename` (built) | `item.text`, `item.rename` | N |
 | `kb_propose_fact_confirm` (built, T-0791) | `item.fact_confirm` | N |
+| `kb_propose_subkind`, `kb_propose_item_subkind`, `kb_propose_kind_text` (built, T-0802) | `kind.add`, `item.subkind`, `kind.text` | N |
 | `kb_propose_link_note`, `kb_propose_recipe_label` (built) | `link.note`, `recipe.label` | N |
 | `kb_propose_evidence` (add with `linkId`, or with `part` naming the link by its item, type and part so it can follow the recipe or link that adds it in the same batch, U12; edit with `evidenceId`; built) | `evidence.add`, `evidence.part`, `evidence.edit` | N |
 | `kb_propose_source` (`action` add or edit, by code; built) | `source.add`, `source.edit` | N |

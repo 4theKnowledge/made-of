@@ -97,6 +97,7 @@ export async function GET(req: Request) {
       name: item.name,
       tier: item.tier,
       kind: item.kind,
+      subkind: item.subkind,
       status: item.status,
       fact: item.fact,
       firstAppeared: item.firstAppeared,

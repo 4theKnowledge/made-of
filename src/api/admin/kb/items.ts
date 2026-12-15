@@ -1,11 +1,11 @@
-import { and, asc, eq, gt, ilike, inArray, or, sql } from "drizzle-orm";
+import { and, asc, eq, gt, ilike, inArray, isNull, or, sql } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import { requireAdminFor } from "@/lib/admin-guard";
 
 const TIERS = new Set(["F", "N", "M", "C", "P", "S"]);
 const STATUSES = new Set(["draft", "review", "live"]);
 
-/** GET /api/admin/kb/items?q=&tier=&kind=&status=&theme=&proposed=1&cursor=&limit= —
+/** GET /api/admin/kb/items?q=&tier=&kind=&subkind=&status=&theme=&proposed=1&cursor=&limit= —
  *  item search for the KB MCP (T-0687): id, slug, name, tier, kind, status
  *  and flags, by name, at most 50 a page. `q` matches name or slug; `theme`
  *  keeps members of that Combine theme. The cursor is the last name seen.
@@ -18,6 +18,7 @@ export async function GET(req: Request) {
   const q = (p.get("q") ?? "").trim().toLowerCase().slice(0, 100);
   const tier = p.get("tier");
   const kind = p.get("kind");
+  const subkind = p.get("subkind");
   const status = p.get("status");
   const theme = p.get("theme");
   const cursor = p.get("cursor");
@@ -30,6 +31,8 @@ export async function GET(req: Request) {
   }
   if (tier && TIERS.has(tier)) conds.push(eq(schema.items.tier, tier as "F"));
   if (kind) conds.push(eq(schema.items.kind, kind));
+  // "none" lists the items of `kind` still without a sub-kind (T-0802).
+  if (subkind) conds.push(subkind === "none" ? isNull(schema.items.subkind) : eq(schema.items.subkind, subkind));
   if (status && STATUSES.has(status)) conds.push(eq(schema.items.status, status as "live"));
   if (theme) {
     conds.push(
@@ -51,6 +54,7 @@ export async function GET(req: Request) {
       name: schema.items.name,
       tier: schema.items.tier,
       kind: schema.items.kind,
+      subkind: schema.items.subkind,
       status: schema.items.status,
       isCanary: schema.items.isCanary,
       isCombineExcluded: schema.items.isCombineExcluded,

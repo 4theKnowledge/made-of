@@ -1,5 +1,6 @@
 import { relations, sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   bigint,
   boolean,
   index,
@@ -144,6 +145,11 @@ export const kinds = pgTable(
     code: text("code").primaryKey(),
     label: text("label").notNull(),
     description: text("description"),
+    // Set on a sub-kind (T-0802): the top-level kind it sits under, one
+    // level deep. items.kind only ever names a top-level kind (parent
+    // null); items.subkind names one of its children. Combine reads
+    // items.kind, never the sub-kind (until missions use sub-kinds).
+    parent: text("parent").references((): AnyPgColumn => kinds.code, { onDelete: "restrict", onUpdate: "cascade" }),
     position: integer("position").notNull().default(0),
     // Fallback SVG inner-markup for this kind, used by items that don't have
     // their own `pictogram`. 32×32 viewBox, admin-authored. Nullable so a
@@ -183,6 +189,9 @@ export const items = pgTable(
     kind: text("kind")
       .notNull()
       .references(() => kinds.code, { onDelete: "restrict", onUpdate: "cascade" }),
+    // Optional sub-kind (T-0802): a kinds row whose parent is `kind`.
+    // Display and grouping only; the Combine engine does not read it.
+    subkind: text("subkind").references(() => kinds.code, { onDelete: "restrict", onUpdate: "cascade" }),
     firstAppeared: text("first_appeared"),
     // Years before 2026. Big bang is ~13.8e9, which overflows int32.
     firstAppearedYa: bigint("first_appeared_ya", { mode: "number" }),

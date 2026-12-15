@@ -259,6 +259,60 @@ export function registerProposeTools(server: McpServer, api: AdminClient): void 
   );
 
   server.registerTool(
+    "kb_propose_item_subkind",
+    {
+      title: "Set an item's sub-kind",
+      description:
+        "Class N (neutral: the Combine engine reads an item's kind, not its sub-kind). Set an item's sub-kind to a sub-kind of its kind (kb_kinds_list: a kind whose parent is the item's kind), or null to clear it. A sub-kind added earlier in the batch with kb_propose_subkind counts. To change the kind itself use kb_propose_item_structure; that clears a sub-kind that no longer fits.",
+      inputSchema: { batchId: BATCH, itemId: UUID, subkind: z.string().min(1).max(40).nullable(), rationale: RATIONALE, read: READ },
+      annotations: PROPOSE,
+    },
+    ({ batchId, itemId, subkind, rationale, read }) => file(batchId, "item.subkind", itemId, { subkind }, rationale, read),
+  );
+
+  server.registerTool(
+    "kb_propose_subkind",
+    {
+      title: "Add a sub-kind",
+      description:
+        "Class N. A new sub-kind under one of the twelve top-level kinds, one level deep (content rules 2.2). The description says what is in it and what is not. New top-level kinds are a game decision and are never proposed.",
+      inputSchema: {
+        batchId: BATCH,
+        code: z.string().min(1).max(40).describe("Lowercase a-z, 0-9 and -, e.g. drink"),
+        parent: z.string().min(1).max(40).describe("The top-level kind, e.g. food"),
+        label: z.string().min(1).max(40),
+        description: z.string().min(1).max(500),
+        rationale: RATIONALE,
+        read: READ,
+      },
+      annotations: PROPOSE,
+    },
+    ({ batchId, code, parent, label, description, rationale, read }) => file(batchId, "kind.add", code, { parent, label, description }, rationale, read),
+  );
+
+  server.registerTool(
+    "kb_propose_kind_text",
+    {
+      title: "Edit a kind's label or description",
+      description: "Class N. A kind's or sub-kind's label or description (null clears the description). The description says what is in the kind and what is not, after the tests in content rules 2.2.",
+      inputSchema: {
+        batchId: BATCH,
+        code: z.string().min(1).max(40),
+        label: z.string().min(1).max(40).optional(),
+        description: z.string().max(500).nullable().optional(),
+        rationale: RATIONALE,
+        read: READ,
+      },
+      annotations: PROPOSE,
+    },
+    ({ batchId, code, rationale, read, ...fields }) => {
+      const payload = defined(fields);
+      if (!Object.keys(payload).length) return out("Error: nothing to change", true);
+      return file(batchId, "kind.text", code, payload, rationale, read);
+    },
+  );
+
+  server.registerTool(
     "kb_propose_item_rename",
     {
       title: "Propose renaming an item",

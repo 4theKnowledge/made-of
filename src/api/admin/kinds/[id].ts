@@ -1,4 +1,4 @@
-import { count, eq } from "drizzle-orm";
+import { count, eq, or } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import { requireAdminFor } from "@/lib/admin-guard";
 import { pictogramValue } from "@/lib/kb-ops/fields";
@@ -77,12 +77,17 @@ export async function DELETE(
   const [usage] = await db
     .select({ n: count() })
     .from(schema.items)
-    .where(eq(schema.items.kind, code));
+    .where(or(eq(schema.items.kind, code), eq(schema.items.subkind, code)));
   if (usage && usage.n > 0) {
     return Response.json(
       { error: "in_use", message: `${usage.n} item(s) still use this kind. Retag them first.` },
       { status: 409 },
     );
+  }
+
+  const [child] = await db.select({ code: schema.kinds.code }).from(schema.kinds).where(eq(schema.kinds.parent, code)).limit(1);
+  if (child) {
+    return Response.json({ error: "has_subkinds", message: `Sub-kinds sit under this kind (${child.code}). Remove them first.` }, { status: 409 });
   }
 
   const [deleted] = await db

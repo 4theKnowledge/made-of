@@ -16,7 +16,7 @@
 export type LookTier = "F" | "N" | "M" | "C" | "P" | "S";
 export const LOOK_TIERS: readonly LookTier[] = ["F", "N", "M", "C", "P", "S"];
 
-export type LookPattern = "grid" | "dots" | "dither" | "scanlines";
+export type LookPattern = "grid" | "dots" | "dither" | "scanlines" | "mosaic";
 
 /** How a look moves on the board (T-0798). Classic's values are today's board. */
 export interface LookFx {
@@ -51,7 +51,7 @@ export interface TileLook {
   gradient?: Record<LookTier, readonly [string, string]>;
   /** A glossy highlight in the top-left corner (Candy, Stained glass, Holo). */
   gloss?: boolean;
-  /** A row of studs along the top edge (Toy bricks). */
+  /** Studs standing on the top edge, seen from the side (Toy bricks). */
   studs?: boolean;
   /** Border colour for every tier, instead of the ink (Stickers' white die-cut edge). */
   edge?: string;
@@ -223,10 +223,11 @@ export const LOOKS: readonly TileLook[] = [
   {
     id: "stained-glass",
     name: "Stained glass",
-    tag: "Jewel colours in lead",
+    tag: "A chapel mosaic in lead",
     fill: { F: "#B48CE8", N: "#7CCB78", M: "#F2C04A", C: "#5EC7C9", P: "#EE7F6C", S: "#7E9BE8" },
     ink: "#0D0D0D",
     gloss: true,
+    pattern: "mosaic",
     fx: { place: "float", burst: "sparkle", halo: "tier" },
     border: 3.5,
     radius: 2,
@@ -389,4 +390,65 @@ export function phaseFor(slug: string): number {
   let h = 2166136261;
   for (let i = 0; i < slug.length; i++) h = Math.imul(h ^ slug.charCodeAt(i), 16777619);
   return ((h >>> 0) % 1000) / 1000;
+}
+
+/** A pane of a mosaic: its corners in a 100 x 100 box, and which of the five shades it takes. */
+export interface MosaicPane {
+  points: [number, number][];
+  shade: number;
+}
+
+const panesCache = new Map<number, MosaicPane[]>();
+
+/**
+ * Stained glass's panes (T-0804): a 4 x 4 grid whose inner corners are jittered, so the
+ * panes are irregular but always tile the box with no gaps. Fixed for a seed (an item's
+ * phaseFor), so a tile never changes and tiles differ from each other.
+ */
+export function mosaicPanes(seed = 0): MosaicPane[] {
+  const key = Math.round(seed * 1000);
+  const hit = panesCache.get(key);
+  if (hit) return hit;
+  let h = (key + 1) * 2654435761;
+  const rnd = () => {
+    h = Math.imul(h ^ (h >>> 15), 2246822519) >>> 0;
+    h = Math.imul(h ^ (h >>> 13), 3266489917) >>> 0;
+    return ((h ^ (h >>> 16)) >>> 0) / 4294967296;
+  };
+  const N = 4;
+  const step = 100 / N;
+  const corner: [number, number][][] = [];
+  for (let r = 0; r <= N; r++) {
+    corner.push([]);
+    for (let c = 0; c <= N; c++) {
+      const edgeX = c === 0 || c === N;
+      const edgeY = r === 0 || r === N;
+      corner[r].push([c * step + (edgeX ? 0 : (rnd() - 0.5) * step * 0.7), r * step + (edgeY ? 0 : (rnd() - 0.5) * step * 0.7)]);
+    }
+  }
+  const panes: MosaicPane[] = [];
+  for (let r = 0; r < N; r++)
+    for (let c = 0; c < N; c++)
+      panes.push({ points: [corner[r][c], corner[r][c + 1], corner[r + 1][c + 1], corner[r + 1][c]], shade: Math.floor(rnd() * 5) });
+  panesCache.set(key, panes);
+  return panes;
+}
+
+const mix = (hex: string, to: number, by: number): string => {
+  const n = parseInt(hex.slice(1), 16);
+  const ch = [(n >> 16) & 255, (n >> 8) & 255, n & 255].map((c) => Math.round(c + (to - c) * by));
+  return `#${ch.map((c) => c.toString(16).padStart(2, "0")).join("")}`;
+};
+
+/**
+ * The lead between a mosaic's panes: a deep shade of the tier colour, not the ink, so the
+ * black name and pictogram stand out from the joins (the tile's border stays ink, the frame).
+ */
+export function mosaicLead(fill: string): string {
+  return mix(fill, 0, 0.45);
+}
+
+/** Five shades of a tier colour for the mosaic, darkest to lightest; the fill is the middle one. */
+export function mosaicShades(fill: string): string[] {
+  return [mix(fill, 0, 0.14), mix(fill, 0, 0.07), fill.toLowerCase(), mix(fill, 255, 0.2), mix(fill, 255, 0.38)];
 }

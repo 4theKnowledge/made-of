@@ -318,13 +318,14 @@ async function contextBefore(db: Tx | ReturnType<typeof getDb>, batchId: string,
     if (r.batchId === batchId && seq !== null && r.seq >= seq) continue;
     const spec = KB_OPS.get(r.op);
     if (r.op === "source.add") ctx.pendingSources.add(r.target);
+    if (r.op === "kind.add") ctx.pendingKinds.set(r.target, String((r.payload as Values).parent));
     for (const id of spec?.creates?.(r.target, r.payload as Values) ?? []) ctx.pendingItems.add(id);
     for (const key of (await spec?.addsLinks?.(db, r.target, r.payload as Values)) ?? []) ctx.pendingLinks.add(key);
   }
   return ctx;
 }
 
-const CONTEXT_OPS = ["source.add", ...[...KB_OPS.values()].filter((o) => o.creates || o.addsLinks).map((o) => o.op)];
+const CONTEXT_OPS = ["source.add", "kind.add", ...[...KB_OPS.values()].filter((o) => o.creates || o.addsLinks).map((o) => o.op)];
 
 export interface FileInput {
   op: string;

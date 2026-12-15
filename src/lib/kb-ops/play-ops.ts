@@ -32,6 +32,7 @@ import {
   resolveItems,
   sameValues,
   type OpContext,
+  topKindError,
   type OpError,
   type OpSpec,
   type Values,
@@ -302,8 +303,8 @@ export const PLAY_OPS: OpSpec[] = [
       if (raw.trim().toLowerCase() !== slug) return err("slug_mismatch", `the target must be the name's slug: ${slug}`);
       if (ctx.pendingItems.has(itemIdForSlug(slug))) return err("already_proposed", `${slug} is added earlier in this batch`, 409);
       if (await itemTaken(db, slug, name)) return err("already_exists", `an item ${slug} exists`, 409);
-      const [kind] = await db.select({ code: schema.kinds.code }).from(schema.kinds).where(eq(schema.kinds.code, p.kind as string)).limit(1);
-      if (!kind) return err("unknown_kind", `no kind ${String(p.kind)}`, 404);
+      const badKind = await topKindError(db, p.kind as string);
+      if (badKind) return badKind;
       const payload: Values = {
         name,
         tier: p.tier,
@@ -370,13 +371,23 @@ export const PLAY_OPS: OpSpec[] = [
         const [row] = await db.select({ isCanary: schema.items.isCanary }).from(schema.items).where(eq(schema.items.id, id)).limit(1);
         if (row?.isCanary) return err("canary_item", "canary items stay with the owner", 409);
         if (!("kind" in p)) return null;
-        const [kind] = await db.select({ code: schema.kinds.code }).from(schema.kinds).where(eq(schema.kinds.code, p.kind as string)).limit(1);
-        return kind ? null : err("unknown_kind", `no kind ${String(p.kind)}`, 404);
+        return topKindError(db, p.kind as string);
       },
       write: async (tx, id, p) => {
         const patch: Partial<typeof schema.items.$inferInsert> = { updatedAt: new Date() };
         if ("tier" in p) patch.tier = p.tier as Tier;
-        if ("kind" in p) patch.kind = p.kind as ItemKind;
+        if ("kind" in p) {
+          patch.kind = p.kind as ItemKind;
+          // A sub-kind belongs to one kind: a kind change drops one that no
+          // longer fits (T-0802). Re-set it with item.subkind.
+          const [cur] = await tx
+            .select({ parent: schema.kinds.parent })
+            .from(schema.items)
+            .innerJoin(schema.kinds, eq(schema.kinds.code, schema.items.subkind))
+            .where(eq(schema.items.id, id))
+            .limit(1);
+          if (cur && cur.parent !== p.kind) patch.subkind = null;
+        }
         if ("isCombineExcluded" in p) patch.isCombineExcluded = p.isCombineExcluded as boolean;
         await tx.update(schema.items).set(patch).where(eq(schema.items.id, id));
       },

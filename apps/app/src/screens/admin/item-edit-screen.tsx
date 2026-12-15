@@ -92,7 +92,9 @@ async function load(id: string): Promise<{ detail: Detail; kinds: Kinds | null }
   const [detail, kinds] = await Promise.all([
     adminGet<Detail>(`/api/admin/items/${encodeURIComponent(id)}`),
     adminGet<{ kinds: Kinds }>('/api/admin/kinds').then(
-      (r) => r.kinds,
+      // The kind picker offers top-level kinds only; sub-kinds (T-0802)
+      // carry a parent.
+      (r) => r.kinds.filter((k) => !k.parent),
       () => null,
     ),
   ]);

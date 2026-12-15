@@ -3,6 +3,7 @@ import { getDb, schema } from "@/db/client";
 import { requireAdminFor } from "@/lib/admin-guard";
 import { slug } from "@/data/load";
 import { itemIdForSlug } from "@/data/rows";
+import { topKindError } from "@/lib/kb-ops/spec";
 import type { ItemStatus, Tier, ItemKind } from "@/db/schema";
 
 /** GET /api/admin/items?q=...&status=...&tier=...&limit=... — list items. */
@@ -67,6 +68,8 @@ export async function POST(req: Request) {
   if (!name) return Response.json({ error: "name_required" }, { status: 400 });
   if (!tier) return Response.json({ error: "tier_required" }, { status: 400 });
   if (!kind) return Response.json({ error: "kind_required" }, { status: 400 });
+  const badKind = await topKindError(getDb(), kind);
+  if (badKind) return Response.json({ error: badKind.error, message: badKind.message }, { status: badKind.status });
 
   const itemSlug = slug(name);
   if (!itemSlug) return Response.json({ error: "bad_slug" }, { status: 400 });

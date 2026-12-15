@@ -19,7 +19,7 @@
  * would.
  */
 
-import { and, eq, inArray, isNull, ne } from "drizzle-orm";
+import { and, desc, eq, inArray, isNull, ne } from "drizzle-orm";
 import { z } from "zod";
 import { schema } from "@/db/client";
 import { EvidenceCreate, EvidencePatch, SourceCreate, SourcePatch } from "@made-of/contract/admin-kb";
@@ -45,6 +45,7 @@ import {
   pick,
   sameValues,
   type OpContext,
+  topKindError,
   type OpError,
   type OpSpec,
   type Values,
@@ -267,6 +268,124 @@ const OPS: OpSpec[] = [
         .where(eq(schema.kinds.code, code));
     },
   }),
+  fieldEdit({
+    op: "kind.text",
+    target: "kind",
+    what: "kind",
+    summary: "A kind's or sub-kind's label or description (what is in it and what is not)",
+    payload: z
+      .object({
+        label: z.string().trim().min(1).max(40),
+        description: z.string().max(500).nullable(),
+      })
+      .partial()
+      .strict()
+      .refine(nonEmpty, "nothing to change") as unknown as z.ZodType<Values>,
+    normalise: (p) => ("description" in p ? { ...p, description: trimOrNull(p.description as string | null) } : p),
+    load: async (db, code) => {
+      const [row] = await db
+        .select({ label: schema.kinds.label, description: schema.kinds.description })
+        .from(schema.kinds)
+        .where(eq(schema.kinds.code, code))
+        .limit(1);
+      return row ?? null;
+    },
+    write: async (tx, code, p) => {
+      const patch: Partial<typeof schema.kinds.$inferInsert> = { updatedAt: new Date() };
+      if ("label" in p) patch.label = p.label as string;
+      if ("description" in p) patch.description = p.description as string | null;
+      await tx.update(schema.kinds).set(patch).where(eq(schema.kinds.code, code));
+    },
+  }),
+  {
+    // A sub-kind under a top-level kind, one level deep (T-0802). Neutral:
+    // nothing uses it until items get it, and the Combine engine reads
+    // items.kind only. A new top-level kind is a game decision, made in
+    // /admin/kinds, never proposed.
+    op: "kind.add",
+    playClass: "N",
+    target: "kind",
+    summary: "A new sub-kind under a top-level kind; the target is its code",
+    payload: z
+      .object({
+        parent: z.string().trim().min(1).max(40),
+        label: z.string().trim().min(1).max(40),
+        description: z.string().trim().min(1).max(500),
+      })
+      .strict() as unknown as z.ZodType<Values>,
+    async current(db, code) {
+      const [row] = await db.select({ code: schema.kinds.code }).from(schema.kinds).where(eq(schema.kinds.code, code)).limit(1);
+      return { exists: !!row };
+    },
+    async check(db, raw, p, ctx) {
+      const code = raw.trim().toLowerCase();
+      if (!/^[a-z][a-z0-9-]*$/.test(code) || code.length > 40) return err("bad_code", "a kind code is lowercase a-z, 0-9 and -, starting with a letter");
+      if (ctx.pendingKinds.has(code)) return err("already_proposed", `${code} is added earlier in this batch`, 409);
+      const [row] = await db.select({ code: schema.kinds.code }).from(schema.kinds).where(eq(schema.kinds.code, code)).limit(1);
+      if (row) return err("already_exists", `a kind ${code} exists`, 409);
+      const bad = await topKindError(db, p.parent as string);
+      if (bad) return bad.error === "subkind_as_kind" ? err("nested_subkind", "sub-kinds are one level deep: the parent must be a top-level kind") : bad;
+      return { payload: { parent: p.parent, label: p.label, description: p.description }, expected: { exists: false }, target: code };
+    },
+    async apply(tx, code, p) {
+      const [last] = await tx
+        .select({ position: schema.kinds.position })
+        .from(schema.kinds)
+        .orderBy(desc(schema.kinds.position))
+        .limit(1);
+      await tx.insert(schema.kinds).values({
+        code,
+        parent: p.parent as string,
+        label: p.label as string,
+        description: p.description as string,
+        position: (last?.position ?? 0) + 1,
+      });
+    },
+  },
+  {
+    // An item's sub-kind (T-0802): a child of its kind, or null. Neutral
+    // while the engine reads items.kind only; when missions use sub-kinds
+    // this becomes play-affecting (content rules 2.2).
+    op: "item.subkind",
+    playClass: "N",
+    target: "item",
+    summary: "An item's sub-kind: a sub-kind of its kind (kb_kinds_list), or null to clear it",
+    payload: z.object({ subkind: z.string().trim().min(1).max(40).nullable() }).strict() as unknown as z.ZodType<Values>,
+    async current(db, id) {
+      return byUuid(id, async () => {
+        const [row] = await db.select({ subkind: schema.items.subkind }).from(schema.items).where(eq(schema.items.id, id)).limit(1);
+        return row ? { subkind: row.subkind } : null;
+      });
+    },
+    async check(db, raw, p, ctx) {
+      const id = itemRef(raw);
+      const item = await byUuid(id, async () => {
+        const [row] = await db
+          .select({ kind: schema.items.kind, subkind: schema.items.subkind, isCanary: schema.items.isCanary })
+          .from(schema.items)
+          .where(eq(schema.items.id, id))
+          .limit(1);
+        return row ?? null;
+      });
+      if (!item) return notFound("item");
+      if (item.isCanary) return err("canary_item", "canary items stay with the owner", 409);
+      const subkind = (p.subkind as string | null)?.toLowerCase() ?? null;
+      if (subkind) {
+        const [row] = await db.select({ parent: schema.kinds.parent }).from(schema.kinds).where(eq(schema.kinds.code, subkind)).limit(1);
+        const parent = row ? row.parent : ctx.pendingKinds.get(subkind);
+        if (parent === undefined) return err("unknown_kind", `no kind ${subkind}`, 404);
+        if (parent === null) return err("not_a_subkind", `${subkind} is a top-level kind, not a sub-kind`);
+        if (parent !== item.kind) return err("subkind_mismatch", `${subkind} is a sub-kind of ${parent}, and this item is ${item.kind}`);
+      }
+      if (subkind === item.subkind) return err("no_change", "it already has these values", 409);
+      return { payload: { subkind }, expected: { subkind: item.subkind }, target: id };
+    },
+    async apply(tx, id, p) {
+      await tx.update(schema.items).set({ subkind: p.subkind as string | null, updatedAt: new Date() }).where(eq(schema.items.id, id));
+    },
+    inverse: (_p, expected) => expected,
+    touches: (id) => [id],
+  },
   fieldEdit({
     op: "theme.pictogram",
     target: "theme",

@@ -23,6 +23,7 @@ export const AUDITS = [
   "recipe-shape",
   "ids",
   "facts",
+  "kinds",
 ] as const;
 
 const READ = { readOnlyHint: true, destructiveHint: false, idempotentHint: true, openWorldHint: false } as const;
@@ -48,11 +49,12 @@ export function registerTools(server: McpServer, api: AdminClient): void {
     {
       title: "Search items",
       description:
-        "Read-only. Find knowledge-base items by name or slug, optionally by tier (F N M C P S), kind, status (draft/review/live) or Combine theme. Returns id, slug, name, tier, kind, status, flags and recipe count, 50 a page by name; pass the returned cursor for the next page. With q, `proposed` also lists items open proposals in any batch would add (the duplicate check before kb_propose_item).",
+        "Read-only. Find knowledge-base items by name or slug, optionally by tier (F N M C P S), kind, sub-kind (none for items of the kind with no sub-kind yet), status (draft/review/live) or Combine theme. Returns id, slug, name, tier, kind, sub-kind, status, flags and recipe count, 50 a page by name; pass the returned cursor for the next page. With q, `proposed` also lists items open proposals in any batch would add (the duplicate check before kb_propose_item).",
       inputSchema: {
         q: z.string().max(100).optional().describe("Text in the name or slug"),
         tier: z.enum(["F", "N", "M", "C", "P", "S"]).optional(),
         kind: z.string().max(40).optional().describe("A kind code, see kb_kinds_list"),
+        subkind: z.string().max(40).optional().describe("A sub-kind code, or none"),
         status: z.enum(["draft", "review", "live"]).optional(),
         theme: z.string().max(40).optional().describe("A Combine theme code, see kb_themes_list"),
         cursor: z.string().max(200).optional(),
@@ -122,14 +124,15 @@ export function registerTools(server: McpServer, api: AdminClient): void {
     "kb_kinds_list",
     {
       title: "List kinds",
-      description: "Read-only. The vocabulary of what an item is: code, label, description and whether it has a fallback pictogram.",
+      description:
+        "Read-only. The vocabulary of what an item is: code, label, description, parent and whether it has a fallback pictogram. Kinds with no parent are the twelve top-level kinds an item's kind must be (chosen by the tests in content rules 2.2); a kind with a parent is a sub-kind of it, for kb_propose_item_subkind.",
       inputSchema: {},
       annotations: READ,
     },
     () =>
       run(async () => {
         const { kinds } = await api.request<{ kinds: Array<Record<string, unknown>> }>("GET", "/api/admin/kinds");
-        return kinds.map(({ code, label, description, pictogram }) => ({ code, label, description, hasPictogram: !!pictogram }));
+        return kinds.map(({ code, label, description, parent, pictogram }) => ({ code, label, description, parent: parent ?? null, hasPictogram: !!pictogram }));
       }),
   );
 
@@ -195,6 +198,7 @@ export function registerTools(server: McpServer, api: AdminClient): void {
         "recipe-shape: recipe sizes: over 7 parts plays only for an end product (endgame_recipe, info) and is dropped when another recipe uses the item (oversized_ingredient, error); over 36 never fits the board. Also empty recipes, collapsed self-references, recipe-scoped s links, item-level f/w/e links.",
         "ids: items whose id isn't the UUIDv5 of their slug.",
         "facts: facts against their recipes (T-0788): fact_missing, fact_unstamped (never written against its recipes) and fact_stale (the recipes changed since; rewrite it with kb_propose_item_text).",
+        "kinds: kinds and sub-kinds (T-0802, content rules 2.2): kind_undescribed, kind_is_subkind and subkind_mismatch (errors), and no_subkind for live items of a kind that has sub-kinds; the summary counts items by sub-kind and those still without one.",
       ].join("\n"),
       inputSchema: {
         audit: z.enum(AUDITS),
