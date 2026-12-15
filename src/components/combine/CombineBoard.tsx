@@ -51,6 +51,7 @@ import { useCombineRun, type ReconcileEvent } from "@/combine/useCombineRun";
 import { useReactions } from "@/combine/useReactions";
 import {
   LESSONS,
+  WEB_LESSONS,
   type TutorialPos,
   type TutorialSignal,
   advanceStep,
@@ -3004,7 +3005,8 @@ export function CombineBoard({
       return;
     }
     setTutDone((d) => new Set(d).add(tut.lesson));
-    if (tut.lesson + 1 < LESSONS.length) {
+    // The web stops before the app-only lessons (T-0807).
+    if (tut.lesson + 1 < WEB_LESSONS.length) {
       resetTutUi();
       setState(lessonState(tut.lesson + 1, state.theme));
       setTut({ lesson: tut.lesson + 1, step: 0 });

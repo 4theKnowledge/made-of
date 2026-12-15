@@ -32,6 +32,7 @@ import { ActionRow, HoldGhost, HoldTray, Tray, useDragGhost } from './rack';
 import { RecipesSheet } from './recipes-sheet';
 import { RewardSheet } from './reward-sheet';
 import { ScoresSheet } from './scores-sheet';
+import { openLookSheet } from './look';
 import { LookHost } from './look-sheet';
 import { SoundHost } from './sound-sheet';
 import {
@@ -44,6 +45,7 @@ import {
   MoreSheet,
   ResultSheet,
   SheetCoach,
+  SOUND_SHEET_GAP_MS,
 } from './sheets';
 import { useCombineRun, type CellActionKind, type CombineRun } from './use-combine-run';
 
@@ -782,7 +784,7 @@ function Game({
         scoreBy={v?.scoreBy}
         missions={!!v?.missions}
       />
-      <LookHost colors={c} />
+      <LookHost colors={c} onClosed={() => tut?.signal('look-closed')} />
       <SoundHost colors={c} challenge={!!v?.missions?.some((m) => m.challenge) && !v.over} />
       <MoreSheet
         open={sheets.sheet === 'more'}
@@ -790,6 +792,11 @@ function Game({
         canEnd={!v.over && v.moves > 0}
         inTutorial={tut != null}
         spotBook={spot === 'book'}
+        spotLook={spot === 'look'}
+        onLook={() => {
+          openLookSheet(SOUND_SHEET_GAP_MS);
+          tut?.signal('look-open');
+        }}
         colors={c}
         onEnd={g.endRun}
         onBook={openBook}

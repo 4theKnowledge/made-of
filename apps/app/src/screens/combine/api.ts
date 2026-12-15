@@ -289,7 +289,10 @@ export type TutorialSignal =
   | 'more-open'
   | 'discovery-closed'
   | 'book-open'
-  | 'card-open';
+  | 'card-open'
+  /** The Look sheet opened / closed (T-0807). */
+  | 'look-open'
+  | 'look-closed';
 
 export type TutorialZone =
   | 'tray'
@@ -305,7 +308,9 @@ export type TutorialZone =
   | 'discovery'
   | 'more'
   | 'book'
-  | 'chapter';
+  | 'chapter'
+  /** The More sheet's Look row (T-0807). */
+  | 'look';
 
 export type TutorialEntry = { action: Action } | { signal: TutorialSignal; item?: string | null } | { next: true };
 

@@ -41,7 +41,9 @@ export type TourZone =
   | "more"
   | "book"
   /** The mission strip (endless) / chapter bar. */
-  | "chapter";
+  | "chapter"
+  /** The More sheet's Look row (app only, T-0807). */
+  | "look";
 
 /** UI events the board reports to the tutorial. */
 export type TutorialSignal =
@@ -57,7 +59,10 @@ export type TutorialSignal =
   | "discovery-closed"
   | "book-open"
   /** An item's detail card opened; carries the item id. */
-  | "card-open";
+  | "card-open"
+  /** The Look sheet opened / closed (app only, T-0807). */
+  | "look-open"
+  | "look-closed";
 
 export interface StepHighlight {
   board?: number[];
@@ -123,6 +128,9 @@ export interface LessonSetup {
 export interface Lesson {
   id: string;
   title: string;
+  /** Only the app plays it (it shows app-only features). App-only lessons come last, so the
+   *  web's lesson numbers never shift; the web plays WEB_LESSONS (T-0807). */
+  appOnly?: true;
   setup: LessonSetup;
   steps: LessonStep[];
 }
@@ -602,11 +610,43 @@ export const LESSONS: readonly Lesson[] = [
       },
       {
         tip: "Last, Wipe: clears the board and hold but costs all your helpers. Unlocks at level 3.",
+        // The web ends here and shows "Start playing" (WEB_LESSONS); the app goes on to "Make it yours".
+        next: "Next lesson",
+      },
+    ],
+  },
+  {
+    // T-0807: show players the Look, Sound and Haptics settings are there. App only: the
+    // web's frozen game has no Look sheet.
+    id: "looks",
+    title: "Make it yours",
+    appOnly: true,
+    setup: { board: { 13: "egg", 14: "lemon", 20: "milk", 21: "apple" }, tray: ["apple", "tomato", "flour"] },
+    steps: [
+      {
+        tip: "Combine can look and sound the way you like. Open the menu up here.",
+        spot: "more",
+        signal: "more-open",
+      },
+      {
+        tip: "Tap Look to change how your tiles are drawn.",
+        spot: "look",
+        signal: "look-open",
+      },
+      {
+        tip: "Pick any look: your board changes straight away. Close this when you're happy.",
+        signal: "look-closed",
+      },
+      {
+        tip: "The same menu has Sound, with music and effect packs, and Haptics, a buzz on each move.",
         next: "Start playing",
       },
     ],
   },
 ];
+
+/** The lessons the web plays: every lesson but the app-only ones at the end (T-0807). */
+export const WEB_LESSONS: readonly Lesson[] = LESSONS.filter((l) => !l.appOnly);
 
 /* ---------- running a lesson ---------- */
 

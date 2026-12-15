@@ -10,7 +10,7 @@ import { setSetting } from '@/lib/settings';
 import { LOOKS, type TileLook } from '../../../../../packages/core/src/combine/looks';
 import type { CatalogItem } from './api';
 import { closeLookSheet, useLookSheetOpen, useTileLook } from './look';
-import { Sheet } from './sheets';
+import { COACH, Sheet } from './sheets';
 import { TileFace } from './tile';
 
 /**
@@ -19,10 +19,20 @@ import { TileFace } from './tile';
  * the board behind the sheet restyles as you choose. Saved on this device,
  * like the sound choices. Opened from the game menu, next to Sound.
  */
-export function LookHost({ colors }: { colors: Palette }) {
+export function LookHost({ colors, onClosed }: { colors: Palette; onClosed?: () => void }) {
   const focused = useIsFocused();
   useEffect(() => () => closeLookSheet(), []);
-  return <LookSheet open={useLookSheetOpen() && focused} onClose={closeLookSheet} colors={colors} />;
+  return (
+    <LookSheet
+      open={useLookSheetOpen() && focused}
+      onClose={() => {
+        closeLookSheet();
+        // The tutorial's "Make it yours" step waits for this (T-0807).
+        onClosed?.();
+      }}
+      colors={colors}
+    />
+  );
 }
 
 function LookSheet({ open, onClose, colors }: { open: boolean; onClose: () => void; colors: Palette }) {
@@ -39,7 +49,7 @@ function LookSheet({ open, onClose, colors }: { open: boolean; onClose: () => vo
   return (
     // The shared content-fit sheet (T-0626): as tall as the cards, and scrolling when that is
     // taller than the screen, so every look stays reachable however many there are (T-0801).
-    <Sheet open={open} onClose={onClose} colors={colors} label="Look">
+    <Sheet open={open} onClose={onClose} colors={colors} label="Look" coach={COACH.look}>
         <View
           style={styles.body}
           onLayout={(e) => {

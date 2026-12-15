@@ -56,6 +56,8 @@ const SIGNALS: ReadonlySet<string> = new Set<TutorialSignal>([
   "discovery-closed",
   "book-open",
   "card-open",
+  "look-open",
+  "look-closed",
 ]);
 
 /** Shape check for one entry (actions are checked by the caller's

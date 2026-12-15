@@ -5,6 +5,7 @@ import { createPortal } from "react-dom";
 import type { GameState } from "@/combine/engine";
 import {
   LESSONS,
+  WEB_LESSONS,
   currentStep,
   resolveTip,
   type TourZone,
@@ -140,7 +141,7 @@ export function TutorialOverlay({
     >
       <div className="cbtut-coach-head">
         <span className="cbtut-coach-lesson">
-          {pos.lesson + 1}/{LESSONS.length} · {lesson.title}
+          {pos.lesson + 1}/{WEB_LESSONS.length} · {lesson.title}
         </span>
         <span className="cbtut-coach-nav">
           <button
@@ -199,7 +200,7 @@ export function TutorialOverlay({
       </div>
       {listOpen ? (
         <ol className="cbtut-coach-list" aria-label="Lessons">
-          {LESSONS.map((l, i) => (
+          {WEB_LESSONS.map((l, i) => (
             <li key={l.id}>
               <button
                 type="button"
@@ -240,7 +241,8 @@ export function TutorialOverlay({
                 className="cbh cbh-primary"
                 onClick={onNext}
               >
-                {step.next}
+                {/* The web's last lesson ends the tutorial; its label is the app's "Next lesson" (T-0807). */}
+                {pos.lesson === WEB_LESSONS.length - 1 && pos.step === lesson.steps.length - 1 ? "Start playing" : step.next}
               </button>
             </div>
           )}

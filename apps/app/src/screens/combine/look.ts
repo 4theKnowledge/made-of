@@ -27,14 +27,26 @@ export function currentLook(): TileLook {
 
 /** Open/close state for the Look sheet (LookHost renders it). */
 let open = false;
+let pending: ReturnType<typeof setTimeout> | null = null;
 const listeners = new Set<() => void>();
-export function openLookSheet(): void {
-  open = true;
+function setOpen(v: boolean) {
+  open = v;
   for (const l of listeners) l();
 }
+/** Open the Look sheet; `afterMs` waits for a closing sheet to go first (two native sheets can't overlap). */
+export function openLookSheet(afterMs = 0): void {
+  if (pending) clearTimeout(pending);
+  pending = null;
+  if (afterMs <= 0) return setOpen(true);
+  pending = setTimeout(() => {
+    pending = null;
+    setOpen(true);
+  }, afterMs);
+}
 export function closeLookSheet(): void {
-  open = false;
-  for (const l of listeners) l();
+  if (pending) clearTimeout(pending);
+  pending = null;
+  setOpen(false);
 }
 export function useLookSheetOpen(): boolean {
   return useSyncExternalStore(

@@ -8,6 +8,7 @@ import { reduce, type Action, type GameState } from "../engine";
 import { makeRng } from "../rng";
 import {
   LESSONS,
+  WEB_LESSONS,
   advanceStep,
   backTarget,
   currentStep,
@@ -289,9 +290,24 @@ describe("lessons", () => {
     expect(s.found).toEqual([T("cheese"), T("lemonade")]);
   });
 
+  it("make it yours: app only, last; More, Look, close it, then Sound and Haptics", () => {
+    const L = idx("looks");
+    expect(L).toBe(LESSONS.length - 1);
+    expect(LESSONS[L].appOnly).toBe(true);
+    finishes(L, [{ signal: "more-open" }, { signal: "look-open" }, { signal: "look-closed" }, { next: true }]);
+    expect(LESSONS[L].steps.at(-1)?.next).toBe("Start playing");
+  });
+
+  it("web lessons: every lesson but the app-only ones, which all come last", () => {
+    expect(WEB_LESSONS.every((l) => !l.appOnly)).toBe(true);
+    expect(LESSONS.slice(0, WEB_LESSONS.length)).toEqual(WEB_LESSONS);
+    expect(LESSONS.slice(WEB_LESSONS.length).every((l) => l.appOnly)).toBe(true);
+  });
+
   it("more helpers: undo, swap, hint, clear, pluck, then wipe info", () => {
     const L = idx("helpers");
-    expect(L).toBe(LESSONS.length - 1);
+    // The web's last lesson; the app goes on to the app-only ones (T-0807).
+    expect(L).toBe(WEB_LESSONS.length - 1);
     const s = finishes(L, [
       { type: "place", slot: 0, cell: 0 },
       { type: "undo" },

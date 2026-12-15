@@ -23,7 +23,7 @@ import { LookOverlay, TileFace } from './tile';
 import type { HelperMode, Result } from './use-combine-run';
 
 /** Wait for the More sheet to go before the sound sheet comes up (two native sheets can't overlap). */
-const SOUND_SHEET_GAP_MS = 420;
+export const SOUND_SHEET_GAP_MS = 420;
 
 /** A button in the board's style (the web's `.cbh`). */
 export function CbButton({
@@ -124,7 +124,8 @@ export function useSheetCoach(match?: CoachMatch): ReactNode {
 /** The steps each tutorial-facing sheet hosts. */
 export const COACH = {
   helpers: (s) => s.menu != null || s.signal === 'pull-open',
-  more: (s) => s.signal === 'book-open' || s.spot === 'book',
+  more: (s) => s.signal === 'book-open' || s.spot === 'book' || s.signal === 'look-open' || s.spot === 'look',
+  look: (s) => s.signal === 'look-closed',
   history: (s) => s.hl.history.length > 0 || s.signal === 'card-open',
   recipes: (s) => s.signal === 'recipe-chip' || s.spot === 'recipes',
   choose: () => true,
@@ -476,7 +477,13 @@ export function MoreSheet({
   onFeedback,
   inTutorial = false,
   spotBook = false,
+  spotLook = false,
+  onLook,
 }: {
+  /** The tutorial's spotlight on Look (T-0807). */
+  spotLook?: boolean;
+  /** Open the Look sheet (after this one closes). */
+  onLook: () => void;
   open: boolean;
   onClose: () => void;
   /** In the tutorial: no End run or Replay tutorial. */
@@ -564,6 +571,19 @@ export function MoreSheet({
             },
             icon: ic('M4 9h4l5-4v14l-5-4H4z', colors.ink, <Path d={soundOn ? 'M16.5 8.5a5 5 0 0 1 0 7M19 6a8.5 8.5 0 0 1 0 12' : 'M17 9l5 6M22 9l-5 6'} />),
           })}
+          {/* Look (T-0797): how the tiles are drawn; the native menu has it beside Sound. */}
+          <Spot on={spotLook} colors={colors} radius={6}>
+            {row({
+              label: 'Look',
+              a11y: 'Tile look',
+              testID: 'combine-more-look',
+              onPress: () => {
+                close();
+                onLook();
+              },
+              icon: ic('M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z'),
+            })}
+          </Spot>
           <View style={styles.toggles}>{toggle('Haptics', haptics, setHaptics)}</View>
           <View style={[styles.menuSep, { backgroundColor: colors.line }]} />
           <Spot on={spotBook} colors={colors} radius={6}>
