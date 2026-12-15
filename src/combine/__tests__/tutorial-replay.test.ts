@@ -103,6 +103,8 @@ describe("tutorial replay (T-0557)", () => {
     expect(isTutorialEntry({ signal: "book-open" }, ok)).toBe(true);
     expect(isTutorialEntry({ signal: "card-open", item: "tut-flour" }, ok)).toBe(true);
     expect(isTutorialEntry({ signal: "launch" }, ok)).toBe(false);
+    // Every signal a lesson waits for is accepted, so no lesson can be unfinishable (T-0807).
+    for (const l of LESSONS) for (const st of l.steps) if (st.signal) expect(isTutorialEntry({ signal: st.signal }, ok), st.signal).toBe(true);
     expect(isTutorialEntry({ signal: "book-open", extra: 1 }, ok)).toBe(false);
     expect(isTutorialEntry({ next: true }, ok)).toBe(true);
     expect(isTutorialEntry({ next: false }, ok)).toBe(false);
