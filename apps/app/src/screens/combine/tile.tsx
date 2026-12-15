@@ -10,7 +10,7 @@ import type { CatalogItem } from './api';
 import { cap } from './format';
 import Animated, { interpolate, useAnimatedStyle, useReducedMotion } from 'react-native-reanimated';
 
-import { CLASSIC_LOOK, JIGSAW_DEPTH, SIDE_E, SIDE_N, SIDE_S, SIDE_W, jigsawEdges, jigsawPath, lookFx, mosaicLead, mosaicPanes, mosaicShades, phaseFor, tierStyle, tiltFor, useSheenClock, useTileLook, type LookTier, type TileLook } from './look';
+import { CLASSIC_LOOK, fitSize, JIGSAW_DEPTH, SIDE_E, studHeight, SIDE_N, SIDE_S, SIDE_W, jigsawEdges, jigsawPath, lookFx, mosaicLead, mosaicPanes, mosaicShades, phaseFor, tierStyle, tiltFor, useSheenClock, useTileLook, type LookTier, type TileLook } from './look';
 
 /**
  * The face of a board tile (the web's `.cbc.full` / `.cbp`): tier fill,
@@ -33,6 +33,7 @@ export const TileFace = memo(function TileFace({
   flat = 0,
   under = false,
   join,
+  fit = false,
   style,
   children,
 }: {
@@ -54,6 +55,8 @@ export const TileFace = memo(function TileFace({
    * the gap on those sides with half its border, square-cornered, so two tiles share one line.
    */
   join?: { sides: number; reach: number };
+  /** `size` is a slot to fit, not the tile (T-0809): a look that draws past its box (Puzzle's knobs) is drawn smaller, centred in it. */
+  fit?: boolean;
   /** Draw the pictogram as an outline in this colour (the collection's not-found silhouettes). */
   ink?: string;
   item: CatalogItem;
@@ -72,6 +75,11 @@ export const TileFace = memo(function TileFace({
   const ts = tierStyle(look, item.tier);
   const jig = look.shape === 'jigsaw' && !bare;
   const sides = !bare && join && (look.join === 'lead' || look.join === 'stack') ? join.sides : 0;
+  const reach = join?.reach ?? 0;
+  // Bricks (T-0809): the studs stand inside the square, on a body shortened to make room;
+  // a brick with one on top has no studs showing and fills its square.
+  const lift = !bare && !under ? studHeight(look, size) : 0;
+  const inner = fit && !bare ? fitSize(look, size) : size;
   const art = Math.max(0, label ? size * 0.5 : size * 0.7);
   let face: ReactNode;
   if (svg) {
@@ -98,6 +106,13 @@ export const TileFace = memo(function TileFace({
   } else {
     face = <View style={{ width: art, height: art }} />;
   }
+  if (inner !== size) {
+    return (
+      <View style={[styles.slot, { width: size, height: size }]}>
+        <TileFace {...{ item, label, faded, crumbling, ink, bare, classic, look: forced, piece, flat, under, join, style, children }} size={inner} />
+      </View>
+    );
+  }
   const longest = Math.max(0, ...item.name.split(/[\s-]/).map((w) => w.length));
   const font = Math.max(7, Math.min(12, size * (longest >= 10 ? 0.12 : longest >= 7 ? 0.14 : 0.165)));
   return (
@@ -118,12 +133,14 @@ export const TileFace = memo(function TileFace({
         jig ? styles.jigsaw : null,
         // Stickers lean, each its own way; a caller's transform (a lifted tile) replaces it, so it straightens.
         !bare && look.tilt ? { transform: [{ rotate: `${tiltFor(look, item.slug)}deg` }] } : null,
-        sides ? joinStyle(look, size, sides, join!.reach) : null,
+        // A jigsaw piece reaches its neighbours with its outline (JigsawBody), not its box.
+        sides && !jig ? joinStyle(look, size, sides, reach) : null,
+        lift ? { height: size + (sides & SIDE_S ? reach : 0) - lift, marginTop: lift } : null,
         faded && styles.faded,
         crumbling && styles.crumbling,
         style,
       ]}>
-      {jig ? <JigsawBody size={size} piece={piece} flat={flat} fill={crumbling ? greyed(ts.fill) : ts.fill} look={look} faded={faded} /> : null}
+      {jig ? <JigsawBody size={size} piece={piece} flat={flat} sides={sides} reach={reach} fill={crumbling ? greyed(ts.fill) : ts.fill} look={look} faded={faded} /> : null}
       {bare ? null : <LookOverlay look={look} tier={item.tier} unit={size} seed={phaseFor(item.slug)} studs={!under} />}
       {crumbling ? <Hatch size={size} /> : null}
       {face}
@@ -253,7 +270,7 @@ export function LookOverlay({ look, tier, unit, seed = 0, studs = true }: { look
   if (!look.studs || !studs) return svg;
   // Toy bricks (T-0804): two studs standing on the top edge, seen from the side, in the brick's
   // colour with the ink outline and no bottom edge, so the tile reads as a brick from the front.
-  const studH = Math.max(3, Math.round(unit * 0.09));
+  const studH = studHeight(look, unit);
   const ink = tierStyle(look, tier).edge;
   const line = Math.min(look.border, 1.5);
   return (
@@ -306,6 +323,7 @@ const styles = StyleSheet.create({
   },
   faded: { opacity: 0.4, boxShadow: 'none', borderStyle: 'dashed' },
   jigsaw: { backgroundColor: 'transparent', borderWidth: 0, boxShadow: 'none' },
+  slot: { alignItems: 'center', justifyContent: 'center' },
   crumbling: { opacity: 0.6 },
   name: { fontFamily: Fonts.bold, color: TileInk, textAlign: 'center', maxWidth: '96%' },
 });
@@ -314,10 +332,12 @@ const styles = StyleSheet.create({
  * A Puzzle tile (T-0806): the piece's hard shadow, the piece in the tier colour and its ink
  * outline, in an SVG that reaches past the tile's box by the knob depth on every side.
  */
-function JigsawBody({ size, piece, flat, fill, look, faded }: { size: number; piece: number; flat: number; fill: string; look: TileLook; faded: boolean }) {
+function JigsawBody({ size, piece, flat, sides, reach, fill, look, faded }: { size: number; piece: number; flat: number; sides: number; reach: number; fill: string; look: TileLook; faded: boolean }) {
   if (!(size > 0)) return null;
-  const m = Math.ceil(size * JIGSAW_DEPTH) + look.shadow + 1;
-  const d = jigsawPath(size, jigsawEdges(piece, flat), m);
+  const m = Math.ceil(size * JIGSAW_DEPTH) + look.shadow + reach + 1;
+  // Joined sides (T-0809) reach half the gap, so touching pieces meet on one line.
+  const at = (bit: number) => (sides & bit ? reach : 0);
+  const d = jigsawPath(size, jigsawEdges(piece, flat), m, [at(SIDE_N), at(SIDE_E), at(SIDE_S), at(SIDE_W)]);
   const box = size + m * 2;
   return (
     <Svg pointerEvents="none" width={box} height={box} style={{ position: 'absolute', left: -m, top: -m }} aria-hidden>

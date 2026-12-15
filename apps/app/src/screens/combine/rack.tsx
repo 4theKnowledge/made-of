@@ -27,6 +27,7 @@ import { cellAt, cellCentre, cellSize, type DragShared } from './drag';
 import { DragName } from './drag-name';
 import { cap } from './format';
 import { Spot } from './spot';
+import { fitSize, useTileLook } from './look';
 import { TileFace } from './tile';
 import type { Selected } from './use-combine-run';
 
@@ -141,7 +142,7 @@ export function HoldGhost({
         <Animated.View style={[styles.ghost, { width: size, height: size }, pos]}>
           <Animated.View style={scaled}>
             <Animated.View style={[styles.plate, { width: size, height: size }, plate]} />
-            <TileFace item={tile.item} size={size} label={false} />
+            <TileFace item={tile.item} size={size} label={false} fit />
           </Animated.View>
           <DragName name={tile.item.name} style={nameTag} verdict={ghost.verdict} pop={ghost.vpop} bad={colors.bad} />
         </Animated.View>
@@ -219,6 +220,8 @@ function DragTile({
   const ref = useAnimatedRef<Animated.View>();
   // The tile's own drag values, drawn on the tile itself. With a ghost the
   // gesture drives the ghost's instead and the tile stays put, hidden.
+  // The tile as drawn (T-0809): a Puzzle piece is smaller than its slot, so a lift grows it from that size to a square's.
+  const fitted = fitSize(useTileLook(), size) || size;
   const ownTx = useSharedValue(0);
   const ownTy = useSharedValue(0);
   const ownLift = useSharedValue(0);
@@ -305,7 +308,7 @@ function DragTile({
     onActivate: () => {
       'worklet';
       const b = measure(boardRef);
-      grow.set(b && size > 0 ? Math.max(1, cellSize(b.width, n) / size) : 1);
+      grow.set(b && size > 0 ? Math.max(1, cellSize(b.width, n) / fitted) : 1);
       if (ghost) {
         // Where the tile sits, in the ghost layer's coordinates.
         const me = measure(ref);
@@ -440,8 +443,9 @@ function DragTile({
             item={item}
             size={size}
             label={label}
-            // Puzzle (T-0806): neighbouring slots alternate, so the pieces in a row interlock.
+            // Puzzle (T-0806): neighbouring slots alternate. The piece fits its slot, knobs and all (T-0809).
             piece={slot}
+            fit
             style={[
               selected && { boxShadow: `3px 5px 0 ${TileInk}`, transform: [{ translateY: -3 }] },
               highlight && !selected && !lock && { boxShadow: `0 0 0 2.5px ${colors.accent}, 2px 2px 0 ${TileInk}` },

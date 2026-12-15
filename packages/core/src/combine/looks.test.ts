@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { boardEdges, boardJoins, CLASSIC_FX, JIGSAW_DEPTH, jigsawEdges, neighbourMask, SIDE_E, SIDE_N, SIDE_S, SIDE_W, jigsawPath, LOOK_IDS, LOOK_TIERS, LOOKS, lookFor, lookFx, lookPalette, mosaicLead, mosaicPanes, mosaicShades, phaseFor, tierStyle, tiltFor } from "./looks";
+import { boardEdges, boardJoins, CLASSIC_FX, fitSize, studHeight, JIGSAW_DEPTH, jigsawEdges, neighbourMask, SIDE_E, SIDE_N, SIDE_S, SIDE_W, jigsawPath, LOOK_IDS, LOOK_TIERS, LOOKS, lookFor, lookFx, lookPalette, mosaicLead, mosaicPanes, mosaicShades, phaseFor, tierStyle, tiltFor } from "./looks";
 
 const rgb = (hex: string) => [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16) / 255);
 const lin = (c: number) => (c <= 0.04045 ? c / 12.92 : ((c + 0.055) / 1.055) ** 2.4);
@@ -91,6 +91,32 @@ describe("Combine looks (T-0797)", () => {
       expect(contrast(mosaicLead(fill), "#0D0D0D")).toBeGreaterThan(1.5);
       expect(contrast(mosaicLead(fill), fill)).toBeGreaterThan(1.8);
     }
+  });
+
+  it("jigsawPath: a reached side moves out, its knob stays where the square puts it (T-0809)", () => {
+    const pts = (d: string) => (d.match(/-?\d+(\.\d+)?/g) ?? []).map(Number);
+    const plain = pts(jigsawPath(100, [0, 1, 0, 0], 30));
+    const reached = pts(jigsawPath(100, [0, 1, 0, 0], 30, [0, 2, 0, 0]));
+    // Every x on the right side moves out by 2; every y stays.
+    expect(reached.length).toBe(plain.length);
+    for (let k = 0; k < plain.length; k += 2) {
+      if (plain[k] >= 130) expect(reached[k]).toBeCloseTo(plain[k] + 2);
+      expect(reached[k + 1]).toBeCloseTo(plain[k + 1]);
+    }
+  });
+
+  it("fitSize: a jigsaw piece shrinks so its knobs fit the slot; other looks fill it (T-0809)", () => {
+    const puzzle = lookFor("puzzle");
+    const s = fitSize(puzzle, 92);
+    expect(s * (1 + 2 * JIGSAW_DEPTH)).toBeLessThanOrEqual(92);
+    expect(fitSize(lookFor("toy-bricks"), 92)).toBe(92);
+    expect(fitSize(lookFor("classic"), 34)).toBe(34);
+  });
+
+  it("studHeight: bricks only, never under 3pt (T-0809)", () => {
+    expect(studHeight(lookFor("toy-bricks"), 92)).toBe(8);
+    expect(studHeight(lookFor("toy-bricks"), 20)).toBe(3);
+    expect(studHeight(lookFor("classic"), 92)).toBe(0);
   });
 
   it("jigsawEdges: a flat side mask straightens those sides only (T-0808)", () => {

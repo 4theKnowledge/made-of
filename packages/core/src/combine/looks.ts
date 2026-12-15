@@ -57,8 +57,8 @@ export interface TileLook {
   studs?: boolean;
   /**
    * How touching tiles on the board join (T-0808): `stack` bricks hide the studs under a brick
-   * and fill the gaps between them with the ink, like a wall; `lead` fills the gaps (and the
-   * corners where four meet) with the ink, so tiles read as one window or one outline; `link`
+   * and share one line with touching bricks, like a wall; `lead` makes touching tiles share one
+   * line, so they read as one window, one block or (Puzzle) an assembled puzzle; `link`
    * lays a glowing tube across each gap, half in each tile's colour.
    */
   join?: "stack" | "lead" | "link";
@@ -267,6 +267,7 @@ export const LOOKS: readonly TileLook[] = [
     ink: "#1E1A16",
     shape: "jigsaw",
     fx: { place: "snap" },
+    join: "lead",
     border: 1.5,
     radius: 0,
     shadow: 2,
@@ -490,6 +491,23 @@ export const JIGSAW_DEPTH = 0.2;
  * sockets top and bottom, parity 1 the reverse. Neighbouring squares have opposite parity,
  * so wherever two pieces meet, a knob meets a socket.
  */
+/**
+ * How tall a brick's studs stand above its body (T-0809), in pt, for a tile of `size`; 0 for a
+ * look without studs. The studs sit inside the tile's square, over a body shortened by this.
+ */
+export function studHeight(look: TileLook, size: number): number {
+  return look.studs ? Math.max(3, Math.round(size * 0.09)) : 0;
+}
+
+/**
+ * The tile size that fits a slot of `slot` (T-0809): a jigsaw piece's knobs reach past its box
+ * on every side, so off the board (tray, hold, previews) a piece is drawn smaller to keep
+ * its knobs inside the slot. Every other look fills the slot.
+ */
+export function fitSize(look: TileLook, slot: number): number {
+  return look.shape === "jigsaw" ? Math.floor(slot / (1 + 2 * JIGSAW_DEPTH)) : slot;
+}
+
 export function jigsawEdges(piece: number, flat = 0): JigsawEdges {
   const e = piece % 2 ? [1, -1, 1, -1] : [-1, 1, -1, 1];
   // `flat`: a side mask (T-0808), the board's edge, where a piece has a straight side like a real frame piece.
@@ -559,18 +577,22 @@ const KNOB: [number, number][][] = [
  * The outline of a jigsaw piece of side `size`, drawn in a box with `margin` all round
  * (so knobs have room): an SVG path, closed. Knob depth is JIGSAW_DEPTH of the size.
  */
-export function jigsawPath(size: number, edges: JigsawEdges, margin: number): string {
+export function jigsawPath(size: number, edges: JigsawEdges, margin: number, reach: readonly [number, number, number, number] = [0, 0, 0, 0]): string {
   // A tile not yet measured has no size: an empty path, not NaNs.
   if (!(size > 0)) return "";
   const m = margin;
-  const corners: [number, number][] = [[m, m], [m + size, m], [m + size, m + size], [m, m + size]];
+  // `reach` (T-0809): how far each side (top, right, bottom, left) moves out to meet a joined
+  // neighbour. Knobs stay placed by the square itself, so two pieces' knob and socket line up.
+  const [rn, re, rs, rw] = reach;
+  const corners: [number, number][] = [[m - rw, m - rn], [m + size + re, m - rn], [m + size + re, m + size + rs], [m - rw, m + size + rs]];
+  const starts: [number, number][] = [[m, m - rn], [m + size + re, m], [m + size, m + size + rs], [m - rw, m + size]];
   const r = (n: number) => Math.round(n * 100) / 100;
-  let d = `M ${r(m)} ${r(m)}`;
+  let d = `M ${r(corners[0][0])} ${r(corners[0][1])}`;
   for (let e = 0; e < 4; e++) {
-    const [x0, y0] = corners[e];
+    const [x0, y0] = starts[e];
     const [x1, y1] = corners[(e + 1) % 4];
-    const ux = (x1 - x0) / size;
-    const uy = (y1 - y0) / size;
+    const dir: [number, number][] = [[1, 0], [0, 1], [-1, 0], [0, -1]];
+    const [ux, uy] = dir[e];
     // Outward normal: the edge direction turned left (the path runs clockwise on screen).
     const nx = uy;
     const ny = -ux;
