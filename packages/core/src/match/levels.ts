@@ -57,8 +57,11 @@ export const MATCH_ITEMS: Record<string, MatchItem> = Object.fromEntries(
 );
 
 /**
- * Budgets sit a few moves above what the test bot (takes the hint every
- * move) needs in 95 games of 100, so a first playtest stays winnable.
+ * Budgets sit a couple of moves above what the test bot (takes the hint
+ * every move) needs in 80 games of 100 (T-0820), so a level asks for some
+ * thought without being a wall. Levels whose base items pair with each
+ * other directly (Glassworks, Spinning) carry a filler item that pairs
+ * with nothing, or falling tiles cascade through the whole goal.
  */
 export const MATCH_LEVELS: MatchLevel[] = [
   {
@@ -70,7 +73,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { a: 'clay', b: 'kiln', makes: 'brick' },
     ],
     goals: [{ item: 'brick', count: 12 }],
-    moves: 20,
+    moves: 18,
   },
   {
     id: 'gloves',
@@ -81,7 +84,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { a: 'leather', b: 'thread', makes: 'gloves' },
     ],
     goals: [{ item: 'gloves', count: 12 }],
-    moves: 20,
+    moves: 18,
   },
   {
     id: 'bakery',
@@ -93,37 +96,37 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { a: 'egg', b: 'flour', makes: 'pasta' },
     ],
     goals: [{ item: 'pasta', count: 10 }],
-    moves: 16,
+    moves: 15,
   },
   {
     id: 'glassworks',
     title: 'Glassworks',
-    base: ['brick', 'steel', 'glass', 'wood'],
+    base: ['brick', 'steel', 'glass', 'wood', 'rock'],
     recipes: [
       { a: 'brick', b: 'steel', makes: 'furnace' },
       { a: 'furnace', b: 'glass', makes: 'jar' },
       { a: 'glass', b: 'wood', makes: 'window' },
     ],
     goals: [
-      { item: 'jar', count: 6 },
-      { item: 'window', count: 12 },
+      { item: 'jar', count: 4 },
+      { item: 'window', count: 8 },
     ],
-    moves: 20,
+    moves: 22,
   },
   {
     id: 'spinning',
     title: 'Spinning',
-    base: ['sheep', 'shears', 'spinning wheel', 'flax fibre'],
+    base: ['sheep', 'shears', 'spinning wheel', 'flax fibre', 'water'],
     recipes: [
       { a: 'sheep', b: 'shears', makes: 'wool' },
       { a: 'spinning wheel', b: 'wool', makes: 'thread' },
       { a: 'flax fibre', b: 'spinning wheel', makes: 'rope' },
     ],
     goals: [
-      { item: 'thread', count: 8 },
-      { item: 'rope', count: 8 },
+      { item: 'thread', count: 6 },
+      { item: 'rope', count: 6 },
     ],
-    moves: 20,
+    moves: 26,
   },
   {
     id: 'workshop',
@@ -135,7 +138,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { a: 'saw', b: 'wood', makes: 'knitting needles' },
     ],
     goals: [{ item: 'knitting needles', count: 6 }],
-    moves: 25,
+    moves: 30,
   },
   {
     id: 'chocolate',
@@ -147,7 +150,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { a: 'cocoa', b: 'sugar', makes: 'chocolate' },
     ],
     goals: [{ item: 'chocolate', count: 12 }],
-    moves: 18,
+    moves: 17,
   },
   {
     id: 'soap',
@@ -159,7 +162,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { a: 'olives', b: 'press', makes: 'olive oil' },
       { a: 'lye', b: 'olive oil', makes: 'soap' },
     ],
-    goals: [{ item: 'soap', count: 6 }],
-    moves: 22,
+    goals: [{ item: 'soap', count: 8 }],
+    moves: 26,
   },
 ];

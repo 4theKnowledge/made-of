@@ -240,20 +240,44 @@ export function legalMoves(board: Grid, index: Map<string, string>): [Cell, Cell
 
 export const hasMove = (board: Grid, index: Map<string, string>) => legalMoves(board, index).length > 0;
 
-/** Tiles fall to fill gaps; new base tiles drop in from the top. */
+/**
+ * How often a new tile may land next to a partner anyway. New tiles mostly
+ * avoid making pairs, so a cascade comes from what fell, not from luck in
+ * the refill: at 1 (pure chance) one swap could clear a whole level (T-0820).
+ */
+export const REFILL_PAIR_CHANCE = 0.2;
+
+/** Tiles fall to fill gaps; new base tiles drop in from the top, mostly not beside a partner. */
 function settle(board: (Tile | null)[][], level: MatchLevel, rng: Rng, nextId: number): { board: Grid; nextId: number } {
   const size = board.length;
-  const out: Grid = Array.from({ length: size }, () => new Array<Tile>(size));
-  let id = nextId;
+  const index = recipeIndex(level);
+  const out: (Tile | null)[][] = Array.from({ length: size }, () => new Array<Tile | null>(size).fill(null));
   for (let c = 0; c < size; c++) {
     let write = size - 1;
     for (let r = size - 1; r >= 0; r--) {
       const t = board[r][c];
       if (t) out[write--][c] = t;
     }
-    while (write >= 0) out[write--][c] = { id: id++, item: level.base[rng.int(level.base.length)] };
   }
-  return { board: out, nextId: id };
+  let id = nextId;
+  // Fill from the bottom of each gap up, so each new tile sees the tiles it lands on.
+  for (let r = size - 1; r >= 0; r--) {
+    for (let c = 0; c < size; c++) {
+      if (out[r][c]) continue;
+      const fits = (item: string) =>
+        NEIGHBOURS.every(([dr, dc]) => {
+          const n = out[r + dr]?.[c + dc];
+          return !n || !makes(index, item, n.item);
+        });
+      let item = level.base[rng.int(level.base.length)];
+      if (!fits(item) && rng.int(1000) >= REFILL_PAIR_CHANCE * 1000) {
+        const ok = level.base.filter(fits);
+        if (ok.length) item = ok[rng.int(ok.length)];
+      }
+      out[r][c] = { id: id++, item };
+    }
+  }
+  return { board: out as Grid, nextId: id };
 }
 
 function shuffle(board: Grid, index: Map<string, string>, level: MatchLevel, rng: Rng, nextId: number): { board: Grid; nextId: number } {

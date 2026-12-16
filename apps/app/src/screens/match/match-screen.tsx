@@ -15,6 +15,7 @@ import { Text } from '@/components/text';
 import { Border, Fonts, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { haptic } from '@/lib/haptics';
+import { Sheet, SheetHeader } from '@/screens/combine/sheets';
 import { SoundHost } from '@/screens/combine/sound-sheet';
 import { sfx } from '@/screens/combine/sound';
 import { setSetting, useSetting } from '@/lib/settings';
@@ -44,7 +45,14 @@ export function MatchScreen() {
     <SafeArea style={{ backgroundColor: c.bg }}>
       {/* Combine's sound: the player's effects pack and music, muted by the Sound switch. */}
       <SoundHost colors={c} />
-      <Stack.Screen options={{ title: level ? `${levelIndex! + 1}. ${level.title}` : 'Recipe match' }} />
+      {/* In a level, a swipe on the board is a move: iOS's swipe back (from anywhere on iOS 26) is off (T-0820). */}
+      <Stack.Screen
+        options={{
+          title: level ? `${levelIndex! + 1}. ${level.title}` : 'Recipe match',
+          gestureEnabled: !level,
+          fullScreenGestureEnabled: !level,
+        }}
+      />
       {level ? (
         <Game
           key={`${level.id}-${levelIndex}`}
@@ -134,10 +142,16 @@ function Game({
   const [selected, setSelected] = useState<Cell | null>(null);
   const [hinted, setHinted] = useState<[Cell, Cell] | null>(null);
   const [popups, setPopups] = useState<{ key: number; item: string; at: Cell }[]>([]);
+  // Said over the board when it reshuffles, so a new layout doesn't look like a reload.
+  const [notice, setNotice] = useState<string | null>(null);
+  const [recipesOpen, setRecipesOpen] = useState(false);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
   const size = state.size;
+  // The recipe chips share one line: three tiles each, sized to fit (signs, gaps and padding take ~34 a chip).
+  const n = level.recipes.length;
+  const chipPx = Math.max(14, Math.min(22, Math.floor((width - 2 * Spacing.four - n * 34 - (n - 1) * Spacing.one) / (3 * n))));
   // The board takes the space left under the goals and recipes, square.
   const [room, setRoom] = useState<{ w: number; h: number } | null>(null);
   const boardPx = Math.floor(Math.min(width - 2 * Spacing.four, room ? room.h : width, 440));
@@ -171,7 +185,10 @@ function Game({
       timers.current.push(
         setTimeout(() => {
           setShown(step.board);
-          if (step.kind === 'shuffle') sfx('crumble');
+          if (step.kind === 'shuffle') {
+            sfx('crumble');
+            setNotice('No moves left · shuffled');
+          }
           if (step.kind === 'combine' && step.made) {
             haptic(round === 0 ? 'made' : 'chain');
             round++;
@@ -191,6 +208,7 @@ function Game({
         setShown(out.state.board);
         setBusy(false);
         setPopups([]);
+        if (out.steps.some((st) => st.kind === 'shuffle')) timers.current.push(setTimeout(() => setNotice(null), 1600));
         if (out.state.status === 'won') {
           haptic('coreComplete');
           sfx('complete');
@@ -266,27 +284,30 @@ function Game({
         </View>
       </View>
 
-      {/* The level's recipes, named: the tiles alone don't say what's what. */}
-      <View style={styles.recipes}>
+      {/* The level's recipes as tiles; a tap opens them with names (T-0820). */}
+      <Pressable
+        onPress={() => {
+          haptic('pick');
+          setRecipesOpen(true);
+        }}
+        accessibilityRole="button"
+        accessibilityLabel={`Recipes: ${level.recipes.map((rc) => `${rc.a} and ${rc.b} make ${rc.makes}`).join('; ')}. Show names`}
+        style={({ pressed }) => [styles.recipes, pressed && { opacity: 0.6 }]}>
         {level.recipes.map((rc) => (
           <View key={rc.makes} style={[styles.recipe, { borderColor: c.line, backgroundColor: c.surface }]}>
-            {[rc.a, '+', rc.b, '→', rc.makes].map((part, i) =>
-              i % 2 ? (
-                <Text key={i} variant="mono">
-                  {part}
-                </Text>
-              ) : (
-                <View key={i} style={styles.recipePart}>
-                  <ItemIcon name={part} px={18} />
-                  <Text variant="mono" numberOfLines={1} style={styles.recipeName}>
-                    {part}
-                  </Text>
-                </View>
-              ),
-            )}
+            <ItemIcon name={rc.a} px={chipPx} />
+            <Text variant="mono" style={styles.sign}>
+              +
+            </Text>
+            <ItemIcon name={rc.b} px={chipPx} />
+            <Text variant="mono" style={styles.sign}>
+              →
+            </Text>
+            <ItemIcon name={rc.makes} px={chipPx} />
           </View>
         ))}
-      </View>
+      </Pressable>
+      <RecipesSheet level={level} open={recipesOpen} onClose={() => setRecipesOpen(false)} />
 
       <View
         style={styles.boardRoom}
@@ -325,6 +346,11 @@ function Game({
                 </Text>
               </Animated.View>
             ))}
+            {notice ? (
+              <Animated.View entering={FadeIn.duration(150)} pointerEvents="none" style={styles.noticeWrap}>
+                <Text style={[styles.notice, { color: c.ink, backgroundColor: c.surface, borderColor: c.ink }]}>{notice}</Text>
+              </Animated.View>
+            ) : null}
           </View>
         ) : null}
       </View>
@@ -357,6 +383,47 @@ function Game({
         </Animated.View>
       ) : null}
     </View>
+  );
+}
+
+/** The level's recipes with every item named, and the tiles that make nothing here (T-0820). */
+function RecipesSheet({ level, open, onClose }: { level: MatchLevel; open: boolean; onClose: () => void }) {
+  const c = useTheme();
+  const used = new Set(level.recipes.flatMap((rc) => [rc.a, rc.b]));
+  const goals = new Set(level.goals.map((g) => g.item));
+  const filler = level.base.filter((b) => !used.has(b));
+  const part = (name: string) => (
+    <View style={styles.sheetPart}>
+      <ItemIcon name={name} px={32} />
+      <Text style={{ fontFamily: goals.has(name) ? Fonts.bold : Fonts.body, color: c.ink }}>{name}</Text>
+    </View>
+  );
+  return (
+    <Sheet open={open} onClose={onClose} colors={c} label="Recipes">
+      <SheetHeader
+        kicker={`Recipes · ${level.title}`}
+        title="What combines"
+        note="Put the two side by side. What they make can combine again."
+        colors={c}
+      />
+      {level.recipes.map((rc) => (
+        <View key={rc.makes} style={styles.sheetRow}>
+          {part(rc.a)}
+          <Text variant="mono">+</Text>
+          {part(rc.b)}
+          <Text variant="mono">→</Text>
+          {part(rc.makes)}
+        </View>
+      ))}
+      {filler.length ? (
+        <View style={styles.sheetRow}>
+          <Text variant="muted">Makes nothing here:</Text>
+          {filler.map((f) => (
+            <View key={f}>{part(f)}</View>
+          ))}
+        </View>
+      ) : null}
+    </Sheet>
   );
 }
 
@@ -402,15 +469,26 @@ const styles = StyleSheet.create({
   movesNum: { fontFamily: Fonts.heavy, fontSize: 28, lineHeight: 32 },
   goals: { flexDirection: 'row', gap: Spacing.four },
   goal: { alignItems: 'center', gap: 2 },
-  recipes: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: Spacing.one, paddingHorizontal: Spacing.three },
-  recipePart: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  recipeName: { fontSize: 11, lineHeight: 14 },
+  recipes: { flexDirection: 'row', justifyContent: 'center', gap: Spacing.one, paddingHorizontal: Spacing.four },
+  sign: { fontSize: 12, lineHeight: 16 },
+  noticeWrap: { position: 'absolute', left: 0, right: 0, top: '45%', alignItems: 'center' },
+  notice: {
+    fontFamily: Fonts.bold,
+    fontSize: 14,
+    paddingVertical: Spacing.one,
+    paddingHorizontal: Spacing.three,
+    borderWidth: Border.width,
+    borderRadius: Border.radius,
+    overflow: 'hidden',
+  },
+  sheetRow: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, flexWrap: 'wrap' },
+  sheetPart: { flexDirection: 'row', alignItems: 'center', gap: Spacing.one },
   recipe: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 3,
+    gap: 2,
     paddingVertical: 3,
-    paddingHorizontal: Spacing.one + 2,
+    paddingHorizontal: Spacing.one,
     borderWidth: 1,
     borderRadius: Border.radius,
   },

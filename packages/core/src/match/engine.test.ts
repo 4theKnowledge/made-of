@@ -165,6 +165,8 @@ describe('the starter levels', () => {
   // are tuned against this, with room left for players who don't plan.
   it('are winnable by a simple bot', () => {
     const rates: Record<string, number> = {};
+    // The most goal items one swap made, cascades included (T-0820).
+    const biggest: Record<string, number> = {};
     for (const level of MATCH_LEVELS) {
       let wins = 0;
       const games = 40;
@@ -173,12 +175,19 @@ describe('the starter levels', () => {
         while (s.status === 'playing') {
           const h = hint(level, s);
           if (!h) break;
+          const before = goalProgress(level, s).reduce((n, g) => n + g.have, 0);
           s = play(level, s, h[0], h[1])!.state;
+          biggest[level.id] = Math.max(biggest[level.id] ?? 0, goalProgress(level, s).reduce((n, g) => n + g.have, 0) - before);
         }
         if (s.status === 'won') wins++;
       }
       rates[level.id] = wins / games;
     }
     for (const [lvl, r] of Object.entries(rates)) expect(r, lvl).toBeGreaterThanOrEqual(0.6);
+    // No single swap cascades through two thirds of a level's goal.
+    for (const level of MATCH_LEVELS) {
+      const total = level.goals.reduce((n, g) => n + g.count, 0);
+      expect(biggest[level.id], level.id).toBeLessThan(Math.max(2, (total * 2) / 3));
+    }
   });
 });
