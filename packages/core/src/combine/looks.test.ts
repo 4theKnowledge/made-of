@@ -113,6 +113,11 @@ describe("Combine looks (T-0797)", () => {
     expect(fitSize(lookFor("classic"), 34)).toBe(34);
   });
 
+  it("seam: a joined line is never wider than the border (T-0811)", () => {
+    for (const look of LOOKS) if (look.seam != null) expect(look.seam, look.id).toBeLessThanOrEqual(look.border);
+    expect(lookFor("stained-glass").seam).toBe(1);
+  });
+
   it("studHeight: bricks only, never under 3pt (T-0809)", () => {
     expect(studHeight(lookFor("toy-bricks"), 92)).toBe(8);
     expect(studHeight(lookFor("toy-bricks"), 20)).toBe(3);

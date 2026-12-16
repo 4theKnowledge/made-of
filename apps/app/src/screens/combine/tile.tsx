@@ -382,7 +382,7 @@ function joinStyle(look: TileLook, size: number, sides: number, reach: number, l
   const e = sides & SIDE_E;
   const s = sides & SIDE_S;
   const w = sides & SIDE_W;
-  const bw = (joined: number) => (joined ? look.border / 2 : look.border);
+  const bw = (joined: number) => (joined ? (look.seam ?? look.border) / 2 : look.border);
   const corner = (a: number, b: number) => (a || b ? 0 : look.radius);
   return {
     width: size + 2 * reach,

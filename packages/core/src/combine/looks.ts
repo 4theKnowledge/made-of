@@ -62,6 +62,8 @@ export interface TileLook {
    * lays a glowing tube across each gap, half in each tile's colour.
    */
   join?: "stack" | "lead" | "link";
+  /** With `join`: the shared line's width where two tiles meet (T-0811); the border if left out. */
+  seam?: number;
   /** Border colour for every tier, instead of the ink (Stickers' white die-cut edge). */
   edge?: string;
   /** A soft drop shadow instead of a hard one. */
@@ -242,6 +244,8 @@ export const LOOKS: readonly TileLook[] = [
     pattern: "mosaic",
     fx: { place: "float", burst: "sparkle", halo: "tier" },
     join: "lead",
+    // Touching windows share a thin lead, like the panes inside one (T-0811).
+    seam: 1,
     border: 3.5,
     radius: 2,
     shadow: 0,

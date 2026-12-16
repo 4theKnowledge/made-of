@@ -29,7 +29,7 @@ import type { CatalogItem, CombineView, Preview } from './api';
 import { BOARD_BORDER, BOARD_GAP, BOARD_PAD, cellAt, cellSize, type DragShared } from './drag';
 import { DragName } from './drag-name';
 import { cap } from './format';
-import { boardEdges, boardJoins, lookFx, lookPalette, neighbourMask, SIDE_N, tierStyle, useTileLook, type TileLook } from './look';
+import { boardEdges, boardJoins, lookFx, lookPalette, neighbourMask, SIDE_E, SIDE_N, SIDE_S, SIDE_W, tierStyle, useTileLook, type TileLook } from './look';
 import { TileFace } from './tile';
 import type { CellFx, Fx, HelperMode, Trace } from './use-combine-run';
 import { CHALLENGE_PACE } from './hud';
@@ -153,6 +153,9 @@ export function Board({
             size={cell}
             sides={joinBoard && joinBoard[i] != null ? neighbourMask(joinBoard, n, i) : 0}
             reach={joinBoard && joinBoard[i] != null ? reach : 0}
+            // An empty square reaches too, so the board is one even grid (T-0811); `near`: its sides by a tile.
+            gridReach={id == null && !ghost ? reach : 0}
+            near={reach && id == null && !ghost ? neighbourMask(view.board, n, i) : 0}
             item={shownId ? (items.get(shownId) ?? null) : null}
             empty={id == null && !ghost}
             cellFx={fx.cells[i]?.fx ?? null}
@@ -234,6 +237,28 @@ function LinkLayer({ board, n, cell, look, items }: { board: readonly (string | 
       })}
     </View>
   );
+}
+
+/**
+ * An empty square in a look whose tiles reach half the gap (T-0811): it reaches too, so its
+ * edges line up with the tiles'. Toward another empty square its dashed edge is half width
+ * (the two make one line), toward a tile there is none (the tile's outline is the line), and
+ * on the board's edge it is whole.
+ */
+function gridStyle(index: number, n: number, size: number, reach: number, near: number) {
+  const edge = boardEdges(n, index);
+  const line = 1.5;
+  const bw = (bit: number) => (near & bit ? 0 : edge & bit ? line : line / 2);
+  return {
+    width: size + 2 * reach,
+    height: size + 2 * reach,
+    margin: -reach,
+    borderRadius: 0,
+    borderTopWidth: bw(SIDE_N),
+    borderRightWidth: bw(SIDE_E),
+    borderBottomWidth: bw(SIDE_S),
+    borderLeftWidth: bw(SIDE_W),
+  };
 }
 
 const AnimatedPath = Animated.createAnimatedComponent(Path);
@@ -336,6 +361,8 @@ const Cell = memo(function Cell({
   size,
   sides = 0,
   reach = 0,
+  gridReach = 0,
+  near = 0,
   item,
   empty,
   cellFx,
@@ -378,6 +405,9 @@ const Cell = memo(function Cell({
   sides?: number;
   /** How far this tile reaches past its square on every side (T-0810): half the gap in a look that joins by a shared line. */
   reach?: number;
+  /** An empty square's reach in such a look (T-0811), and which of its sides have a tile next to them. */
+  gridReach?: number;
+  near?: number;
   item: CatalogItem | null;
   empty: boolean;
   cellFx: CellFx | null;
@@ -635,9 +665,11 @@ const Cell = memo(function Cell({
   // rises while one shows too, or later cells cover it (T-0678). A drag
   // still rises higher.
   const spills = float != null || cellFx === 'discover';
+  const gridAbove = reach > 0 && !empty;
   const cellLift = useAnimatedStyle(() => {
     const up = mx.get() !== 0 || my.get() !== 0;
-    const z = up ? 50 : spills ? 40 : 0;
+    // An empty square that reaches (T-0811) stays under the tiles, so it never covers their shadows.
+    const z = up ? 50 : spills ? 40 : gridAbove ? 1 : 0;
     return { zIndex: z, elevation: z };
   });
   const fuseRing = useAnimatedStyle(() => ({ opacity: ring.get() }));
@@ -711,6 +743,7 @@ const Cell = memo(function Cell({
           styles.cell,
           { width: size, height: size },
           empty && { borderColor: colors.line, borderStyle: 'dashed', backgroundColor: colors.surface },
+          empty && gridReach ? gridStyle(index, n, size, gridReach, near) : null,
 
           tut < 0 && { opacity: 0.35 },
         ]}>
