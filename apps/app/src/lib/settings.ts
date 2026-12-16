@@ -26,6 +26,8 @@ export interface Settings {
   nowPlayingLift: number;
   /** Recipe match (T-0818, playtest): how many levels are cleared, which unlocks the next. */
   matchCleared: number;
+  /** …and the best stars per level, one digit each ("3201", T-0821). */
+  matchStars: string;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -38,6 +40,7 @@ export const DEFAULT_SETTINGS: Settings = {
   nowPlayingSide: 'right',
   nowPlayingLift: 0,
   matchCleared: 0,
+  matchStars: '',
 };
 
 const KEY = 'made-of.settings.v1';

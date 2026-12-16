@@ -11,7 +11,10 @@ import {
   makes,
   newGame,
   play,
+  raiseStars,
+  readStars,
   recipeIndex,
+  starsFor,
   type Grid,
   type MatchLevel,
   type MatchState,
@@ -140,6 +143,27 @@ describe('a swap', () => {
     const index = recipeIndex(level);
     // Salt and rock alone never pair, so the reshuffle has to deal fresh tiles.
     expect(out.steps.some((st) => st.kind === 'shuffle') || hasMove(s.board, index)).toBe(true);
+  });
+});
+
+describe('stars', () => {
+  const level = { ...POTTERY, moves: 20 };
+  it('rate a win by the moves to spare', () => {
+    const at = (movesLeft: number, status: MatchState['status'] = 'won') => starsFor(level, state(grid([['rock']]), { movesLeft, status }));
+    expect(at(6)).toBe(3);
+    expect(at(5)).toBe(2);
+    expect(at(3)).toBe(2);
+    expect(at(2)).toBe(1);
+    expect(at(0)).toBe(1);
+    expect(at(9, 'lost')).toBe(0);
+  });
+
+  it('keep the best per level', () => {
+    expect(readStars('', 2)).toBe(0);
+    expect(readStars('3x1', 1)).toBe(0);
+    expect(raiseStars('', 2, 2)).toBe('002');
+    expect(raiseStars('302', 2, 1)).toBe('302');
+    expect(raiseStars('302', 1, 3)).toBe('332');
   });
 });
 

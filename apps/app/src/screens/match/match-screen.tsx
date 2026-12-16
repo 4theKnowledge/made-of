@@ -5,9 +5,18 @@
  * nothing goes to the server. See the engine's header for the rules.
  */
 import { Stack } from 'expo-router';
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
-import Animated, { FadeIn, LinearTransition, ZoomIn, ZoomOut } from 'react-native-reanimated';
+import Animated, {
+  FadeIn,
+  LinearTransition,
+  useAnimatedStyle,
+  useSharedValue,
+  withSequence,
+  withTiming,
+  ZoomIn,
+  ZoomOut,
+} from 'react-native-reanimated';
 
 import { ItemTile } from '@/components/item-tile';
 import { SafeArea } from '@/components/safe-area';
@@ -25,6 +34,9 @@ import {
   hint,
   newGame,
   play,
+  raiseStars,
+  readStars,
+  starsFor,
   type Cell,
   type MatchLevel,
   type MatchState,
@@ -34,10 +46,17 @@ import { MATCH_ITEMS, MATCH_LEVELS } from '../../../../../packages/core/src/matc
 
 /** How long each kind of frame shows, in ms. */
 const FRAME_MS = { swap: 160, combine: 280, settle: 260, shuffle: 420 } as const;
+/** Idle this long while playing and the hint shows by itself (T-0821). */
+const IDLE_HINT_MS = 6000;
+/** Held this long without moving, a tile shows its name (T-0821). */
+const HOLD_MS = 350;
+
+const starText = (n: number) => '★'.repeat(n) + '☆'.repeat(3 - n);
 
 export function MatchScreen() {
   const c = useTheme();
   const [cleared] = useSetting('matchCleared');
+  const [stars] = useSetting('matchStars');
   const [levelIndex, setLevelIndex] = useState<number | null>(null);
   const level = levelIndex == null ? null : MATCH_LEVELS[levelIndex];
 
@@ -58,12 +77,16 @@ export function MatchScreen() {
           key={`${level.id}-${levelIndex}`}
           level={level}
           hasNext={levelIndex! + 1 < MATCH_LEVELS.length}
-          onWin={() => setSetting('matchCleared', Math.max(cleared, levelIndex! + 1))}
+          best={readStars(stars, levelIndex!)}
+          onWin={(won) => {
+            setSetting('matchCleared', Math.max(cleared, levelIndex! + 1));
+            setSetting('matchStars', raiseStars(stars, levelIndex!, won));
+          }}
           onNext={() => setLevelIndex(levelIndex! + 1)}
           onLevels={() => setLevelIndex(null)}
         />
       ) : (
-        <LevelList cleared={cleared} onPick={setLevelIndex} />
+        <LevelList cleared={cleared} stars={stars} onPick={setLevelIndex} />
       )}
     </SafeArea>
   );
@@ -74,7 +97,7 @@ function ItemIcon({ name, px }: { name: string; px: number }) {
   return <ItemTile name={name} tier={it?.tier ?? 'M'} symbol={it?.symbol ?? null} kind={it?.kind} px={px} flat />;
 }
 
-function LevelList({ cleared, onPick }: { cleared: number; onPick: (i: number) => void }) {
+function LevelList({ cleared, stars, onPick }: { cleared: number; stars: string; onPick: (i: number) => void }) {
   const c = useTheme();
   return (
     <ScrollView contentContainerStyle={styles.list} contentInsetAdjustmentBehavior="never">
@@ -94,7 +117,7 @@ function LevelList({ cleared, onPick }: { cleared: number; onPick: (i: number) =
               onPick(i);
             }}
             accessibilityRole="button"
-            accessibilityLabel={`Level ${i + 1}, ${level.title}${done ? ', cleared' : locked ? ', locked' : ''}`}
+            accessibilityLabel={`Level ${i + 1}, ${level.title}${done ? `, cleared, ${readStars(stars, i)} of 3 stars` : locked ? ', locked' : ''}`}
             style={({ pressed }) => [
               styles.levelRow,
               { borderColor: c.ink, backgroundColor: pressed ? c.soft : done ? `${c.good}24` : c.surface, opacity: locked ? 0.45 : 1 },
@@ -105,6 +128,7 @@ function LevelList({ cleared, onPick }: { cleared: number; onPick: (i: number) =
               <Text variant="mono">
                 {level.goals.map((g) => `${g.count} ${g.item}`).join(' · ')} · {level.moves} moves
               </Text>
+              {done ? <Text style={[styles.stars, { color: c.warn }]}>{starText(readStars(stars, i))}</Text> : null}
             </View>
             <View style={styles.goalIcons}>
               {level.goals.map((g) => (
@@ -124,13 +148,16 @@ function LevelList({ cleared, onPick }: { cleared: number; onPick: (i: number) =
 function Game({
   level,
   hasNext,
+  best,
   onWin,
   onNext,
   onLevels,
 }: {
   level: MatchLevel;
   hasNext: boolean;
-  onWin: () => void;
+  /** Best stars on this level before this game. */
+  best: number;
+  onWin: (stars: number) => void;
   onNext: () => void;
   onLevels: () => void;
 }) {
@@ -145,6 +172,12 @@ function Game({
   // Said over the board when it reshuffles, so a new layout doesn't look like a reload.
   const [notice, setNotice] = useState<string | null>(null);
   const [recipesOpen, setRecipesOpen] = useState(false);
+  // An illegal swap wiggles both tiles: a fresh key each time replays it.
+  const [shake, setShake] = useState<{ key: number; cells: [Cell, Cell] } | null>(null);
+  // Press and hold: the held tile's name over it.
+  const [peek, setPeek] = useState<Cell | null>(null);
+  // Bumped by every touch, so the idle hint waits for a quiet board.
+  const [touchedAt, setTouchedAt] = useState(0);
   const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
@@ -165,6 +198,13 @@ function Game({
     setHinted(null);
   };
 
+  // The hint shows by itself after a quiet spell (not while a hint is already up).
+  useEffect(() => {
+    if (busy || state.status !== 'playing' || hinted || recipesOpen) return;
+    const t = setTimeout(() => setHinted(hint(level, state)), IDLE_HINT_MS);
+    return () => clearTimeout(t);
+  }, [busy, state, hinted, recipesOpen, touchedAt, level]);
+
   const attempt = (a: Cell, b: Cell) => {
     if (busy || state.status !== 'playing') return;
     setSelected(null);
@@ -173,6 +213,7 @@ function Game({
     if (!out) {
       haptic('wrong');
       sfx('nope');
+      setShake({ key: Date.now(), cells: [a, b] });
       return;
     }
     haptic('move');
@@ -212,7 +253,7 @@ function Game({
         if (out.state.status === 'won') {
           haptic('coreComplete');
           sfx('complete');
-          onWin();
+          onWin(starsFor(level, out.state));
         } else if (out.state.status === 'lost') {
           haptic('gameOver');
           sfx('over');
@@ -222,12 +263,36 @@ function Game({
   };
 
   // The board's own touch handlers: a swipe swaps towards its direction, a tap selects.
-  const touch = useRef({ start: null as Cell | null, x: 0, y: 0, fired: false });
+  const touch = useRef({
+    start: null as Cell | null,
+    x: 0,
+    y: 0,
+    fired: false,
+    held: false,
+    hold: null as ReturnType<typeof setTimeout> | null,
+  });
+  const endHold = () => {
+    const t = touch.current;
+    if (t.hold) clearTimeout(t.hold);
+    t.hold = null;
+  };
   const onGrant = (e: GestureResponderEvent) => {
     const { locationX, locationY, pageX, pageY } = e.nativeEvent;
     const r = Math.floor(locationY / cell);
     const col = Math.floor(locationX / cell);
-    touch.current = { start: r >= 0 && r < size && col >= 0 && col < size ? [r, col] : null, x: pageX, y: pageY, fired: false };
+    const start: Cell | null = r >= 0 && r < size && col >= 0 && col < size ? [r, col] : null;
+    endHold();
+    touch.current = { start, x: pageX, y: pageY, fired: false, held: false, hold: null };
+    setTouchedAt(Date.now());
+    if (start) {
+      touch.current.hold = setTimeout(() => {
+        const t = touch.current;
+        if (t.fired) return;
+        t.held = true;
+        haptic('pick');
+        setPeek(start);
+      }, HOLD_MS);
+    }
   };
   const onMove = (e: GestureResponderEvent) => {
     const t = touch.current;
@@ -236,7 +301,9 @@ function Game({
     const dy = e.nativeEvent.pageY - t.y;
     const far = cell * 0.35;
     if (Math.abs(dx) < far && Math.abs(dy) < far) return;
+    if (t.held) return;
     t.fired = true;
+    endHold();
     const [r, col] = t.start;
     const to: Cell = Math.abs(dx) > Math.abs(dy) ? [r, col + Math.sign(dx)] : [r + Math.sign(dy), col];
     if (to[0] < 0 || to[1] < 0 || to[0] >= size || to[1] >= size) return;
@@ -244,6 +311,11 @@ function Game({
   };
   const onRelease = () => {
     const t = touch.current;
+    endHold();
+    if (t.held) {
+      setPeek(null);
+      return;
+    }
     if (!t.start || t.fired || busy) return;
     if (selected && adjacent(selected, t.start)) attempt(selected, t.start);
     else if (selected && selected[0] === t.start[0] && selected[1] === t.start[1]) setSelected(null);
@@ -330,7 +402,12 @@ function Game({
                 entering={ZoomIn.duration(200)}
                 exiting={ZoomOut.duration(180)}
                 style={[styles.cell, { left: col * cell, top: r * cell, width: cell, height: cell }]}>
-                <ItemIcon name={tile.item} px={cell - 4} />
+                <Shake
+                  trigger={
+                    shake && shake.cells.some(([sr, sc]) => sr === r && sc === col) ? shake.key : 0
+                  }>
+                  <ItemIcon name={tile.item} px={cell - 4} />
+                </Shake>
               </Animated.View>
             ))}
             {ring(selected ? [selected] : null, c.accent)}
@@ -346,6 +423,15 @@ function Game({
                 </Text>
               </Animated.View>
             ))}
+            {peek && shown[peek[0]]?.[peek[1]] ? (
+              <View
+                pointerEvents="none"
+                style={[styles.popup, { left: peek[1] * cell - cell, top: Math.max(0, peek[0] * cell - 22), width: cell * 3 }]}>
+                <Text numberOfLines={1} style={[styles.peekText, { color: c.bg, backgroundColor: c.ink }]}>
+                  {shown[peek[0]][peek[1]]!.item}
+                </Text>
+              </View>
+            ) : null}
             {notice ? (
               <Animated.View entering={FadeIn.duration(150)} pointerEvents="none" style={styles.noticeWrap}>
                 <Text style={[styles.notice, { color: c.ink, backgroundColor: c.surface, borderColor: c.ink }]}>{notice}</Text>
@@ -370,9 +456,18 @@ function Game({
       {state.status !== 'playing' && !busy ? (
         <Animated.View entering={FadeIn.duration(200)} style={[styles.end, { backgroundColor: c.surface, borderColor: c.ink }]}>
           <Text variant="heading">{state.status === 'won' ? 'Level complete' : 'Out of moves'}</Text>
+          {state.status === 'won' ? (
+            <Text
+              style={[styles.endStars, { color: c.warn }]}
+              accessibilityLabel={`${starsFor(level, state)} of 3 stars${starsFor(level, state) > best && best > 0 ? ', a new best' : ''}`}>
+              {starText(starsFor(level, state))}
+            </Text>
+          ) : null}
           <Text variant="muted">
             {state.status === 'won'
-              ? `${state.movesLeft} ${state.movesLeft === 1 ? 'move' : 'moves'} to spare.`
+              ? `${state.movesLeft} ${state.movesLeft === 1 ? 'move' : 'moves'} to spare.${
+                  starsFor(level, state) < 3 ? ` ${Math.ceil(level.moves * (starsFor(level, state) === 2 ? 0.3 : 0.15))} for the next star.` : ''
+                }`
               : progress.map((g) => `${g.have}/${g.count} ${g.item}`).join(' · ')}
           </Text>
           <View style={styles.actions}>
@@ -427,6 +522,23 @@ function RecipesSheet({ level, open, onClose }: { level: MatchLevel; open: boole
   );
 }
 
+/** Wiggles its child sideways whenever `trigger` changes to a new non-zero value. */
+function Shake({ trigger, children }: { trigger: number; children: ReactNode }) {
+  const x = useSharedValue(0);
+  useEffect(() => {
+    if (!trigger) return;
+    x.value = withSequence(
+      withTiming(-6, { duration: 50 }),
+      withTiming(6, { duration: 60 }),
+      withTiming(-4, { duration: 60 }),
+      withTiming(4, { duration: 60 }),
+      withTiming(0, { duration: 50 }),
+    );
+  }, [trigger, x]);
+  const style = useAnimatedStyle(() => ({ transform: [{ translateX: x.value }] }));
+  return <Animated.View style={style}>{children}</Animated.View>;
+}
+
 function Button({ label, onPress, disabled, primary }: { label: string; onPress: () => void; disabled?: boolean; primary?: boolean }) {
   const c = useTheme();
   return (
@@ -471,6 +583,16 @@ const styles = StyleSheet.create({
   goal: { alignItems: 'center', gap: 2 },
   recipes: { flexDirection: 'row', justifyContent: 'center', gap: Spacing.one, paddingHorizontal: Spacing.four },
   sign: { fontSize: 12, lineHeight: 16 },
+  stars: { fontSize: 14, letterSpacing: 2 },
+  endStars: { fontSize: 32, letterSpacing: 6 },
+  peekText: {
+    fontFamily: Fonts.bold,
+    fontSize: 13,
+    paddingHorizontal: 8,
+    paddingVertical: 2,
+    borderRadius: Border.radius,
+    overflow: 'hidden',
+  },
   noticeWrap: { position: 'absolute', left: 0, right: 0, top: '45%', alignItems: 'center' },
   notice: {
     fontFamily: Fonts.bold,

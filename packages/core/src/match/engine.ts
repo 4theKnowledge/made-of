@@ -362,3 +362,25 @@ export function hint(level: MatchLevel, state: MatchState): [Cell, Cell] | null 
   }
   return moves[0] ?? null;
 }
+
+/**
+ * Stars for a finished level (T-0821): none unless won, then 1, 2 with at
+ * least 15% of the move budget to spare, 3 with at least 30%.
+ */
+export function starsFor(level: MatchLevel, state: MatchState): 0 | 1 | 2 | 3 {
+  if (state.status !== 'won') return 0;
+  const spare = state.movesLeft / level.moves;
+  return spare >= 0.3 ? 3 : spare >= 0.15 ? 2 : 1;
+}
+
+/** Saved best stars, one digit per level ("3201"), read and raised. */
+export function readStars(saved: string, index: number): number {
+  const d = Number(saved[index]);
+  return d >= 0 && d <= 3 ? d : 0;
+}
+
+export function raiseStars(saved: string, index: number, stars: number): string {
+  const digits = Array.from({ length: Math.max(saved.length, index + 1) }, (_, i) => String(readStars(saved, i)));
+  digits[index] = String(Math.max(readStars(saved, index), stars));
+  return digits.join('');
+}
