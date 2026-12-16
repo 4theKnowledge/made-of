@@ -17,8 +17,9 @@ export async function GET(req: Request) {
 }
 
 /** POST /api/admin/kinds — create.
- *  Body: { code: string, label: string, description?: string | null, position?: number }
- *  code must match [a-z][a-z0-9-]* and be unique.
+ *  Body: { code: string, label: string, description?: string | null, position?: number, parent?: string | null }
+ *  code must match [a-z][a-z0-9-]* and be unique. `parent` makes it a
+ *  sub-kind of that top-level kind (T-0802, T-0813): one level deep only.
  */
 export async function POST(req: Request) {
   const guard = await requireAdminFor(req);
@@ -44,7 +45,23 @@ export async function POST(req: Request) {
 
   const description = typeof body.description === "string" && body.description.trim() ? body.description.trim() : null;
 
+  const parent = typeof body.parent === "string" && body.parent.trim() ? body.parent.trim() : null;
+
   const db = getDb();
+  if (parent) {
+    const [p] = await db
+      .select({ code: schema.kinds.code, parent: schema.kinds.parent })
+      .from(schema.kinds)
+      .where(eq(schema.kinds.code, parent))
+      .limit(1);
+    if (!p) return Response.json({ error: "unknown_parent", message: `no kind ${parent}` }, { status: 400 });
+    if (p.parent) {
+      return Response.json(
+        { error: "nested_subkind", message: `${parent} is itself a sub-kind; sub-kinds go one level deep` },
+        { status: 400 },
+      );
+    }
+  }
   const existing = await db
     .select({ code: schema.kinds.code })
     .from(schema.kinds)
@@ -68,7 +85,7 @@ export async function POST(req: Request) {
 
   const [inserted] = await db
     .insert(schema.kinds)
-    .values({ code, label, description, position })
+    .values({ code, label, description, position, parent })
     .returning();
 
   return Response.json({ kind: inserted }, { status: 201 });

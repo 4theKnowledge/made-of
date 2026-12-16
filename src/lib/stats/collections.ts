@@ -22,6 +22,9 @@ export type DiscoveredItem = {
   name: string;
   tier: Tier;
   kind: string;
+  /** The item's sub-kind and its label (T-0813), or null. */
+  subkind: string | null;
+  subkindLabel: string | null;
   symbol: string | null;
   pictogram: string | null;
   firstFoundAt: Date;
@@ -65,6 +68,8 @@ export async function loadAccountCollections(
       name: schema.items.name,
       tier: schema.items.tier,
       kind: schema.items.kind,
+      subkind: schema.items.subkind,
+      subkindLabel: schema.kinds.label,
       symbol: schema.items.symbol,
       pictogram: schema.items.pictogram,
     })
@@ -73,6 +78,7 @@ export async function loadAccountCollections(
       schema.items,
       eq(schema.combineDiscoveries.itemId, schema.items.id),
     )
+    .leftJoin(schema.kinds, eq(schema.kinds.code, schema.items.subkind))
     // Only live items: a discovery whose item went back to draft or review
     // has no public page to link to.
     .where(
@@ -98,6 +104,8 @@ export async function loadAccountCollections(
       name: row.name,
       tier: row.tier,
       kind: row.kind,
+      subkind: row.subkind,
+      subkindLabel: row.subkind ? row.subkindLabel : null,
       symbol: row.symbol,
       pictogram: row.pictogram,
       firstFoundAt: row.firstFoundAt,

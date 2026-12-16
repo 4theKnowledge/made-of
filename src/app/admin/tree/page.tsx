@@ -1,6 +1,5 @@
 import { Header } from "@/components/common/Header";
 import { Footer } from "@/components/common/Footer";
-import { isNull } from "drizzle-orm";
 import { getDb, schema } from "@/db/client";
 import { Breadcrumb } from "../Breadcrumb";
 import { TreeList, type TreeData } from "./TreeList";
@@ -16,6 +15,7 @@ export default async function AdminGraphPage() {
         name: schema.items.name,
         tier: schema.items.tier,
         kind: schema.items.kind,
+        subkind: schema.items.subkind,
         status: schema.items.status,
         firstAppeared: schema.items.firstAppeared,
         symbol: schema.items.symbol,
@@ -45,10 +45,10 @@ export default async function AdminGraphPage() {
       })
       .from(schema.recipes),
     db
-      .select({ code: schema.kinds.code, label: schema.kinds.label, position: schema.kinds.position })
-      .from(schema.kinds)
-      // The item kind picker: top-level kinds only (T-0802).
-      .where(isNull(schema.kinds.parent)),
+      // All kinds: top-level ones feed the kind picker (T-0802), sub-kinds
+      // the sub-kind picker and the kind filter (T-0813).
+      .select({ code: schema.kinds.code, label: schema.kinds.label, position: schema.kinds.position, parent: schema.kinds.parent })
+      .from(schema.kinds),
     db
       .select({
         code: schema.combineThemes.code,
@@ -76,9 +76,13 @@ export default async function AdminGraphPage() {
       confidence: l.confidence,
     })),
     kinds: kinds
-      .slice()
+      .filter((k) => !k.parent)
       .sort((a, b) => a.position - b.position || a.code.localeCompare(b.code))
       .map((k) => ({ code: k.code, label: k.label })),
+    subkinds: kinds
+      .filter((k) => k.parent)
+      .sort((a, b) => a.label.localeCompare(b.label))
+      .map((k) => ({ code: k.code, label: k.label, parent: k.parent! })),
     combineThemes: combineThemes
       .slice()
       .sort((a, b) => a.position - b.position || a.code.localeCompare(b.code))

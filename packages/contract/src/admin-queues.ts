@@ -38,6 +38,8 @@ export const ReviewItem = z.object({
   name: z.string(),
   tier: Tier,
   kind: z.string(),
+  /** A sub-kind of `kind`, or null (T-0802, T-0813). */
+  subkind: z.string().nullable(),
   firstAppeared: z.string().nullable(),
   symbol: z.string().nullable(),
   fact: z.string(),

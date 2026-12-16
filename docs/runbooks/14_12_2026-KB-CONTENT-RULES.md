@@ -226,11 +226,13 @@ Notes:
   they are, not to make things from, and they count as finished things for
   ship missions.
 - **Ice** was ruled a substance before these tests (section 2, earlier
-  rule); by test 8 it would be a mineral, like water. Reviewer's call,
-  listed below.
+  rule); by test 8 it is a mineral, like water (decided 16 Dec 2026:
+  mineral, sub-kind fluid).
+- **Soil and leaf litter** hold living things but are not alive: they are
+  substances, sub-kind natural material (decided 16 Dec 2026).
 
 **Misfiled on prod at 16 Dec 2026** (1,007 items checked against the
-tests; to be filed as kind changes, one batch, class C):
+tests; filed as kind changes, class C, and approved the same day):
 
 | Item | Now | Test says | Ship missions |
 |---|---|---|---|
@@ -239,8 +241,8 @@ tests; to be filed as kind changes, one batch, class C):
 | tea bag | object | food | no change |
 | window | object | part (doors are parts) | no change |
 | washing machine, printer, broom, sponge, wheelbarrow, telescope | object | tool | no change |
-| soil, leaf litter | living | reviewer's call (mineral or substance) | no change |
-| ice | substance | reviewer's call (mineral by test 8) | no change |
+| soil, leaf litter | living | substance (reviewer's call) | no change |
+| ice | substance | mineral (reviewer's call, test 8) | no change |
 
 **Sub-kinds.** A kind can have sub-kinds, one level deep, to group items
 within a big kind (food has 250 items, object 225). An item's sub-kind is
@@ -263,8 +265,13 @@ in the kinds table with a `parent` (one level deep) and an item's is
 a sub-kind there. Proposed with `kb_propose_subkind`,
 `kb_propose_item_subkind` and `kb_propose_kind_text`; the `kinds` audit
 lists undescribed kinds, mismatches and live items still without one.
-Item pages (web and app) show the sub-kind's label in place of the
-kind's. Still to come: a pictogram fallback through the sub-kind.
+Item pages (web and app), the Combine item card and the app's
+collections show the sub-kind's label in place of the kind's and group
+by it (T-0813, `docs/11_12_2026-APP-DESIGN.md`). Admins can also set an
+item's sub-kind in the item editors (`/admin/items`, `/admin/tree`, the
+app) and add one under its kind at `/admin/kinds`; KB work still goes
+through proposals. Still to come: a pictogram fallback through the
+sub-kind.
 
 Sub-kinds (filed 16 Dec 2026; each one's description, in `kb_kinds_list`, says what is in it). Small kinds get none:
 

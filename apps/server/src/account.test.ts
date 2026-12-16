@@ -93,9 +93,9 @@ describe(COLLECTIONS, () => {
         total: 2,
         byTier: tiers({ F: 1, M: 1 }),
         items: [
-          { itemId: "i1", slug: "water", name: "water", tier: "M", kind: "substance", symbol: null, pictogram: "<path d='M0 0'/>", firstFoundAt: found },
+          { itemId: "i1", slug: "water", name: "water", tier: "M", kind: "mineral", subkind: "fluid", subkindLabel: "Fluid", symbol: null, pictogram: "<path d='M0 0'/>", firstFoundAt: found },
           // Not in the snapshot yet (just published): no code, still listed.
-          { itemId: "i2", slug: "not-in-snapshot", name: "new thing", tier: "F", kind: "x", symbol: "Nt", pictogram: null, firstFoundAt: found },
+          { itemId: "i2", slug: "not-in-snapshot", name: "new thing", tier: "F", kind: "x", subkind: null, subkindLabel: null, symbol: "Nt", pictogram: null, firstFoundAt: found },
         ],
       },
       daily: { total: 0, byTier: tiers(), items: [] },
@@ -107,7 +107,7 @@ describe(COLLECTIONS, () => {
     expect(loadAccountCollections).toHaveBeenCalledWith("u1");
     const body = AccountCollections.response.parse(await res.json());
     expect(body.endless.items.map((i) => i.code)).toEqual([live.itemCodes.toCode("water"), null]);
-    expect(body.endless.items[0]).toMatchObject({ slug: "water", firstFoundAt: "2026-12-01T10:00:00.000Z" });
+    expect(body.endless.items[0]).toMatchObject({ slug: "water", subkind: "fluid", subkindLabel: "Fluid", firstFoundAt: "2026-12-01T10:00:00.000Z" });
     expect(JSON.stringify(body)).not.toContain("i1"); // no internal item ids
     expect(body.daily).toEqual({ total: 0, byTier: tiers(), items: [] });
   });

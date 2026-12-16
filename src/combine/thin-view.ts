@@ -109,7 +109,17 @@ export function itemDetail(
   const shown = foundOuts.slice(0, 6);
   const refs = new Set<string>([id, ...rows.flatMap((r) => r.all), ...(lore ?? []), ...shown]);
   return {
-    item: { id, name: item.name, slug: item.slug, tier: item.tier, kind: item.kind, symbol: item.symbol, fact: item.fact || null },
+    item: {
+      id,
+      name: item.name,
+      slug: item.slug,
+      tier: item.tier,
+      kind: item.kind,
+      ...(item.subkind ? { subkind: item.subkind } : {}),
+      ...(item.subkind && item.subkindLabel ? { subkindLabel: item.subkindLabel } : {}),
+      symbol: item.symbol,
+      fact: item.fact || null,
+    },
     known: isKnown,
     recipes: rows,
     lore,

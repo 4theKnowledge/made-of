@@ -39,6 +39,8 @@ interface Form {
   status: Status;
   tier: Tier;
   kind: string;
+  /** '' for none (T-0813). */
+  subkind: string;
   tags: string;
   fact: string;
   firstAppeared: string;
@@ -52,6 +54,7 @@ const toForm = (i: Item): Form => ({
   status: i.status,
   tier: i.tier,
   kind: i.kind,
+  subkind: i.subkind ?? '',
   tags: i.tags.join(', '),
   fact: i.fact,
   firstAppeared: i.firstAppeared ?? '',
@@ -78,6 +81,7 @@ function diff(item: Item, f: Form): Record<string, unknown> {
   if (f.status !== item.status) out.status = f.status;
   if (f.tier !== item.tier) out.tier = f.tier;
   if (f.kind !== item.kind) out.kind = f.kind;
+  if ((f.subkind || null) !== item.subkind) out.subkind = f.subkind || null;
   const tags = splitTags(f.tags);
   if (tags.join('\n') !== item.tags.join('\n')) out.tags = tags;
   if (f.fact !== item.fact) out.fact = f.fact;
@@ -91,10 +95,10 @@ function diff(item: Item, f: Form): Record<string, unknown> {
 async function load(id: string): Promise<{ detail: Detail; kinds: Kinds | null }> {
   const [detail, kinds] = await Promise.all([
     adminGet<Detail>(`/api/admin/items/${encodeURIComponent(id)}`),
+    // Every kind: top-level ones for the kind picker, sub-kinds (T-0802,
+    // they carry a parent) for the sub-kind picker (T-0813).
     adminGet<{ kinds: Kinds }>('/api/admin/kinds').then(
-      // The kind picker offers top-level kinds only; sub-kinds (T-0802)
-      // carry a parent.
-      (r) => r.kinds.filter((k) => !k.parent),
+      (r) => r.kinds,
       () => null,
     ),
   ]);
@@ -133,8 +137,12 @@ function Editor({ detail, kinds, onSaved }: { detail: Detail; kinds: Kinds | nul
   const changes = diff(item, form);
   const dirty = Object.keys(changes).length > 0;
 
-  const kindOptions = (kinds ?? [{ code: item.kind, label: kindLabel(item.kind) }]).map((k) => ({ value: k.code, label: k.label }));
+  const tops = kinds?.filter((k) => !k.parent) ?? null;
+  const kindOptions = (tops ?? [{ code: item.kind, label: kindLabel(item.kind) }]).map((k) => ({ value: k.code, label: k.label }));
   if (!kindOptions.some((k) => k.value === form.kind)) kindOptions.push({ value: form.kind, label: kindLabel(form.kind) });
+  const subkindsOf = (kind: string) => (kinds ?? []).filter((k) => k.parent === kind).sort((a, b) => a.label.localeCompare(b.label));
+  const subkindOptions = [{ value: '', label: 'None' }, ...subkindsOf(form.kind).map((k) => ({ value: k.code, label: k.label }))];
+  if (form.subkind && !subkindOptions.some((k) => k.value === form.subkind)) subkindOptions.push({ value: form.subkind, label: form.subkind });
 
   async function save() {
     if (!form.name.trim()) {
@@ -176,7 +184,16 @@ function Editor({ detail, kinds, onSaved }: { detail: Detail; kinds: Kinds | nul
         <TextField label="Name" value={form.name} onChangeText={(v) => set({ name: v })} autoCapitalize="none" autoCorrect={false} />
         <ChoiceChips label="Status" options={STATUSES} value={form.status} onChange={(v) => set({ status: v })} />
         <ChoiceChips label="Tier" options={TIERS} value={form.tier} onChange={(v) => set({ tier: v })} />
-        <ChoiceChips label="Kind" options={kindOptions} value={form.kind} onChange={(v) => set({ kind: v })} />
+        <ChoiceChips
+          label="Kind"
+          options={kindOptions}
+          value={form.kind}
+          // A sub-kind belongs to one kind: changing the kind clears it.
+          onChange={(v) => set({ kind: v, subkind: subkindsOf(v).some((k) => k.code === form.subkind) ? form.subkind : '' })}
+        />
+        {subkindOptions.length > 1 ? (
+          <ChoiceChips label="Sub-kind" options={subkindOptions} value={form.subkind} onChange={(v) => set({ subkind: v })} />
+        ) : null}
         <TextField label="Fact" value={form.fact} onChangeText={(v) => set({ fact: v })} lines={4} />
         <TextField
           label="Tags"

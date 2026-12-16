@@ -133,6 +133,9 @@ export const MoveItem = z.strictObject({
   kind: z.string().min(1),
   symbol: z.string().nullable(),
   tool: z.literal(true).optional(),
+  /** The sub-kind and its label, when the item has one (T-0813). */
+  subkind: z.string().min(1).optional(),
+  subkindLabel: z.string().min(1).optional(),
 });
 
 /** The client view a thin client (the native app, D14) draws: the run
@@ -554,6 +557,8 @@ export const RunItemDetail = {
       slug: z.string(),
       tier: z.enum(["F", "N", "M", "C", "P", "S"]),
       kind: z.string().min(1),
+      subkind: z.string().min(1).optional(),
+      subkindLabel: z.string().min(1).optional(),
       symbol: z.string().nullable(),
       fact: z.string().nullable(),
     }),

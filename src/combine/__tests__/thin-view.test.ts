@@ -377,3 +377,18 @@ describe("card evidence (T-0762)", () => {
     expect(shown.withheld).toBe(0);
   });
 });
+
+describe("sub-kinds (T-0813)", () => {
+  it("the catalog, the detail card and the book carry an item's sub-kind and label, and only when it has one", () => {
+    const b = loadBundle(fixture.bundle);
+    const item = b.items.get(simple.out)!;
+    b.items.set(simple.out, { ...item, subkind: "toy", subkindLabel: "Toy" });
+    const plain = [...b.items.keys()].find((id) => id !== simple.out)!;
+    const cat = catalog(b, [simple.out, plain]);
+    expect(cat[simple.out]).toMatchObject({ subkind: "toy", subkindLabel: "Toy" });
+    expect(cat[plain]).not.toHaveProperty("subkind");
+    expect(cat[plain]).not.toHaveProperty("subkindLabel");
+    expect(itemDetail(b, fresh(), simple.out, none)!.item).toMatchObject({ subkind: "toy", subkindLabel: "Toy" });
+    expect(collectionBook(b, fresh(), none).items[simple.out]).toMatchObject({ subkindLabel: "Toy" });
+  });
+});

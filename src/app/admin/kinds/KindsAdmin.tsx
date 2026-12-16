@@ -1,13 +1,16 @@
 "use client";
 
-import { useCallback, useRef, useState } from "react";
+import { Fragment, useCallback, useRef, useState } from "react";
 import { useConfirm } from "@/components/common/useConfirm";
 
 export interface KindRow {
   code: string;
   label: string;
   description: string | null;
+  /** Set on a sub-kind: its top-level kind (T-0802). */
+  parent: string | null;
   position: number;
+  /** Items with this as their kind, or for a sub-kind, as their sub-kind. */
   usage: number;
   createdAt: string;
   updatedAt: string;
@@ -35,7 +38,7 @@ async function send<T>(url: string, init: RequestInit): Promise<T> {
 }
 
 const api = {
-  create: (body: { code: string; label: string; description?: string | null }) =>
+  create: (body: { code: string; label: string; description?: string | null; parent?: string | null }) =>
     send<{ kind: KindRow }>("/api/admin/kinds", { method: "POST", body: JSON.stringify(body) }),
   patch: (code: string, body: Partial<Pick<KindRow, "label" | "description" | "position">>) =>
     send<{ kind: KindRow }>(`/api/admin/kinds/${encodeURIComponent(code)}`, {
@@ -58,6 +61,8 @@ export function KindsAdmin({ initial }: { initial: KindRow[] }) {
   const toastSeq = useRef(0);
   const [editing, setEditing] = useState<string | null>(null);
   const [showAdd, setShowAdd] = useState(false);
+  /** The kind whose "+ Sub-kind" form is open. */
+  const [addingSub, setAddingSub] = useState<string | null>(null);
   const { confirm, dialog: confirmDialog } = useConfirm();
 
   const toast = useCallback((text: string, kind: Toast["kind"] = "error") => {
@@ -95,13 +100,13 @@ export function KindsAdmin({ initial }: { initial: KindRow[] }) {
   );
 
   const createKind = useCallback(
-    async (input: { code: string; label: string; description: string | null }) => {
+    async (input: { code: string; label: string; description: string | null; parent: string | null }) => {
       const now = new Date().toISOString();
       const position = rows.length ? Math.max(...rows.map((r) => r.position)) + 1 : 0;
       const optimistic: KindRow = { ...input, position, usage: 0, createdAt: now, updatedAt: now };
       await mutate(
         (prev) => [...prev, optimistic],
-        () => api.create({ code: input.code, label: input.label, description: input.description }),
+        () => api.create({ code: input.code, label: input.label, description: input.description, parent: input.parent }),
         (result, applied) =>
           applied.map((r) =>
             r.code === input.code
@@ -152,7 +157,8 @@ export function KindsAdmin({ initial }: { initial: KindRow[] }) {
 
   const move = useCallback(
     (code: string, delta: 1 | -1) => {
-      const sorted = rows.slice().sort((a, b) => a.position - b.position);
+      // Only top-level kinds have an order; sub-kinds list by label.
+      const sorted = rows.filter((r) => !r.parent).sort((a, b) => a.position - b.position);
       const idx = sorted.findIndex((r) => r.code === code);
       const swapIdx = idx + delta;
       if (idx < 0 || swapIdx < 0 || swapIdx >= sorted.length) return;
@@ -168,7 +174,11 @@ export function KindsAdmin({ initial }: { initial: KindRow[] }) {
     [rows, patchKind],
   );
 
-  const sorted = rows.slice().sort((a, b) => a.position - b.position);
+  // Top-level kinds in order, each followed by its sub-kinds by label (T-0813).
+  const tops = rows.filter((r) => !r.parent).sort((a, b) => a.position - b.position);
+  const childrenOf = (code: string) =>
+    rows.filter((r) => r.parent === code).sort((a, b) => a.label.localeCompare(b.label));
+  const sorted = tops.flatMap((t) => [t, ...childrenOf(t.code)]);
 
   return (
     <div>
@@ -181,7 +191,7 @@ export function KindsAdmin({ initial }: { initial: KindRow[] }) {
           <AddKindForm
             onCancel={() => setShowAdd(false)}
             onSubmit={async (input) => {
-              await createKind(input);
+              await createKind({ ...input, parent: null });
               setShowAdd(false);
             }}
           />
@@ -201,9 +211,21 @@ export function KindsAdmin({ initial }: { initial: KindRow[] }) {
             </tr>
           </thead>
           <tbody>
-            {sorted.map((row, idx) => (
-              <tr key={row.code} style={{ borderBottom: "1px solid var(--line)" }}>
-                <td style={{ ...td, fontFamily: "var(--mono, monospace)", fontSize: 12 }}>{row.code}</td>
+            {sorted.map((row) => {
+              const sub = row.parent != null;
+              const topIdx = sub ? -1 : tops.findIndex((t) => t.code === row.code);
+              const kids = sub ? [] : childrenOf(row.code);
+              const isLastOfGroup = sub
+                ? childrenOf(row.parent!).at(-1)?.code === row.code
+                : kids.length === 0;
+              const group = sub ? row.parent! : row.code;
+              return (
+              <Fragment key={row.code}>
+              <tr style={{ borderBottom: "1px solid var(--line)", background: sub ? undefined : "var(--soft, transparent)" }}>
+                <td style={{ ...td, fontFamily: "var(--mono, monospace)", fontSize: 12, paddingLeft: sub ? 28 : 10 }}>
+                  {sub ? <span style={{ color: "var(--muted)" }}>↳ </span> : null}
+                  {row.code}
+                </td>
                 <td style={td}>
                   {editing === row.code ? (
                     <EditKindRow
@@ -215,7 +237,7 @@ export function KindsAdmin({ initial }: { initial: KindRow[] }) {
                       }}
                     />
                   ) : (
-                    <span style={{ fontWeight: 500 }}>{row.label}</span>
+                    <span style={{ fontWeight: sub ? 400 : 600 }}>{row.label}</span>
                   )}
                 </td>
                 <td style={{ ...td, color: "var(--muted)" }}>
@@ -223,12 +245,13 @@ export function KindsAdmin({ initial }: { initial: KindRow[] }) {
                 </td>
                 <td style={{ ...td, textAlign: "right", fontFamily: "var(--mono, monospace)" }}>{row.usage}</td>
                 <td style={td}>
+                  {sub ? null : (
                   <span style={{ display: "inline-flex", gap: 2 }}>
                     <button
                       type="button"
                       className="btn"
                       style={iconBtn}
-                      disabled={idx === 0}
+                      disabled={topIdx === 0}
                       onClick={() => move(row.code, -1)}
                       aria-label="Move up"
                     >
@@ -238,17 +261,23 @@ export function KindsAdmin({ initial }: { initial: KindRow[] }) {
                       type="button"
                       className="btn"
                       style={iconBtn}
-                      disabled={idx === sorted.length - 1}
+                      disabled={topIdx === tops.length - 1}
                       onClick={() => move(row.code, 1)}
                       aria-label="Move down"
                     >
                       ↓
                     </button>
                   </span>
+                  )}
                 </td>
                 <td style={{ ...td, textAlign: "right" }}>
                   {editing === row.code ? null : (
                     <span style={{ display: "inline-flex", gap: 6 }}>
+                      {sub ? null : (
+                        <button type="button" className="btn" style={smallBtn} onClick={() => setAddingSub(row.code)}>
+                          + Sub-kind
+                        </button>
+                      )}
                       <button
                         type="button"
                         className="btn"
@@ -261,8 +290,14 @@ export function KindsAdmin({ initial }: { initial: KindRow[] }) {
                         type="button"
                         className="btn"
                         style={{ ...smallBtn, color: "#f85149" }}
-                        disabled={row.usage > 0}
-                        title={row.usage > 0 ? `${row.usage} item(s) still use this kind` : "Delete this kind"}
+                        disabled={row.usage > 0 || kids.length > 0}
+                        title={
+                          row.usage > 0
+                            ? `${row.usage} item(s) still use this ${sub ? "sub-kind" : "kind"}`
+                            : kids.length > 0
+                              ? `Delete its ${kids.length} sub-kind(s) first`
+                              : `Delete this ${sub ? "sub-kind" : "kind"}`
+                        }
                         onClick={async () => {
                           if (
                             !(await confirm({
@@ -281,7 +316,23 @@ export function KindsAdmin({ initial }: { initial: KindRow[] }) {
                   )}
                 </td>
               </tr>
-            ))}
+              {isLastOfGroup && addingSub === group ? (
+                <tr style={{ borderBottom: "1px solid var(--line)" }}>
+                  <td colSpan={6} style={{ ...td, paddingLeft: 28 }}>
+                    <div style={{ fontSize: 11, color: "var(--muted)", marginBottom: 4 }}>New sub-kind of {group}</div>
+                    <AddKindForm
+                      onCancel={() => setAddingSub(null)}
+                      onSubmit={async (input) => {
+                        await createKind({ ...input, parent: group });
+                        setAddingSub(null);
+                      }}
+                    />
+                  </td>
+                </tr>
+              ) : null}
+              </Fragment>
+              );
+            })}
             {sorted.length === 0 && (
               <tr>
                 <td colSpan={6} style={{ padding: 24, color: "var(--muted)", textAlign: "center" }}>

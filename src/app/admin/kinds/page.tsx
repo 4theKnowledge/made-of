@@ -1,4 +1,4 @@
-import { asc, eq, sql } from "drizzle-orm";
+import { asc, isNotNull, sql } from "drizzle-orm";
 import { Header } from "@/components/common/Header";
 import { Footer } from "@/components/common/Footer";
 import { getDb, schema } from "@/db/client";
@@ -16,6 +16,7 @@ export default async function AdminKindsPage() {
       code: schema.kinds.code,
       label: schema.kinds.label,
       description: schema.kinds.description,
+      parent: schema.kinds.parent,
       position: schema.kinds.position,
       createdAt: schema.kinds.createdAt,
       updatedAt: schema.kinds.updatedAt,
@@ -30,14 +31,23 @@ export default async function AdminKindsPage() {
     })
     .from(schema.items)
     .groupBy(schema.items.kind);
+  const subUsage = await db
+    .select({
+      subkind: schema.items.subkind,
+      n: sql<number>`count(*)::int`,
+    })
+    .from(schema.items)
+    .where(isNotNull(schema.items.subkind))
+    .groupBy(schema.items.subkind);
   const usageByCode = new Map(usage.map((u) => [u.kind, u.n]));
-  // eq imported but not used -- future-proofing for status-filtered counts.
-  void eq;
+  // A sub-kind is in use by the items that carry it as `subkind` (T-0813).
+  for (const u of subUsage) if (u.subkind) usageByCode.set(u.subkind, u.n);
 
   const initial: KindRow[] = rows.map((r) => ({
     code: r.code,
     label: r.label,
     description: r.description,
+    parent: r.parent,
     position: r.position,
     usage: usageByCode.get(r.code) ?? 0,
     createdAt: r.createdAt.toISOString(),
@@ -52,7 +62,9 @@ export default async function AdminKindsPage() {
         <h2>Kinds</h2>
         <p>
           The vocabulary of what an item <em>is</em> — cosmic, element, mineral, substance, and so on. Every item has
-          exactly one kind. Codes are immutable; delete and recreate to change one (only possible when no items use it).
+          exactly one kind, and may have one of its sub-kinds (Object → Toy, Vehicle…), which the app&rsquo;s item
+          pages, collection book and kind missions use. The rules are in the KB content rules, section 2.2. Codes
+          are immutable; delete and recreate to change one (only possible when no items use it).
         </p>
       </section>
 

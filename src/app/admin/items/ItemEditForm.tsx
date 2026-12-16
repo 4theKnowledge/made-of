@@ -13,7 +13,14 @@ const KINDS: ItemKind[] = [
 ];
 const STATUSES: ItemStatus[] = ["draft", "review", "live"];
 
-export function ItemEditForm({ item }: { item: Item }) {
+/** A sub-kind the picker offers: one of `parent`'s (T-0813). */
+export interface SubkindOption {
+  code: string;
+  label: string;
+  parent: string;
+}
+
+export function ItemEditForm({ item, subkinds }: { item: Item; subkinds: SubkindOption[] }) {
   const router = useRouter();
   const [saving, setSaving] = useState(false);
   const [publishing, setPublishing] = useState(false);
@@ -25,6 +32,8 @@ export function ItemEditForm({ item }: { item: Item }) {
   const [name, setName] = useState(item.name);
   const [tier, setTier] = useState<Tier>(item.tier);
   const [kind, setKind] = useState<ItemKind>(item.kind);
+  const [subkind, setSubkind] = useState(item.subkind ?? "");
+  const subkindOptions = subkinds.filter((k) => k.parent === kind);
   const [firstAppeared, setFirstAppeared] = useState(item.firstAppeared ?? "");
   const [symbol, setSymbol] = useState(item.symbol ?? "");
   const [fact, setFact] = useState(item.fact);
@@ -45,6 +54,7 @@ export function ItemEditForm({ item }: { item: Item }) {
           name,
           tier,
           kind,
+          subkind: subkind || null,
           firstAppeared: firstAppeared || null,
           symbol: symbol || null,
           fact,
@@ -129,9 +139,31 @@ export function ItemEditForm({ item }: { item: Item }) {
         </select>
 
         <label>Kind</label>
-        <select value={kind} onChange={(e) => setKind(e.target.value as ItemKind)} style={inputStyle}>
+        <select
+          value={kind}
+          onChange={(e) => {
+            const next = e.target.value as ItemKind;
+            setKind(next);
+            // A sub-kind belongs to one kind: changing the kind clears it.
+            if (!subkinds.some((k) => k.code === subkind && k.parent === next)) setSubkind("");
+          }}
+          style={inputStyle}
+        >
           {KINDS.map((k) => (
             <option key={k} value={k}>{k}</option>
+          ))}
+        </select>
+
+        <label>Sub-kind</label>
+        <select
+          value={subkind}
+          onChange={(e) => setSubkind(e.target.value)}
+          disabled={subkindOptions.length === 0}
+          style={inputStyle}
+        >
+          <option value="">{subkindOptions.length ? "— none —" : `— ${kind} has none —`}</option>
+          {subkindOptions.map((k) => (
+            <option key={k.code} value={k.code}>{k.label}</option>
           ))}
         </select>
 

@@ -21,6 +21,8 @@ export interface ItemRow {
   name: string;
   tier: Tier;
   kind: ItemKind;
+  /** A sub-kind of `kind`, or null (T-0802, T-0813). */
+  subkind: string | null;
   status: ItemStatus;
   firstAppeared: string | null;
   symbol: string | null;
@@ -110,6 +112,7 @@ export const api = {
       name: string;
       tier: Tier;
       kind: ItemKind;
+      subkind: string | null;
       firstAppeared: string | null;
       symbol: string | null;
       fact: string;

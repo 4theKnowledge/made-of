@@ -258,8 +258,27 @@ describe("knowledge-base proposals", () => {
 
       // The kind can't be deleted while it is in use.
       expect((await admin.req("DELETE", `/api/admin/kinds/${sub}`)).status).toBe(409);
+
+      // The editors (T-0813): the item route carries the sub-kind, and /admin/kinds adds one
+      // under a top-level kind only.
+      const got = await admin.get(`/api/admin/items/${item.id}`);
+      expect((got.json as { item: { subkind: string | null } }).item.subkind).toBe(sub);
+      expect((await admin.req("POST", "/api/admin/kinds", { body: { code: `${sub}-y`, label: "Nested", parent: sub } })).json).toMatchObject({
+        error: "nested_subkind",
+      });
+      expect((await admin.req("POST", "/api/admin/kinds", { body: { code: `${sub}-y`, label: "Orphan", parent: `no-${tag}` } })).status).toBe(400);
+      const made = await admin.req("POST", "/api/admin/kinds", { body: { code: `${sub}-z`, label: "Sibling", parent: kind } });
+      expect(made.status, made.text).toBe(201);
+      expect((made.json as { kind: { parent: string | null } }).kind.parent).toBe(kind);
+      // The kind with sub-kinds can't be deleted.
+      expect((await admin.req("DELETE", `/api/admin/kinds/${kind}`)).status).toBe(409);
+      expect((await admin.req("DELETE", `/api/admin/kinds/${sub}-z`)).status).toBe(200);
+      // The editor clears a sub-kind with null.
+      const cleared = await admin.req("PATCH", `/api/admin/items/${item.id}`, { body: { subkind: null } });
+      expect((cleared.json as { item: { subkind: string | null } }).item.subkind).toBeNull();
     } finally {
       await db.update(schema.items).set({ subkind: null }).where(eq(schema.items.id, item.id));
+      await db.delete(schema.kinds).where(inArray(schema.kinds.code, [`${sub}-z`, `${sub}-y`]));
       await db.delete(schema.kinds).where(eq(schema.kinds.code, sub));
     }
   });

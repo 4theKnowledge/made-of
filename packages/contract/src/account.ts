@@ -109,6 +109,9 @@ export const AccountCollectionItem = z.strictObject({
   name: z.string().min(1),
   tier: Tier,
   kind: z.string().min(1),
+  /** The sub-kind and its label (T-0813), or null. */
+  subkind: z.string().nullable(),
+  subkindLabel: z.string().nullable(),
   symbol: z.string().nullable(),
   /** Inner SVG markup, or null to use the kind's pictogram. */
   pictogram: z.string().nullable(),

@@ -78,3 +78,4 @@ export {
   missionTurns,
 } from '../../../../../packages/core/src/combine/engine/missions';
 export { diffViews } from '../../../../../packages/core/src/combine/move-view';
+export { groupBySubkind, kindName, type SubkindGroup } from '../../../../../packages/core/src/combine/book-groups';

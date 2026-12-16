@@ -10,6 +10,7 @@ import { haptic } from '@/lib/haptics';
 
 import { combineRunApi, type Book, type CardEvidence, type CatalogItem, type ItemDetail } from './api';
 import { Chip, RecipeChip } from './chips';
+import { groupBySubkind, kindName } from './core';
 import { EvidenceToggle, EvidenceView, type EvidenceState } from './evidence-view';
 import { cap } from './format';
 import { ReactionButtons } from './reactions';
@@ -130,7 +131,7 @@ export function ItemDetailSheet({
             <View testID="combine-detail">
               <TileFace item={head} size={64} label={false} style={styles.hdTile} />
               <View style={[styles.kind, { backgroundColor: colors.ink }]}>
-                <Text style={[styles.kindText, { color: colors.bg }]}>{cap(head.kind)}</Text>
+                <Text style={[styles.kindText, { color: colors.bg }]}>{kindName(head)}</Text>
               </View>
               {mastery?.mastered ? (
                 <View style={[styles.hdMastered, { backgroundColor: colors.good }]} accessibilityLabel="Mastered">
@@ -339,7 +340,9 @@ export function CollectionSheet({
     const ids = Object.keys(b.foundAt).filter((id) => b.items[id]);
     const name = (id: string) => b.items[id]?.name ?? '';
     if (sort === 'alpha') return ids.sort((x, y) => name(x).localeCompare(name(y)));
-    if (sort === 'kind') return ids.sort((x, y) => (b.items[x].kind + name(x)).localeCompare(b.items[y].kind + name(y)));
+    // By kind, then sub-kind (T-0813), then name.
+    const kindKey = (id: string) => `${b.items[id].kind}\u0000${b.items[id].subkindLabel ?? '\uffff'}\u0000${name(id)}`;
+    if (sort === 'kind') return ids.sort((x, y) => kindKey(x).localeCompare(kindKey(y)));
     return ids.sort((x, y) => b.foundAt[y] - b.foundAt[x]);
   }, [b, sort]);
   const pct = b ? Math.round((100 * b.got) / Math.max(1, b.total)) : 0;
@@ -428,7 +431,7 @@ export function CollectionSheet({
                           <View style={{ flex: 1 }}>
                             <Text style={{ fontFamily: Fonts.bold, color: colors.ink }}>{cap(it.name)}</Text>
                             <Text variant="muted" style={{ fontSize: 12 }}>
-                              {cap(it.kind)}
+                              {kindName(it)}
                               {thisRun.has(id) ? ' · this round' : ''}
                             </Text>
                           </View>
@@ -460,55 +463,72 @@ export function CollectionSheet({
                         {k.found.length}/{k.total}
                       </Text>
                     </View>
-                    <View style={styles.grid}>
-                      {k.all.map((id) => {
-                        const it = b.items[id];
-                        if (!it) return null;
-                        const at = b.foundAt[id];
-                        if (at === undefined) {
-                          return (
-                            <View key={id} style={[styles.bk, styles.unk, { borderColor: colors.line }]} accessibilityLabel={`${cap(it.name)}, not found yet`}>
-                              <TileFace item={it} size={36} label={false} ink={colors.ink} style={styles.unkPic} />
-                              <Text style={[styles.bkName, { color: colors.muted }]}>?</Text>
-                              <Text style={styles.bkSmall}> </Text>
+                    {groupBySubkind(k.all, b.items).map((g, _, groups) => {
+                      // A kind split into sub-kinds (T-0813): each its own
+                      // heading and count; items without one go under "Other".
+                      const heading = g.label ?? (groups.length > 1 ? 'Other' : null);
+                      return (
+                        <View key={g.subkind ?? '-'} style={{ gap: 6 }}>
+                          {heading ? (
+                            <View style={styles.subRow}>
+                              <Text style={[styles.subHead, { color: colors.muted }]}>{heading}</Text>
+                              <Text variant="mono" style={{ fontSize: 11, color: colors.muted }}>
+                                {g.ids.filter((id) => b.foundAt[id] !== undefined).length}/{g.ids.length}
+                              </Text>
                             </View>
-                          );
-                        }
-                        const made = b.madeCounts[id] ?? 0;
-                        return (
-                          <Pressable
-                            key={id}
-                            onPress={() => onItem(id)}
-                            accessibilityRole="button"
-                            accessibilityLabel={`${cap(it.name)}${thisRun.has(id) ? ', found this round' : ''}${made ? `, made ${made} time${made === 1 ? '' : 's'} this game` : ''}`}
-                            style={[styles.bk, { backgroundColor: tierStyle(tl, it.tier).fill, borderColor: tierStyle(tl, it.tier).edge }, made > 0 && { boxShadow: 'inset 0 0 0 1.5px rgba(17,20,23,0.55)' }]}>
-                            <LookOverlay look={tl} tier={it.tier} unit={36} />
-                            <TileFace item={it} size={36} label={false} bare style={styles.bkPic} />
-                            <Text numberOfLines={1} style={[styles.bkName, { color: tierStyle(tl, it.tier).ink }]}>
-                              {cap(it.name)}
-                            </Text>
-                            <Text style={[styles.bkSmall, { color: tierStyle(tl, it.tier).ink }]}>{relativeTime(at)}</Text>
-                            {thisRun.has(id) ? <View style={[styles.dot, { backgroundColor: colors.accent }]} /> : null}
-                            {b.mastery[id]?.mastered ? (
-                              <View style={[styles.masteryBadge, { backgroundColor: colors.good }]}>
-                                <Text style={styles.masteryText}>◆</Text>
-                              </View>
-                            ) : b.mastery[id] && b.mastery[id].available > 1 ? (
-                              <View style={[styles.progressBadge, { backgroundColor: colors.ink }]}>
-                                <Text style={[styles.madeText, { color: colors.bg }]}>
-                                  {b.mastery[id].made}/{b.mastery[id].available}
+                          ) : null}
+                          <View style={styles.grid}>
+                            {g.ids.map((id) => {
+                            const it = b.items[id];
+                            if (!it) return null;
+                            const at = b.foundAt[id];
+                            if (at === undefined) {
+                              return (
+                                <View key={id} style={[styles.bk, styles.unk, { borderColor: colors.line }]} accessibilityLabel={`${cap(it.name)}, not found yet`}>
+                                  <TileFace item={it} size={36} label={false} ink={colors.ink} style={styles.unkPic} />
+                                  <Text style={[styles.bkName, { color: colors.muted }]}>?</Text>
+                                  <Text style={styles.bkSmall}> </Text>
+                                </View>
+                              );
+                            }
+                            const made = b.madeCounts[id] ?? 0;
+                            return (
+                              <Pressable
+                                key={id}
+                                onPress={() => onItem(id)}
+                                accessibilityRole="button"
+                                accessibilityLabel={`${cap(it.name)}${thisRun.has(id) ? ', found this round' : ''}${made ? `, made ${made} time${made === 1 ? '' : 's'} this game` : ''}`}
+                                style={[styles.bk, { backgroundColor: tierStyle(tl, it.tier).fill, borderColor: tierStyle(tl, it.tier).edge }, made > 0 && { boxShadow: 'inset 0 0 0 1.5px rgba(17,20,23,0.55)' }]}>
+                                <LookOverlay look={tl} tier={it.tier} unit={36} />
+                                <TileFace item={it} size={36} label={false} bare style={styles.bkPic} />
+                                <Text numberOfLines={1} style={[styles.bkName, { color: tierStyle(tl, it.tier).ink }]}>
+                                  {cap(it.name)}
                                 </Text>
-                              </View>
-                            ) : null}
-                            {made > 0 ? (
-                              <View style={[styles.madeBadge, { backgroundColor: colors.ink }]}>
-                                <Text style={[styles.madeText, { color: colors.bg }]}>×{made}</Text>
-                              </View>
-                            ) : null}
-                          </Pressable>
-                        );
-                      })}
-                    </View>
+                                <Text style={[styles.bkSmall, { color: tierStyle(tl, it.tier).ink }]}>{relativeTime(at)}</Text>
+                                {thisRun.has(id) ? <View style={[styles.dot, { backgroundColor: colors.accent }]} /> : null}
+                                {b.mastery[id]?.mastered ? (
+                                  <View style={[styles.masteryBadge, { backgroundColor: colors.good }]}>
+                                    <Text style={styles.masteryText}>◆</Text>
+                                  </View>
+                                ) : b.mastery[id] && b.mastery[id].available > 1 ? (
+                                  <View style={[styles.progressBadge, { backgroundColor: colors.ink }]}>
+                                    <Text style={[styles.madeText, { color: colors.bg }]}>
+                                      {b.mastery[id].made}/{b.mastery[id].available}
+                                    </Text>
+                                  </View>
+                                ) : null}
+                                {made > 0 ? (
+                                  <View style={[styles.madeBadge, { backgroundColor: colors.ink }]}>
+                                    <Text style={[styles.madeText, { color: colors.bg }]}>×{made}</Text>
+                                  </View>
+                                ) : null}
+                              </Pressable>
+                            );
+                            })}
+                          </View>
+                        </View>
+                      );
+                    })}
                   </View>
                 ))
               )}
@@ -576,6 +596,8 @@ const styles = StyleSheet.create({
   more: { borderWidth: 1.5, borderStyle: 'dashed', borderRadius: 3, paddingHorizontal: 5, minHeight: 29, justifyContent: 'center' },
   stack: { alignSelf: 'stretch', gap: 8 },
   headRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8 },
+  subRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 2 },
+  subHead: { fontFamily: Fonts.bold, fontSize: 11.5, letterSpacing: 0.4, textTransform: 'uppercase' },
   big: { fontFamily: Fonts.monoMedium, fontSize: 30, lineHeight: 34 },
   bar: { height: 8, borderWidth: 1.5, borderRadius: 4, overflow: 'hidden' },
   barFill: { height: '100%' },

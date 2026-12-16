@@ -1,6 +1,6 @@
 import { notFound } from "next/navigation";
 import Link from "next/link";
-import { eq, inArray } from "drizzle-orm";
+import { asc, eq, inArray, isNotNull } from "drizzle-orm";
 import { Header } from "@/components/common/Header";
 import { Footer } from "@/components/common/Footer";
 import { getDb, schema } from "@/db/client";
@@ -17,10 +17,16 @@ export default async function AdminItemEdit({ params }: { params: Promise<{ id: 
   const [item] = await db.select().from(schema.items).where(eq(schema.items.id, id)).limit(1);
   if (!item) return notFound();
 
-  const [recipes, outLinks, inLinks] = await Promise.all([
+  const [recipes, outLinks, inLinks, subkinds] = await Promise.all([
     db.select().from(schema.recipes).where(eq(schema.recipes.itemId, id)),
     db.select().from(schema.links).where(eq(schema.links.itemId, id)),
     db.select().from(schema.links).where(eq(schema.links.targetItemId, id)),
+    // Every sub-kind, for the editor's picker (T-0813).
+    db
+      .select({ code: schema.kinds.code, label: schema.kinds.label, parent: schema.kinds.parent })
+      .from(schema.kinds)
+      .where(isNotNull(schema.kinds.parent))
+      .orderBy(asc(schema.kinds.label)),
   ]);
   const recipeIds = recipes.map((r) => r.id);
   const recipeLinks = recipeIds.length
@@ -65,7 +71,7 @@ export default async function AdminItemEdit({ params }: { params: Promise<{ id: 
 
       <section className="feat">
         <h3 style={{ marginTop: 0 }}>Core fields</h3>
-        <ItemEditForm item={item} />
+        <ItemEditForm item={item} subkinds={subkinds.map((k) => ({ code: k.code, label: k.label, parent: k.parent! }))} />
       </section>
 
       <section className="feat">

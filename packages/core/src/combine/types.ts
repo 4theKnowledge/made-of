@@ -93,6 +93,9 @@ export interface CombineItem {
   /** A sub-kind of `kind` (T-0802), only when the item has one, so a bundle
    *  built before sub-kinds is byte-identical. Kind missions may target it. */
   subkind?: string;
+  /** The sub-kind's label ("Toy"), with `subkind` (T-0813): the book and
+   *  the detail card show it. Never read for play. */
+  subkindLabel?: string;
   /** DB-sourced SVG inner-markup. Passed through to the tile Pictogram so
    *  client-only renders (new tiles crumbling in mid-game) render
    *  synchronously without hitting /api/pictograms/item/<name>. */

@@ -16,6 +16,8 @@ export interface TreeData {
   recipes: RecipeRow[];
   links: LinkRow[];
   kinds: { code: string; label: string }[];
+  /** Sub-kinds, each under its top-level kind (T-0813). */
+  subkinds: { code: string; label: string; parent: string }[];
   combineThemes: { code: string; label: string }[];
   itemThemes: { itemId: string; themeCode: string }[];
 }
@@ -454,6 +456,7 @@ export function TreeList({ initialData }: { initialData: TreeData }) {
       const optimisticRow: ItemRow = {
         id: tempId,
         ...input,
+        subkind: null,
         status: "draft",
         firstAppeared: null,
         symbol: null,
@@ -481,7 +484,7 @@ export function TreeList({ initialData }: { initialData: TreeData }) {
   const patchItem = useCallback(
     async (
       id: string,
-      input: Partial<Pick<ItemRow, "name" | "tier" | "kind" | "firstAppeared" | "symbol" | "fact" | "tags" | "status" | "isCanary" | "isCombineExcluded">>,
+      input: Partial<Pick<ItemRow, "name" | "tier" | "kind" | "subkind" | "firstAppeared" | "symbol" | "fact" | "tags" | "status" | "isCanary" | "isCombineExcluded">>,
     ) => {
       await mutate(
         (d) => ({
@@ -673,6 +676,8 @@ export function TreeList({ initialData }: { initialData: TreeData }) {
 
   const [statusFilter, setStatusFilter] = useState<ItemStatus | "all">("all");
   const [tierFilter, setTierFilter] = useState<Tier | "all">("all");
+  /** A kind or sub-kind code (T-0813). */
+  const [kindFilter, setKindFilter] = useState<string>("all");
   const [tagFilter, setTagFilter] = useState<string>("all");
   const [view, setView] = useState<"tree" | "flat">("tree");
 
@@ -739,18 +744,19 @@ export function TreeList({ initialData }: { initialData: TreeData }) {
   const q = queryApplied.trim().toLowerCase();
   const matches = useMemo(() => {
     const isFiltered =
-      q !== "" || statusFilter !== "all" || tierFilter !== "all" || tagFilter !== "all";
+      q !== "" || statusFilter !== "all" || tierFilter !== "all" || tagFilter !== "all" || kindFilter !== "all";
     if (!isFiltered) return null;
     const s = new Set<string>();
     for (const it of data.items) {
       if (q && !it.name.toLowerCase().includes(q)) continue;
       if (statusFilter !== "all" && it.status !== statusFilter) continue;
       if (tierFilter !== "all" && it.tier !== tierFilter) continue;
+      if (kindFilter !== "all" && it.kind !== kindFilter && it.subkind !== kindFilter) continue;
       if (tagFilter !== "all" && !it.tags.includes(tagFilter)) continue;
       s.add(it.id);
     }
     return s;
-  }, [q, statusFilter, tierFilter, tagFilter, data.items]);
+  }, [q, statusFilter, tierFilter, kindFilter, tagFilter, data.items]);
 
   // Tree visibility: matches + all ancestors leading to them (so lineage
   // context is preserved). Null when no filter is active.
@@ -918,6 +924,10 @@ export function TreeList({ initialData }: { initialData: TreeData }) {
         setStatusFilter={setStatusFilter}
         tierFilter={tierFilter}
         setTierFilter={setTierFilter}
+        kindFilter={kindFilter}
+        setKindFilter={setKindFilter}
+        kinds={data.kinds}
+        subkinds={data.subkinds}
         tagFilter={tagFilter}
         setTagFilter={setTagFilter}
         availableTags={availableTags}
@@ -997,6 +1007,7 @@ export function TreeList({ initialData }: { initialData: TreeData }) {
         <EditItemModal
           item={editingItem}
           kinds={data.kinds}
+          subkinds={data.subkinds}
           combineThemes={data.combineThemes}
           initialItemThemes={data.itemThemes
             .filter((r) => r.itemId === editingItem.id)
@@ -1041,6 +1052,10 @@ function Toolbar({
   setStatusFilter,
   tierFilter,
   setTierFilter,
+  kindFilter,
+  setKindFilter,
+  kinds,
+  subkinds,
   tagFilter,
   setTagFilter,
   availableTags,
@@ -1061,6 +1076,10 @@ function Toolbar({
   setStatusFilter: (s: ItemStatus | "all") => void;
   tierFilter: Tier | "all";
   setTierFilter: (t: Tier | "all") => void;
+  kindFilter: string;
+  setKindFilter: (k: string) => void;
+  kinds: TreeData["kinds"];
+  subkinds: TreeData["subkinds"];
   tagFilter: string;
   setTagFilter: (t: string) => void;
   availableTags: string[];
@@ -1111,6 +1130,26 @@ function Toolbar({
             {t} — {TIER[t].name}
           </option>
         ))}
+      </select>
+      <select value={kindFilter} onChange={(e) => setKindFilter(e.target.value)} style={selectStyle}>
+        <option value="all">All kinds</option>
+        {kinds.map((k) => {
+          const subs = subkinds.filter((s) => s.parent === k.code);
+          return subs.length === 0 ? (
+            <option key={k.code} value={k.code}>
+              {k.label}
+            </option>
+          ) : (
+            <optgroup key={k.code} label={k.label}>
+              <option value={k.code}>All {k.label.toLowerCase()}</option>
+              {subs.map((s) => (
+                <option key={s.code} value={s.code}>
+                  {s.label}
+                </option>
+              ))}
+            </optgroup>
+          );
+        })}
       </select>
       <select
         value={tagFilter}
@@ -1643,8 +1682,16 @@ const Row = memo(function Row(props: RowProps) {
         </Tooltip>
 
         <span className="tree-row-name" style={{ fontSize: 13, fontWeight: 500 }}>{item.name}</span>
-        <Tooltip title={data.kinds.find((k) => k.code === item.kind)?.label ?? item.kind}>
-          <span className="tree-row-kind" style={{ fontSize: 11, color: "var(--muted)" }}>{item.kind}</span>
+        <Tooltip
+          title={
+            (data.kinds.find((k) => k.code === item.kind)?.label ?? item.kind) +
+            (item.subkind ? ` › ${data.subkinds.find((k) => k.code === item.subkind)?.label ?? item.subkind}` : "")
+          }
+        >
+          <span className="tree-row-kind" style={{ fontSize: 11, color: "var(--muted)" }}>
+            {item.kind}
+            {item.subkind ? ` › ${item.subkind}` : ""}
+          </span>
         </Tooltip>
 
         {edge && (
@@ -3224,6 +3271,7 @@ const tagChip: React.CSSProperties = {
 function EditItemModal({
   item,
   kinds,
+  subkinds,
   combineThemes,
   initialItemThemes,
   onClose,
@@ -3235,10 +3283,11 @@ function EditItemModal({
 }: {
   item: ItemRow;
   kinds: { code: string; label: string }[];
+  subkinds: TreeData["subkinds"];
   combineThemes: { code: string; label: string }[];
   initialItemThemes: string[];
   onClose: () => void;
-  onSave: (patch: Partial<Pick<ItemRow, "name" | "tier" | "kind" | "firstAppeared" | "symbol" | "fact" | "tags" | "status" | "isCanary" | "isCombineExcluded">>) => Promise<void>;
+  onSave: (patch: Partial<Pick<ItemRow, "name" | "tier" | "kind" | "subkind" | "firstAppeared" | "symbol" | "fact" | "tags" | "status" | "isCanary" | "isCombineExcluded">>) => Promise<void>;
   onPublish: () => Promise<void>;
   onUnpublish: () => Promise<void>;
   onSetThemes: (themes: string[]) => Promise<void>;
@@ -3247,6 +3296,8 @@ function EditItemModal({
   const [name, setName] = useState(item.name);
   const [tier, setTier] = useState<Tier>(item.tier);
   const [kind, setKind] = useState<ItemKind>(item.kind);
+  const [subkind, setSubkind] = useState(item.subkind ?? "");
+  const subkindOptions = subkinds.filter((k) => k.parent === kind);
   const [firstAppeared, setFirstAppeared] = useState(item.firstAppeared ?? "");
   const [symbol, setSymbol] = useState(item.symbol ?? "");
   const [fact, setFact] = useState(item.fact);
@@ -3278,6 +3329,7 @@ function EditItemModal({
         name,
         tier,
         kind,
+        subkind: subkind || null,
         firstAppeared: firstAppeared.trim() || null,
         symbol: symbol.trim() || null,
         fact,
@@ -3360,8 +3412,32 @@ function EditItemModal({
             </select>
 
             <label style={modalLabel}>Kind</label>
-            <select value={kind} onChange={(e) => setKind(e.target.value as ItemKind)} style={modalInput}>
+            <select
+              value={kind}
+              onChange={(e) => {
+                const next = e.target.value as ItemKind;
+                setKind(next);
+                // A sub-kind belongs to one kind: changing the kind clears it.
+                if (!subkinds.some((k) => k.code === subkind && k.parent === next)) setSubkind("");
+              }}
+              style={modalInput}
+            >
               {kinds.map((k) => (
+                <option key={k.code} value={k.code}>
+                  {k.label}
+                </option>
+              ))}
+            </select>
+
+            <label style={modalLabel}>Sub-kind</label>
+            <select
+              value={subkind}
+              onChange={(e) => setSubkind(e.target.value)}
+              disabled={subkindOptions.length === 0}
+              style={modalInput}
+            >
+              <option value="">{subkindOptions.length ? "— none —" : "— none for this kind —"}</option>
+              {subkindOptions.map((k) => (
                 <option key={k.code} value={k.code}>
                   {k.label}
                 </option>

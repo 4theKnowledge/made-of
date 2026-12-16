@@ -159,6 +159,9 @@ export interface CatalogItem {
   symbol: string | null;
   /** Used as a tool ("made with") somewhere: the tray's tool badge. */
   tool?: true;
+  /** The sub-kind and its label, when the item has one (T-0813). */
+  subkind?: string;
+  subkindLabel?: string;
 }
 
 /** Every bundle item id found anywhere in `values` (strings, array
@@ -194,6 +197,8 @@ export function catalog(bundle: ThemeBundle, ids: Iterable<string>, skip?: Reado
       kind: it.kind,
       symbol: it.symbol,
       ...(bundle.tools.has(id) ? { tool: true as const } : {}),
+      ...(it.subkind ? { subkind: it.subkind } : {}),
+      ...(it.subkind && it.subkindLabel ? { subkindLabel: it.subkindLabel } : {}),
     };
   }
   return items;

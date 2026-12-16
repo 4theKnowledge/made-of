@@ -34,6 +34,9 @@ export interface CatalogItem {
   symbol: string | null;
   /** Used as a tool somewhere: the tray's "tool" badge. */
   tool?: true;
+  /** The sub-kind and its label ("Toy"), when the item has one (T-0813). */
+  subkind?: string;
+  subkindLabel?: string;
 }
 
 /** One line of the run's mission history (engine MissionLogEntry). */

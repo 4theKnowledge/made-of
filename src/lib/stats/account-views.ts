@@ -43,6 +43,8 @@ export async function loadCollectionsView(userId: string): Promise<CollectionsVi
       name: it.name,
       tier: it.tier,
       kind: it.kind,
+      subkind: it.subkind,
+      subkindLabel: it.subkindLabel,
       symbol: it.symbol,
       pictogram: it.pictogram,
       firstFoundAt: it.firstFoundAt.toISOString(),

@@ -1,5 +1,5 @@
 import { router } from 'expo-router';
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Card } from '@/components/card';
@@ -11,9 +11,11 @@ import { Border, Fonts, TierName, type Tier } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, type CollectionItem, type CollectionScope } from '@/lib/api';
 import { primeItemPictograms } from '@/lib/pictograms';
+import { kindLabel } from '@/lib/taxonomy';
 import { useSession } from '@/lib/session';
 import { useFetch } from '@/lib/use-fetch';
 import { fmtDay, Grid, PageHead, playCombine, SignedOutNote, Stat } from '@/screens/account/page-parts';
+import { groupBySubkind } from '@/screens/combine/core';
 
 const TIERS: Tier[] = ['F', 'N', 'M', 'C', 'P', 'S'];
 const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
@@ -21,7 +23,7 @@ const cap = (s: string) => (s ? s.charAt(0).toUpperCase() + s.slice(1) : s);
 /**
  * The web's /account/collections (D12): the page head, then Endless and
  * Daily, each with its total, the six tier counts and every discovered
- * item, newest first. Data from GET /api/account/collections, the loader
+ * item, newest first or by kind and sub-kind (T-0813). Data from GET /api/account/collections, the loader
  * the web page renders too; live items only.
  */
 export function CollectionsScreen() {
@@ -67,8 +69,23 @@ export function CollectionsScreen() {
   );
 }
 
+type Order = 'newest' | 'kind';
+
+/** A scope's items by kind, then sub-kind (T-0813), newest first inside each. */
+function byKind(items: CollectionItem[]) {
+  const kinds = new Map<string, CollectionItem[]>();
+  for (const it of items) kinds.set(it.kind, [...(kinds.get(it.kind) ?? []), it]);
+  return [...kinds.entries()]
+    .sort(([a], [b]) => kindLabel(a).localeCompare(kindLabel(b)))
+    .map(([kind, list]) => {
+      const bySlug = Object.fromEntries(list.map((it) => [it.slug, it]));
+      return { kind, groups: groupBySubkind(list.map((it) => it.slug), bySlug).map((g) => ({ ...g, items: g.ids.map((id) => bySlug[id]) })) };
+    });
+}
+
 function ScopeSection({ label, hint, scope }: { label: string; hint: string; scope: CollectionScope }) {
   const c = useTheme();
+  const [order, setOrder] = useState<Order>('newest');
   return (
     <Card style={{ gap: 14 }}>
       <View style={styles.head}>
@@ -94,11 +111,55 @@ function ScopeSection({ label, hint, scope }: { label: string; hint: string; sco
               <Stat key={t} label={TierName[t]} value={String(scope.byTier[t])} small />
             ))}
           </Grid>
-          <View style={styles.items}>
-            {scope.items.map((it) => (
-              <ItemCell key={it.slug} item={it} />
+          <View style={styles.order} accessibilityRole="tablist">
+            <Text variant="muted" style={{ fontSize: 12 }}>
+              Show
+            </Text>
+            {(['newest', 'kind'] as const).map((k) => (
+              <Pressable key={k} onPress={() => setOrder(k)} accessibilityRole="tab" accessibilityState={{ selected: order === k }} hitSlop={6}>
+                <Text style={{ fontFamily: order === k ? Fonts.bold : Fonts.body, fontSize: 12.5, color: order === k ? c.ink : c.muted }}>
+                  {k === 'newest' ? 'Newest' : 'By kind'}
+                </Text>
+              </Pressable>
             ))}
           </View>
+          {order === 'newest' ? (
+            <View style={styles.items}>
+              {scope.items.map((it) => (
+                <ItemCell key={it.slug} item={it} />
+              ))}
+            </View>
+          ) : (
+            byKind(scope.items).map(({ kind, groups }) => (
+              <View key={kind} style={{ gap: 8 }}>
+                <View style={styles.kindHead}>
+                  <Text style={{ fontFamily: Fonts.bold }} accessibilityRole="header">
+                    {kindLabel(kind)}
+                  </Text>
+                  <Text variant="mono" style={{ fontSize: 12 }}>
+                    {groups.reduce((n, g) => n + g.items.length, 0)}
+                  </Text>
+                </View>
+                {groups.map((g) => {
+                  const heading = g.label ?? (groups.length > 1 ? 'Other' : null);
+                  return (
+                    <View key={g.subkind ?? '-'} style={{ gap: 6 }}>
+                      {heading ? (
+                        <Text style={[styles.subHead, { color: c.muted }]}>
+                          {heading} · {g.items.length}
+                        </Text>
+                      ) : null}
+                      <View style={styles.items}>
+                        {g.items.map((it) => (
+                          <ItemCell key={it.slug} item={it} />
+                        ))}
+                      </View>
+                    </View>
+                  );
+                })}
+              </View>
+            ))
+          )}
         </>
       )}
     </Card>
@@ -132,6 +193,9 @@ const styles = StyleSheet.create({
   head: { flexDirection: 'row', alignItems: 'flex-start', gap: 12 },
   total: { fontFamily: Fonts.monoMedium, fontSize: 22, lineHeight: 28 },
   items: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  order: { flexDirection: 'row', alignItems: 'center', gap: 14 },
+  kindHead: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginTop: 4 },
+  subHead: { fontFamily: Fonts.bold, fontSize: 11.5, letterSpacing: 0.4, textTransform: 'uppercase' },
   cell: {
     width: '30.5%',
     flexGrow: 0,
