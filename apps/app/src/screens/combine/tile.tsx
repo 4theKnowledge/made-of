@@ -74,8 +74,9 @@ export const TileFace = memo(function TileFace({
   const look = forced ?? (classic ? CLASSIC_LOOK : picked);
   const ts = tierStyle(look, item.tier);
   const jig = look.shape === 'jigsaw' && !bare;
-  const sides = !bare && join && (look.join === 'lead' || look.join === 'stack') ? join.sides : 0;
-  const reach = join?.reach ?? 0;
+  const joins = !bare && !!join && (look.join === 'lead' || look.join === 'stack');
+  const sides = joins ? join!.sides : 0;
+  const reach = joins ? join!.reach : 0;
   // Bricks (T-0809): the studs stand inside the square, on a body shortened to make room;
   // a brick with one on top has no studs showing and fills its square.
   const lift = !bare && !under ? studHeight(look, size) : 0;
@@ -134,14 +135,13 @@ export const TileFace = memo(function TileFace({
         // Stickers lean, each its own way; a caller's transform (a lifted tile) replaces it, so it straightens.
         !bare && look.tilt ? { transform: [{ rotate: `${tiltFor(look, item.slug)}deg` }] } : null,
         // A jigsaw piece reaches its neighbours with its outline (JigsawBody), not its box.
-        sides && !jig ? joinStyle(look, size, sides, reach) : null,
-        lift ? { height: size + (sides & SIDE_S ? reach : 0) - lift, marginTop: lift } : null,
+        joins && !jig ? joinStyle(look, size, sides, reach, lift) : lift ? { height: size - lift, marginTop: lift } : null,
         faded && styles.faded,
         crumbling && styles.crumbling,
         style,
       ]}>
       {jig ? <JigsawBody size={size} piece={piece} flat={flat} sides={sides} reach={reach} fill={crumbling ? greyed(ts.fill) : ts.fill} look={look} faded={faded} /> : null}
-      {bare ? null : <LookOverlay look={look} tier={item.tier} unit={size} seed={phaseFor(item.slug)} studs={!under} />}
+      {bare ? null : <LookOverlay look={look} tier={item.tier} unit={size} seed={phaseFor(item.slug)} studs={!under} grey={crumbling} />}
       {crumbling ? <Hatch size={size} /> : null}
       {face}
       {label && (
@@ -200,7 +200,7 @@ function reink(nodes: PictoNode[], ink: string, paper: string, ground: string): 
  * corner tab, Newsprint's halftone and top band, Pixel's dither. `unit` is the tile's size,
  * which scales the mark; the overlay fills whatever box it is in (frames are not square).
  */
-export function LookOverlay({ look, tier, unit, seed = 0, studs = true }: { look: TileLook; tier: LookTier; unit: number; seed?: number; studs?: boolean }) {
+export function LookOverlay({ look, tier, unit, seed = 0, studs = true, grey = false }: { look: TileLook; tier: LookTier; unit: number; seed?: number; studs?: boolean; grey?: boolean }) {
   if (!look.pattern && !look.mark && !look.gradient && !look.gloss && !look.studs) return null;
   const p = look.pattern;
   const step = p === 'grid' ? Math.max(5, unit / 6) : p === 'dots' ? 4 : 3;
@@ -286,7 +286,8 @@ export function LookOverlay({ look, tier, unit, seed = 0, studs = true }: { look
             left: `${f * 100}%`,
             width: '26%',
             height: studH + look.border,
-            backgroundColor: look.fill[tier],
+            // A crumbling brick's studs grey with it (T-0810).
+            backgroundColor: grey ? greyed(look.fill[tier]) : look.fill[tier],
             borderColor: ink,
             borderWidth: line,
             borderBottomWidth: 0,
@@ -336,8 +337,8 @@ function JigsawBody({ size, piece, flat, sides, reach, fill, look, faded }: { si
   if (!(size > 0)) return null;
   const m = Math.ceil(size * JIGSAW_DEPTH) + look.shadow + reach + 1;
   // Joined sides (T-0809) reach half the gap, so touching pieces meet on one line.
-  const at = (bit: number) => (sides & bit ? reach : 0);
-  const d = jigsawPath(size, jigsawEdges(piece, flat), m, [at(SIDE_N), at(SIDE_E), at(SIDE_S), at(SIDE_W)]);
+  // Every side reaches (T-0810), so all pieces are one size and touching ones meet on a line.
+  const d = jigsawPath(size, jigsawEdges(piece, flat), m, [reach, reach, reach, reach]);
   const box = size + m * 2;
   return (
     <Svg pointerEvents="none" width={box} height={box} style={{ position: 'absolute', left: -m, top: -m }} aria-hidden>
@@ -371,21 +372,24 @@ function Sheen({ size, radius, phase }: { size: number; radius: number; phase: n
 
 /** The web's `grayscale(.85)` on a flat fill: 85% of the way to the colour's own grey. */
 /** A joined tile's box (T-0808): wider by `reach` on each joined side, half the border there, square corners. */
-function joinStyle(look: TileLook, size: number, sides: number, reach: number): ViewStyle {
-  const n = sides & SIDE_N ? reach : 0;
-  const e = sides & SIDE_E ? reach : 0;
-  const s = sides & SIDE_S ? reach : 0;
-  const w = sides & SIDE_W ? reach : 0;
-  const bw = (r: number) => (r ? look.border / 2 : look.border);
+/**
+ * A board tile in a look that joins (T-0808, T-0810): `reach` wider on every side, so every
+ * tile is one size and rows line up; half the border and square corners on joined sides, so
+ * two touching tiles share one line. A brick's studs stand inside the top (`lift`).
+ */
+function joinStyle(look: TileLook, size: number, sides: number, reach: number, lift: number): ViewStyle {
+  const n = sides & SIDE_N;
+  const e = sides & SIDE_E;
+  const s = sides & SIDE_S;
+  const w = sides & SIDE_W;
+  const bw = (joined: number) => (joined ? look.border / 2 : look.border);
   const corner = (a: number, b: number) => (a || b ? 0 : look.radius);
   return {
-    width: size + e + w,
-    height: size + n + s,
+    width: size + 2 * reach,
+    height: size + 2 * reach - lift,
     // Negative margins keep the layout size, so the tile stays centred on its square.
-    marginTop: -n,
-    marginRight: -e,
-    marginBottom: -s,
-    marginLeft: -w,
+    margin: -reach,
+    marginTop: lift - reach,
     borderTopWidth: bw(n),
     borderRightWidth: bw(e),
     borderBottomWidth: bw(s),

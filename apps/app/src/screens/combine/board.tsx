@@ -119,15 +119,14 @@ export function Board({
     };
   });
   const challenge = !!view.missions?.some((m) => m.challenge);
-  // Touching tiles join (T-0808): not a tile being moved, nor a crumbling or shored one (it
-  // stands apart, and its badge sits over the gap).
+  // Touching tiles join (T-0808, T-0810): every tile but the one being moved.
   const joinBoard = useMemo(
-    () =>
-      tl.join
-        ? view.board.map((id, i) => (id == null || i === moveSource || (view.crumb[i]?.id === id && (view.crumb[i]?.warn ?? 0) > 0) || view.shored[i] ? null : id))
-        : null,
-    [tl.join, view.board, view.crumb, view.shored, moveSource],
+    () => (tl.join ? view.board.map((id, i) => (i === moveSource ? null : id)) : null),
+    [tl.join, view.board, moveSource],
   );
+  // In a look that joins by a shared line, every board tile reaches half the gap on all sides,
+  // joined or not, so all are one size and rows line up (T-0810).
+  const reach = tl.join === 'lead' || tl.join === 'stack' ? BOARD_GAP / 2 : 0;
   return (
     <Animated.View
       ref={boardRef}
@@ -153,6 +152,7 @@ export function Board({
             n={n}
             size={cell}
             sides={joinBoard && joinBoard[i] != null ? neighbourMask(joinBoard, n, i) : 0}
+            reach={joinBoard && joinBoard[i] != null ? reach : 0}
             item={shownId ? (items.get(shownId) ?? null) : null}
             empty={id == null && !ghost}
             cellFx={fx.cells[i]?.fx ?? null}
@@ -335,6 +335,7 @@ const Cell = memo(function Cell({
   n,
   size,
   sides = 0,
+  reach = 0,
   item,
   empty,
   cellFx,
@@ -375,6 +376,8 @@ const Cell = memo(function Cell({
   size: number;
   /** Touching tiles this one joins (a side mask, T-0808); 0 in a look that doesn't join. */
   sides?: number;
+  /** How far this tile reaches past its square on every side (T-0810): half the gap in a look that joins by a shared line. */
+  reach?: number;
   item: CatalogItem | null;
   empty: boolean;
   cellFx: CellFx | null;
@@ -722,18 +725,18 @@ const Cell = memo(function Cell({
               piece={(index % n) + Math.floor(index / n)}
               flat={boardEdges(n, index)}
               under={tl.join === 'stack' && (sides & SIDE_N) !== 0}
-              join={sides ? { sides, reach: BOARD_GAP / 2 } : undefined}
+              join={reach ? { sides, reach } : undefined}
               crumbling={crumbleLeft > 0 && !shored && !cellFx}
               style={[
                 moving && { boxShadow: `3px 5px 0 ${TileInk}`, transform: [{ translateY: -3 }] },
               ]}>
               {crumbleLeft > 0 && !shored ? (
-                <View style={[styles.badge, styles.crk, { backgroundColor: colors.bad }]}>
+                <View style={[styles.badge, reach ? styles.crkIn : styles.crk, { backgroundColor: colors.bad }]}>
                   <Text style={styles.badgeText}>{crumbleLeft}</Text>
                 </View>
               ) : null}
               {shored ? (
-                <View style={[styles.badge, styles.crk, { backgroundColor: colors.good }]}>
+                <View style={[styles.badge, reach ? styles.crkIn : styles.crk, { backgroundColor: colors.good }]}>
                   <Text style={styles.badgeText}>⌂</Text>
                 </View>
               ) : null}
@@ -874,6 +877,8 @@ const styles = StyleSheet.create({
     borderColor: TileInk,
   },
   crk: { top: -5, right: -5 },
+  // A tile that reaches its neighbours (T-0810) keeps its badge inside, where no neighbour covers it.
+  crkIn: { top: 3, right: 3 },
   pmk: {
     position: 'absolute',
     top: 2,
