@@ -263,6 +263,9 @@ describe("knowledge-base proposals", () => {
       // under a top-level kind only.
       const got = await admin.get(`/api/admin/items/${item.id}`);
       expect((got.json as { item: { subkind: string | null } }).item.subkind).toBe(sub);
+      // The app's admin lists carry the label (T-0815).
+      const list = await admin.get(`/api/admin/items?q=${encodeURIComponent(item.name)}&limit=50`);
+      expect((list.json as { items: Array<{ id: string; subkindLabel?: string | null }> }).items.find((r) => r.id === item.id)?.subkindLabel).toBe(`Test ${tag}`);
       expect((await admin.req("POST", "/api/admin/kinds", { body: { code: `${sub}-y`, label: "Nested", parent: sub } })).json).toMatchObject({
         error: "nested_subkind",
       });

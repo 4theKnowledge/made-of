@@ -175,7 +175,7 @@ function QueueRow({ row, onPress }: { row: Row; onPress: () => void }) {
           {name}
         </Text>
         <Text variant="mono" numberOfLines={1} style={{ fontSize: 11, lineHeight: 14 }}>
-          {TierName[row.tier]} · {kindLabel(row.kind)} · {fmtDate(row.updatedAt)}
+          {TierName[row.tier]} · {row.subkindLabel ?? kindLabel(row.kind)} · {fmtDate(row.updatedAt)}
         </Text>
       </View>
       <Tag label={row.status} tone={row.status === 'review' ? c.accent : undefined} />
@@ -229,7 +229,7 @@ function DetailBody({ row, onClose, onMove }: { row: Row; onClose: () => void; o
         <View style={{ flex: 1, gap: 2 }}>
           <Text style={{ fontFamily: Fonts.heavy, fontSize: 20, lineHeight: 24 }}>{cap(row.name)}</Text>
           <Text variant="mono" style={{ fontSize: 12 }}>
-            {TierName[row.tier]} · {kindLabel(row.kind)}
+            {TierName[row.tier]} · {row.subkindLabel ?? kindLabel(row.kind)}
           </Text>
         </View>
       </View>

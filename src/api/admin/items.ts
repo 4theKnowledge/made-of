@@ -36,12 +36,15 @@ export async function GET(req: Request) {
       name: schema.items.name,
       tier: schema.items.tier,
       kind: schema.items.kind,
+      // The sub-kind's label for the app's list rows (T-0815).
+      subkindLabel: schema.kinds.label,
       status: schema.items.status,
       isCanary: schema.items.isCanary,
       isCombineExcluded: schema.items.isCombineExcluded,
       updatedAt: schema.items.updatedAt,
     })
     .from(schema.items)
+    .leftJoin(schema.kinds, eq(schema.kinds.code, schema.items.subkind))
     .where(conds.length ? and(...conds) : undefined)
     .orderBy(desc(schema.items.updatedAt), asc(schema.items.id))
     .limit(limit);

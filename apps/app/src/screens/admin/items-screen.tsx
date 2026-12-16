@@ -109,7 +109,7 @@ function ItemRow({ row, onPress }: { row: Row; onPress: () => void }) {
           {name}
         </Text>
         <Text variant="mono" numberOfLines={1} style={{ fontSize: 11, lineHeight: 14 }}>
-          {TierName[row.tier]} · {kindLabel(row.kind)} · {fmtWhen(row.updatedAt)}
+          {TierName[row.tier]} · {row.subkindLabel ?? kindLabel(row.kind)} · {fmtWhen(row.updatedAt)}
         </Text>
       </View>
       {row.isCanary && <Tag label="canary" tone={c.warn} />}

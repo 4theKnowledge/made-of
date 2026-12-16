@@ -12,7 +12,7 @@ import { useSetting, useSettings } from '@/lib/settings';
 
 import { displayOrder, optionKeys, pickerId } from './choice-keys';
 import type { CatalogItem, CombineTheme, CombineView, Mission, TutorialStep } from './api';
-import { groupHistoryByLetter, groupHistoryByLevel, MISSION_EXAMPLES_LEAD, MISSION_EXAMPLES_SHOWN, missionNote } from './core';
+import { groupHistoryByLetter, groupHistoryByLevel, kindName, MISSION_EXAMPLES_LEAD, MISSION_EXAMPLES_SHOWN, missionNote } from './core';
 import { cap, formatDuration, MISSIONS_PER_LEVEL, missionLabel, missionReward, pullBlocked, START_LIVES, turnsLeft, URGENT_TURNS, WIPE_UNLOCK_CHAPTER } from './format';
 import { Lives } from './hud';
 import { ManifestGrid, ManifestTile, ManifestTiles, NextDailyCountdown } from './manifest';
@@ -846,7 +846,7 @@ function MissionCard({
           </View>
         </View>
         <Text style={[styles.jMeta, muted]} numberOfLines={1}>
-          {cap(target.kind)}
+          {kindName(target)}
         </Text>
         {fact ? (
           <Text style={[styles.jFact, muted]} numberOfLines={2}>

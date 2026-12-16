@@ -21,6 +21,8 @@ export const ReviewItemRow = z.object({
   name: z.string(),
   tier: Tier,
   kind: z.string(),
+  /** The item's sub-kind label, or null (T-0815). */
+  subkindLabel: z.string().nullable().optional(),
   status: ReviewItemStatus,
   isCanary: z.boolean(),
   isCombineExcluded: z.boolean(),
