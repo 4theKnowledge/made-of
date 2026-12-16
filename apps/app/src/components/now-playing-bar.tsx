@@ -1,6 +1,6 @@
 import { router, usePathname, useSegments, type Href } from 'expo-router';
-import { createContext, use, useSyncExternalStore, type ReactNode } from 'react';
-import { Platform, Pressable, StyleSheet, View } from 'react-native';
+import { createContext, use, useEffect, useRef, useSyncExternalStore, type ReactNode } from 'react';
+import { Platform, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { GestureDetector, usePanGesture } from 'react-native-gesture-handler';
 import Animated, {
   cubicBezier,
@@ -23,6 +23,7 @@ import { Text } from '@/components/text';
 import { Border, Fonts, MaxContentWidth, Spacing, TierFill, TileInk } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { haptic } from '@/lib/haptics';
+import { setSetting, useSettings } from '@/lib/settings';
 import { isGameRoute, minimiseNowPlaying, useNowPlaying, type NowPlaying, type NowPlayingGame } from '@/lib/now-playing';
 
 /**
@@ -31,8 +32,10 @@ import { isGameRoute, minimiseNowPlaying, useNowPlaying, type NowPlaying, type N
  * the tab bar on the tabs, above the home indicator on other screens (item
  * pages and the like). Tap it to go back into the game. Swipe it down (or
  * tap its chevron) and it collapses to a round chip in the trailing corner;
- * tap the chip (or swipe it up) to open the bar out again. Collapsed
- * is remembered until the game changes. Nothing here ends a game.
+ * tap the chip to open the bar out again. The chip can be dragged anywhere
+ * and settles on the nearer side at that height (T-0814), saved on the
+ * device. Collapsed is remembered until the game changes. Nothing here
+ * ends a game.
  *
  * On a game screen (Link, Combine) nothing is drawn at the bottom, so the
  * board, tray and controls are never covered: the other game shows as
@@ -225,7 +228,7 @@ export function NowPlayingOverlay() {
               exiting={exit}
               pointerEvents="box-none"
               style={entry.minimised ? styles.chipSlot : styles.full}>
-              {entry.minimised ? <SwipeChip entry={entry} /> : <SwipeBar entry={entry} />}
+              {entry.minimised ? <SwipeChip entry={entry} bottom={offset} /> : <SwipeBar entry={entry} />}
             </Animated.View>
           </Animated.View>
         ) : null}
@@ -262,27 +265,85 @@ function SwipeBar({ entry }: { entry: NowPlaying }) {
   );
 }
 
-/** The chip, following an upward drag; far or fast enough opens the bar out. */
-function SwipeChip({ entry }: { entry: NowPlaying }) {
-  const drag = useSharedValue(0);
+/** Room left under the top of the screen for a header, so the chip never covers it. */
+const HEADER_ROOM = 56;
+
+/** Where the player left the chip: points from the dock's left edge, and up from its bottom spot. */
+function placeChip(side: 'left' | 'right', lift: number) {
+  haptic('move');
+  setSetting('nowPlayingSide', side);
+  setSetting('nowPlayingLift', lift);
+}
+
+/**
+ * The chip, which the player can drag anywhere (T-0814). Let go and it
+ * springs to the nearer side (a flick counts) at that height, kept between
+ * its bottom spot and the header. A tap opens the bar out; the drag waits
+ * for 8pt of movement so a tap stays a tap.
+ */
+function SwipeChip({ entry, bottom }: { entry: NowPlaying; bottom: number }) {
   const game = entry.game;
+  const { width, height } = useWindowDimensions();
+  const insets = useSafeAreaInsets();
+  const settings = useSettings();
+  // The dock spans the screen less its side margins; the chip starts at its left edge.
+  const span = Math.max(0, width - 2 * Spacing.three - CHIP);
+  const maxLift = Math.max(0, height - bottom - CHIP - insets.top - HEADER_ROOM - GAP);
+  const homeX = settings.nowPlayingSide === 'left' ? 0 : span;
+  const homeY = -Math.min(Math.max(0, settings.nowPlayingLift), maxLift);
+  const x = useSharedValue(homeX);
+  const y = useSharedValue(homeY);
+  const startX = useSharedValue(0);
+  const startY = useSharedValue(0);
+  // When the last drag ended (Infinity while one is under way): the press
+  // under a drag still fires on release (web, and not cancelled on every
+  // native path), and a drag must never open the bar.
+  const draggedAt = useRef(0);
+  const dragging = (on: boolean) => {
+    // A tap also finalises the pan (it never activated): only a drag stamps the time.
+    if (on) draggedAt.current = Infinity;
+    else if (draggedAt.current === Infinity) draggedAt.current = Date.now();
+  };
+  // A new side, a turned screen or another route's bottom: glide to the spot.
+  useEffect(() => {
+    x.set(withSpring(homeX, SNAP));
+    y.set(withSpring(homeY, SNAP));
+  }, [homeX, homeY, x, y]);
   const pan = usePanGesture({
-    activeOffsetY: [-10, 10],
+    activeOffsetX: [-8, 8],
+    activeOffsetY: [-8, 8],
+    onActivate: () => {
+      'worklet';
+      scheduleOnRN(dragging, true);
+      startX.set(x.get());
+      startY.set(y.get());
+    },
     onUpdate: (e) => {
       'worklet';
-      drag.set(e.translationY < 0 ? e.translationY : e.translationY / 6);
+      x.set(Math.min(span + Spacing.three, Math.max(-Spacing.three, startX.get() + e.translationX)));
+      y.set(Math.min(0, Math.max(-maxLift, startY.get() + e.translationY)));
     },
     onDeactivate: (e) => {
       'worklet';
-      if (e.translationY < -20 || e.velocityY < -600) scheduleOnRN(collapse, game, false);
-      drag.set(withSpring(0, { ...SNAP, velocity: e.velocityY }));
+      const left = x.get() + e.velocityX * 0.15 < span / 2;
+      x.set(withSpring(left ? 0 : span, { ...SNAP, velocity: e.velocityX }));
+      scheduleOnRN(placeChip, left ? 'left' : 'right', Math.round(-y.get()));
+    },
+    onFinalize: () => {
+      'worklet';
+      scheduleOnRN(dragging, false);
     },
   });
-  const style = useAnimatedStyle(() => ({ transform: [{ translateY: drag.get() }] }));
+  const style = useAnimatedStyle(() => ({ transform: [{ translateX: x.get() }, { translateY: y.get() }] }));
   return (
     <GestureDetector gesture={pan}>
       <Animated.View style={style}>
-        <NowPlayingChip entry={entry} onExpand={() => collapse(game, false)} />
+        <NowPlayingChip
+          entry={entry}
+          onExpand={() => {
+            if (Date.now() - draggedAt.current > 300) collapse(game, false);
+          }}
+        />
       </Animated.View>
     </GestureDetector>
   );
@@ -493,7 +554,8 @@ const styles = StyleSheet.create({
   accessoryMain: { flex: 1, flexDirection: 'row', alignItems: 'center', gap: Spacing.two, minHeight: 44 },
   accessoryButton: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
   dock: { position: 'absolute', left: Spacing.three, right: Spacing.three, bottom: 0, alignItems: 'center' },
-  chipSlot: { alignSelf: 'flex-end' },
+  // The chip places itself along the dock (SwipeChip's translateX).
+  chipSlot: { alignSelf: 'flex-start' },
   full: { width: '100%', alignItems: 'center' },
   shadow: { width: '100%', maxWidth: MaxContentWidth, borderRadius: Border.radius * 2, boxShadow: '0 4px 14px rgba(0, 0, 0, 0.16)' },
   bar: {

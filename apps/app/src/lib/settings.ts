@@ -20,6 +20,10 @@ export interface Settings {
   tileLook: string;
   /** The first-launch welcome cards were finished or skipped (D15). */
   welcomeSeen: boolean;
+  /** The minimised now-playing chip's side, where the player dragged it (T-0814): 'left' or 'right'. */
+  nowPlayingSide: string;
+  /** …and how far above its bottom spot, in points (0: the bottom corner). */
+  nowPlayingLift: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -29,6 +33,8 @@ export const DEFAULT_SETTINGS: Settings = {
   sfxPack: 'classic',
   tileLook: 'classic',
   welcomeSeen: false,
+  nowPlayingSide: 'right',
+  nowPlayingLift: 0,
 };
 
 const KEY = 'made-of.settings.v1';
