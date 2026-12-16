@@ -114,20 +114,6 @@ export const ICONS = {
   help: 'M9.5 9a2.5 2.5 0 1 1 3.5 2.3c-.7.3-1 .9-1 1.7v.5M12 17h.01',
 };
 
-export function IconButton({ label, onPress, icon }: { label: string; onPress: () => void; icon: string }) {
-  const c = useTheme();
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      hitSlop={4}
-      style={({ pressed }) => [styles.iconBtn, { borderColor: c.line, backgroundColor: pressed ? c.soft : 'transparent' }]}>
-      <Icon d={icon} size={20} />
-    </Pressable>
-  );
-}
-
 /** The bottom of a Link screen: the main actions, in thumb reach above the tab bar. */
 export function BottomArea({ children, style }: { children: ReactNode; style?: StyleProp<ViewStyle> }) {
   const c = useTheme();
@@ -374,7 +360,6 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     justifyContent: 'center',
   },
-  iconBtn: { width: 44, height: 44, borderRadius: 22, borderWidth: Border.width, alignItems: 'center', justifyContent: 'center' },
   bottom: {
     paddingHorizontal: Spacing.four,
     paddingTop: Spacing.two,

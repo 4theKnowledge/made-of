@@ -432,7 +432,7 @@ export function HeaderRight({
   const soundOn = settings.sound && (settings.music !== 'off' || settings.sfxPack !== 'off');
   const [haptics, setHaptics] = useSetting('haptics');
   const dots = (
-    <View style={[styles.more, { borderColor: colors.ink, backgroundColor: colors.surface }]} pointerEvents={NATIVE_MENUS && !inTutorial ? 'none' : 'auto'}>
+    <View style={styles.more} pointerEvents={NATIVE_MENUS && !inTutorial ? 'none' : 'auto'}>
       <Svg width={18} height={18} viewBox="0 0 24 24" aria-hidden>
         <Circle cx={12} cy={5} r={1.8} fill={colors.ink} />
         <Circle cx={12} cy={12} r={1.8} fill={colors.ink} />
@@ -552,5 +552,6 @@ const styles = StyleSheet.create({
   scoreRest: { fontSize: 12, lineHeight: 16, flexShrink: 1, marginLeft: 4 },
   right: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   webPad: { paddingRight: 12 },
-  more: { width: 32, height: 32, borderRadius: 16, borderWidth: 1.5, alignItems: 'center', justifyContent: 'center' },
+  // Bare dots, no ring (T-0812): iOS 26 already draws a glass circle round each header item.
+  more: { width: 32, height: 32, borderRadius: 16, alignItems: 'center', justifyContent: 'center' },
 });

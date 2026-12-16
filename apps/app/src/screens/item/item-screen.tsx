@@ -1,16 +1,16 @@
 import { router, Stack, useLocalSearchParams } from 'expo-router';
 import { useState } from 'react';
 import { Platform, Pressable, Share, StyleSheet, View } from 'react-native';
-import Svg, { Path } from 'react-native-svg';
 
 import { Card } from '@/components/card';
 import { FeedbackSheet, type FeedbackPrefill } from '@/components/feedback-sheet';
+import { HeaderButton } from '@/components/header-button';
 import { ItemTile } from '@/components/item-tile';
 import { LoadState } from '@/components/load-state';
 import { Screen } from '@/components/screen';
 import { refreshBanner } from '@/components/site-banner';
 import { Text } from '@/components/text';
-import { Border, Fonts, Spacing } from '@/constants/theme';
+import { Fonts, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { api, ApiError, type ExploreEdge, type ExploreItem, type ExploreView } from '@/lib/api';
 import { SITE_URL, siteUrl } from '@/lib/site';
@@ -68,7 +68,7 @@ export function ItemScreen() {
           headerRight: v
             ? () => (
                 <View style={styles.headerRight}>
-                  <HeaderIcon
+                  <HeaderButton
                     label={`Report something off about ${v.item.name}`}
                     d={FLAG}
                     onPress={() =>
@@ -199,23 +199,6 @@ function Origin({ item, chain }: { item: ExploreItem; chain: ExploreItem[] }) {
 const FLAG = 'M5 21V4M5 4h11l-2 4 2 4H5';
 const SHARE = 'M12 3v12M7.5 7.5 12 3l4.5 4.5M5 12v7a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-7';
 
-/** A header button in the game headers' style (Link's ? and Combine's chips): a 44pt ring around a 20pt line icon. */
-function HeaderIcon({ label, d, onPress }: { label: string; d: string; onPress: () => void }) {
-  const c = useTheme();
-  return (
-    <Pressable
-      onPress={onPress}
-      accessibilityRole="button"
-      accessibilityLabel={label}
-      hitSlop={4}
-      style={({ pressed }) => [styles.iconBtn, { borderColor: c.line, backgroundColor: pressed ? c.soft : 'transparent' }]}>
-      <Svg width={20} height={20} viewBox="0 0 24 24" aria-hidden>
-        <Path d={d} fill="none" stroke={c.ink} strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" />
-      </Svg>
-    </Pressable>
-  );
-}
-
 /**
  * The public `/i/<slug>` page with the question as text, from the shared
  * builder `/admin/share` previews. iOS takes the URL on its own (it becomes
@@ -225,7 +208,7 @@ function HeaderIcon({ label, d, onPress }: { label: string; d: string; onPress: 
 function ShareButton({ item }: { item: ExploreItem }) {
   const { text, url, title } = itemSharePayload(item, SITE_URL);
   return (
-    <HeaderIcon
+    <HeaderButton
       label={`Share ${item.name}`}
       d={SHARE}
       onPress={() =>
@@ -246,5 +229,4 @@ const styles = StyleSheet.create({
   stepName: { fontFamily: Fonts.bold, fontSize: 14.5, lineHeight: 18 },
   stepEnd: { fontFamily: Fonts.heavy, fontSize: 17, lineHeight: 20 },
   headerRight: { flexDirection: 'row', alignItems: 'center', gap: Spacing.two, marginRight: Platform.OS === 'web' ? Spacing.three : 0 },
-  iconBtn: { width: 44, height: 44, borderRadius: 22, borderWidth: Border.width, alignItems: 'center', justifyContent: 'center' },
 });

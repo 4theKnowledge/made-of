@@ -2,6 +2,7 @@ import { router, Stack } from 'expo-router';
 import { createContext, use, useEffect, useMemo, useRef, useState, type ReactElement, type ReactNode } from 'react';
 import { ActivityIndicator, Platform, Pressable, RefreshControl, ScrollView, StyleSheet, View, type RefreshControlProps } from 'react-native';
 
+import { HeaderButton } from '@/components/header-button';
 import { ItemTile } from '@/components/item-tile';
 import { LoadState } from '@/components/load-state';
 import { SafeArea } from '@/components/safe-area';
@@ -34,7 +35,7 @@ import {
 } from './game';
 import { HelpSheet } from './help-sheet';
 import { ModeTitle } from './mode-title';
-import { BottomArea, Button, ICONS, IconButton, type LinkGame, RouteText, Squares, TextButton } from './parts';
+import { BottomArea, Button, ICONS, type LinkGame, RouteText, Squares, TextButton } from './parts';
 import { type FinishState, storageKey, useLinkGame } from './use-link-game';
 import { WayChain } from './way';
 
@@ -80,7 +81,7 @@ export function LinkScreen({ mode }: { mode: LinkMode }) {
           headerRight: () => (
             <View style={styles.headerRight}>
               <NowPlayingHeaderChip exclude="link" compact />
-              <IconButton label="How to play" onPress={() => setHelp(true)} icon={ICONS.help} />
+              <HeaderButton label="How to play" onPress={() => setHelp(true)} d={ICONS.help} />
             </View>
           ),
         }}
