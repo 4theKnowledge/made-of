@@ -1,0 +1,428 @@
+/**
+ * Recipe match (T-0818): a match-3 style playtest on the knowledge base.
+ * Admin only, all on the device: the engine and levels are shared pure
+ * modules (packages/core/src/match), progress is a device setting, and
+ * nothing goes to the server. See the engine's header for the rules.
+ */
+import { Stack } from 'expo-router';
+import { useEffect, useRef, useState } from 'react';
+import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
+import Animated, { FadeIn, LinearTransition, ZoomIn, ZoomOut } from 'react-native-reanimated';
+
+import { ItemTile } from '@/components/item-tile';
+import { SafeArea } from '@/components/safe-area';
+import { Text } from '@/components/text';
+import { Border, Fonts, Spacing } from '@/constants/theme';
+import { useTheme } from '@/hooks/use-theme';
+import { haptic } from '@/lib/haptics';
+import { setSetting, useSetting } from '@/lib/settings';
+import {
+  adjacent,
+  goalProgress,
+  hint,
+  newGame,
+  play,
+  type Cell,
+  type MatchLevel,
+  type MatchState,
+  type Tile,
+} from '../../../../../packages/core/src/match/engine';
+import { MATCH_ITEMS, MATCH_LEVELS } from '../../../../../packages/core/src/match/levels';
+
+/** How long each kind of frame shows, in ms. */
+const FRAME_MS = { swap: 160, combine: 280, settle: 260, shuffle: 420 } as const;
+
+export function MatchScreen() {
+  const c = useTheme();
+  const [cleared] = useSetting('matchCleared');
+  const [levelIndex, setLevelIndex] = useState<number | null>(null);
+  const level = levelIndex == null ? null : MATCH_LEVELS[levelIndex];
+
+  return (
+    <SafeArea style={{ backgroundColor: c.bg }} edges={['left', 'right', 'bottom']}>
+      <Stack.Screen options={{ title: level ? `${levelIndex! + 1}. ${level.title}` : 'Recipe match' }} />
+      {level ? (
+        <Game
+          key={`${level.id}-${levelIndex}`}
+          level={level}
+          hasNext={levelIndex! + 1 < MATCH_LEVELS.length}
+          onWin={() => setSetting('matchCleared', Math.max(cleared, levelIndex! + 1))}
+          onNext={() => setLevelIndex(levelIndex! + 1)}
+          onLevels={() => setLevelIndex(null)}
+        />
+      ) : (
+        <LevelList cleared={cleared} onPick={setLevelIndex} />
+      )}
+    </SafeArea>
+  );
+}
+
+function ItemIcon({ name, px }: { name: string; px: number }) {
+  const it = MATCH_ITEMS[name];
+  return <ItemTile name={name} tier={it?.tier ?? 'M'} symbol={it?.symbol ?? null} kind={it?.kind} px={px} flat />;
+}
+
+function LevelList({ cleared, onPick }: { cleared: number; onPick: (i: number) => void }) {
+  const c = useTheme();
+  return (
+    <ScrollView contentContainerStyle={styles.list} contentInsetAdjustmentBehavior="never">
+      <Text variant="muted">
+        Swap two neighbouring tiles so a recipe’s ingredients sit side by side. They combine into what they make. Playtest:
+        progress stays on this phone.
+      </Text>
+      {MATCH_LEVELS.map((level, i) => {
+        const locked = i > cleared;
+        const done = i < cleared;
+        return (
+          <Pressable
+            key={level.id}
+            disabled={locked}
+            onPress={() => {
+              haptic('pick');
+              onPick(i);
+            }}
+            accessibilityRole="button"
+            accessibilityLabel={`Level ${i + 1}, ${level.title}${done ? ', cleared' : locked ? ', locked' : ''}`}
+            style={({ pressed }) => [
+              styles.levelRow,
+              { borderColor: c.ink, backgroundColor: pressed ? c.soft : done ? `${c.good}24` : c.surface, opacity: locked ? 0.45 : 1 },
+            ]}>
+            <Text style={[styles.levelNum, { color: c.ink }]}>{i + 1}</Text>
+            <View style={{ flex: 1, gap: 2 }}>
+              <Text style={{ fontFamily: Fonts.bold, color: c.ink }}>{level.title}</Text>
+              <Text variant="mono">
+                {level.goals.map((g) => `${g.count} ${g.item}`).join(' · ')} · {level.moves} moves
+              </Text>
+            </View>
+            <View style={styles.goalIcons}>
+              {level.goals.map((g) => (
+                <ItemIcon key={g.item} name={g.item} px={30} />
+              ))}
+            </View>
+            <Text variant="mono" style={{ width: 16, textAlign: 'right' }}>
+              {done ? '✓' : locked ? '' : '›'}
+            </Text>
+          </Pressable>
+        );
+      })}
+    </ScrollView>
+  );
+}
+
+function Game({
+  level,
+  hasNext,
+  onWin,
+  onNext,
+  onLevels,
+}: {
+  level: MatchLevel;
+  hasNext: boolean;
+  onWin: () => void;
+  onNext: () => void;
+  onLevels: () => void;
+}) {
+  const c = useTheme();
+  const { width } = useWindowDimensions();
+  const [state, setState] = useState<MatchState>(() => newGame(level, Date.now() % 2147483647));
+  const [shown, setShown] = useState<(Tile | null)[][]>(state.board);
+  const [busy, setBusy] = useState(false);
+  const [selected, setSelected] = useState<Cell | null>(null);
+  const [hinted, setHinted] = useState<[Cell, Cell] | null>(null);
+  const [popups, setPopups] = useState<{ key: number; item: string; at: Cell }[]>([]);
+  const timers = useRef<ReturnType<typeof setTimeout>[]>([]);
+  useEffect(() => () => timers.current.forEach(clearTimeout), []);
+
+  const size = state.size;
+  const boardPx = Math.min(width - 2 * Spacing.four, 440);
+  const cell = boardPx / size;
+
+  const restart = () => {
+    const s = newGame(level, Date.now() % 2147483647);
+    setState(s);
+    setShown(s.board);
+    setSelected(null);
+    setHinted(null);
+  };
+
+  const attempt = (a: Cell, b: Cell) => {
+    if (busy || state.status !== 'playing') return;
+    setSelected(null);
+    setHinted(null);
+    const out = play(level, state, a, b);
+    if (!out) {
+      haptic('wrong');
+      return;
+    }
+    haptic('move');
+    setBusy(true);
+    let t = 0;
+    let round = 0;
+    for (const step of out.steps) {
+      timers.current.push(
+        setTimeout(() => {
+          setShown(step.board);
+          if (step.kind === 'combine' && step.made) {
+            haptic(round++ === 0 ? 'made' : 'chain');
+            const made = step.made;
+            setPopups((p) => [...p, ...made.map((m, i) => ({ key: Date.now() + i, item: m.item, at: m.at }))]);
+          }
+        }, t),
+      );
+      t += FRAME_MS[step.kind];
+    }
+    timers.current.push(
+      setTimeout(() => {
+        setState(out.state);
+        setShown(out.state.board);
+        setBusy(false);
+        setPopups([]);
+        if (out.state.status === 'won') {
+          haptic('coreComplete');
+          onWin();
+        } else if (out.state.status === 'lost') haptic('gameOver');
+      }, t),
+    );
+  };
+
+  // The board's own touch handlers: a swipe swaps towards its direction, a tap selects.
+  const touch = useRef({ start: null as Cell | null, x: 0, y: 0, fired: false });
+  const onGrant = (e: GestureResponderEvent) => {
+    const { locationX, locationY, pageX, pageY } = e.nativeEvent;
+    const r = Math.floor(locationY / cell);
+    const col = Math.floor(locationX / cell);
+    touch.current = { start: r >= 0 && r < size && col >= 0 && col < size ? [r, col] : null, x: pageX, y: pageY, fired: false };
+  };
+  const onMove = (e: GestureResponderEvent) => {
+    const t = touch.current;
+    if (!t.start || t.fired) return;
+    const dx = e.nativeEvent.pageX - t.x;
+    const dy = e.nativeEvent.pageY - t.y;
+    const far = cell * 0.35;
+    if (Math.abs(dx) < far && Math.abs(dy) < far) return;
+    t.fired = true;
+    const [r, col] = t.start;
+    const to: Cell = Math.abs(dx) > Math.abs(dy) ? [r, col + Math.sign(dx)] : [r + Math.sign(dy), col];
+    if (to[0] < 0 || to[1] < 0 || to[0] >= size || to[1] >= size) return;
+    attempt(t.start, to);
+  };
+  const onRelease = () => {
+    const t = touch.current;
+    if (!t.start || t.fired || busy) return;
+    if (selected && adjacent(selected, t.start)) attempt(selected, t.start);
+    else if (selected && selected[0] === t.start[0] && selected[1] === t.start[1]) setSelected(null);
+    else {
+      haptic('pick');
+      setSelected(t.start);
+    }
+  };
+
+  const progress = goalProgress(level, state);
+  const tiles: { tile: Tile; r: number; c: number }[] = [];
+  shown.forEach((row, r) => row.forEach((tile, col) => tile && tiles.push({ tile, r, c: col })));
+  const ring = (cells: Cell[] | null, color: string) =>
+    cells?.map(([r, col]) => (
+      <View
+        key={`${color}${r},${col}`}
+        pointerEvents="none"
+        style={[styles.ring, { left: col * cell, top: r * cell, width: cell, height: cell, borderColor: color }]}
+      />
+    ));
+
+  return (
+    <View style={styles.game}>
+      <View style={[styles.hud, { borderColor: c.ink, backgroundColor: c.surface }]}>
+        <View style={styles.moves}>
+          <Text style={[styles.movesNum, { color: state.movesLeft <= 3 ? c.bad : c.ink }]}>{state.movesLeft}</Text>
+          <Text variant="mono">moves</Text>
+        </View>
+        <View style={styles.goals}>
+          {progress.map((g) => (
+            <View key={g.item} style={styles.goal} accessibilityLabel={`${g.item}: ${g.have} of ${g.count}`}>
+              <ItemIcon name={g.item} px={36} />
+              <Text variant="mono" style={{ color: g.have >= g.count ? c.good : c.ink }}>
+                {g.have >= g.count ? '✓' : `${g.have}/${g.count}`}
+              </Text>
+            </View>
+          ))}
+        </View>
+      </View>
+
+      {/* The level's recipes, named: the tiles alone don't say what's what. */}
+      <ScrollView
+        horizontal
+        showsHorizontalScrollIndicator={false}
+        style={styles.recipesScroll}
+        contentContainerStyle={styles.recipes}>
+        {level.recipes.map((rc) => (
+          <View key={rc.makes} style={[styles.recipe, { borderColor: c.line, backgroundColor: c.surface }]}>
+            {[rc.a, '+', rc.b, '→', rc.makes].map((part, i) =>
+              i % 2 ? (
+                <Text key={i} variant="mono">
+                  {part}
+                </Text>
+              ) : (
+                <View key={i} style={styles.recipePart}>
+                  <ItemIcon name={part} px={22} />
+                  <Text variant="mono" numberOfLines={1} style={styles.recipeName}>
+                    {part}
+                  </Text>
+                </View>
+              ),
+            )}
+          </View>
+        ))}
+      </ScrollView>
+
+      <View
+        onStartShouldSetResponder={() => true}
+        onMoveShouldSetResponder={() => true}
+        onResponderTerminationRequest={() => false}
+        onResponderGrant={onGrant}
+        onResponderMove={onMove}
+        onResponderRelease={onRelease}
+        style={[styles.board, { width: boardPx, height: boardPx, backgroundColor: c.soft, borderColor: c.ink }]}
+        accessibilityLabel="Board">
+        {tiles.map(({ tile, r, c: col }) => (
+          <Animated.View
+            key={tile.id}
+            pointerEvents="none"
+            layout={LinearTransition.duration(220)}
+            entering={ZoomIn.duration(200)}
+            exiting={ZoomOut.duration(180)}
+            style={[styles.cell, { left: col * cell, top: r * cell, width: cell, height: cell }]}>
+            <ItemIcon name={tile.item} px={cell - 4} />
+          </Animated.View>
+        ))}
+        {ring(selected ? [selected] : null, c.accent)}
+        {ring(hinted, c.warn)}
+        {popups.map((p) => (
+          <Animated.View
+            key={p.key}
+            pointerEvents="none"
+            entering={FadeIn.duration(120)}
+            style={[styles.popup, { left: p.at[1] * cell - cell * 0.5, top: p.at[0] * cell - 18, width: cell * 2 }]}>
+            <Text numberOfLines={1} style={[styles.popupText, { color: c.ink, backgroundColor: c.surface, borderColor: c.ink }]}>
+              {p.item}
+            </Text>
+          </Animated.View>
+        ))}
+      </View>
+
+      <View style={styles.actions}>
+        <Button
+          label="Hint"
+          disabled={busy || state.status !== 'playing'}
+          onPress={() => {
+            haptic('hint');
+            setHinted(hint(level, state));
+          }}
+        />
+        <Button label="Restart" disabled={busy} onPress={restart} />
+      </View>
+
+      {state.status !== 'playing' && !busy ? (
+        <Animated.View entering={FadeIn.duration(200)} style={[styles.end, { backgroundColor: c.surface, borderColor: c.ink }]}>
+          <Text variant="heading">{state.status === 'won' ? 'Level complete' : 'Out of moves'}</Text>
+          <Text variant="muted">
+            {state.status === 'won'
+              ? `${state.movesLeft} ${state.movesLeft === 1 ? 'move' : 'moves'} to spare.`
+              : progress.map((g) => `${g.have}/${g.count} ${g.item}`).join(' · ')}
+          </Text>
+          <View style={styles.actions}>
+            {state.status === 'won' && hasNext ? <Button label="Next level" primary onPress={onNext} /> : null}
+            {state.status === 'lost' ? <Button label="Try again" primary onPress={restart} /> : null}
+            <Button label="Levels" onPress={onLevels} />
+          </View>
+        </Animated.View>
+      ) : null}
+    </View>
+  );
+}
+
+function Button({ label, onPress, disabled, primary }: { label: string; onPress: () => void; disabled?: boolean; primary?: boolean }) {
+  const c = useTheme();
+  return (
+    <Pressable
+      onPress={onPress}
+      disabled={disabled}
+      accessibilityRole="button"
+      style={({ pressed }) => [
+        styles.button,
+        { borderColor: c.ink, backgroundColor: primary ? c.ink : c.surface, opacity: disabled ? 0.4 : pressed ? 0.7 : 1 },
+      ]}>
+      <Text style={{ fontFamily: Fonts.bold, color: primary ? c.bg : c.ink }}>{label}</Text>
+    </Pressable>
+  );
+}
+
+const styles = StyleSheet.create({
+  list: { padding: Spacing.four, gap: Spacing.three },
+  levelRow: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.three,
+    padding: Spacing.three,
+    borderWidth: Border.width,
+    borderRadius: Border.radius,
+  },
+  levelNum: { fontFamily: Fonts.heavy, fontSize: 22, width: 28, textAlign: 'center' },
+  goalIcons: { flexDirection: 'row', gap: Spacing.one },
+  game: { flex: 1, alignItems: 'center', paddingTop: Spacing.three, gap: Spacing.three },
+  hud: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.four,
+    paddingVertical: Spacing.two,
+    paddingHorizontal: Spacing.four,
+    borderWidth: Border.width,
+    borderRadius: Border.radius,
+  },
+  moves: { alignItems: 'center' },
+  movesNum: { fontFamily: Fonts.heavy, fontSize: 28, lineHeight: 32 },
+  goals: { flexDirection: 'row', gap: Spacing.four },
+  goal: { alignItems: 'center', gap: 2 },
+  recipesScroll: { flexGrow: 0, alignSelf: 'stretch' },
+  recipes: { gap: Spacing.two, paddingHorizontal: Spacing.four },
+  recipePart: { flexDirection: 'row', alignItems: 'center', gap: 3 },
+  recipeName: { fontSize: 12 },
+  recipe: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: Spacing.one,
+    paddingVertical: Spacing.one,
+    paddingHorizontal: Spacing.two,
+    borderWidth: 1,
+    borderRadius: Border.radius,
+  },
+  board: { borderWidth: Border.width, borderRadius: Border.radius, overflow: 'hidden', userSelect: 'none' },
+  cell: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
+  ring: { position: 'absolute', borderWidth: 3, borderRadius: Border.radius },
+  popup: { position: 'absolute', alignItems: 'center' },
+  popupText: {
+    fontFamily: Fonts.bold,
+    fontSize: 12,
+    paddingHorizontal: 6,
+    borderWidth: 1,
+    borderRadius: Border.radius,
+    overflow: 'hidden',
+  },
+  actions: { flexDirection: 'row', gap: Spacing.three, justifyContent: 'center' },
+  button: {
+    paddingVertical: Spacing.two,
+    paddingHorizontal: Spacing.four,
+    borderWidth: Border.width,
+    borderRadius: Border.radius,
+  },
+  end: {
+    position: 'absolute',
+    left: Spacing.four,
+    right: Spacing.four,
+    top: '30%',
+    padding: Spacing.five,
+    gap: Spacing.three,
+    alignItems: 'center',
+    borderWidth: Border.width,
+    borderRadius: Border.radius,
+  },
+});

@@ -1,0 +1,340 @@
+/**
+ * Recipe match (T-0818): a match-3 style puzzle on the knowledge base. A
+ * playtest prototype, app only, no server.
+ *
+ * - The board is a square grid of item tiles drawn from the level's base items.
+ * - A swap of two neighbours is legal only when it puts the two ingredients
+ *   of one of the level's recipes side by side, in a row or a column.
+ * - A matched pair clears and leaves the recipe's result in one of its two
+ *   cells: the swapped cell when the pair used one, otherwise the later cell
+ *   in reading order.
+ * - A result that is no ingredient of the level's recipes is collected: it
+ *   pops. Results that are ingredients stay to be combined again, so chains
+ *   climb (rock + water → clay, clay + kiln → brick).
+ * - Tiles fall, new base tiles drop in, and new pairs resolve in rounds.
+ * - Goals are "make N of X" within a move budget. A board with no legal
+ *   swap is reshuffled.
+ *
+ * Pure and seeded: same state and swap, same result.
+ */
+
+export type MatchTier = 'F' | 'N' | 'M' | 'C' | 'P' | 'S';
+
+export interface MatchItem {
+  name: string;
+  tier: MatchTier;
+  kind: string;
+  symbol?: string | null;
+}
+
+export interface MatchRecipe {
+  a: string;
+  b: string;
+  makes: string;
+}
+
+export interface MatchGoal {
+  item: string;
+  count: number;
+}
+
+export interface MatchLevel {
+  id: string;
+  title: string;
+  /** Items that drop onto the board. */
+  base: string[];
+  /** Two-ingredient recipes; a pair makes at most one thing. */
+  recipes: MatchRecipe[];
+  goals: MatchGoal[];
+  moves: number;
+}
+
+export interface Tile {
+  /** Stable for the tile's life, so the board can animate it. */
+  id: number;
+  item: string;
+}
+
+export type Cell = readonly [row: number, col: number];
+export type Grid = Tile[][];
+
+export interface MatchState {
+  size: number;
+  board: Grid;
+  movesLeft: number;
+  /** How many of each item were made this level. */
+  made: Record<string, number>;
+  nextId: number;
+  seed: number;
+  status: 'playing' | 'won' | 'lost';
+}
+
+/** One frame of a move, for the board to animate through. */
+export interface MatchStep {
+  kind: 'swap' | 'combine' | 'settle' | 'shuffle';
+  /** Null where a tile just cleared. */
+  board: (Tile | null)[][];
+  /** What was made in this frame, and where. */
+  made?: { item: string; at: Cell; collected: boolean }[];
+}
+
+export const MATCH_SIZE = 7;
+const MAX_ROUNDS = 30;
+
+// ---------------------------------------------------------------- rng
+
+/** mulberry32: returns [value in [0, 1), next seed]. */
+function rand(seed: number): [number, number] {
+  const next = (seed + 0x6d2b79f5) | 0;
+  let t = next;
+  t = Math.imul(t ^ (t >>> 15), t | 1);
+  t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+  return [((t ^ (t >>> 14)) >>> 0) / 4294967296, next];
+}
+
+class Rng {
+  constructor(public seed: number) {}
+  int(n: number): number {
+    const [v, s] = rand(this.seed);
+    this.seed = s;
+    return Math.floor(v * n);
+  }
+}
+
+// ---------------------------------------------------------------- recipes
+
+const pairKey = (a: string, b: string) => (a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`);
+
+/** The level's recipes, by ingredient pair. */
+export function recipeIndex(level: MatchLevel): Map<string, string> {
+  const m = new Map<string, string>();
+  for (const r of level.recipes) m.set(pairKey(r.a, r.b), r.makes);
+  return m;
+}
+
+function ingredients(level: MatchLevel): Set<string> {
+  const s = new Set<string>();
+  for (const r of level.recipes) {
+    s.add(r.a);
+    s.add(r.b);
+  }
+  return s;
+}
+
+/** What a pair of items makes in this level, or null. */
+export function makes(index: Map<string, string>, a: string, b: string): string | null {
+  return index.get(pairKey(a, b)) ?? null;
+}
+
+// ---------------------------------------------------------------- board
+
+const clone = (g: Grid): Grid => g.map((row) => row.slice());
+const inside = (size: number, [r, c]: Cell) => r >= 0 && c >= 0 && r < size && c < size;
+export const adjacent = (a: Cell, b: Cell) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) === 1;
+const NEIGHBOURS: Cell[] = [
+  [0, -1],
+  [-1, 0],
+  [0, 1],
+  [1, 0],
+];
+
+/** A fresh board with no ready-made pairs and at least one legal swap. */
+function deal(level: MatchLevel, size: number, rng: Rng, nextId: number): { board: Grid; nextId: number } {
+  const index = recipeIndex(level);
+  for (let attempt = 0; ; attempt++) {
+    const board: Grid = [];
+    let id = nextId;
+    for (let r = 0; r < size; r++) {
+      const row: Tile[] = [];
+      for (let c = 0; c < size; c++) {
+        const fits = (item: string) =>
+          !(c > 0 && makes(index, item, row[c - 1].item)) && !(r > 0 && makes(index, item, board[r - 1][c].item));
+        // Uniform, and only on a clash pick among the items that fit.
+        let item = level.base[rng.int(level.base.length)];
+        if (!fits(item)) {
+          const ok = level.base.filter(fits);
+          if (ok.length) item = ok[rng.int(ok.length)];
+        }
+        row.push({ id: id++, item });
+      }
+      board.push(row);
+    }
+    // After many tries take what there is: a board with pairs resolves itself.
+    if ((findPairs(board, index, []).length === 0 && hasMove(board, index)) || attempt > 50) return { board, nextId: id };
+  }
+}
+
+export function newGame(level: MatchLevel, seed: number, size = MATCH_SIZE): MatchState {
+  const rng = new Rng(seed);
+  const { board, nextId } = deal(level, size, rng, 1);
+  return { size, board, movesLeft: level.moves, made: {}, nextId, seed: rng.seed, status: 'playing' };
+}
+
+interface Pair {
+  keep: Cell;
+  drop: Cell;
+  makes: string;
+}
+
+/**
+ * Non-overlapping recipe pairs on the board: pairs touching a `first` cell
+ * are taken first (the result lands on that cell), then the rest in reading
+ * order (the result lands on the later cell).
+ */
+export function findPairs(board: Grid, index: Map<string, string>, first: Cell[]): Pair[] {
+  const size = board.length;
+  const used = new Set<string>();
+  const key = ([r, c]: Cell) => `${r},${c}`;
+  const pairs: Pair[] = [];
+  const take = (keep: Cell, drop: Cell) => {
+    if (used.has(key(keep)) || used.has(key(drop))) return;
+    const m = makes(index, board[keep[0]][keep[1]].item, board[drop[0]][drop[1]].item);
+    if (!m) return;
+    used.add(key(keep));
+    used.add(key(drop));
+    pairs.push({ keep, drop, makes: m });
+  };
+  for (const cell of first) {
+    for (const [dr, dc] of NEIGHBOURS) {
+      const other: Cell = [cell[0] + dr, cell[1] + dc];
+      if (inside(size, other)) take(cell, other);
+    }
+  }
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      if (c + 1 < size) take([r, c + 1], [r, c]);
+      if (r + 1 < size) take([r + 1, c], [r, c]);
+    }
+  }
+  return pairs;
+}
+
+function swapped(board: Grid, a: Cell, b: Cell): Grid {
+  const g = clone(board);
+  const t = g[a[0]][a[1]];
+  g[a[0]][a[1]] = g[b[0]][b[1]];
+  g[b[0]][b[1]] = t;
+  return g;
+}
+
+/** Whether swapping a and b would make a pair. */
+export function isLegal(board: Grid, index: Map<string, string>, a: Cell, b: Cell): boolean {
+  if (!adjacent(a, b) || !inside(board.length, a) || !inside(board.length, b)) return false;
+  return findPairs(swapped(board, a, b), index, [b, a]).some(
+    (p) => [p.keep, p.drop].some((c) => (c[0] === a[0] && c[1] === a[1]) || (c[0] === b[0] && c[1] === b[1])),
+  );
+}
+
+/** Every legal swap, each once (right and down from each cell). */
+export function legalMoves(board: Grid, index: Map<string, string>): [Cell, Cell][] {
+  const size = board.length;
+  const out: [Cell, Cell][] = [];
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      if (c + 1 < size && isLegal(board, index, [r, c], [r, c + 1])) out.push([[r, c], [r, c + 1]]);
+      if (r + 1 < size && isLegal(board, index, [r, c], [r + 1, c])) out.push([[r, c], [r + 1, c]]);
+    }
+  }
+  return out;
+}
+
+export const hasMove = (board: Grid, index: Map<string, string>) => legalMoves(board, index).length > 0;
+
+/** Tiles fall to fill gaps; new base tiles drop in from the top. */
+function settle(board: (Tile | null)[][], level: MatchLevel, rng: Rng, nextId: number): { board: Grid; nextId: number } {
+  const size = board.length;
+  const out: Grid = Array.from({ length: size }, () => new Array<Tile>(size));
+  let id = nextId;
+  for (let c = 0; c < size; c++) {
+    let write = size - 1;
+    for (let r = size - 1; r >= 0; r--) {
+      const t = board[r][c];
+      if (t) out[write--][c] = t;
+    }
+    while (write >= 0) out[write--][c] = { id: id++, item: level.base[rng.int(level.base.length)] };
+  }
+  return { board: out, nextId: id };
+}
+
+function shuffle(board: Grid, index: Map<string, string>, level: MatchLevel, rng: Rng, nextId: number): { board: Grid; nextId: number } {
+  const size = board.length;
+  for (let attempt = 0; attempt < 50; attempt++) {
+    const tiles = board.flat();
+    for (let i = tiles.length - 1; i > 0; i--) {
+      const j = rng.int(i + 1);
+      [tiles[i], tiles[j]] = [tiles[j], tiles[i]];
+    }
+    const g: Grid = Array.from({ length: size }, (_, r) => tiles.slice(r * size, r * size + size));
+    if (findPairs(g, index, []).length === 0 && hasMove(g, index)) return { board: g, nextId };
+  }
+  // The tiles on the board can't make a playable layout: deal fresh ones.
+  return deal(level, size, rng, nextId);
+}
+
+const goalsMet = (level: MatchLevel, made: Record<string, number>) =>
+  level.goals.every((g) => (made[g.item] ?? 0) >= g.count);
+
+/**
+ * Play a swap. Returns null when it isn't legal (or the game is over);
+ * otherwise the new state and the frames to animate.
+ */
+export function play(level: MatchLevel, state: MatchState, a: Cell, b: Cell): { state: MatchState; steps: MatchStep[] } | null {
+  if (state.status !== 'playing') return null;
+  const index = recipeIndex(level);
+  if (!isLegal(state.board, index, a, b)) return null;
+  const rng = new Rng(state.seed);
+  const keepers = ingredients(level);
+  const made = { ...state.made };
+  let nextId = state.nextId;
+  let board = swapped(state.board, a, b);
+  const steps: MatchStep[] = [{ kind: 'swap', board }];
+  let first: Cell[] = [b, a];
+
+  for (let round = 0; round < MAX_ROUNDS; round++) {
+    const pairs = findPairs(board, index, first);
+    first = [];
+    if (pairs.length === 0) break;
+    const next: (Tile | null)[][] = clone(board);
+    const frame: NonNullable<MatchStep['made']> = [];
+    for (const p of pairs) {
+      next[p.drop[0]][p.drop[1]] = null;
+      next[p.keep[0]][p.keep[1]] = { id: nextId++, item: p.makes };
+      made[p.makes] = (made[p.makes] ?? 0) + 1;
+      frame.push({ item: p.makes, at: p.keep, collected: !keepers.has(p.makes) });
+    }
+    // The frame shows each result where it was made; collected ones then pop.
+    steps.push({ kind: 'combine', board: clone(next as Grid), made: frame });
+    for (const f of frame) if (f.collected) next[f.at[0]][f.at[1]] = null;
+    const settled = settle(next, level, rng, nextId);
+    board = settled.board;
+    nextId = settled.nextId;
+    steps.push({ kind: 'settle', board });
+  }
+
+  const movesLeft = state.movesLeft - 1;
+  const status = goalsMet(level, made) ? 'won' : movesLeft <= 0 ? 'lost' : 'playing';
+  if (status === 'playing' && !hasMove(board, index)) {
+    const s = shuffle(board, index, level, rng, nextId);
+    board = s.board;
+    nextId = s.nextId;
+    steps.push({ kind: 'shuffle', board });
+  }
+  return { state: { ...state, board, movesLeft, made, nextId, seed: rng.seed, status }, steps };
+}
+
+/** Progress towards each goal, capped at its count. */
+export function goalProgress(level: MatchLevel, state: MatchState): { item: string; count: number; have: number }[] {
+  return level.goals.map((g) => ({ ...g, have: Math.min(g.count, state.made[g.item] ?? 0) }));
+}
+
+/** A legal swap to suggest after a pause, preferring one that makes a goal item. */
+export function hint(level: MatchLevel, state: MatchState): [Cell, Cell] | null {
+  const index = recipeIndex(level);
+  const moves = legalMoves(state.board, index);
+  const goals = new Set(level.goals.map((g) => g.item));
+  for (const [a, b] of moves) {
+    const pairs = findPairs(swapped(state.board, a, b), index, [b, a]);
+    if (pairs.some((p) => goals.has(p.makes))) return [a, b];
+  }
+  return moves[0] ?? null;
+}

@@ -1,0 +1,184 @@
+import { describe, expect, it } from 'vitest';
+
+import {
+  adjacent,
+  findPairs,
+  goalProgress,
+  hasMove,
+  hint,
+  isLegal,
+  legalMoves,
+  makes,
+  newGame,
+  play,
+  recipeIndex,
+  type Grid,
+  type MatchLevel,
+  type MatchState,
+} from './engine';
+import { MATCH_ITEMS, MATCH_LEVELS } from './levels';
+
+const POTTERY: MatchLevel = {
+  id: 't',
+  title: 'Test',
+  base: ['rock', 'water', 'kiln', 'salt'],
+  recipes: [
+    { a: 'rock', b: 'water', makes: 'clay' },
+    { a: 'clay', b: 'kiln', makes: 'brick' },
+  ],
+  goals: [{ item: 'brick', count: 1 }],
+  moves: 5,
+};
+
+let id = 1000;
+const grid = (rows: string[][]): Grid => rows.map((r) => r.map((item) => ({ id: id++, item })));
+const items = (g: (({ item: string } | null)[])[]) => g.map((r) => r.map((t) => t?.item ?? '.'));
+const state = (board: Grid, over: Partial<MatchState> = {}): MatchState => ({
+  size: board.length,
+  board,
+  movesLeft: 5,
+  made: {},
+  nextId: 1,
+  seed: 7,
+  status: 'playing',
+  ...over,
+});
+
+describe('recipes', () => {
+  it('match a pair in either order', () => {
+    const index = recipeIndex(POTTERY);
+    expect(makes(index, 'water', 'rock')).toBe('clay');
+    expect(makes(index, 'rock', 'water')).toBe('clay');
+    expect(makes(index, 'rock', 'kiln')).toBeNull();
+  });
+
+  it('adjacent means one step in a row or column', () => {
+    expect(adjacent([0, 0], [0, 1])).toBe(true);
+    expect(adjacent([0, 0], [1, 1])).toBe(false);
+    expect(adjacent([2, 2], [2, 2])).toBe(false);
+  });
+});
+
+describe('a new game', () => {
+  it('is deterministic, has no pairs and has a move', () => {
+    for (const level of MATCH_LEVELS) {
+      const a = newGame(level, 42);
+      expect(items(a.board)).toEqual(items(newGame(level, 42).board));
+      const index = recipeIndex(level);
+      expect(findPairs(a.board, index, [])).toEqual([]);
+      expect(hasMove(a.board, index)).toBe(true);
+      expect(a.board.flat().every((t) => level.base.includes(t.item))).toBe(true);
+    }
+  });
+});
+
+describe('a swap', () => {
+  const board = grid([
+    ['rock', 'salt', 'water'],
+    ['salt', 'kiln', 'salt'],
+    ['kiln', 'salt', 'kiln'],
+  ]);
+  const index = recipeIndex(POTTERY);
+
+  it('is legal only when it puts a recipe side by side', () => {
+    expect(isLegal(board, index, [0, 1], [0, 2])).toBe(true); // water next to rock
+    expect(isLegal(board, index, [1, 0], [2, 0])).toBe(false);
+    expect(isLegal(board, index, [0, 0], [1, 1])).toBe(false); // diagonal
+    expect(legalMoves(board, index).length).toBeGreaterThan(0);
+    expect(play(POTTERY, state(board), [1, 0], [2, 0])).toBeNull();
+  });
+
+  it('leaves the result where the moved tile landed, then settles', () => {
+    const out = play(POTTERY, state(board), [0, 2], [0, 1])!;
+    expect(out).not.toBeNull();
+    const [swap, combine] = out.steps;
+    expect(items(swap.board)[0]).toEqual(['rock', 'water', 'salt']);
+    expect(combine.kind).toBe('combine');
+    expect(combine.made).toEqual([{ item: 'clay', at: [0, 1], collected: false }]);
+    expect(items(combine.board)[0]).toEqual(['.', 'clay', 'salt']);
+    expect(out.state.made.clay).toBe(1);
+    expect(out.state.movesLeft).toBe(4);
+    // Every frame after the swap that settled is a full board.
+    const last = out.steps[out.steps.length - 1];
+    expect(last.board.flat().every(Boolean)).toBe(true);
+  });
+
+  it('chains: clay next to a kiln becomes a brick, which is collected', () => {
+    // Swapping water up into the gap makes clay at [0,1], right above the kiln.
+    const b = grid([
+      ['rock', 'salt', 'water'],
+      ['salt', 'kiln', 'salt'],
+      ['salt', 'rock', 'salt'],
+    ]);
+    const out = play(POTTERY, state(b), [0, 2], [0, 1])!;
+    const combines = out.steps.filter((s) => s.kind === 'combine').flatMap((s) => s.made ?? []);
+    expect(combines.map((m) => m.item)).toContain('brick');
+    expect(combines.find((m) => m.item === 'brick')?.collected).toBe(true);
+    expect(out.state.status).toBe('won');
+    expect(play(POTTERY, out.state, [0, 0], [0, 1])).toBeNull();
+    expect(goalProgress(POTTERY, out.state)).toEqual([{ item: 'brick', count: 1, have: 1 }]);
+  });
+
+  it('runs out of moves', () => {
+    const out = play(POTTERY, state(board, { movesLeft: 1, made: {} }), [0, 2], [0, 1])!;
+    if (!out.state.made.brick) expect(out.state.status).toBe('lost');
+  });
+
+  it('reshuffles a board with no legal swap', () => {
+    // Rock and water only: after the move, whatever's left must be playable.
+    const level: MatchLevel = { ...POTTERY, base: ['rock', 'salt'], goals: [{ item: 'brick', count: 99 }], moves: 99 };
+    let s = state(
+      grid([
+        ['rock', 'salt', 'water'],
+        ['salt', 'salt', 'salt'],
+        ['salt', 'salt', 'salt'],
+      ]),
+      { movesLeft: 99 },
+    );
+    const out = play(level, s, [0, 2], [0, 1])!;
+    s = out.state;
+    const index = recipeIndex(level);
+    // Salt and rock alone never pair, so the reshuffle has to deal fresh tiles.
+    expect(out.steps.some((st) => st.kind === 'shuffle') || hasMove(s.board, index)).toBe(true);
+  });
+});
+
+describe('hint', () => {
+  it('suggests a legal swap', () => {
+    const level = MATCH_LEVELS[0];
+    const s = newGame(level, 3);
+    const h = hint(level, s)!;
+    expect(isLegal(s.board, recipeIndex(level), h[0], h[1])).toBe(true);
+  });
+});
+
+describe('the starter levels', () => {
+  it('use only known items, and each pair makes one thing', () => {
+    for (const level of MATCH_LEVELS) {
+      const names = [...level.base, ...level.recipes.flatMap((r) => [r.a, r.b, r.makes]), ...level.goals.map((g) => g.item)];
+      for (const n of names) expect(MATCH_ITEMS[n], `${level.id}: ${n}`).toBeDefined();
+      expect(recipeIndex(level).size).toBe(level.recipes.length);
+    }
+  });
+
+  // A bot that takes the hint every move wins most games: the move budgets
+  // are tuned against this, with room left for players who don't plan.
+  it('are winnable by a simple bot', () => {
+    const rates: Record<string, number> = {};
+    for (const level of MATCH_LEVELS) {
+      let wins = 0;
+      const games = 40;
+      for (let seed = 1; seed <= games; seed++) {
+        let s = newGame(level, seed);
+        while (s.status === 'playing') {
+          const h = hint(level, s);
+          if (!h) break;
+          s = play(level, s, h[0], h[1])!.state;
+        }
+        if (s.status === 'won') wins++;
+      }
+      rates[level.id] = wins / games;
+    }
+    for (const [lvl, r] of Object.entries(rates)) expect(r, lvl).toBeGreaterThanOrEqual(0.6);
+  });
+});

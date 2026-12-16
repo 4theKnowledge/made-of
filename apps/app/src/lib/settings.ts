@@ -24,6 +24,8 @@ export interface Settings {
   nowPlayingSide: string;
   /** …and how far above its bottom spot, in points (0: the bottom corner). */
   nowPlayingLift: number;
+  /** Recipe match (T-0818, playtest): how many levels are cleared, which unlocks the next. */
+  matchCleared: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -35,6 +37,7 @@ export const DEFAULT_SETTINGS: Settings = {
   welcomeSeen: false,
   nowPlayingSide: 'right',
   nowPlayingLift: 0,
+  matchCleared: 0,
 };
 
 const KEY = 'made-of.settings.v1';
