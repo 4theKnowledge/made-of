@@ -15,6 +15,8 @@ import { Text } from '@/components/text';
 import { Border, Fonts, Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { haptic } from '@/lib/haptics';
+import { SoundHost } from '@/screens/combine/sound-sheet';
+import { sfx } from '@/screens/combine/sound';
 import { setSetting, useSetting } from '@/lib/settings';
 import {
   adjacent,
@@ -39,7 +41,9 @@ export function MatchScreen() {
   const level = levelIndex == null ? null : MATCH_LEVELS[levelIndex];
 
   return (
-    <SafeArea style={{ backgroundColor: c.bg }} edges={['left', 'right', 'bottom']}>
+    <SafeArea style={{ backgroundColor: c.bg }}>
+      {/* Combine's sound: the player's effects pack and music, muted by the Sound switch. */}
+      <SoundHost colors={c} />
       <Stack.Screen options={{ title: level ? `${levelIndex! + 1}. ${level.title}` : 'Recipe match' }} />
       {level ? (
         <Game
@@ -134,7 +138,9 @@ function Game({
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
   const size = state.size;
-  const boardPx = Math.min(width - 2 * Spacing.four, 440);
+  // The board takes the space left under the goals and recipes, square.
+  const [room, setRoom] = useState<{ w: number; h: number } | null>(null);
+  const boardPx = Math.floor(Math.min(width - 2 * Spacing.four, room ? room.h : width, 440));
   const cell = boardPx / size;
 
   const restart = () => {
@@ -152,9 +158,12 @@ function Game({
     const out = play(level, state, a, b);
     if (!out) {
       haptic('wrong');
+      sfx('nope');
       return;
     }
     haptic('move');
+    sfx('place');
+    const goals = new Set(level.goals.map((g) => g.item));
     setBusy(true);
     let t = 0;
     let round = 0;
@@ -162,9 +171,14 @@ function Game({
       timers.current.push(
         setTimeout(() => {
           setShown(step.board);
+          if (step.kind === 'shuffle') sfx('crumble');
           if (step.kind === 'combine' && step.made) {
-            haptic(round++ === 0 ? 'made' : 'chain');
+            haptic(round === 0 ? 'made' : 'chain');
+            round++;
             const made = step.made;
+            // A goal item rings out; otherwise the fuse rises with the chain.
+            if (made.some((m) => goals.has(m.item))) sfx('discover');
+            else sfx('fuse', Math.min(round, 4));
             setPopups((p) => [...p, ...made.map((m, i) => ({ key: Date.now() + i, item: m.item, at: m.at }))]);
           }
         }, t),
@@ -179,8 +193,12 @@ function Game({
         setPopups([]);
         if (out.state.status === 'won') {
           haptic('coreComplete');
+          sfx('complete');
           onWin();
-        } else if (out.state.status === 'lost') haptic('gameOver');
+        } else if (out.state.status === 'lost') {
+          haptic('gameOver');
+          sfx('over');
+        }
       }, t),
     );
   };
@@ -249,11 +267,7 @@ function Game({
       </View>
 
       {/* The level's recipes, named: the tiles alone don't say what's what. */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.recipesScroll}
-        contentContainerStyle={styles.recipes}>
+      <View style={styles.recipes}>
         {level.recipes.map((rc) => (
           <View key={rc.makes} style={[styles.recipe, { borderColor: c.line, backgroundColor: c.surface }]}>
             {[rc.a, '+', rc.b, '→', rc.makes].map((part, i) =>
@@ -263,7 +277,7 @@ function Game({
                 </Text>
               ) : (
                 <View key={i} style={styles.recipePart}>
-                  <ItemIcon name={part} px={22} />
+                  <ItemIcon name={part} px={18} />
                   <Text variant="mono" numberOfLines={1} style={styles.recipeName}>
                     {part}
                   </Text>
@@ -272,41 +286,47 @@ function Game({
             )}
           </View>
         ))}
-      </ScrollView>
+      </View>
 
       <View
-        onStartShouldSetResponder={() => true}
-        onMoveShouldSetResponder={() => true}
-        onResponderTerminationRequest={() => false}
-        onResponderGrant={onGrant}
-        onResponderMove={onMove}
-        onResponderRelease={onRelease}
-        style={[styles.board, { width: boardPx, height: boardPx, backgroundColor: c.soft, borderColor: c.ink }]}
-        accessibilityLabel="Board">
-        {tiles.map(({ tile, r, c: col }) => (
-          <Animated.View
-            key={tile.id}
-            pointerEvents="none"
-            layout={LinearTransition.duration(220)}
-            entering={ZoomIn.duration(200)}
-            exiting={ZoomOut.duration(180)}
-            style={[styles.cell, { left: col * cell, top: r * cell, width: cell, height: cell }]}>
-            <ItemIcon name={tile.item} px={cell - 4} />
-          </Animated.View>
-        ))}
-        {ring(selected ? [selected] : null, c.accent)}
-        {ring(hinted, c.warn)}
-        {popups.map((p) => (
-          <Animated.View
-            key={p.key}
-            pointerEvents="none"
-            entering={FadeIn.duration(120)}
-            style={[styles.popup, { left: p.at[1] * cell - cell * 0.5, top: p.at[0] * cell - 18, width: cell * 2 }]}>
-            <Text numberOfLines={1} style={[styles.popupText, { color: c.ink, backgroundColor: c.surface, borderColor: c.ink }]}>
-              {p.item}
-            </Text>
-          </Animated.View>
-        ))}
+        style={styles.boardRoom}
+        onLayout={(e) => setRoom({ w: e.nativeEvent.layout.width, h: e.nativeEvent.layout.height })}>
+        {room ? (
+          <View
+            onStartShouldSetResponder={() => true}
+            onMoveShouldSetResponder={() => true}
+            onResponderTerminationRequest={() => false}
+            onResponderGrant={onGrant}
+            onResponderMove={onMove}
+            onResponderRelease={onRelease}
+            style={[styles.board, { width: boardPx, height: boardPx, backgroundColor: c.soft, borderColor: c.ink }]}
+            accessibilityLabel="Board">
+            {tiles.map(({ tile, r, c: col }) => (
+              <Animated.View
+                key={tile.id}
+                pointerEvents="none"
+                layout={LinearTransition.duration(220)}
+                entering={ZoomIn.duration(200)}
+                exiting={ZoomOut.duration(180)}
+                style={[styles.cell, { left: col * cell, top: r * cell, width: cell, height: cell }]}>
+                <ItemIcon name={tile.item} px={cell - 4} />
+              </Animated.View>
+            ))}
+            {ring(selected ? [selected] : null, c.accent)}
+            {ring(hinted, c.warn)}
+            {popups.map((p) => (
+              <Animated.View
+                key={p.key}
+                pointerEvents="none"
+                entering={FadeIn.duration(120)}
+                style={[styles.popup, { left: p.at[1] * cell - cell * 0.5, top: p.at[0] * cell - 18, width: cell * 2 }]}>
+                <Text numberOfLines={1} style={[styles.popupText, { color: c.ink, backgroundColor: c.surface, borderColor: c.ink }]}>
+                  {p.item}
+                </Text>
+              </Animated.View>
+            ))}
+          </View>
+        ) : null}
       </View>
 
       <View style={styles.actions}>
@@ -368,7 +388,7 @@ const styles = StyleSheet.create({
   },
   levelNum: { fontFamily: Fonts.heavy, fontSize: 22, width: 28, textAlign: 'center' },
   goalIcons: { flexDirection: 'row', gap: Spacing.one },
-  game: { flex: 1, alignItems: 'center', paddingTop: Spacing.three, gap: Spacing.three },
+  game: { flex: 1, alignItems: 'center', paddingVertical: Spacing.three, gap: Spacing.three },
   hud: {
     flexDirection: 'row',
     alignItems: 'center',
@@ -382,19 +402,19 @@ const styles = StyleSheet.create({
   movesNum: { fontFamily: Fonts.heavy, fontSize: 28, lineHeight: 32 },
   goals: { flexDirection: 'row', gap: Spacing.four },
   goal: { alignItems: 'center', gap: 2 },
-  recipesScroll: { flexGrow: 0, alignSelf: 'stretch' },
-  recipes: { gap: Spacing.two, paddingHorizontal: Spacing.four },
+  recipes: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: Spacing.one, paddingHorizontal: Spacing.three },
   recipePart: { flexDirection: 'row', alignItems: 'center', gap: 3 },
-  recipeName: { fontSize: 12 },
+  recipeName: { fontSize: 11, lineHeight: 14 },
   recipe: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: Spacing.one,
-    paddingVertical: Spacing.one,
-    paddingHorizontal: Spacing.two,
+    gap: 3,
+    paddingVertical: 3,
+    paddingHorizontal: Spacing.one + 2,
     borderWidth: 1,
     borderRadius: Border.radius,
   },
+  boardRoom: { flex: 1, alignSelf: 'stretch', alignItems: 'center' },
   board: { borderWidth: Border.width, borderRadius: Border.radius, overflow: 'hidden', userSelect: 'none' },
   cell: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
   ring: { position: 'absolute', borderWidth: 3, borderRadius: Border.radius },
