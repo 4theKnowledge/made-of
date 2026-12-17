@@ -1,5 +1,5 @@
 /**
- * Recipe match (T-0818): a match-3 style puzzle on the knowledge base. A
+ * Forge (T-0818; Recipe match until T-0832): a match-3 style puzzle on the knowledge base. A
  * playtest prototype, app only, no server.
  *
  * - The board is a square grid of item tiles drawn from the level's base items.

@@ -24,7 +24,7 @@ export interface Settings {
   nowPlayingSide: string;
   /** …and how far above its bottom spot, in points (0: the bottom corner). */
   nowPlayingLift: number;
-  /** Recipe match (T-0818, playtest): how many levels are cleared, which unlocks the next. */
+  /** Forge (T-0818; was Recipe match): how many levels are cleared, which unlocks the next. */
   matchCleared: number;
   /** …and the best stars per level, one digit each ("3201", T-0821). */
   matchStars: string;

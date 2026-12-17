@@ -2,7 +2,7 @@ import { deviceStore } from '@/lib/device-store';
 import type { MatchLevel, MatchState } from '../../../../../packages/core/src/match/engine';
 
 /**
- * The Recipe match level in progress on this device (T-0827), so leaving
+ * The Forge level in progress on this device (T-0827), so leaving
  * the screen or the app doesn't throw a level away. One at a time: starting
  * another level replaces it. Saved as soon as a move is played, before its
  * animation, and cleared when the level ends.

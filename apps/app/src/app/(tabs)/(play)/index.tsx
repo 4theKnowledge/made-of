@@ -168,9 +168,9 @@ export default function PlayScreen() {
           leading={<GlyphTile kind="link" />}
           onPress={() => router.push('/link')}
         />
-        {/* Recipe match is open to everyone in the beta (T-0827; admins only from T-0818). */}
+        {/* Forge (Recipe match until T-0832) is open to everyone in the beta (T-0827; admins only from T-0818). */}
         <Row
-          title="Recipe match"
+          title="Forge"
           detail="Swap tiles to line up recipes, level by level"
           leading={<GlyphTile kind="combine" />}
           onPress={() => router.push('/match')}

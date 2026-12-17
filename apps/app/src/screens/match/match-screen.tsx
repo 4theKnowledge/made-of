@@ -1,5 +1,5 @@
 /**
- * Recipe match (T-0818): a match-3 style playtest on the knowledge base.
+ * Forge (Recipe match until T-0832; T-0818): a match-3 style game on the knowledge base.
  * Admin only, all on the device: the engine and levels are shared pure
  * modules (packages/core/src/match), progress is a device setting, and
  * nothing goes to the server. See the engine's header for the rules.
@@ -73,7 +73,7 @@ export function MatchScreen() {
       {/* In a level, a swipe on the board is a move: iOS's swipe back (from anywhere on iOS 26) is off (T-0820). */}
       <Stack.Screen
         options={{
-          title: level ? `${levelIndex! + 1}. ${level.title}` : 'Recipe match',
+          title: level ? `${levelIndex! + 1}. ${level.title}` : 'Forge',
           gestureEnabled: !level,
           fullScreenGestureEnabled: !level,
         }}
