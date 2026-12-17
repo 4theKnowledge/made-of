@@ -82,6 +82,7 @@ function call(
 const ROUTES: [string, string[]][] = [
   ["/api/banners/active", ["GET"]],
   ["/api/feedback", ["POST"]],
+  ["/api/forge/progress", ["GET", "POST"]],
   ["/api/me/combine/theme-completion", ["GET", "POST"]],
   ["/api/notifications/unsubscribe", ["POST"]],
   ["/api/version", ["GET"]],

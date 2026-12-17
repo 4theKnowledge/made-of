@@ -71,6 +71,8 @@ export const PROXIED_SOURCES = [
   "/api/dev/login",
   "/api/dev/sign-in",
   "/api/dev/users",
+  // Forge progress on the account (routes/misc.ts, T-0828).
+  "/api/forge/progress",
   // Small routes (routes/misc.ts, T-0567).
   "/api/banners/active",
   "/api/feedback",

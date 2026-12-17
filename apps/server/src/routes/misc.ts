@@ -11,6 +11,7 @@ import { Hono } from "hono";
 import { mountWith405, type RouteTable } from "./mount";
 import * as bannersActive from "@/api/banners/active";
 import * as feedback from "@/api/feedback";
+import * as forgeProgress from "@/api/forge/progress";
 import * as themeCompletion from "@/api/me/combine/theme-completion";
 import * as unsubscribe from "@/api/notifications/unsubscribe";
 import * as version from "@/api/version";
@@ -18,6 +19,7 @@ import * as version from "@/api/version";
 export const MISC_ROUTES: RouteTable = [
   ["/api/banners/active", bannersActive], // GET
   ["/api/feedback", feedback], // POST
+  ["/api/forge/progress", forgeProgress], // GET, POST (T-0828)
   ["/api/me/combine/theme-completion", themeCompletion], // GET, POST
   ["/api/notifications/unsubscribe", unsubscribe], // POST
   ["/api/version", version], // GET

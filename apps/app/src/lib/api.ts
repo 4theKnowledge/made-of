@@ -231,6 +231,11 @@ export const api = {
   evidence: (linkCode: string) => call('GET /api/links/[code]/evidence', { params: { code: linkCode } }),
   /** Public; audience filtering happens on the server. */
   banner: () => call('GET /api/banners/active').then((r) => r.banner),
+  /** Signed in (or a guest account): the best stars per Forge level (T-0828). */
+  forgeProgress: () => call('GET /api/forge/progress').then((r) => r.levels),
+  /** Record Forge wins; the server keeps the best per level and answers with them all. */
+  forgeWins: (wins: { level: string; stars: number }[]) =>
+    call('POST /api/forge/progress', { body: { wins } }).then((r) => r.levels),
   /** Anyone may send feedback, except recipe suggestions (signed in). 429 after a burst. */
   feedback: (type: FeedbackType, payload: Record<string, unknown>, url?: string) =>
     call('POST /api/feedback', { body: { type, payload, ...(url ? { url } : {}) } }).then(() => ({ ok: true as const })),

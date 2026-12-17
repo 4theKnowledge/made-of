@@ -27,6 +27,7 @@ import { haptic } from '@/lib/haptics';
 import { Sheet, SheetHeader } from '@/screens/combine/sheets';
 import { SoundHost } from '@/screens/combine/sound-sheet';
 import { sfx } from '@/screens/combine/sound';
+import { useSession } from '@/lib/session';
 import { setSetting, useSetting } from '@/lib/settings';
 import {
   adjacent,
@@ -48,6 +49,7 @@ import {
   type Tile,
 } from '../../../../../packages/core/src/match/engine';
 import { MATCH_ITEMS, MATCH_LEVELS } from '../../../../../packages/core/src/match/levels';
+import { recordWin, syncForge } from './progress-sync';
 import { clearGame, savedGame, savedLevelId, saveGame } from './saved-level';
 
 /** How long each kind of frame shows, in ms. */
@@ -65,6 +67,12 @@ export function MatchScreen() {
   const [stars] = useSetting('matchStars');
   const [levelIndex, setLevelIndex] = useState<number | null>(null);
   const level = levelIndex == null ? null : MATCH_LEVELS[levelIndex];
+  // Progress follows the account, a guest's silent one included (T-0828).
+  const session = useSession();
+  const onAccount = session.status === 'ready' && (!!session.user || session.guest);
+  useEffect(() => {
+    if (onAccount && levelIndex == null) void syncForge();
+  }, [onAccount, levelIndex]);
 
   return (
     <SafeArea style={{ backgroundColor: c.bg }}>
@@ -87,6 +95,7 @@ export function MatchScreen() {
           onWin={(won) => {
             setSetting('matchCleared', Math.max(cleared, levelIndex! + 1));
             setSetting('matchStars', raiseStars(stars, levelIndex!, won));
+            if (onAccount) recordWin(level.id, won);
           }}
           onNext={() => setLevelIndex(levelIndex! + 1)}
           onLevels={() => setLevelIndex(null)}
