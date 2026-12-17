@@ -271,12 +271,17 @@ function swapped(board: Grid, a: Cell, b: Cell): Grid {
   return g;
 }
 
-/** Whether swapping a and b would line up a recipe. */
+/**
+ * Whether swapping a and b would line up a recipe through either of them.
+ * Only runs through a or b are checked: on a settled board every new run
+ * passes through a moved tile (T-0827: a whole-board scan per swap took
+ * up to a second a move on the phone).
+ */
 export function isLegal(board: Grid, index: Map<string, string>, a: Cell, b: Cell): boolean {
-  if (!adjacent(a, b) || !inside(board.length, a) || !inside(board.length, b)) return false;
-  return findGroups(swapped(board, a, b), index, [b, a]).some((g) =>
-    g.cells.some((c) => (c[0] === a[0] && c[1] === a[1]) || (c[0] === b[0] && c[1] === b[1])),
-  );
+  const size = board.length;
+  if (!adjacent(a, b) || !inside(size, a) || !inside(size, b)) return false;
+  const g = swapped(board, a, b);
+  return completes(g, size, index, a, g[a[0]][a[1]].item, false) || completes(g, size, index, b, g[b[0]][b[1]].item, false);
 }
 
 /** Every legal swap, each once (right and down from each cell). */
@@ -292,7 +297,41 @@ export function legalMoves(board: Grid, index: Map<string, string>): [Cell, Cell
   return out;
 }
 
-export const hasMove = (board: Grid, index: Map<string, string>) => legalMoves(board, index).length > 0;
+/** Whether any swap is legal (stops at the first). */
+export function hasMove(board: Grid, index: Map<string, string>): boolean {
+  const size = board.length;
+  for (let r = 0; r < size; r++) {
+    for (let c = 0; c < size; c++) {
+      if (c + 1 < size && isLegal(board, index, [r, c], [r, c + 1])) return true;
+      if (r + 1 < size && isLegal(board, index, [r, c], [r + 1, c])) return true;
+    }
+  }
+  return false;
+}
+
+/**
+ * A refill that would leave a dead board (no pending run, no legal swap)
+ * changes one of its new tiles to an item that opens a swap, without
+ * completing a run where it can (T-0827): a reshuffle read as a bug.
+ * No random draws, so boards that were alive play exactly as before.
+ */
+function revive(out: (Tile | null)[][], gaps: Cell[], level: MatchLevel, index: Map<string, string>): void {
+  const g = out as Grid;
+  if (!gaps.length || findGroups(g, index, []).length > 0 || hasMove(g, index)) return;
+  const size = out.length;
+  for (const quiet of [true, false]) {
+    for (const [r, c] of gaps) {
+      const was = out[r][c]!;
+      for (const item of level.base) {
+        if (item === was.item) continue;
+        if (quiet && completes(out, size, index, [r, c], item, false)) continue;
+        out[r][c] = { id: was.id, item };
+        if (hasMove(g, index)) return;
+      }
+      out[r][c] = was;
+    }
+  }
+}
 
 /**
  * How often a new tile may land next to a partner anyway. At 1 (pure
@@ -341,11 +380,13 @@ function settle(board: (Tile | null)[][], level: MatchLevel, rng: Rng, nextId: n
       if (t) out[write--][c] = t;
     }
   }
+  const gaps: Cell[] = [];
   let id = nextId;
   // Fill from the bottom of each gap up, so each new tile sees the tiles it lands on.
   for (let r = size - 1; r >= 0; r--) {
     for (let c = 0; c < size; c++) {
       if (out[r][c]) continue;
+      gaps.push([r, c]);
       const fits = (item: string) => !completes(out, size, index, [r, c], item, false);
       let item = level.base[rng.int(level.base.length)];
       if (!fits(item) && rng.int(1000) >= (level.refill ?? REFILL_PAIR_CHANCE) * 1000) {
@@ -355,6 +396,7 @@ function settle(board: (Tile | null)[][], level: MatchLevel, rng: Rng, nextId: n
       out[r][c] = { id: id++, item };
     }
   }
+  revive(out, gaps, level, index);
   return { board: out as Grid, nextId: id };
 }
 

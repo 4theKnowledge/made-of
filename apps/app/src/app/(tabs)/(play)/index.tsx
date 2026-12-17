@@ -11,7 +11,6 @@ import { Text } from '@/components/text';
 import { Border, Fonts, Spacing, TierFill, TileInk } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
 import { type ItemCard } from '@/lib/api';
-import { useIsAdmin } from '@/lib/admin';
 import { deviceStore } from '@/lib/device-store';
 import { useSession } from '@/lib/session';
 import { useFetch } from '@/lib/use-fetch';
@@ -61,8 +60,6 @@ export default function PlayScreen() {
   // the game), Play offers it as a row (T-0637). Re-read on each focus, so
   // coming back from the tutorial hides it.
   const [tutorialSeen] = useTutorialSeen(!!useSession().user);
-  // Recipe match is a playtest (T-0818): admins only until it's decided.
-  const isAdmin = useIsAdmin();
 
   // Re-read the local Link result each time Play comes back into view.
   const [linkDone, setLinkDone] = useState<ReturnType<typeof readLinkDone>>(null);
@@ -171,14 +168,13 @@ export default function PlayScreen() {
           leading={<GlyphTile kind="link" />}
           onPress={() => router.push('/link')}
         />
-        {isAdmin ? (
-          <Row
-            title="Recipe match"
-            detail="Playtest · admins only"
-            leading={<GlyphTile kind="combine" />}
-            onPress={() => router.push('/match')}
-          />
-        ) : null}
+        {/* Recipe match is open to everyone in the beta (T-0827; admins only from T-0818). */}
+        <Row
+          title="Recipe match"
+          detail="Swap tiles to line up recipes, level by level"
+          leading={<GlyphTile kind="combine" />}
+          onPress={() => router.push('/match')}
+        />
       </Section>
     </Screen>
   );

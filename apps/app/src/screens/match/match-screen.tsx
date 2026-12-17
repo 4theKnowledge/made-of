@@ -48,6 +48,7 @@ import {
   type Tile,
 } from '../../../../../packages/core/src/match/engine';
 import { MATCH_ITEMS, MATCH_LEVELS } from '../../../../../packages/core/src/match/levels';
+import { clearGame, savedGame, savedLevelId, saveGame } from './saved-level';
 
 /** How long each kind of frame shows, in ms. */
 const FRAME_MS = { swap: 160, combine: 280, settle: 260, shuffle: 420 } as const;
@@ -104,15 +105,17 @@ function ItemIcon({ name, px }: { name: string; px: number }) {
 
 function LevelList({ cleared, stars, onPick }: { cleared: number; stars: string; onPick: (i: number) => void }) {
   const c = useTheme();
+  // Read once per visit to the list: a level left part-way shows "In progress".
+  const [inProgress] = useState(savedLevelId);
   return (
     <ScrollView contentContainerStyle={styles.list} contentInsetAdjustmentBehavior="never">
       <Text variant="muted">
-        Swap two neighbouring tiles so a recipe’s ingredients line up side by side. They combine into what they make. Playtest:
-        progress stays on this phone.
+        Swap two neighbouring tiles so a recipe’s ingredients line up side by side. They combine into what they make.
       </Text>
       {MATCH_LEVELS.map((level, i) => {
         const locked = i > cleared;
         const done = i < cleared;
+        const going = level.id === inProgress;
         return (
           <Pressable
             key={level.id}
@@ -122,7 +125,7 @@ function LevelList({ cleared, stars, onPick }: { cleared: number; stars: string;
               onPick(i);
             }}
             accessibilityRole="button"
-            accessibilityLabel={`Level ${i + 1}, ${level.title}${done ? `, cleared, ${readStars(stars, i)} of 3 stars` : locked ? ', locked' : ''}`}
+            accessibilityLabel={`Level ${i + 1}, ${level.title}${done ? `, cleared, ${readStars(stars, i)} of 3 stars` : locked ? ', locked' : ''}${going ? ', in progress' : ''}`}
             style={({ pressed }) => [
               styles.levelRow,
               { borderColor: c.ink, backgroundColor: pressed ? c.soft : done ? `${c.good}24` : c.surface, opacity: locked ? 0.45 : 1 },
@@ -134,6 +137,11 @@ function LevelList({ cleared, stars, onPick }: { cleared: number; stars: string;
                 {level.goals.map((g) => `${g.count} ${g.item}`).join(' · ')} · {level.moves} moves
               </Text>
               {done ? <Text style={[styles.stars, { color: c.warn }]}>{starText(readStars(stars, i))}</Text> : null}
+              {going ? (
+                <Text variant="mono" style={{ color: c.accent }}>
+                  In progress
+                </Text>
+              ) : null}
             </View>
             <View style={styles.goalIcons}>
               {level.goals.map((g) => (
@@ -168,13 +176,20 @@ function Game({
 }) {
   const c = useTheme();
   const { width } = useWindowDimensions();
-  const [state, setState] = useState<MatchState>(() => newGame(level, Date.now() % 2147483647));
+  // A level left part-way carries on where it was (T-0827).
+  const [resumed] = useState(() => savedGame(level));
+  const [state, setState] = useState<MatchState>(() => resumed ?? newGame(level, Date.now() % 2147483647));
   const [shown, setShown] = useState<(Tile | null)[][]>(state.board);
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<Cell | null>(null);
   const [hinted, setHinted] = useState<[Cell, Cell] | null>(null);
   // Said over the board when it reshuffles, so a new layout doesn't look like a reload.
-  const [notice, setNotice] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(resumed ? 'Carrying on where you left off' : null);
+  useEffect(() => {
+    if (!resumed) return;
+    const t = setTimeout(() => setNotice(null), 1600);
+    return () => clearTimeout(t);
+  }, [resumed]);
   const [recipesOpen, setRecipesOpen] = useState(false);
   // An illegal swap wiggles both tiles: a fresh key each time replays it.
   const [shake, setShake] = useState<{ key: number; cells: [Cell, Cell] } | null>(null);
@@ -197,6 +212,7 @@ function Game({
   const cell = boardPx / size;
 
   const restart = () => {
+    clearGame();
     const s = newGame(level, Date.now() % 2147483647);
     setState(s);
     setShown(s.board);
@@ -222,6 +238,8 @@ function Game({
       setShake({ key: Date.now(), cells: [a, b] });
       return;
     }
+    // Saved before the animation, so leaving mid-cascade keeps the move.
+    saveGame(level, out.state);
     haptic('move');
     sfx('place');
     const goals = new Set(level.goals.map((g) => g.item));

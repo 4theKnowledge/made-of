@@ -205,6 +205,50 @@ describe('longer recipes', () => {
   });
 });
 
+describe('legal swaps and dead boards (T-0827)', () => {
+  it('checking runs through the moved tiles agrees with a whole-board scan', () => {
+    for (const level of MATCH_LEVELS) {
+      const index = recipeIndex(level);
+      let s = newGame(level, 5);
+      for (let move = 0; move < 6 && s.status === 'playing'; move++) {
+        for (let r = 0; r < s.size; r++) {
+          for (let c = 0; c < s.size; c++) {
+            for (const b of [[r, c + 1], [r + 1, c]] as const) {
+              if (b[0] >= s.size || b[1] >= s.size) continue;
+              const g = s.board.map((row) => row.slice());
+              [g[r][c], g[b[0]][b[1]]] = [g[b[0]][b[1]], g[r][c]];
+              const touched = findGroups(g, index, [b, [r, c]]).some((grp) =>
+                grp.cells.some(([gr, gc]) => (gr === r && gc === c) || (gr === b[0] && gc === b[1])),
+              );
+              expect(isLegal(s.board, index, [r, c], b), `${level.id} ${r},${c}`).toBe(touched);
+            }
+          }
+        }
+        const h = hint(level, s)!;
+        s = play(level, s, h[0], h[1])!.state;
+      }
+    }
+  });
+
+  it('a refill rarely leaves no move to make', () => {
+    for (const level of MATCH_LEVELS) {
+      let moves = 0;
+      let shuffles = 0;
+      for (let seed = 1; seed <= 4; seed++) {
+        let s = newGame(level, seed);
+        while (s.status === 'playing') {
+          const h = hint(level, s)!;
+          const out = play(level, s, h[0], h[1])!;
+          moves++;
+          if (out.steps.some((st) => st.kind === 'shuffle')) shuffles++;
+          s = out.state;
+        }
+      }
+      expect(shuffles / moves, level.id).toBeLessThan(0.1);
+    }
+  });
+});
+
 describe('stars', () => {
   const level = { ...POTTERY, moves: 20 };
   it('rate a win by the moves to spare', () => {
