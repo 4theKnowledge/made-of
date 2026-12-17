@@ -173,7 +173,6 @@ function Game({
   const [busy, setBusy] = useState(false);
   const [selected, setSelected] = useState<Cell | null>(null);
   const [hinted, setHinted] = useState<[Cell, Cell] | null>(null);
-  const [popups, setPopups] = useState<{ key: number; item: string; at: Cell }[]>([]);
   // Said over the board when it reshuffles, so a new layout doesn't look like a reload.
   const [notice, setNotice] = useState<string | null>(null);
   const [recipesOpen, setRecipesOpen] = useState(false);
@@ -251,7 +250,6 @@ function Game({
               setCallout({ key: Date.now(), text: bonus ? `Chain ×${round} · +1 spare move` : `Chain ×${round}`, big: round >= bonusAt });
               if (bonus) sfx('star');
             }
-            setPopups((p) => [...p, ...made.map((m, i) => ({ key: Date.now() + i, item: m.item, at: m.at }))]);
           }
         }, t),
       );
@@ -262,7 +260,6 @@ function Game({
         setState(out.state);
         setShown(out.state.board);
         setBusy(false);
-        setPopups([]);
         setCallout(null);
         if (out.steps.some((st) => st.kind === 'shuffle')) timers.current.push(setTimeout(() => setNotice(null), 1600));
         if (out.state.status === 'won') {
@@ -427,17 +424,6 @@ function Game({
             ))}
             {ring(selected ? [selected] : null, c.accent)}
             {ring(hinted, c.warn)}
-            {popups.map((p) => (
-              <Animated.View
-                key={p.key}
-                pointerEvents="none"
-                entering={FadeIn.duration(120)}
-                style={[styles.popup, { left: p.at[1] * cell - cell * 0.5, top: p.at[0] * cell - 18, width: cell * 2 }]}>
-                <Text numberOfLines={1} style={[styles.popupText, { color: c.ink, backgroundColor: c.surface, borderColor: c.ink }]}>
-                  {p.item}
-                </Text>
-              </Animated.View>
-            ))}
             {peek && shown[peek[0]]?.[peek[1]] ? (
               <View
                 pointerEvents="none"
@@ -663,14 +649,6 @@ const styles = StyleSheet.create({
   cell: { position: 'absolute', alignItems: 'center', justifyContent: 'center' },
   ring: { position: 'absolute', borderWidth: 3, borderRadius: Border.radius },
   popup: { position: 'absolute', alignItems: 'center' },
-  popupText: {
-    fontFamily: Fonts.bold,
-    fontSize: 12,
-    paddingHorizontal: 6,
-    borderWidth: 1,
-    borderRadius: Border.radius,
-    overflow: 'hidden',
-  },
   actions: { flexDirection: 'row', gap: Spacing.three, justifyContent: 'center' },
   button: {
     paddingVertical: Spacing.two,
