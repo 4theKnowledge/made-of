@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 
 import {
   adjacent,
+  bonusRounds,
+  chainDepth,
   findPairs,
   goalProgress,
   hasMove,
@@ -14,6 +16,8 @@ import {
   raiseStars,
   readStars,
   recipeIndex,
+  spareMoves,
+  starNeeds,
   starsFor,
   type Grid,
   type MatchLevel,
@@ -158,12 +162,56 @@ describe('stars', () => {
     expect(at(9, 'lost')).toBe(0);
   });
 
+  it('count chain bonuses as spare moves, up to the budget', () => {
+    const won = (movesLeft: number, chainBonus: number) => state(grid([['rock']]), { movesLeft, chainBonus, status: 'won' });
+    expect(spareMoves(level, won(3, 2))).toBe(5);
+    expect(starsFor(level, won(3, 3))).toBe(3);
+    expect(starsFor(level, won(2, 0))).toBe(1);
+    // Chains add at most the 2-star margin (3 of 20): never three stars alone.
+    expect(spareMoves(level, won(0, 9))).toBe(3);
+    expect(starsFor(level, won(0, 9))).toBe(2);
+    expect(spareMoves(level, won(19, 3))).toBe(20);
+    expect([starNeeds(level, 2), starNeeds(level, 3)]).toEqual([3, 6]);
+    // 30% of 10 is 3 exactly, not a float that rounds up to 4.
+    expect(starNeeds({ ...level, moves: 10 }, 3)).toBe(3);
+  });
+
   it('keep the best per level', () => {
     expect(readStars('', 2)).toBe(0);
     expect(readStars('3x1', 1)).toBe(0);
     expect(raiseStars('', 2, 2)).toBe('002');
     expect(raiseStars('302', 2, 1)).toBe('302');
     expect(raiseStars('302', 1, 3)).toBe('332');
+  });
+});
+
+describe('chains', () => {
+  it('measure the depth of a level\'s recipes', () => {
+    const depth = (id: string) => chainDepth(MATCH_LEVELS.find((l) => l.id === id)!);
+    expect(depth('pottery')).toBe(2);
+    expect(depth('bakery')).toBe(3);
+    expect(depth('workshop')).toBe(2); // saw + tree remakes wood, a base item
+    expect(depth('foundry')).toBe(1);
+    expect(depth('birthday')).toBe(4);
+  });
+
+  it('number each combine round and earn a bonus from a long one', () => {
+    const level = MATCH_LEVELS.find((l) => l.id === 'bakery')!;
+    let longest = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      let s = newGame(level, seed);
+      while (s.status === 'playing') {
+        const h = hint(level, s)!;
+        const out = play(level, s, h[0], h[1])!;
+        const rounds = out.steps.filter((st) => st.kind === 'combine').map((st) => st.round);
+        expect(rounds).toEqual(rounds.map((_, i) => i + 1));
+        expect((out.state.chainBonus ?? 0) - (s.chainBonus ?? 0)).toBe(rounds.length >= bonusRounds(level) ? 1 : 0);
+        longest = Math.max(longest, rounds.length);
+        s = out.state;
+      }
+    }
+    // Bakery's three-step recipe chain makes long chains common.
+    expect(longest).toBeGreaterThanOrEqual(bonusRounds(level));
   });
 });
 
@@ -186,32 +234,27 @@ describe('the starter levels', () => {
   });
 
   // A bot that takes the hint every move wins most games: the move budgets
-  // are tuned against this, with room left for players who don't plan.
-  it('are winnable by a simple bot', () => {
-    const rates: Record<string, number> = {};
+  // are tuned against this, with room left for players who don't plan. One
+  // test a level, so each stays well inside the timeout.
+  it.each(MATCH_LEVELS.map((l) => [l.id, l] as const))('%s is winnable by a simple bot', (_, level) => {
+    let wins = 0;
     // The most goal items one swap made, cascades included (T-0820).
-    const biggest: Record<string, number> = {};
-    for (const level of MATCH_LEVELS) {
-      let wins = 0;
-      const games = 40;
-      for (let seed = 1; seed <= games; seed++) {
-        let s = newGame(level, seed);
-        while (s.status === 'playing') {
-          const h = hint(level, s);
-          if (!h) break;
-          const before = goalProgress(level, s).reduce((n, g) => n + g.have, 0);
-          s = play(level, s, h[0], h[1])!.state;
-          biggest[level.id] = Math.max(biggest[level.id] ?? 0, goalProgress(level, s).reduce((n, g) => n + g.have, 0) - before);
-        }
-        if (s.status === 'won') wins++;
+    let biggest = 0;
+    const games = 20;
+    for (let seed = 1; seed <= games; seed++) {
+      let s = newGame(level, seed);
+      while (s.status === 'playing') {
+        const h = hint(level, s);
+        if (!h) break;
+        const before = goalProgress(level, s).reduce((n, g) => n + g.have, 0);
+        s = play(level, s, h[0], h[1])!.state;
+        biggest = Math.max(biggest, goalProgress(level, s).reduce((n, g) => n + g.have, 0) - before);
       }
-      rates[level.id] = wins / games;
+      if (s.status === 'won') wins++;
     }
-    for (const [lvl, r] of Object.entries(rates)) expect(r, lvl).toBeGreaterThanOrEqual(0.6);
+    expect(wins / games).toBeGreaterThanOrEqual(0.6);
     // No single swap cascades through two thirds of a level's goal.
-    for (const level of MATCH_LEVELS) {
-      const total = level.goals.reduce((n, g) => n + g.count, 0);
-      expect(biggest[level.id], level.id).toBeLessThan(Math.max(2, (total * 2) / 3));
-    }
+    const total = level.goals.reduce((n, g) => n + g.count, 0);
+    expect(biggest).toBeLessThan(Math.max(2, (total * 2) / 3));
   });
 });

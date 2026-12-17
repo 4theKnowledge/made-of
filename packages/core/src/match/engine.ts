@@ -47,6 +47,8 @@ export interface MatchLevel {
   recipes: MatchRecipe[];
   goals: MatchGoal[];
   moves: number;
+  /** This level's REFILL_PAIR_CHANCE, when it needs its own. */
+  refill?: number;
 }
 
 export interface Tile {
@@ -67,6 +69,12 @@ export interface MatchState {
   nextId: number;
   seed: number;
   status: 'playing' | 'won' | 'lost';
+  /**
+   * Moves earned back by long chains (T-0822): a swap whose cascade runs
+   * bonusRounds(level) combine rounds or more earns one. They count toward
+   * stars only, never as moves to play, and at most starNeeds(level, 2).
+   */
+  chainBonus?: number;
 }
 
 /** One frame of a move, for the board to animate through. */
@@ -76,6 +84,8 @@ export interface MatchStep {
   board: (Tile | null)[][];
   /** What was made in this frame, and where. */
   made?: { item: string; at: Cell; collected: boolean }[];
+  /** For a combine: its round in the move's chain, from 1. */
+  round?: number;
 }
 
 export const MATCH_SIZE = 7;
@@ -241,11 +251,39 @@ export function legalMoves(board: Grid, index: Map<string, string>): [Cell, Cell
 export const hasMove = (board: Grid, index: Map<string, string>) => legalMoves(board, index).length > 0;
 
 /**
- * How often a new tile may land next to a partner anyway. New tiles mostly
- * avoid making pairs, so a cascade comes from what fell, not from luck in
- * the refill: at 1 (pure chance) one swap could clear a whole level (T-0820).
+ * How often a new tile may land next to a partner anyway. At 1 (pure
+ * chance) one swap could clear a whole level (T-0820); at 0.2 the board
+ * went flat, with almost no cascades (T-0821 playtest). Goals are sized so
+ * cascades help without finishing a level (T-0822).
  */
-export const REFILL_PAIR_CHANCE = 0.2;
+export const REFILL_PAIR_CHANCE = 0.7;
+/**
+ * How many combine rounds one swap needs at least to climb the level's
+ * longest recipe chain (rock + wood → mill, mill + wheat → flour, egg +
+ * flour → pasta: 3). Base items are depth 0, so a recipe that remakes one
+ * (Workshop's saw + tree → wood) adds no depth.
+ */
+export function chainDepth(level: MatchLevel): number {
+  const base = new Set(level.base);
+  const memo = new Map<string, number>();
+  const depth = (item: string, seen: Set<string>): number => {
+    if (base.has(item) || seen.has(item)) return 0;
+    const known = memo.get(item);
+    if (known != null) return known;
+    const next = new Set(seen).add(item);
+    const d = Math.max(0, ...level.recipes.filter((r) => r.makes === item).map((r) => 1 + Math.max(depth(r.a, next), depth(r.b, next))));
+    memo.set(item, d);
+    return d;
+  };
+  return Math.max(0, ...level.recipes.map((r) => depth(r.makes, new Set())));
+}
+
+/**
+ * Rounds a swap's cascade must run to earn a chain bonus: two past the
+ * level's own recipe chain, so making the goal the usual way never counts
+ * (T-0822 playtest: at a flat 3, Pasta paid one on most moves).
+ */
+export const bonusRounds = (level: MatchLevel) => chainDepth(level) + 2;
 
 /** Tiles fall to fill gaps; new base tiles drop in from the top, mostly not beside a partner. */
 function settle(board: (Tile | null)[][], level: MatchLevel, rng: Rng, nextId: number): { board: Grid; nextId: number } {
@@ -270,7 +308,7 @@ function settle(board: (Tile | null)[][], level: MatchLevel, rng: Rng, nextId: n
           return !n || !makes(index, item, n.item);
         });
       let item = level.base[rng.int(level.base.length)];
-      if (!fits(item) && rng.int(1000) >= REFILL_PAIR_CHANCE * 1000) {
+      if (!fits(item) && rng.int(1000) >= (level.refill ?? REFILL_PAIR_CHANCE) * 1000) {
         const ok = level.base.filter(fits);
         if (ok.length) item = ok[rng.int(ok.length)];
       }
@@ -313,6 +351,7 @@ export function play(level: MatchLevel, state: MatchState, a: Cell, b: Cell): { 
   let board = swapped(state.board, a, b);
   const steps: MatchStep[] = [{ kind: 'swap', board }];
   let first: Cell[] = [b, a];
+  let rounds = 0;
 
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const pairs = findPairs(board, index, first);
@@ -327,7 +366,8 @@ export function play(level: MatchLevel, state: MatchState, a: Cell, b: Cell): { 
       frame.push({ item: p.makes, at: p.keep, collected: !keepers.has(p.makes) });
     }
     // The frame shows each result where it was made; collected ones then pop.
-    steps.push({ kind: 'combine', board: clone(next as Grid), made: frame });
+    rounds = round + 1;
+    steps.push({ kind: 'combine', board: clone(next as Grid), made: frame, round: rounds });
     for (const f of frame) if (f.collected) next[f.at[0]][f.at[1]] = null;
     const settled = settle(next, level, rng, nextId);
     board = settled.board;
@@ -336,6 +376,7 @@ export function play(level: MatchLevel, state: MatchState, a: Cell, b: Cell): { 
   }
 
   const movesLeft = state.movesLeft - 1;
+  const chainBonus = (state.chainBonus ?? 0) + (rounds >= bonusRounds(level) ? 1 : 0);
   const status = goalsMet(level, made) ? 'won' : movesLeft <= 0 ? 'lost' : 'playing';
   if (status === 'playing' && !hasMove(board, index)) {
     const s = shuffle(board, index, level, rng, nextId);
@@ -343,7 +384,7 @@ export function play(level: MatchLevel, state: MatchState, a: Cell, b: Cell): { 
     nextId = s.nextId;
     steps.push({ kind: 'shuffle', board });
   }
-  return { state: { ...state, board, movesLeft, made, nextId, seed: rng.seed, status }, steps };
+  return { state: { ...state, board, movesLeft, made, nextId, seed: rng.seed, status, chainBonus }, steps };
 }
 
 /** Progress towards each goal, capped at its count. */
@@ -364,13 +405,28 @@ export function hint(level: MatchLevel, state: MatchState): [Cell, Cell] | null 
 }
 
 /**
+ * Moves to spare at the end, chain bonuses included (T-0822), at most the
+ * budget. Bonuses count up to a 2-star margin, so chains lift a win by one
+ * star at most and never earn three alone.
+ */
+export function spareMoves(level: MatchLevel, state: MatchState): number {
+  return Math.min(level.moves, state.movesLeft + chainMoves(level, state));
+}
+
+/** The chain bonuses that count toward stars. */
+export const chainMoves = (level: MatchLevel, state: MatchState) => Math.min(state.chainBonus ?? 0, starNeeds(level, 2));
+
+/** Spare moves a star needs: 15% of the budget for 2, 30% for 3. */
+export const starNeeds = (level: MatchLevel, stars: 2 | 3) => Math.ceil((level.moves * (stars === 3 ? 30 : 15)) / 100);
+
+/**
  * Stars for a finished level (T-0821): none unless won, then 1, 2 with at
  * least 15% of the move budget to spare, 3 with at least 30%.
  */
 export function starsFor(level: MatchLevel, state: MatchState): 0 | 1 | 2 | 3 {
   if (state.status !== 'won') return 0;
-  const spare = state.movesLeft / level.moves;
-  return spare >= 0.3 ? 3 : spare >= 0.15 ? 2 : 1;
+  const spare = spareMoves(level, state);
+  return spare >= starNeeds(level, 3) ? 3 : spare >= starNeeds(level, 2) ? 2 : 1;
 }
 
 /** Saved best stars, one digit per level ("3201"), read and raised. */

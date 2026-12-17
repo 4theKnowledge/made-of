@@ -30,12 +30,17 @@ import { sfx } from '@/screens/combine/sound';
 import { setSetting, useSetting } from '@/lib/settings';
 import {
   adjacent,
+  bonusRounds,
+  chainDepth,
+  chainMoves,
   goalProgress,
   hint,
   newGame,
   play,
   raiseStars,
   readStars,
+  spareMoves,
+  starNeeds,
   starsFor,
   type Cell,
   type MatchLevel,
@@ -174,6 +179,8 @@ function Game({
   const [recipesOpen, setRecipesOpen] = useState(false);
   // An illegal swap wiggles both tiles: a fresh key each time replays it.
   const [shake, setShake] = useState<{ key: number; cells: [Cell, Cell] } | null>(null);
+  // A cascade's running count over the board, "Chain ×3" (T-0822): a fresh key each round.
+  const [callout, setCallout] = useState<{ key: number; text: string; big: boolean } | null>(null);
   // Press and hold: the held tile's name over it.
   const [peek, setPeek] = useState<Cell | null>(null);
   // Bumped by every touch, so the idle hint waits for a quiet board.
@@ -219,9 +226,11 @@ function Game({
     haptic('move');
     sfx('place');
     const goals = new Set(level.goals.map((g) => g.item));
+    // The call-out starts once the cascade runs past the level's own recipe chain.
+    const depth = chainDepth(level);
+    const bonusAt = bonusRounds(level);
     setBusy(true);
     let t = 0;
-    let round = 0;
     for (const step of out.steps) {
       timers.current.push(
         setTimeout(() => {
@@ -231,12 +240,17 @@ function Game({
             setNotice('No moves left · shuffled');
           }
           if (step.kind === 'combine' && step.made) {
-            haptic(round === 0 ? 'made' : 'chain');
-            round++;
+            const round = step.round ?? 1;
+            // Each round of a cascade hits harder and rings higher.
+            haptic(round === 1 ? 'made' : 'chain', round - 1);
             const made = step.made;
-            // A goal item rings out; otherwise the fuse rises with the chain.
+            sfx('fuse', Math.min(round, 4));
             if (made.some((m) => goals.has(m.item))) sfx('discover');
-            else sfx('fuse', Math.min(round, 4));
+            if (round > depth) {
+              const bonus = round === bonusAt;
+              setCallout({ key: Date.now(), text: bonus ? `Chain ×${round} · +1 spare move` : `Chain ×${round}`, big: round >= bonusAt });
+              if (bonus) sfx('star');
+            }
             setPopups((p) => [...p, ...made.map((m, i) => ({ key: Date.now() + i, item: m.item, at: m.at }))]);
           }
         }, t),
@@ -249,6 +263,7 @@ function Game({
         setShown(out.state.board);
         setBusy(false);
         setPopups([]);
+        setCallout(null);
         if (out.steps.some((st) => st.kind === 'shuffle')) timers.current.push(setTimeout(() => setNotice(null), 1600));
         if (out.state.status === 'won') {
           haptic('coreComplete');
@@ -432,6 +447,18 @@ function Game({
                 </Text>
               </View>
             ) : null}
+            {callout ? (
+              <Animated.View key={callout.key} entering={ZoomIn.duration(160)} pointerEvents="none" style={styles.calloutWrap}>
+                <Text
+                  style={[
+                    styles.callout,
+                    callout.big && styles.calloutBig,
+                    { color: callout.big ? c.bg : c.ink, backgroundColor: callout.big ? c.accent : c.surface, borderColor: c.ink },
+                  ]}>
+                  {callout.text}
+                </Text>
+              </Animated.View>
+            ) : null}
             {notice ? (
               <Animated.View entering={FadeIn.duration(150)} pointerEvents="none" style={styles.noticeWrap}>
                 <Text style={[styles.notice, { color: c.ink, backgroundColor: c.surface, borderColor: c.ink }]}>{notice}</Text>
@@ -463,12 +490,8 @@ function Game({
               {starText(starsFor(level, state))}
             </Text>
           ) : null}
-          <Text variant="muted">
-            {state.status === 'won'
-              ? `${state.movesLeft} ${state.movesLeft === 1 ? 'move' : 'moves'} to spare.${
-                  starsFor(level, state) < 3 ? ` ${Math.ceil(level.moves * (starsFor(level, state) === 2 ? 0.3 : 0.15))} for the next star.` : ''
-                }`
-              : progress.map((g) => `${g.have}/${g.count} ${g.item}`).join(' · ')}
+          <Text variant="muted" style={{ textAlign: 'center' }}>
+            {state.status === 'won' ? endNote(level, state) : progress.map((g) => `${g.have}/${g.count} ${g.item}`).join(' · ')}
           </Text>
           <View style={styles.actions}>
             {state.status === 'won' && hasNext ? <Button label="Next level" primary onPress={onNext} /> : null}
@@ -479,6 +502,16 @@ function Game({
       ) : null}
     </View>
   );
+}
+
+/** "5 moves to spare, 2 from chains. 6 for the next star." */
+function endNote(level: MatchLevel, state: MatchState): string {
+  const spare = spareMoves(level, state);
+  const chains = Math.min(chainMoves(level, state), spare - state.movesLeft);
+  const stars = starsFor(level, state);
+  return `${spare} ${spare === 1 ? 'move' : 'moves'} to spare${chains > 0 ? `, ${chains} from chains` : ''}.${
+    stars < 3 ? ` ${starNeeds(level, stars === 2 ? 3 : 2)} for the next star.` : ''
+  }`;
 }
 
 /** The level's recipes with every item named, and the tiles that make nothing here (T-0820). */
@@ -593,6 +626,17 @@ const styles = StyleSheet.create({
     borderRadius: Border.radius,
     overflow: 'hidden',
   },
+  calloutWrap: { position: 'absolute', left: 0, right: 0, top: '12%', alignItems: 'center' },
+  callout: {
+    fontFamily: Fonts.heavy,
+    fontSize: 18,
+    paddingVertical: Spacing.one,
+    paddingHorizontal: Spacing.three,
+    borderWidth: Border.width,
+    borderRadius: Border.radius,
+    overflow: 'hidden',
+  },
+  calloutBig: { fontSize: 22 },
   noticeWrap: { position: 'absolute', left: 0, right: 0, top: '45%', alignItems: 'center' },
   notice: {
     fontFamily: Fonts.bold,
