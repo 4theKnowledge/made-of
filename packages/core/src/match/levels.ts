@@ -3,8 +3,11 @@
  * ingredient recipe in the knowledge base (checked against production,
  * 16 and 17 Dec 2026), and every item is live with a pictogram. A level
  * has no hub item (one that pairs with most of the others): a fresh board
- * may hold no pair, so a hub would fill it. About 40 recipes in all: the
- * levels ship in the app, never the graph.
+ * may hold no pair, so a hub would fill it. About 55 recipes in all: the
+ * levels ship in the app, never the graph. From level 18 (T-0825) recipes
+ * take three or four ingredients, lined up in a row or column; levels whose
+ * base items alone make one set their own `refill`, or chance alone lines
+ * them up through the goal.
  */
 import type { MatchItem, MatchLevel } from './engine';
 
@@ -79,9 +82,36 @@ export const MATCH_ITEMS: Record<string, MatchItem> = Object.fromEntries(
       ['sail', 'C', 'part'],
       ['table', 'P', 'object'],
       ['wheel', 'C', 'part'],
+      ['barley', 'N', 'living'],
+      ['barrel', 'P', 'tool'],
+      ['beer', 'P', 'food'],
+      ['bread', 'P', 'food'],
+      ['butter', 'P', 'food'],
+      ['cheese', 'P', 'food'],
+      ['churn', 'P', 'tool'],
+      ['coffee', 'P', 'food'],
+      ['coffee beans', 'M', 'food'],
+      ['cucumber', 'M', 'food'],
+      ['frying pan', 'P', 'tool'],
+      ['gunpowder', 'M', 'substance'],
+      ['kettle', 'P', 'tool'],
+      ['malt', 'M', 'food'],
+      ['milk', 'M', 'food'],
+      ['oven', 'P', 'tool'],
+      ['pancake', 'P', 'food'],
+      ['pickle', 'P', 'food'],
+      ['saltpetre', 'N', 'mineral'],
+      ['sandwich', 'P', 'food'],
+      ['sulfur', 'F', 'element'],
+      ['tea', 'P', 'food'],
+      ['tea leaves', 'M', 'food'],
+      ['vinegar', 'P', 'food'],
+      ['yeast', 'N', 'living'],
     ] as const
   ).map(([name, tier, kind]) => [name, { name, tier, kind }]),
 );
+// Elements show their symbol, not a pictogram.
+MATCH_ITEMS.sulfur.symbol = 'S';
 
 /**
  * Budgets sit a couple of moves above what the test bot (takes the hint
@@ -98,8 +128,8 @@ export const MATCH_LEVELS: MatchLevel[] = [
     title: 'Pottery',
     base: ['rock', 'water', 'kiln', 'salt'],
     recipes: [
-      { a: 'rock', b: 'water', makes: 'clay' },
-      { a: 'clay', b: 'kiln', makes: 'brick' },
+      { parts: ['rock', 'water'], makes: 'clay' },
+      { parts: ['clay', 'kiln'], makes: 'brick' },
     ],
     goals: [{ item: 'brick', count: 24 }],
     moves: 29,
@@ -109,8 +139,8 @@ export const MATCH_LEVELS: MatchLevel[] = [
     title: 'Gloves',
     base: ['cow', 'salt', 'thread', 'water'],
     recipes: [
-      { a: 'cow', b: 'salt', makes: 'leather' },
-      { a: 'leather', b: 'thread', makes: 'gloves' },
+      { parts: ['cow', 'salt'], makes: 'leather' },
+      { parts: ['leather', 'thread'], makes: 'gloves' },
     ],
     goals: [{ item: 'gloves', count: 24 }],
     moves: 29,
@@ -120,9 +150,9 @@ export const MATCH_LEVELS: MatchLevel[] = [
     title: 'Pasta',
     base: ['rock', 'wood', 'wheat', 'egg'],
     recipes: [
-      { a: 'rock', b: 'wood', makes: 'mill' },
-      { a: 'mill', b: 'wheat', makes: 'flour' },
-      { a: 'egg', b: 'flour', makes: 'pasta' },
+      { parts: ['rock', 'wood'], makes: 'mill' },
+      { parts: ['mill', 'wheat'], makes: 'flour' },
+      { parts: ['egg', 'flour'], makes: 'pasta' },
     ],
     goals: [{ item: 'pasta', count: 24 }],
     moves: 25,
@@ -132,9 +162,9 @@ export const MATCH_LEVELS: MatchLevel[] = [
     title: 'Glassworks',
     base: ['brick', 'steel', 'glass', 'wood', 'rock'],
     recipes: [
-      { a: 'brick', b: 'steel', makes: 'furnace' },
-      { a: 'furnace', b: 'glass', makes: 'jar' },
-      { a: 'glass', b: 'wood', makes: 'window' },
+      { parts: ['brick', 'steel'], makes: 'furnace' },
+      { parts: ['furnace', 'glass'], makes: 'jar' },
+      { parts: ['glass', 'wood'], makes: 'window' },
     ],
     goals: [
       { item: 'jar', count: 8 },
@@ -147,9 +177,9 @@ export const MATCH_LEVELS: MatchLevel[] = [
     title: 'Spinning',
     base: ['sheep', 'shears', 'spinning wheel', 'flax fibre', 'water'],
     recipes: [
-      { a: 'sheep', b: 'shears', makes: 'wool' },
-      { a: 'spinning wheel', b: 'wool', makes: 'thread' },
-      { a: 'flax fibre', b: 'spinning wheel', makes: 'rope' },
+      { parts: ['sheep', 'shears'], makes: 'wool' },
+      { parts: ['spinning wheel', 'wool'], makes: 'thread' },
+      { parts: ['flax fibre', 'spinning wheel'], makes: 'rope' },
     ],
     goals: [
       { item: 'thread', count: 12 },
@@ -162,9 +192,9 @@ export const MATCH_LEVELS: MatchLevel[] = [
     title: 'Workshop',
     base: ['steel', 'wood', 'tree', 'rock'],
     recipes: [
-      { a: 'steel', b: 'wood', makes: 'saw' },
-      { a: 'saw', b: 'tree', makes: 'wood' },
-      { a: 'saw', b: 'wood', makes: 'knitting needles' },
+      { parts: ['steel', 'wood'], makes: 'saw' },
+      { parts: ['saw', 'tree'], makes: 'wood' },
+      { parts: ['saw', 'wood'], makes: 'knitting needles' },
     ],
     goals: [{ item: 'knitting needles', count: 12 }],
     moves: 40,
@@ -174,9 +204,9 @@ export const MATCH_LEVELS: MatchLevel[] = [
     title: 'Chocolate',
     base: ['rock', 'wood', 'sugar beet', 'cocoa'],
     recipes: [
-      { a: 'rock', b: 'wood', makes: 'mill' },
-      { a: 'mill', b: 'sugar beet', makes: 'sugar' },
-      { a: 'cocoa', b: 'sugar', makes: 'chocolate' },
+      { parts: ['rock', 'wood'], makes: 'mill' },
+      { parts: ['mill', 'sugar beet'], makes: 'sugar' },
+      { parts: ['cocoa', 'sugar'], makes: 'chocolate' },
     ],
     goals: [{ item: 'chocolate', count: 24 }],
     moves: 25,
@@ -186,10 +216,10 @@ export const MATCH_LEVELS: MatchLevel[] = [
     title: 'Soap',
     base: ['air', 'wood', 'water', 'olives', 'press'],
     recipes: [
-      { a: 'air', b: 'wood', makes: 'ash' },
-      { a: 'ash', b: 'water', makes: 'lye' },
-      { a: 'olives', b: 'press', makes: 'olive oil' },
-      { a: 'lye', b: 'olive oil', makes: 'soap' },
+      { parts: ['air', 'wood'], makes: 'ash' },
+      { parts: ['ash', 'water'], makes: 'lye' },
+      { parts: ['olives', 'press'], makes: 'olive oil' },
+      { parts: ['lye', 'olive oil'], makes: 'soap' },
     ],
     goals: [{ item: 'soap', count: 16 }],
     moves: 38,
@@ -200,8 +230,8 @@ export const MATCH_LEVELS: MatchLevel[] = [
     title: 'Candles',
     base: ['thread', 'beeswax', 'cake', 'salt'],
     recipes: [
-      { a: 'beeswax', b: 'thread', makes: 'candle' },
-      { a: 'cake', b: 'candle', makes: 'birthday cake' },
+      { parts: ['beeswax', 'thread'], makes: 'candle' },
+      { parts: ['cake', 'candle'], makes: 'birthday cake' },
     ],
     goals: [{ item: 'birthday cake', count: 24 }],
     moves: 29,
@@ -211,9 +241,9 @@ export const MATCH_LEVELS: MatchLevel[] = [
     title: 'Weaving',
     base: ['cotton plant', 'cotton gin', 'spinning wheel', 'loom'],
     recipes: [
-      { a: 'cotton gin', b: 'cotton plant', makes: 'cotton' },
-      { a: 'cotton', b: 'spinning wheel', makes: 'thread' },
-      { a: 'loom', b: 'thread', makes: 'fabric' },
+      { parts: ['cotton gin', 'cotton plant'], makes: 'cotton' },
+      { parts: ['cotton', 'spinning wheel'], makes: 'thread' },
+      { parts: ['loom', 'thread'], makes: 'fabric' },
     ],
     goals: [{ item: 'fabric', count: 24 }],
     moves: 25,
@@ -223,8 +253,8 @@ export const MATCH_LEVELS: MatchLevel[] = [
     title: 'Copper wire',
     base: ['copper ore', 'furnace', 'plastic', 'rock'],
     recipes: [
-      { a: 'copper ore', b: 'furnace', makes: 'refined copper' },
-      { a: 'plastic', b: 'refined copper', makes: 'copper wire' },
+      { parts: ['copper ore', 'furnace'], makes: 'refined copper' },
+      { parts: ['plastic', 'refined copper'], makes: 'copper wire' },
     ],
     goals: [{ item: 'copper wire', count: 28 }],
     moves: 33,
@@ -234,9 +264,9 @@ export const MATCH_LEVELS: MatchLevel[] = [
     title: 'Foundry',
     base: ['bronze', 'glass', 'furnace', 'clay', 'kiln', 'rock'],
     recipes: [
-      { a: 'bronze', b: 'furnace', makes: 'bell' },
-      { a: 'furnace', b: 'glass', makes: 'bottle' },
-      { a: 'clay', b: 'kiln', makes: 'brick' },
+      { parts: ['bronze', 'furnace'], makes: 'bell' },
+      { parts: ['furnace', 'glass'], makes: 'bottle' },
+      { parts: ['clay', 'kiln'], makes: 'brick' },
     ],
     goals: [
       { item: 'bell', count: 8 },
@@ -250,8 +280,8 @@ export const MATCH_LEVELS: MatchLevel[] = [
     title: 'Sailmaker',
     base: ['flax fibre', 'spinning wheel', 'linen', 'water'],
     recipes: [
-      { a: 'flax fibre', b: 'spinning wheel', makes: 'rope' },
-      { a: 'linen', b: 'rope', makes: 'sail' },
+      { parts: ['flax fibre', 'spinning wheel'], makes: 'rope' },
+      { parts: ['linen', 'rope'], makes: 'sail' },
     ],
     goals: [{ item: 'sail', count: 28 }],
     moves: 33,
@@ -261,9 +291,9 @@ export const MATCH_LEVELS: MatchLevel[] = [
     title: 'Carpentry',
     base: ['steel', 'press', 'wood', 'rock'],
     recipes: [
-      { a: 'press', b: 'steel', makes: 'nail' },
-      { a: 'nail', b: 'wood', makes: 'table' },
-      { a: 'steel', b: 'wood', makes: 'hammer' },
+      { parts: ['press', 'steel'], makes: 'nail' },
+      { parts: ['nail', 'wood'], makes: 'table' },
+      { parts: ['steel', 'wood'], makes: 'hammer' },
     ],
     goals: [
       { item: 'table', count: 10 },
@@ -276,9 +306,9 @@ export const MATCH_LEVELS: MatchLevel[] = [
     title: 'Paper mill',
     base: ['wood', 'water', 'kiln', 'fridge', 'rock'],
     recipes: [
-      { a: 'water', b: 'wood', makes: 'paper' },
-      { a: 'kiln', b: 'wood', makes: 'charcoal' },
-      { a: 'fridge', b: 'water', makes: 'ice' },
+      { parts: ['water', 'wood'], makes: 'paper' },
+      { parts: ['kiln', 'wood'], makes: 'charcoal' },
+      { parts: ['fridge', 'water'], makes: 'ice' },
     ],
     goals: [
       { item: 'paper', count: 5 },
@@ -292,10 +322,10 @@ export const MATCH_LEVELS: MatchLevel[] = [
     title: 'Wheelwright',
     base: ['steel', 'wood', 'sheep', 'shears'],
     recipes: [
-      { a: 'steel', b: 'wood', makes: 'wheel' },
-      { a: 'wheel', b: 'wood', makes: 'spinning wheel' },
-      { a: 'sheep', b: 'shears', makes: 'wool' },
-      { a: 'spinning wheel', b: 'wool', makes: 'thread' },
+      { parts: ['steel', 'wood'], makes: 'wheel' },
+      { parts: ['wheel', 'wood'], makes: 'spinning wheel' },
+      { parts: ['sheep', 'shears'], makes: 'wool' },
+      { parts: ['spinning wheel', 'wool'], makes: 'thread' },
     ],
     goals: [{ item: 'thread', count: 12 }],
     moves: 41,
@@ -305,12 +335,96 @@ export const MATCH_LEVELS: MatchLevel[] = [
     title: 'Birthday',
     base: ['sheep', 'shears', 'spinning wheel', 'beeswax', 'cake'],
     recipes: [
-      { a: 'sheep', b: 'shears', makes: 'wool' },
-      { a: 'spinning wheel', b: 'wool', makes: 'thread' },
-      { a: 'beeswax', b: 'thread', makes: 'candle' },
-      { a: 'cake', b: 'candle', makes: 'birthday cake' },
+      { parts: ['sheep', 'shears'], makes: 'wool' },
+      { parts: ['spinning wheel', 'wool'], makes: 'thread' },
+      { parts: ['beeswax', 'thread'], makes: 'candle' },
+      { parts: ['cake', 'candle'], makes: 'birthday cake' },
     ],
     goals: [{ item: 'birthday cake', count: 16 }],
     moves: 29,
+  },
+  // T-0825: recipes of three and four ingredients, lined up in a row or column. Checked against production 18 Dec 2026.
+  {
+    id: 'pickles',
+    title: 'Pickles',
+    base: ['cucumber', 'vinegar', 'salt', 'rock'],
+    recipes: [{ parts: ['cucumber', 'salt', 'vinegar'], makes: 'pickle' }],
+    goals: [{ item: 'pickle', count: 18 }],
+    refill: 0.3,
+    moves: 19,
+  },
+  {
+    id: 'gunpowder',
+    title: 'Gunpowder',
+    base: ['wood', 'kiln', 'saltpetre', 'sulfur'],
+    recipes: [
+      { parts: ['kiln', 'wood'], makes: 'charcoal' },
+      { parts: ['charcoal', 'saltpetre', 'sulfur'], makes: 'gunpowder' },
+    ],
+    goals: [{ item: 'gunpowder', count: 16 }],
+    refill: 0.2,
+    moves: 21,
+  },
+  {
+    id: 'bread',
+    title: 'Bread',
+    base: ['rock', 'wood', 'wheat', 'water', 'oven'],
+    recipes: [
+      { parts: ['rock', 'wood'], makes: 'mill' },
+      { parts: ['mill', 'wheat'], makes: 'flour' },
+      { parts: ['flour', 'oven', 'water'], makes: 'bread' },
+    ],
+    goals: [{ item: 'bread', count: 10 }],
+    moves: 18,
+  },
+  {
+    id: 'cafe',
+    title: 'Café',
+    base: ['tea leaves', 'coffee beans', 'water', 'kettle', 'rock'],
+    recipes: [
+      { parts: ['kettle', 'tea leaves', 'water'], makes: 'tea' },
+      { parts: ['coffee beans', 'kettle', 'water'], makes: 'coffee' },
+    ],
+    goals: [
+      { item: 'tea', count: 10 },
+      { item: 'coffee', count: 10 },
+    ],
+    refill: 0.3,
+    moves: 24,
+  },
+  {
+    id: 'sandwich',
+    title: 'Sandwich',
+    base: ['milk', 'salt', 'churn', 'bread'],
+    recipes: [
+      { parts: ['milk', 'salt'], makes: 'cheese' },
+      { parts: ['churn', 'milk'], makes: 'butter' },
+      { parts: ['bread', 'butter', 'cheese'], makes: 'sandwich' },
+    ],
+    goals: [{ item: 'sandwich', count: 10 }],
+    moves: 31,
+  },
+  {
+    id: 'brewery',
+    title: 'Brewery',
+    base: ['barley', 'water', 'yeast', 'barrel'],
+    recipes: [
+      { parts: ['barley', 'water'], makes: 'malt' },
+      { parts: ['barrel', 'malt', 'water', 'yeast'], makes: 'beer' },
+    ],
+    goals: [{ item: 'beer', count: 12 }],
+    moves: 21,
+  },
+  {
+    id: 'pancakes',
+    title: 'Pancakes',
+    base: ['rock', 'wood', 'wheat', 'egg', 'milk', 'frying pan'],
+    recipes: [
+      { parts: ['rock', 'wood'], makes: 'mill' },
+      { parts: ['mill', 'wheat'], makes: 'flour' },
+      { parts: ['egg', 'flour', 'frying pan', 'milk'], makes: 'pancake' },
+    ],
+    goals: [{ item: 'pancake', count: 8 }],
+    moves: 19,
   },
 ];

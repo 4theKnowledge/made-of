@@ -4,7 +4,7 @@ import {
   adjacent,
   bonusRounds,
   chainDepth,
-  findPairs,
+  findGroups,
   goalProgress,
   hasMove,
   hint,
@@ -30,8 +30,8 @@ const POTTERY: MatchLevel = {
   title: 'Test',
   base: ['rock', 'water', 'kiln', 'salt'],
   recipes: [
-    { a: 'rock', b: 'water', makes: 'clay' },
-    { a: 'clay', b: 'kiln', makes: 'brick' },
+    { parts: ['rock', 'water'], makes: 'clay' },
+    { parts: ['clay', 'kiln'], makes: 'brick' },
   ],
   goals: [{ item: 'brick', count: 1 }],
   moves: 5,
@@ -72,7 +72,7 @@ describe('a new game', () => {
       const a = newGame(level, 42);
       expect(items(a.board)).toEqual(items(newGame(level, 42).board));
       const index = recipeIndex(level);
-      expect(findPairs(a.board, index, [])).toEqual([]);
+      expect(findGroups(a.board, index, [])).toEqual([]);
       expect(hasMove(a.board, index)).toBe(true);
       expect(a.board.flat().every((t) => level.base.includes(t.item))).toBe(true);
     }
@@ -147,6 +147,61 @@ describe('a swap', () => {
     const index = recipeIndex(level);
     // Salt and rock alone never pair, so the reshuffle has to deal fresh tiles.
     expect(out.steps.some((st) => st.kind === 'shuffle') || hasMove(s.board, index)).toBe(true);
+  });
+});
+
+describe('longer recipes', () => {
+  // T-0825: three and four ingredients in a straight run, any order.
+  const KITCHEN: MatchLevel = {
+    id: 'k',
+    title: 'Kitchen',
+    base: ['cucumber', 'vinegar', 'salt', 'rock'],
+    recipes: [
+      { parts: ['cucumber', 'salt', 'vinegar'], makes: 'pickle' },
+      { parts: ['salt', 'vinegar'], makes: 'brine' },
+      { parts: ['cucumber', 'pickle', 'rock', 'salt'], makes: 'jar' },
+    ],
+    goals: [{ item: 'jar', count: 1 }],
+    moves: 5,
+  };
+  const index = recipeIndex(KITCHEN);
+  const R4 = ['rock', 'rock', 'rock', 'rock'];
+
+  it('match a set in any order', () => {
+    expect(makes(index, 'vinegar', 'cucumber', 'salt')).toBe('pickle');
+    expect(makes(index, 'salt', 'vinegar')).toBe('brine');
+    expect(makes(index, 'salt', 'cucumber')).toBeNull();
+  });
+
+  it('find runs in a row or a column, the longer recipe first, the result in the middle', () => {
+    const row = findGroups(grid([['rock', 'salt', 'vinegar', 'cucumber'], R4, R4, R4]), index, []);
+    // salt + vinegar alone would be brine; the whole run makes a pickle.
+    expect(row).toEqual([{ cells: [[0, 1], [0, 2], [0, 3]], keep: [0, 2], makes: 'pickle' }]);
+    const col = findGroups(grid([['cucumber', 'rock', 'rock', 'rock'], ['salt', 'rock', 'rock', 'rock'], ['pickle', 'rock', 'rock', 'rock'], R4]), index, []);
+    // Four in a column: the later of the two middles.
+    expect(col).toEqual([{ cells: [[0, 0], [1, 0], [2, 0], [3, 0]], keep: [2, 0], makes: 'jar' }]);
+    // Not in a straight line: no run.
+    expect(findGroups(grid([['salt', 'cucumber'], ['rock', 'vinegar']]), index, [])).toEqual([]);
+  });
+
+  it('are legal swaps when the swap completes a run, and the result lands where the tile moved', () => {
+    const board = grid([
+      ['cucumber', 'salt', 'rock'],
+      ['rock', 'rock', 'vinegar'],
+      ['rock', 'rock', 'rock'],
+    ]);
+    expect(isLegal(board, index, [1, 2], [0, 2])).toBe(true);
+    const out = play({ ...KITCHEN, goals: [{ item: 'pickle', count: 1 }] }, state(board), [1, 2], [0, 2])!;
+    const combine = out.steps.find((st) => st.kind === 'combine')!;
+    expect(combine.made?.[0]).toEqual({ item: 'pickle', at: [0, 2], collected: false });
+    expect(out.state.made.pickle).toBe(1);
+  });
+
+  it('count toward the chain depth', () => {
+    const depth = (id: string) => chainDepth(MATCH_LEVELS.find((l) => l.id === id)!);
+    expect(depth('bread')).toBe(3);
+    expect(depth('brewery')).toBe(2);
+    expect(depth('pickles')).toBe(1);
   });
 });
 
@@ -227,7 +282,7 @@ describe('hint', () => {
 describe('the starter levels', () => {
   it('use only known items, and each pair makes one thing', () => {
     for (const level of MATCH_LEVELS) {
-      const names = [...level.base, ...level.recipes.flatMap((r) => [r.a, r.b, r.makes]), ...level.goals.map((g) => g.item)];
+      const names = [...level.base, ...level.recipes.flatMap((r) => [...r.parts, r.makes]), ...level.goals.map((g) => g.item)];
       for (const n of names) expect(MATCH_ITEMS[n], `${level.id}: ${n}`).toBeDefined();
       expect(recipeIndex(level).size).toBe(level.recipes.length);
     }

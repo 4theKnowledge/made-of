@@ -5,7 +5,7 @@
  * nothing goes to the server. See the engine's header for the rules.
  */
 import { Stack } from 'expo-router';
-import { useEffect, useRef, useState, type ReactNode } from 'react';
+import { Fragment, useEffect, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, StyleSheet, useWindowDimensions, View, type GestureResponderEvent } from 'react-native';
 import Animated, {
   FadeIn,
@@ -107,7 +107,7 @@ function LevelList({ cleared, stars, onPick }: { cleared: number; stars: string;
   return (
     <ScrollView contentContainerStyle={styles.list} contentInsetAdjustmentBehavior="never">
       <Text variant="muted">
-        Swap two neighbouring tiles so a recipe’s ingredients sit side by side. They combine into what they make. Playtest:
+        Swap two neighbouring tiles so a recipe’s ingredients line up side by side. They combine into what they make. Playtest:
         progress stays on this phone.
       </Text>
       {MATCH_LEVELS.map((level, i) => {
@@ -188,9 +188,9 @@ function Game({
   useEffect(() => () => timers.current.forEach(clearTimeout), []);
 
   const size = state.size;
-  // The recipe chips share one line: three tiles each, sized to fit (signs, gaps and padding take ~34 a chip).
-  const n = level.recipes.length;
-  const chipPx = Math.max(14, Math.min(22, Math.floor((width - 2 * Spacing.four - n * 34 - (n - 1) * Spacing.one) / (3 * n))));
+  // The recipe chips share one line, sized to fit; when tiles would drop
+  // under 16 px (three- and four-ingredient recipes, T-0825) they take two.
+  const chipRows = recipeRows(level, width);
   // The board takes the space left under the goals and recipes, square.
   const [room, setRoom] = useState<{ w: number; h: number } | null>(null);
   const boardPx = Math.floor(Math.min(width - 2 * Spacing.four, room ? room.h : width, 440));
@@ -375,19 +375,28 @@ function Game({
           setRecipesOpen(true);
         }}
         accessibilityRole="button"
-        accessibilityLabel={`Recipes: ${level.recipes.map((rc) => `${rc.a} and ${rc.b} make ${rc.makes}`).join('; ')}. Show names`}
-        style={({ pressed }) => [styles.recipes, pressed && { opacity: 0.6 }]}>
-        {level.recipes.map((rc) => (
-          <View key={rc.makes} style={[styles.recipe, { borderColor: c.line, backgroundColor: c.surface }]}>
-            <ItemIcon name={rc.a} px={chipPx} />
-            <Text variant="mono" style={styles.sign}>
-              +
-            </Text>
-            <ItemIcon name={rc.b} px={chipPx} />
-            <Text variant="mono" style={styles.sign}>
-              →
-            </Text>
-            <ItemIcon name={rc.makes} px={chipPx} />
+        accessibilityLabel={`Recipes: ${level.recipes.map((rc) => `${rc.parts.join(' and ')} make ${rc.makes}`).join('; ')}. Show names`}
+        style={({ pressed }) => [styles.recipeRows, pressed && { opacity: 0.6 }]}>
+        {chipRows.rows.map((row, i) => (
+          <View key={i} style={styles.recipes}>
+            {row.map((rc) => (
+              <View key={rc.makes} style={[styles.recipe, { borderColor: c.line, backgroundColor: c.surface }]}>
+                {rc.parts.map((part, j) => (
+                  <Fragment key={part}>
+                    {j > 0 ? (
+                      <Text variant="mono" style={styles.sign}>
+                        +
+                      </Text>
+                    ) : null}
+                    <ItemIcon name={part} px={chipRows.px} />
+                  </Fragment>
+                ))}
+                <Text variant="mono" style={styles.sign}>
+                  →
+                </Text>
+                <ItemIcon name={rc.makes} px={chipRows.px} />
+              </View>
+            ))}
           </View>
         ))}
       </Pressable>
@@ -490,6 +499,24 @@ function Game({
   );
 }
 
+/**
+ * The recipe chips in one row, or two when one would shrink tiles under
+ * 16 px. A chip's signs, padding and border take about 10 + 12 a sign.
+ */
+function recipeRows(level: MatchLevel, width: number): { rows: MatchLevel['recipes'][]; px: number } {
+  const fit = (row: MatchLevel['recipes']) => {
+    const icons = row.reduce((n, rc) => n + rc.parts.length + 1, 0);
+    const chrome = row.reduce((n, rc) => n + 10 + 12 * rc.parts.length, 0) + (row.length - 1) * Spacing.one;
+    return Math.floor((width - 2 * Spacing.four - chrome) / icons);
+  };
+  const clamp = (px: number) => Math.max(14, Math.min(22, px));
+  const all = level.recipes;
+  if (all.length < 2 || fit(all) >= 16) return { rows: [all], px: clamp(fit(all)) };
+  const half = Math.ceil(all.length / 2);
+  const rows = [all.slice(0, half), all.slice(half)];
+  return { rows, px: clamp(Math.min(...rows.map(fit))) };
+}
+
 /** "5 moves to spare, 2 from chains. 6 for the next star." */
 function endNote(level: MatchLevel, state: MatchState): string {
   const spare = spareMoves(level, state);
@@ -503,7 +530,7 @@ function endNote(level: MatchLevel, state: MatchState): string {
 /** The level's recipes with every item named, and the tiles that make nothing here (T-0820). */
 function RecipesSheet({ level, open, onClose }: { level: MatchLevel; open: boolean; onClose: () => void }) {
   const c = useTheme();
-  const used = new Set(level.recipes.flatMap((rc) => [rc.a, rc.b]));
+  const used = new Set(level.recipes.flatMap((rc) => rc.parts));
   const goals = new Set(level.goals.map((g) => g.item));
   const filler = level.base.filter((b) => !used.has(b));
   const part = (name: string) => (
@@ -517,14 +544,17 @@ function RecipesSheet({ level, open, onClose }: { level: MatchLevel; open: boole
       <SheetHeader
         kicker={`Recipes · ${level.title}`}
         title="What combines"
-        note="Put the two side by side. What they make can combine again."
+        note="Line them up side by side, in a row or a column, in any order. What they make can combine again."
         colors={c}
       />
       {level.recipes.map((rc) => (
         <View key={rc.makes} style={styles.sheetRow}>
-          {part(rc.a)}
-          <Text variant="mono">+</Text>
-          {part(rc.b)}
+          {rc.parts.map((name, j) => (
+            <Fragment key={name}>
+              {j > 0 ? <Text variant="mono">+</Text> : null}
+              {part(name)}
+            </Fragment>
+          ))}
           <Text variant="mono">→</Text>
           {part(rc.makes)}
         </View>
@@ -600,6 +630,7 @@ const styles = StyleSheet.create({
   movesNum: { fontFamily: Fonts.heavy, fontSize: 28, lineHeight: 32 },
   goals: { flexDirection: 'row', gap: Spacing.four },
   goal: { alignItems: 'center', gap: 2 },
+  recipeRows: { gap: Spacing.one, alignItems: 'center' },
   recipes: { flexDirection: 'row', justifyContent: 'center', gap: Spacing.one, paddingHorizontal: Spacing.four },
   sign: { fontSize: 12, lineHeight: 16 },
   stars: { fontSize: 14, letterSpacing: 2 },

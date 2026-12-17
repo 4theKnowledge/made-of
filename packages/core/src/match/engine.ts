@@ -3,15 +3,17 @@
  * playtest prototype, app only, no server.
  *
  * - The board is a square grid of item tiles drawn from the level's base items.
- * - A swap of two neighbours is legal only when it puts the two ingredients
- *   of one of the level's recipes side by side, in a row or a column.
- * - A matched pair clears and leaves the recipe's result in one of its two
- *   cells: the swapped cell when the pair used one, otherwise the later cell
- *   in reading order.
+ * - A recipe has 2 to 4 ingredients (T-0825). A swap of two neighbours is
+ *   legal only when it lines up all of one recipe's ingredients, in any
+ *   order, in a straight run of a row or a column.
+ * - A matched run clears and leaves the recipe's result in one of its
+ *   cells: the swapped cell when the run used one, otherwise its middle
+ *   (the later of the two middles; for a pair, the later cell in reading
+ *   order). Longer recipes are matched before shorter ones.
  * - A result that is no ingredient of the level's recipes is collected: it
  *   pops. Results that are ingredients stay to be combined again, so chains
  *   climb (rock + water → clay, clay + kiln → brick).
- * - Tiles fall, new base tiles drop in, and new pairs resolve in rounds.
+ * - Tiles fall, new base tiles drop in, and new runs resolve in rounds.
  * - Goals are "make N of X" within a move budget. A board with no legal
  *   swap is reshuffled.
  *
@@ -28,8 +30,8 @@ export interface MatchItem {
 }
 
 export interface MatchRecipe {
-  a: string;
-  b: string;
+  /** 2 to 4 ingredients, each once. */
+  parts: string[];
   makes: string;
 }
 
@@ -113,27 +115,34 @@ class Rng {
 
 // ---------------------------------------------------------------- recipes
 
-const pairKey = (a: string, b: string) => (a < b ? `${a}\u0000${b}` : `${b}\u0000${a}`);
+/** A set of ingredients, in any order. */
+const partsKey = (items: string[]) => items.slice().sort().join('\u0000');
 
-/** The level's recipes, by ingredient pair. */
+/** The level's recipes, by ingredient set. */
 export function recipeIndex(level: MatchLevel): Map<string, string> {
   const m = new Map<string, string>();
-  for (const r of level.recipes) m.set(pairKey(r.a, r.b), r.makes);
+  for (const r of level.recipes) m.set(partsKey(r.parts), r.makes);
   return m;
 }
 
-function ingredients(level: MatchLevel): Set<string> {
-  const s = new Set<string>();
-  for (const r of level.recipes) {
-    s.add(r.a);
-    s.add(r.b);
+/** The recipe sizes in an index, longest first. */
+const sizesCache = new WeakMap<Map<string, string>, number[]>();
+function sizesOf(index: Map<string, string>): number[] {
+  let sizes = sizesCache.get(index);
+  if (!sizes) {
+    sizes = [...new Set([...index.keys()].map((k) => k.split('\u0000').length))].sort((x, y) => y - x);
+    sizesCache.set(index, sizes);
   }
-  return s;
+  return sizes;
 }
 
-/** What a pair of items makes in this level, or null. */
-export function makes(index: Map<string, string>, a: string, b: string): string | null {
-  return index.get(pairKey(a, b)) ?? null;
+function ingredients(level: MatchLevel): Set<string> {
+  return new Set(level.recipes.flatMap((r) => r.parts));
+}
+
+/** What a set of items makes in this level, or null. */
+export function makes(index: Map<string, string>, ...items: string[]): string | null {
+  return index.get(partsKey(items)) ?? null;
 }
 
 // ---------------------------------------------------------------- board
@@ -141,14 +150,46 @@ export function makes(index: Map<string, string>, a: string, b: string): string 
 const clone = (g: Grid): Grid => g.map((row) => row.slice());
 const inside = (size: number, [r, c]: Cell) => r >= 0 && c >= 0 && r < size && c < size;
 export const adjacent = (a: Cell, b: Cell) => Math.abs(a[0] - b[0]) + Math.abs(a[1] - b[1]) === 1;
-const NEIGHBOURS: Cell[] = [
-  [0, -1],
-  [-1, 0],
+/** Along a row, then down a column. */
+const AXES: Cell[] = [
   [0, 1],
   [1, 0],
 ];
+const runCells = ([r, c]: Cell, [dr, dc]: Cell, k: number): Cell[] => Array.from({ length: k }, (_, i) => [r + dr * i, c + dc * i] as const);
 
-/** A fresh board with no ready-made pairs and at least one legal swap. */
+/**
+ * Whether `item` at `at` would complete a recipe run with the tiles already
+ * there. `back` checks only runs that end at `at` (a board filled in reading
+ * order); otherwise every run through it.
+ */
+function completes(
+  board: (Tile | null | undefined)[][],
+  size: number,
+  index: Map<string, string>,
+  at: Cell,
+  item: string,
+  back: boolean,
+): boolean {
+  for (const k of sizesOf(index)) {
+    for (const axis of AXES) {
+      for (let off = k - 1; off >= (back ? k - 1 : 0); off--) {
+        const start: Cell = [at[0] - axis[0] * off, at[1] - axis[1] * off];
+        const cells = runCells(start, axis, k);
+        if (!cells.every((x) => inside(size, x))) continue;
+        const items: string[] = [];
+        for (const [r, c] of cells) {
+          const t = r === at[0] && c === at[1] ? item : board[r]?.[c]?.item;
+          if (t == null) break;
+          items.push(t);
+        }
+        if (items.length === k && index.has(partsKey(items))) return true;
+      }
+    }
+  }
+  return false;
+}
+
+/** A fresh board with no ready-made runs and at least one legal swap. */
 function deal(level: MatchLevel, size: number, rng: Rng, nextId: number): { board: Grid; nextId: number } {
   const index = recipeIndex(level);
   for (let attempt = 0; ; attempt++) {
@@ -157,8 +198,7 @@ function deal(level: MatchLevel, size: number, rng: Rng, nextId: number): { boar
     for (let r = 0; r < size; r++) {
       const row: Tile[] = [];
       for (let c = 0; c < size; c++) {
-        const fits = (item: string) =>
-          !(c > 0 && makes(index, item, row[c - 1].item)) && !(r > 0 && makes(index, item, board[r - 1][c].item));
+        const fits = (item: string) => !completes([...board, row], size, index, [r, c], item, true);
         // Uniform, and only on a clash pick among the items that fit.
         let item = level.base[rng.int(level.base.length)];
         if (!fits(item)) {
@@ -170,7 +210,7 @@ function deal(level: MatchLevel, size: number, rng: Rng, nextId: number): { boar
       board.push(row);
     }
     // After many tries take what there is: a board with pairs resolves itself.
-    if ((findPairs(board, index, []).length === 0 && hasMove(board, index)) || attempt > 50) return { board, nextId: id };
+    if ((findGroups(board, index, []).length === 0 && hasMove(board, index)) || attempt > 50) return { board, nextId: id };
   }
 }
 
@@ -180,43 +220,47 @@ export function newGame(level: MatchLevel, seed: number, size = MATCH_SIZE): Mat
   return { size, board, movesLeft: level.moves, made: {}, nextId, seed: rng.seed, status: 'playing' };
 }
 
-interface Pair {
+/** A recipe's ingredients in a run, and the cell its result lands on. */
+export interface Group {
+  cells: Cell[];
   keep: Cell;
-  drop: Cell;
   makes: string;
 }
 
 /**
- * Non-overlapping recipe pairs on the board: pairs touching a `first` cell
- * are taken first (the result lands on that cell), then the rest in reading
- * order (the result lands on the later cell).
+ * Non-overlapping recipe runs on the board, longest recipes first. Within a
+ * length, runs through a `first` cell are taken first (the result lands on
+ * that cell), then the rest in reading order (the result lands on the
+ * run's later middle). For pairs this is T-0818's order exactly.
  */
-export function findPairs(board: Grid, index: Map<string, string>, first: Cell[]): Pair[] {
+export function findGroups(board: Grid, index: Map<string, string>, first: Cell[]): Group[] {
   const size = board.length;
   const used = new Set<string>();
   const key = ([r, c]: Cell) => `${r},${c}`;
-  const pairs: Pair[] = [];
-  const take = (keep: Cell, drop: Cell) => {
-    if (used.has(key(keep)) || used.has(key(drop))) return;
-    const m = makes(index, board[keep[0]][keep[1]].item, board[drop[0]][drop[1]].item);
+  const groups: Group[] = [];
+  const take = (cells: Cell[], keep: Cell) => {
+    if (!cells.every((x) => inside(size, x)) || cells.some((x) => used.has(key(x)))) return;
+    const m = index.get(partsKey(cells.map(([r, c]) => board[r][c].item)));
     if (!m) return;
-    used.add(key(keep));
-    used.add(key(drop));
-    pairs.push({ keep, drop, makes: m });
+    for (const x of cells) used.add(key(x));
+    groups.push({ cells, keep, makes: m });
   };
-  for (const cell of first) {
-    for (const [dr, dc] of NEIGHBOURS) {
-      const other: Cell = [cell[0] + dr, cell[1] + dc];
-      if (inside(size, other)) take(cell, other);
+  for (const k of sizesOf(index)) {
+    for (const cell of first) {
+      for (let off = k - 1; off >= 0; off--) {
+        for (const axis of AXES) take(runCells([cell[0] - axis[0] * off, cell[1] - axis[1] * off], axis, k), cell);
+      }
+    }
+    for (let r = 0; r < size; r++) {
+      for (let c = 0; c < size; c++) {
+        for (const axis of AXES) {
+          const cells = runCells([r, c], axis, k);
+          take(cells, cells[Math.floor(k / 2)]);
+        }
+      }
     }
   }
-  for (let r = 0; r < size; r++) {
-    for (let c = 0; c < size; c++) {
-      if (c + 1 < size) take([r, c + 1], [r, c]);
-      if (r + 1 < size) take([r + 1, c], [r, c]);
-    }
-  }
-  return pairs;
+  return groups;
 }
 
 function swapped(board: Grid, a: Cell, b: Cell): Grid {
@@ -227,11 +271,11 @@ function swapped(board: Grid, a: Cell, b: Cell): Grid {
   return g;
 }
 
-/** Whether swapping a and b would make a pair. */
+/** Whether swapping a and b would line up a recipe. */
 export function isLegal(board: Grid, index: Map<string, string>, a: Cell, b: Cell): boolean {
   if (!adjacent(a, b) || !inside(board.length, a) || !inside(board.length, b)) return false;
-  return findPairs(swapped(board, a, b), index, [b, a]).some(
-    (p) => [p.keep, p.drop].some((c) => (c[0] === a[0] && c[1] === a[1]) || (c[0] === b[0] && c[1] === b[1])),
+  return findGroups(swapped(board, a, b), index, [b, a]).some((g) =>
+    g.cells.some((c) => (c[0] === a[0] && c[1] === a[1]) || (c[0] === b[0] && c[1] === b[1])),
   );
 }
 
@@ -271,7 +315,7 @@ export function chainDepth(level: MatchLevel): number {
     const known = memo.get(item);
     if (known != null) return known;
     const next = new Set(seen).add(item);
-    const d = Math.max(0, ...level.recipes.filter((r) => r.makes === item).map((r) => 1 + Math.max(depth(r.a, next), depth(r.b, next))));
+    const d = Math.max(0, ...level.recipes.filter((r) => r.makes === item).map((r) => 1 + Math.max(...r.parts.map((x) => depth(x, next)))));
     memo.set(item, d);
     return d;
   };
@@ -302,11 +346,7 @@ function settle(board: (Tile | null)[][], level: MatchLevel, rng: Rng, nextId: n
   for (let r = size - 1; r >= 0; r--) {
     for (let c = 0; c < size; c++) {
       if (out[r][c]) continue;
-      const fits = (item: string) =>
-        NEIGHBOURS.every(([dr, dc]) => {
-          const n = out[r + dr]?.[c + dc];
-          return !n || !makes(index, item, n.item);
-        });
+      const fits = (item: string) => !completes(out, size, index, [r, c], item, false);
       let item = level.base[rng.int(level.base.length)];
       if (!fits(item) && rng.int(1000) >= (level.refill ?? REFILL_PAIR_CHANCE) * 1000) {
         const ok = level.base.filter(fits);
@@ -327,7 +367,7 @@ function shuffle(board: Grid, index: Map<string, string>, level: MatchLevel, rng
       [tiles[i], tiles[j]] = [tiles[j], tiles[i]];
     }
     const g: Grid = Array.from({ length: size }, (_, r) => tiles.slice(r * size, r * size + size));
-    if (findPairs(g, index, []).length === 0 && hasMove(g, index)) return { board: g, nextId };
+    if (findGroups(g, index, []).length === 0 && hasMove(g, index)) return { board: g, nextId };
   }
   // The tiles on the board can't make a playable layout: deal fresh ones.
   return deal(level, size, rng, nextId);
@@ -354,13 +394,13 @@ export function play(level: MatchLevel, state: MatchState, a: Cell, b: Cell): { 
   let rounds = 0;
 
   for (let round = 0; round < MAX_ROUNDS; round++) {
-    const pairs = findPairs(board, index, first);
+    const groups = findGroups(board, index, first);
     first = [];
-    if (pairs.length === 0) break;
+    if (groups.length === 0) break;
     const next: (Tile | null)[][] = clone(board);
     const frame: NonNullable<MatchStep['made']> = [];
-    for (const p of pairs) {
-      next[p.drop[0]][p.drop[1]] = null;
+    for (const p of groups) {
+      for (const [r, c] of p.cells) next[r][c] = null;
       next[p.keep[0]][p.keep[1]] = { id: nextId++, item: p.makes };
       made[p.makes] = (made[p.makes] ?? 0) + 1;
       frame.push({ item: p.makes, at: p.keep, collected: !keepers.has(p.makes) });
@@ -398,8 +438,8 @@ export function hint(level: MatchLevel, state: MatchState): [Cell, Cell] | null 
   const moves = legalMoves(state.board, index);
   const goals = new Set(level.goals.map((g) => g.item));
   for (const [a, b] of moves) {
-    const pairs = findPairs(swapped(state.board, a, b), index, [b, a]);
-    if (pairs.some((p) => goals.has(p.makes))) return [a, b];
+    const groups = findGroups(swapped(state.board, a, b), index, [b, a]);
+    if (groups.some((p) => goals.has(p.makes))) return [a, b];
   }
   return moves[0] ?? null;
 }
