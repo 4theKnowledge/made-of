@@ -462,7 +462,8 @@ export function drawMission(v: MissionView): Mission | null {
   const baseNeed = need;
   if (kind === "kind" || kind === "ship" || kind === "fresh") need += extraNeed(level);
   if (v.challenge && kind !== "make") need += CHALLENGE_NEED_EXTRA;
-  reward = Math.round((reward * rewardScale(level) * need * (v.challenge ? CHALLENGE_REWARD : 1)) / baseNeed / 10) * 10;
+  // Pay grows with levels climbed (T-0839); difficulty above follows the level.
+  reward = Math.round((reward * rewardScale(v.climbed ?? level) * need * (v.challenge ? CHALLENGE_REWARD : 1)) / baseNeed / 10) * 10;
   const helper = rand(rng) < HELPER_CHANCE ? pickFrom(rng, HELPERS) : null;
   const turns = v.deadlines
     ? Math.round(

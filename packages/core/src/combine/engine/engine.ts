@@ -799,7 +799,7 @@ function drawLevelRewards(state: GameState): LevelReward[] {
   const extras: LevelReward[] = [];
   if (rest.length) extras.push(helperOf(rest[Math.floor(rand(state.rng) * rest.length)]));
   if (state.lives != null && state.missions?.some((m) => m.turns != null)) extras.push({ kind: "time", turns: REWARD_TURNS });
-  extras.push({ kind: "points", points: REWARD_POINTS_LEVELS * LEVEL_POINTS * state.chapter });
+  extras.push({ kind: "points", points: REWARD_POINTS_LEVELS * LEVEL_POINTS * levelsClimbed(state) });
   if (state.lives != null && state.lives < START_LIVES) extras.push({ kind: "life" });
   const redraws = state.redraws ?? 0;
   if (state.missions && redraws < HELPER_CAP) extras.push({ kind: "redraw", n: Math.min(REWARD_HELPERS, HELPER_CAP - redraws) });
@@ -1100,6 +1100,12 @@ function finishResolve(
   }
 }
 
+/** Levels climbed this run (T-0839): the level less a head start's. Pay
+ *  follows it, so a head start pays as if it began at level 1. */
+export function levelsClimbed(state: Pick<GameState, "chapter" | "startLevel">): number {
+  return Math.max(0, state.chapter - ((state.startLevel ?? 1) - 1));
+}
+
 /** Deal a mission into the run (T-0458). */
 function dealMission(state: GameState, bundle: ThemeBundle, challenge = false): Mission | null {
   // Predicted on the device (T-0647): the next mission is the server's to draw.
@@ -1118,6 +1124,7 @@ function dealMission(state: GameState, bundle: ThemeBundle, challenge = false): 
     level: state.chapter,
     reach: reachFrom(bundle, runHave(state, bundle)),
     focus: state.focus ?? null,
+    climbed: levelsClimbed(state),
     ...(challenge ? { challenge: true } : {}),
   });
   if (m) state.nextMissionId++;
@@ -1295,7 +1302,8 @@ function afterMove(
     // T-0459: a level up gives a life back.
     if (state.lives != null) state.lives = Math.min(START_LIVES, state.lives + 1);
     state.chapter++;
-    earn(state, "levels", LEVEL_POINTS * state.chapter);
+    // T-0839: by levels climbed, so a head start doesn't pay its level's rate.
+    earn(state, "levels", LEVEL_POINTS * levelsClimbed(state));
     // Grant amounts track the mid-chapter milestone count so helpers arrive
     // at predictable intervals as the player progresses. Monotonic — deeper
     // chapters get richer grants, clamped by HELPER_MAX.

@@ -438,30 +438,23 @@ describe("endless missions (T-0458)", () => {
     expect(fresh(9, { startLevel: 10 }).redraws).toBe(3);
   });
 
-  it("a head start's recorded level is never read for play (T-0723)", () => {
-    let a = fresh(11, { startLevel: 5 });
-    let b: GameState = { ...a };
+  it("a head start's level is read for play since T-0839 (was recorded only, T-0723)", () => {
+    // Stripping it changes the game: missions draw on the collection and
+    // pay counts levels climbed (T-0839). A game from level 1 never has it.
+    expect(fresh(11).startLevel).toBeUndefined();
+    const collection = [...everything.outputs].sort().filter((_, i) => i % 3 === 0);
+    const a = fresh(11, { startLevel: 25, lifetimeKnown: collection });
+    const b: GameState = { ...a };
     delete b.startLevel;
-    for (let i = 0; i < 40 && !a.over; i++) {
-      const slot = a.tray.findIndex((x) => x != null);
-      const cell = a.board.findIndex((x) => x == null);
-      if (slot < 0 || cell < 0) break;
-      const act = { type: "place" as const, slot, cell };
-      a = reduce(a, everything, act).state;
-      b = reduce(b, everything, act).state;
-      if (a.levelReward?.length) {
-        a = reduce(a, everything, { type: "pick-reward", index: 0 }).state;
-        b = reduce(b, everything, { type: "pick-reward", index: 0 }).state;
-      }
-      // The undo snapshot carries the recorded level too.
-      const strip = (x: GameState | null): unknown => {
-        if (!x) return x;
-        const { startLevel: _s, lastSnapshot, ...rest } = x;
-        void _s;
-        return { ...rest, lastSnapshot: strip(lastSnapshot) };
-      };
-      expect(strip(b)).toEqual(strip(a));
+    const draw = (s: GameState, startLevel: number | undefined) =>
+      drawMission({ bundle: everything, rng: { ...s.rng }, found: s.found, lifetimeKnown: s.lifetimeKnown, board: s.board, hold: s.hold, moves: 0, active: [], nextId: 9, deadlines: true, level: s.chapter, reach: reachFrom(everything, runHave({ ...s, startLevel }, everything)) });
+    let differs = 0;
+    for (let seed = 1; seed <= 20; seed++) {
+      const s = fresh(seed, { startLevel: 25, lifetimeKnown: collection });
+      if (JSON.stringify(draw(s, 25)) !== JSON.stringify(draw(s, undefined))) differs++;
     }
+    expect(differs).toBeGreaterThan(0);
+    expect(b.startLevel).toBeUndefined();
   });
 
   it("wipe keeps the level and mission progress (T-0564)", () => {
@@ -741,5 +734,67 @@ describe("the dealer feeds a deep target's path (T-0839)", () => {
       return;
     }
     throw new Error("no 2-step make card found to test with");
+  });
+});
+
+describe("head starts and fair pay (T-0839)", () => {
+  const sorted = [...everything.outputs].sort();
+  const collection = sorted.filter((_, i) => i % 3 === 0);
+
+  it("deals deeper targets through the collection at a head start", () => {
+    let deep = 0;
+    let viaCollection = 0;
+    for (let seed = 1; seed <= 40; seed++) {
+      const s = fresh(seed, { startLevel: 25, lifetimeKnown: collection });
+      const reach = reachFrom(everything, runHave(s, everything));
+      const runOnly = reachFrom(everything, runHave({ ...s, startLevel: undefined }, everything));
+      const m = drawMission({ bundle: everything, rng: s.rng, found: s.found, lifetimeKnown: s.lifetimeKnown, board: s.board, hold: s.hold, moves: 0, active: [], nextId: 9, deadlines: true, level: s.chapter, reach });
+      if (m?.kind !== "make") continue;
+      if ((m.depth ?? 0) >= 3) deep++;
+      if (runOnly.depth(m.target!) > (m.depth ?? 0)) viaCollection++;
+    }
+    expect(deep).toBeGreaterThan(0);
+    expect(viaCollection).toBeGreaterThan(0);
+  });
+
+  it("starts a head start with its challenge even with no collection (review focus 2)", () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const s = fresh(seed, { startLevel: 5, lifetimeKnown: [] });
+      expect(s.missions!.length).toBeGreaterThan(0);
+    }
+  });
+
+  it("pays by levels climbed, not the level number", async () => {
+    const { levelsClimbed } = await import("../engine");
+    const { rewardScale } = await import("../missions");
+    expect(levelsClimbed({ chapter: 7, startLevel: undefined })).toBe(7);
+    expect(levelsClimbed({ chapter: 24, startLevel: 25 })).toBe(0);
+    expect(levelsClimbed({ chapter: 26, startLevel: 25 })).toBe(2);
+    // Same card, same level: only the climbed count changes the pay.
+    for (let seed = 1; seed <= 20; seed++) {
+      const s = fresh(seed, { startLevel: 25, lifetimeKnown: collection });
+      const reach = reachFrom(everything, runHave(s, everything));
+      const view = (climbed: number) => ({ bundle: everything, rng: { ...s.rng }, found: s.found, lifetimeKnown: s.lifetimeKnown, board: s.board, hold: s.hold, moves: 0, active: [], nextId: 9, deadlines: true, level: 24, reach, climbed });
+      const fair = drawMission(view(0))!;
+      const old = drawMission(view(24))!;
+      expect(fair.target).toBe(old.target);
+      expect(old.reward / fair.reward).toBeCloseTo(rewardScale(24) / rewardScale(0), 1);
+    }
+  });
+
+  it("pays a head start's level-up points for one level climbed", () => {
+    for (let seed = 1; seed <= 20; seed++) {
+      const s = fresh(seed, { startLevel: 25, lifetimeKnown: collection });
+      s.levelProgress = MISSIONS_PER_LEVEL;
+      const before = s.scoreBy?.levels ?? 0;
+      const slot = s.tray.findIndex((x) => x != null);
+      const cell = s.board.findIndex((x) => x == null);
+      if (slot < 0 || cell < 0) continue;
+      const next = reduce(s, everything, { type: "place", slot, cell }).state;
+      if (next.chapter !== s.chapter + 1) continue;
+      expect((next.scoreBy?.levels ?? 0) - before).toBe(100);
+      return;
+    }
+    throw new Error("no level up to test with");
   });
 });
