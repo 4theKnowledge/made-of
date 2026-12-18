@@ -312,24 +312,40 @@ export function hasMove(board: Grid, index: Map<string, string>): boolean {
 /**
  * A refill that would leave a dead board (no pending run, no legal swap)
  * changes one of its new tiles to an item that opens a swap (T-0827): a
- * reshuffle read as a bug. Never by completing a run: that run clears, the
- * same gap refills dead, and the cascade loops to MAX_ROUNDS (T-0833: one
- * swap made 30 bottles). When no quiet change opens a swap, the board stays
- * dead and the move ends in a shuffle. No random draws.
+ * reshuffle read as a bug. Quietly where it can; otherwise, when `loud`,
+ * by completing a run, which the caller allows once a swap: every round
+ * looped a cascade to MAX_ROUNDS (T-0833: one swap made 30 bottles), and
+ * never left boards that only a reshuffle could fix (T-0834). Returns
+ * whether it completed a run. No random draws.
  */
-function revive(out: (Tile | null)[][], gaps: Cell[], level: MatchLevel, index: Map<string, string>): void {
+function revive(out: (Tile | null)[][], gaps: Cell[], level: MatchLevel, index: Map<string, string>, loud: boolean): boolean {
   const g = out as Grid;
-  if (!gaps.length || findGroups(g, index, []).length > 0 || hasMove(g, index)) return;
+  if (!gaps.length || findGroups(g, index, []).length > 0 || hasMove(g, index)) return false;
   const size = out.length;
+  // Quiet choices for one new tile: other base items that complete no run there.
+  const quiet = ([r, c]: Cell) => level.base.filter((item) => item !== out[r][c]!.item && !completes(out, size, index, [r, c], item, false));
   for (const [r, c] of gaps) {
     const was = out[r][c]!;
-    for (const item of level.base) {
-      if (item === was.item || completes(out, size, index, [r, c], item, false)) continue;
+    for (const item of quiet([r, c])) {
       out[r][c] = { id: was.id, item };
-      if (hasMove(g, index)) return;
+      if (hasMove(g, index)) return false;
     }
     out[r][c] = was;
   }
+  if (!loud) return false;
+  // Last resort, once a swap: a change that completes a run, a free combine
+  // rather than a reshuffle. More than once looped a cascade to MAX_ROUNDS
+  // (the run clears, the gap refills dead, revive completes another).
+  for (const [r, c] of gaps) {
+    const was = out[r][c]!;
+    for (const item of level.base) {
+      if (item === was.item) continue;
+      out[r][c] = { id: was.id, item };
+      if (hasMove(g, index) || findGroups(g, index, []).length > 0) return true;
+    }
+    out[r][c] = was;
+  }
+  return false;
 }
 
 /**
@@ -346,6 +362,8 @@ export const REFILL_PAIR_CHANCE = 0.7;
  * could clear the level.
  */
 export const CASCADE_FADE = 0.5;
+/** Revives that may complete a run, a swap (see revive). */
+export const LOUD_REVIVES = 3;
 /** From this round of a cascade on, results are collected even when they are ingredients. */
 export const CASCADE_REST = 10;
 /**
@@ -424,7 +442,14 @@ function drawBase(items: readonly string[], counts: Map<string, number>, target:
 }
 
 /** Tiles fall to fill gaps; new base tiles drop in from the top, mostly not beside a partner. */
-function settle(board: (Tile | null)[][], level: MatchLevel, rng: Rng, nextId: number, round: number): { board: Grid; nextId: number } {
+function settle(
+  board: (Tile | null)[][],
+  level: MatchLevel,
+  rng: Rng,
+  nextId: number,
+  round: number,
+  loud: number,
+): { board: Grid; nextId: number; loud: number } {
   const size = board.length;
   const index = recipeIndex(level);
   const out: (Tile | null)[][] = Array.from({ length: size }, () => new Array<Tile | null>(size).fill(null));
@@ -456,8 +481,8 @@ function settle(board: (Tile | null)[][], level: MatchLevel, rng: Rng, nextId: n
       counts.set(item, (counts.get(item) ?? 0) + 1);
     }
   }
-  revive(out, gaps, level, index);
-  return { board: out as Grid, nextId: id };
+  const used = revive(out, gaps, level, index, loud > 0);
+  return { board: out as Grid, nextId: id, loud: used ? loud - 1 : loud };
 }
 
 function shuffle(board: Grid, index: Map<string, string>, level: MatchLevel, rng: Rng, nextId: number): { board: Grid; nextId: number } {
@@ -495,6 +520,8 @@ export function play(level: MatchLevel, state: MatchState, a: Cell, b: Cell): { 
   const steps: MatchStep[] = [{ kind: 'swap', board }];
   let first: Cell[] = [b, a];
   let rounds = 0;
+  // Loud revives left this swap (see revive).
+  let loud = LOUD_REVIVES;
 
   for (let round = 0; round < MAX_ROUNDS; round++) {
     const groups = findGroups(board, index, first);
@@ -520,7 +547,8 @@ export function play(level: MatchLevel, state: MatchState, a: Cell, b: Cell): { 
     rounds = round + 1;
     steps.push({ kind: 'combine', board: clone(next as Grid), made: frame, round: rounds });
     for (const f of frame) if (f.collected) next[f.at[0]][f.at[1]] = null;
-    const settled = settle(next, level, rng, nextId, rounds);
+    const settled = settle(next, level, rng, nextId, rounds, loud);
+    loud = settled.loud;
     board = settled.board;
     nextId = settled.nextId;
     steps.push({ kind: 'settle', board });

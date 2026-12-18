@@ -132,7 +132,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { parts: ['clay', 'kiln'], makes: 'brick' },
     ],
     goals: [{ item: 'brick', count: 24 }],
-    moves: 25,
+    moves: 24,
   },
   {
     id: 'gloves',
@@ -143,7 +143,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { parts: ['leather', 'thread'], makes: 'gloves' },
     ],
     goals: [{ item: 'gloves', count: 24 }],
-    moves: 25,
+    moves: 24,
   },
   {
     id: 'bakery',
@@ -170,7 +170,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { item: 'jar', count: 8 },
       { item: 'window', count: 16 },
     ],
-    moves: 26,
+    moves: 25,
   },
   {
     id: 'spinning',
@@ -185,7 +185,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { item: 'thread', count: 12 },
       { item: 'rope', count: 12 },
     ],
-    moves: 35,
+    moves: 33,
   },
   {
     id: 'workshop',
@@ -197,7 +197,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { parts: ['saw', 'wood'], makes: 'knitting needles' },
     ],
     goals: [{ item: 'knitting needles', count: 12 }],
-    moves: 28,
+    moves: 27,
   },
   {
     id: 'chocolate',
@@ -222,7 +222,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { parts: ['lye', 'olive oil'], makes: 'soap' },
     ],
     goals: [{ item: 'soap', count: 16 }],
-    moves: 45,
+    moves: 44,
   },
   // T-0822: levels 9 on, checked against production 17 Dec 2026.
   {
@@ -234,7 +234,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { parts: ['cake', 'candle'], makes: 'birthday cake' },
     ],
     goals: [{ item: 'birthday cake', count: 24 }],
-    moves: 25,
+    moves: 24,
   },
   {
     id: 'weaving',
@@ -273,7 +273,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { item: 'bottle', count: 10 },
       { item: 'window', count: 10 },
     ],
-    moves: 32,
+    moves: 31,
   },
   {
     id: 'sailmaker',
@@ -293,13 +293,11 @@ export const MATCH_LEVELS: MatchLevel[] = [
     recipes: [
       { parts: ['press', 'steel'], makes: 'nail' },
       { parts: ['nail', 'wood'], makes: 'table' },
-      { parts: ['steel', 'wood'], makes: 'hammer' },
     ],
-    goals: [
-      { item: 'table', count: 10 },
-      { item: 'hammer', count: 10 },
-    ],
-    moves: 33,
+    // No hammer (steel + wood): with steel and wood in two recipes each the
+    // board was nearly all partners and reshuffled in a third of games (T-0834).
+    goals: [{ item: 'table', count: 20 }],
+    moves: 21,
   },
   {
     id: 'paper',
@@ -390,7 +388,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { item: 'coffee', count: 10 },
     ],
     refill: 0.3,
-    moves: 36,
+    moves: 38,
   },
   {
     id: 'sandwich',
@@ -402,7 +400,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { parts: ['bread', 'butter', 'cheese'], makes: 'sandwich' },
     ],
     goals: [{ item: 'sandwich', count: 10 }],
-    moves: 23,
+    moves: 21,
   },
   {
     id: 'brewery',

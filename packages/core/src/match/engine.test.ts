@@ -245,7 +245,8 @@ describe('legal swaps and dead boards (T-0827)', () => {
           s = out.state;
         }
       }
-      expect(shuffles / moves, level.id).toBeLessThan(0.1);
+      // Under 1% of moves over many games (T-0834); four games leave room for a stray one.
+      expect(shuffles / moves, level.id).toBeLessThan(0.04);
     }
   });
 });
