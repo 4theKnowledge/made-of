@@ -544,7 +544,8 @@ export function ActionRow({
   onRecipes: () => void;
   ready: ReadyRecipe[];
 }) {
-  const n = ready.length;
+  // What the Recipes sheet lists: recipes whose result isn't made yet (T-0597, T-0838).
+  const n = ready.filter((r) => !r.out).length;
   const had = view.history.length;
   const helpersOff = view.over || (!modeActive && helpersLeft === 0);
   return (
@@ -567,7 +568,7 @@ export function ActionRow({
         <Pressable
           onPress={onRecipes}
           accessibilityRole="button"
-          accessibilityLabel={n === 0 ? 'No recipes ready with your current tiles' : `${n} recipe${n === 1 ? '' : 's'} ready with your current tiles. Show them`}
+          accessibilityLabel={n === 0 ? 'Nothing new to find with your current tiles' : `${n} new recipe${n === 1 ? '' : 's'} to find with your current tiles. Show them`}
           style={({ pressed }) => [styles.sideBtn, styles.sideInner, { borderColor: colors.ink, backgroundColor: pressed ? colors.soft : colors.surface }]}>
           <Icon d={RECIPES_ICON} color={colors.ink} size={14} />
           <Text numberOfLines={1} style={[styles.btnLabel, { color: colors.ink }]}>
