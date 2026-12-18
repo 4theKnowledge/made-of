@@ -526,9 +526,12 @@ function Game({
   );
 }
 
+/** One row of recipe chips is kept only while its icons stay this big (T-0835: 16 px squeezed Birthday's four chips edge to edge). */
+const ONE_ROW_MIN_PX = 20;
+
 /**
  * The recipe chips in one row, or two when one would shrink tiles under
- * 16 px. A chip's signs, padding and border take about 10 + 12 a sign.
+ * ONE_ROW_MIN_PX. A chip's signs, padding and border take about 10 + 12 a sign.
  */
 function recipeRows(level: MatchLevel, width: number): { rows: MatchLevel['recipes'][]; px: number } {
   const fit = (row: MatchLevel['recipes']) => {
@@ -538,7 +541,7 @@ function recipeRows(level: MatchLevel, width: number): { rows: MatchLevel['recip
   };
   const clamp = (px: number) => Math.max(14, Math.min(22, px));
   const all = level.recipes;
-  if (all.length < 2 || fit(all) >= 16) return { rows: [all], px: clamp(fit(all)) };
+  if (all.length < 2 || fit(all) >= ONE_ROW_MIN_PX) return { rows: [all], px: clamp(fit(all)) };
   const half = Math.ceil(all.length / 2);
   const rows = [all.slice(0, half), all.slice(half)];
   return { rows, px: clamp(Math.min(...rows.map(fit))) };
