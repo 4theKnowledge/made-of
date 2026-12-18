@@ -691,3 +691,20 @@ describe("novelty dealer (T-0457)", () => {
     }
   });
 });
+
+describe("mission paths through the collection (T-0839)", () => {
+  it("feeds a path step even when its output was collected before", () => {
+    const base = new Set(everything.base);
+    const step = everything.recipes.find((r) => r.all.length === 2 && r.all.every((x) => base.has(x) && !everything.tools.has(x)))!;
+    const lifetimeKnown = [...everything.outputs];
+    let fed = 0;
+    for (let seed = 1; seed <= 25; seed++) {
+      const board = emptyBoard(6);
+      board[14] = step.all[0];
+      const v: DealerView = { ...freshView(6, seed), board, lifetimeKnown, novelty: { since: 0 }, missionTargets: [step.out] };
+      dealTray(v);
+      if (v.tray.includes(step.all[1])) fed++;
+    }
+    expect(fed).toBe(25);
+  });
+});

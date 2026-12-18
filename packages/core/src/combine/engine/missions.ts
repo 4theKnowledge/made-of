@@ -503,10 +503,18 @@ export function advanceMission(m: Mission, bundle: ThemeBundle, t: MissionTick):
   return hit;
 }
 
-/** Item ids the dealer should help with: open `make` targets. */
-export function missionTargets(missions: Mission[] | null): string[] {
+/** Item ids the dealer should help with: for each open `make` card, the
+ *  next step on its path that can be made now (T-0839), or the target
+ *  itself once it can be made (or with no `reach`). */
+export function missionTargets(missions: Mission[] | null, reach?: Reach): string[] {
   if (!missions) return [];
-  return missions.filter((m) => m.kind === "make" && m.target && m.have < m.need).map((m) => m.target!);
+  const out: string[] = [];
+  for (const m of missions) {
+    if (m.kind !== "make" || !m.target || m.have >= m.need) continue;
+    const step = reach?.path(m.target).find((rc) => reach.depth(rc.out) === 1);
+    out.push(step ? step.out : m.target);
+  }
+  return out;
 }
 
 /** Short player-facing text for a mission card (the shared missionTitle, T-0679). */

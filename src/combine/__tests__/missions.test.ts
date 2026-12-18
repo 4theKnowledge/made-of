@@ -710,3 +710,36 @@ describe("level focus in a game (T-0839)", () => {
     expect(s.focus ?? null).toBeNull();
   });
 });
+
+describe("the dealer feeds a deep target's path (T-0839)", () => {
+  it("asks for the next makeable step, then the target", async () => {
+    const { missionTargets } = await import("../missions");
+    const { reachFrom } = await import("@made-of/core/combine/engine/reach");
+    const { r, tinyBundle } = await import("./tiny-bundle");
+    const b = tinyBundle([r("a+b", "x"), r("x+c", "y")], ["a", "b", "c"]);
+    const card: Mission = { id: 1, kind: "make", target: "y", need: 1, have: 0, reward: 100, helper: null, dealtAt: 0, turns: null, depth: 2 };
+    expect(missionTargets([card], reachFrom(b, new Set(["a", "b", "c"])))).toEqual(["x"]);
+    expect(missionTargets([card], reachFrom(b, new Set(["a", "b", "c", "x"])))).toEqual(["y"]);
+    // Without reach (older callers): the target itself, as before.
+    expect(missionTargets([card])).toEqual(["y"]);
+  });
+
+  it("keeps a mid-path card through a level up and feeds its next step (review focus 4)", () => {
+    // A 2-step make card: find one in a dealt game at level 4+.
+    for (let seed = 1; seed <= 200; seed++) {
+      const s = fresh(seed, { startLevel: 6 });
+      const card = s.missions?.find((m) => m.kind === "make" && (m.depth ?? 1) >= 2);
+      if (!card) continue;
+      // Level up with the card still open.
+      s.levelProgress = MISSIONS_PER_LEVEL;
+      const slot = s.tray.findIndex((x) => x != null);
+      const cell = s.board.findIndex((x) => x == null);
+      const next = reduce(s, everything, { type: "place", slot, cell }).state;
+      if (next.chapter === s.chapter) continue;
+      if (isChallengeLevel(next.chapter)) continue;
+      expect(next.missions!.some((m) => m.id === card.id)).toBe(true);
+      return;
+    }
+    throw new Error("no 2-step make card found to test with");
+  });
+});

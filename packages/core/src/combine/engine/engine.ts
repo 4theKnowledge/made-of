@@ -1242,7 +1242,8 @@ function dealerViewFromState(state: GameState, bundle: ThemeBundle) {
     novelty: state.novelty,
     lifetimeKnown: state.lifetimeKnown,
     // T-0458: the dealer feeds open `make` missions.
-    missionTargets: missionTargets(state.missions),
+    // T-0839: the next step on each deep target's path.
+    missionTargets: missionTargets(state.missions, state.missions ? reachFrom(bundle, runHave(state, bundle)) : undefined),
   });
 }
 
