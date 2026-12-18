@@ -4,6 +4,7 @@ import { toRows } from "../../data/rows";
 import { buildSnapshot } from "../../graph/snapshot";
 import { buildThemeBundle } from "../data";
 import { HELPER_CAP, holdCapacity, newGame, reduce, streakBonus, type GameState } from "../engine";
+import { reachFrom, runHave } from "@made-of/core/combine/engine/reach";
 import { CHALLENGE_EVERY, MISSION_SLOTS, MISSIONS_PER_LEVEL, ROOT_KINDS, advanceMission, drawMission, isChallengeLevel, startLevels, type Mission } from "../missions";
 
 const everything = buildThemeBundle(buildSnapshot(toRows(loadKnowledgeBase())), "everything");
@@ -57,7 +58,7 @@ describe("endless missions (T-0458)", () => {
     for (let seed = 1; seed <= 200 && !dealt; seed++) {
       const s = newGame("everything", withSubs, { seed, size: 6 }).state;
       for (let n = 0; n < 40 && !dealt; n++) {
-        const m = drawMission({ bundle: withSubs, rng: s.rng, found: [...items.keys()], lifetimeKnown: [], active: [], board: s.board, hold: s.hold, nextId: n, moves: 0, level: 0, deadlines: false } as never);
+        const m = drawMission({ bundle: withSubs, rng: s.rng, found: [...items.keys()], lifetimeKnown: [], active: [], board: s.board, hold: s.hold, nextId: n, moves: 0, level: 0, deadlines: false, reach: reachFrom(withSubs, new Set(withSubs.base)) });
         if (m?.kind === "kind" && m.target && subs.has(m.target)) dealt++;
       }
     }
@@ -269,7 +270,7 @@ describe("endless missions (T-0458)", () => {
         const s = fresh(seed);
         const m = drawMission({
           bundle: everything, rng: s.rng, found: s.found, lifetimeKnown: [], board: s.board, hold: s.hold,
-          moves: 0, active: [], nextId: 1, deadlines: true, level,
+          moves: 0, active: [], nextId: 1, deadlines: true, level, reach: reachFrom(everything, runHave(s, everything)),
         });
         if (m) out.push(m);
       }
@@ -283,8 +284,9 @@ describe("endless missions (T-0458)", () => {
     for (const m of count(l0)) expect(m.need).toBe(m.kind === "fresh" ? 3 : 2);
     for (const m of count(l10)) expect(m.need).toBe(m.kind === "fresh" ? 5 : 4);
     expect(avg(l10.map((m) => m.reward))).toBeGreaterThan(avg(l0.map((m) => m.reward)) * 1.8);
-    // Turns per thing needed tighten.
-    const perNeed = (ms: Mission[]) => avg(ms.map((m) => (m.turns ?? 0) / m.need));
+    // Turns per thing needed tighten on count missions. Make cards get more
+    // turns as they get deeper (T-0839), so they're left out.
+    const perNeed = (ms: Mission[]) => avg(count(ms).map((m) => (m.turns ?? 0) / m.need));
     expect(perNeed(l10)).toBeLessThan(perNeed(l0));
     for (const m of l10) expect(m.reward % 10).toBe(0);
   });
@@ -548,5 +550,65 @@ describe("finished things follow sub-kinds (T-0839)", () => {
     expect(isFinishedThing(b, "bread")).toBe(true);
     // Not terminal: something uses it.
     expect(isFinishedThing(b, "lamp")).toBe(false);
+  });
+});
+
+describe("make targets by depth (T-0839)", () => {
+  it("widens the depth window with the level", async () => {
+    const { depthWindow } = await import("../missions");
+    expect(depthWindow(0)).toEqual({ min: 1, max: 1, lean: 1 });
+    expect(depthWindow(3)).toEqual({ min: 1, max: 2, lean: 1 });
+    expect(depthWindow(5)).toEqual({ min: 1, max: 2, lean: 2 });
+    expect(depthWindow(9)).toEqual({ min: 2, max: 3, lean: 2 });
+    expect(depthWindow(19)).toEqual({ min: 3, max: 4, lean: 3 });
+  });
+
+  it("keeps escalating counts and turns past level 10", async () => {
+    const { extraNeed, turnsScale } = await import("../missions");
+    expect(extraNeed(20)).toBe(4);
+    expect(extraNeed(40)).toBe(4);
+    expect(turnsScale(16)).toBeCloseTo(0.6);
+    expect(turnsScale(30)).toBeCloseTo(0.6);
+  });
+
+  it("deals make targets inside the level's window, with turns for the whole path", async () => {
+    const { drawMission, missionTurns, turnsScale, MISSION_MAKE_REWARD } = await import("../missions");
+    const { reachFrom } = await import("@made-of/core/combine/engine/reach");
+    const { makeRng } = await import("@made-of/core/combine/engine/rng");
+    const { deepBundle } = await import("./tiny-bundle");
+    const b = deepBundle(6, 4);
+    const reach = reachFrom(b, new Set(b.base));
+    const view = (level: number, seed: number) => ({
+      bundle: b, rng: makeRng(seed), found: [], lifetimeKnown: [], board: [], hold: [], moves: 0, active: [], nextId: 1,
+      deadlines: true, level, reach,
+    });
+    for (let seed = 1; seed <= 60; seed++) {
+      const low = drawMission(view(0, seed));
+      if (low?.kind === "make") expect(reach.depth(low.target!)).toBe(1);
+      const high = drawMission(view(12, seed));
+      if (high?.kind === "make") {
+        const d = reach.depth(high.target!);
+        expect(d).toBeGreaterThanOrEqual(2);
+        expect(high.depth).toBe(d);
+        expect(high.turns).toBe(Math.round(missionTurns("make", 2) * d * turnsScale(12)));
+        // The reward still follows the tier and the target's own recipe size.
+        expect(high.reward % 10).toBe(0);
+        expect(high.reward).toBeGreaterThanOrEqual(Math.round(MISSION_MAKE_REWARD * 2 * 2));
+      }
+    }
+  });
+
+  it("widens the window rather than deal nothing", async () => {
+    const { drawMission } = await import("../missions");
+    const { reachFrom } = await import("@made-of/core/combine/engine/reach");
+    const { makeRng } = await import("@made-of/core/combine/engine/rng");
+    const { deepBundle } = await import("./tiny-bundle");
+    // Chains only 2 deep: a level-20 window (3-4) has nothing in it.
+    const b = deepBundle(6, 2);
+    const reach = reachFrom(b, new Set(b.base));
+    for (let seed = 1; seed <= 20; seed++) {
+      const m = drawMission({ bundle: b, rng: makeRng(seed), found: [], lifetimeKnown: [], board: [], hold: [], moves: 0, active: [], nextId: 1, deadlines: true, level: 20, reach });
+      expect(m).not.toBeNull();
+    }
   });
 });

@@ -33,6 +33,7 @@ import {
   type MatchResult,
 } from "./match";
 import { applyDealerWeightHook, dealTray, type NoveltyClock } from "./deal";
+import { reachFrom, runHave } from "./reach";
 import { BlindRngError, dailySeed, freshEndlessSeed, makeRng, pick, rand, pickWeighted, shuffle, type RngState } from "./rng";
 import {
   MISSION_SLOTS,
@@ -1108,6 +1109,7 @@ function dealMission(state: GameState, bundle: ThemeBundle, challenge = false): 
     nextId: state.nextMissionId,
     deadlines: state.lives != null,
     level: state.chapter,
+    reach: reachFrom(bundle, runHave(state, bundle)),
     ...(challenge ? { challenge: true } : {}),
   });
   if (m) state.nextMissionId++;

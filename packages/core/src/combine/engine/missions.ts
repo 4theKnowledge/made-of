@@ -14,6 +14,7 @@ import { rand, type RngState } from "./rng";
 import type { ThemeBundle } from "./bundle";
 import type { CombineRecipe } from "../types";
 import { missionTitle } from "../mission-examples";
+import { REACH_CAP, type Reach } from "./reach";
 
 export type MissionKind = "make" | "kind" | "ship" | "chain" | "fresh";
 
@@ -39,6 +40,9 @@ export interface Mission {
   turns: number | null;
   /** A challenge (T-0724): the one card of a challenge level. */
   challenge?: true;
+  /** `make`: makes the target takes from what the player held when it was
+   *  dealt (T-0839). Absent before engine 22. */
+  depth?: number;
 }
 
 export const MISSION_SLOTS = 3;
@@ -110,6 +114,11 @@ export interface MissionView {
   level?: number;
   /** Deal a challenge (T-0724): a count mission, bigger and better paid. */
   challenge?: boolean;
+  /** How far each item is from what the player holds (T-0839). */
+  reach: Reach;
+  /** Levels climbed this run, for pay (T-0839): the level less a head
+   *  start's. Missing = `level`. */
+  climbed?: number;
 }
 
 /* Challenges (T-0724). Every CHALLENGE_EVERY levels the three cards give
@@ -136,16 +145,14 @@ export function isChallengeLevel(chapter: number): boolean {
 /* Escalation (T-0721). Each level asks a little more and pays more. */
 /** Count missions (kind, ship, fresh) need one more every this many levels. */
 export const ESCALATE_NEED_EVERY = 5;
-/** …up to this many more than at level 1. */
-export const ESCALATE_NEED_MAX = 2;
+/** …up to this many more than at level 1 (T-0839: was 2, reached at level 10). */
+export const ESCALATE_NEED_MAX = 4;
 /** Turn budgets shrink by this share a level… */
 export const ESCALATE_TURNS_STEP = 0.025;
-/** …down to this share of the level-1 budget. */
-export const ESCALATE_TURNS_FLOOR = 0.75;
+/** …down to this share of the level-1 budget (T-0839: was 0.75). */
+export const ESCALATE_TURNS_FLOOR = 0.6;
 /** Rewards grow by this share a level. */
 export const ESCALATE_REWARD_STEP = 0.1;
-/** Make targets lose their lean to small recipes over this many levels. */
-const ESCALATE_SIZE_LEVELS = 10;
 
 /** Head starts (T-0723): a new endless game can begin at every this many
  *  levels, up to the best level the player has reached. */
@@ -156,6 +163,20 @@ export function startLevels(best: number): number[] {
   const out = [1];
   for (let l = START_LEVEL_EVERY; l <= best; l += START_LEVEL_EVERY) out.push(l);
   return out;
+}
+
+/**
+ * How deep a make target may be at `level` (0-based), in makes from what
+ * the player holds (T-0839), and the depth it leans to. Levels 1-3 ask for
+ * one make; 4-9 one or two (two from level 6); 10-19 two or three (three
+ * from level 15); 20 on three or four.
+ */
+export function depthWindow(level: number): { min: number; max: number; lean: number } {
+  const l = Math.max(0, level);
+  if (l < 3) return { min: 1, max: 1, lean: 1 };
+  if (l < 9) return { min: 1, max: 2, lean: l < 5 ? 1 : 2 };
+  if (l < 19) return { min: 2, max: 3, lean: l < 14 ? 2 : 3 };
+  return { min: 3, max: Math.min(4, REACH_CAP), lean: 3 };
 }
 
 /** Extra needed on a count mission at `level` (0-based). */
@@ -280,15 +301,28 @@ export function drawMission(v: MissionView): Mission | null {
   }
 
   const level = Math.max(0, v.level ?? 0);
-  // make: an output not made this run, leaning towards ones new to the
-  // collection. Smallest recipe size sets the reward.
-  const sizeByOut = new Map<string, number>();
-  for (const r of recipes) {
-    if (found.has(r.out) || activeTargets.has(r.out)) continue;
-    const prev = sizeByOut.get(r.out);
-    if (prev == null || r.all.length < prev) sizeByOut.set(r.out, r.all.length);
+  // make (T-0839): an output not made this run whose depth from what the
+  // player holds is in the level's window, widened a step at a time when
+  // the window is empty. The target's own recipe size sets the reward.
+  const window = depthWindow(level);
+  const depthOf = new Map<string, number>();
+  for (const out of bundle.outputs) {
+    if (found.has(out) || activeTargets.has(out)) continue;
+    const d = v.reach.depth(out);
+    if (d <= REACH_CAP) depthOf.set(out, d);
   }
-  const makePool = [...sizeByOut.keys()].sort();
+  let lo = window.min;
+  let hi = window.max;
+  let makePool = [...depthOf.keys()].filter((o) => depthOf.get(o)! >= lo && depthOf.get(o)! <= hi).sort();
+  while (makePool.length === 0 && (lo > 1 || hi < REACH_CAP)) {
+    lo = Math.max(1, lo - 1);
+    hi = Math.min(REACH_CAP, hi + 1);
+    makePool = [...depthOf.keys()].filter((o) => depthOf.get(o)! >= lo && depthOf.get(o)! <= hi).sort();
+  }
+  const sizeOf = (o: string) => {
+    const path = v.reach.path(o);
+    return path.length ? path[path.length - 1].all.length : 2;
+  };
 
   // kind: a kind or sub-kind with at least two distinct makeable outputs.
   const outsByKind = new Map<string, Set<string>>();
@@ -347,13 +381,11 @@ export function drawMission(v: MissionView): Mission | null {
   let need = 1;
   let reward = MISSION_FLAT_REWARD;
   if (kind === "make") {
-    // Favour small recipes (weight 1 / parts², easing to no lean by level
-    // 11, T-0721), lifetime-new outputs, and kinds not already on show or
-    // made a lot (T-0615).
-    const sizePow = Math.max(0, 2 - (2 * level) / ESCALATE_SIZE_LEVELS);
+    // Favour the window's lean depth (T-0839), lifetime-new outputs, and
+    // kinds not already on show or made a lot (T-0615).
     const weights = makePool.map(
       (o) =>
-        ((lifetime.has(o) ? 1 : LIFETIME_NEW_WEIGHT) / (sizeByOut.get(o) ?? 2) ** sizePow) *
+        ((lifetime.has(o) ? 1 : LIFETIME_NEW_WEIGHT) / (1 + Math.abs(depthOf.get(o)! - window.lean))) *
         kindVariety(kindOfItem(o), shownKinds, madeByKind),
     );
     let r = rand(rng) * weights.reduce((a, w) => a + w, 0);
@@ -365,7 +397,7 @@ export function drawMission(v: MissionView): Mission | null {
         break;
       }
     }
-    reward = MISSION_MAKE_REWARD * tierOf(bundle, target) * Math.max(2, sizeByOut.get(target) ?? 2);
+    reward = MISSION_MAKE_REWARD * tierOf(bundle, target) * Math.max(2, sizeOf(target));
   } else if (kind === "kind") {
     target = pickWeightedFrom(rng, kindPool, kindPool.map((k) => kindVariety(k, shownKinds, madeByKind)));
     need = 2;
@@ -385,12 +417,17 @@ export function drawMission(v: MissionView): Mission | null {
   const helper = rand(rng) < HELPER_CHANCE ? pickFrom(rng, HELPERS) : null;
   const turns = v.deadlines
     ? Math.round(
-        ((missionTurns(kind, kind === "make" && target ? sizeByOut.get(target) ?? 2 : 2) * need) / baseNeed) *
+        ((missionTurns(kind, kind === "make" && target ? sizeOf(target) : 2) * (kind === "make" && target ? depthOf.get(target) ?? 1 : 1) * need) / baseNeed) *
           turnsScale(level) *
           (v.challenge ? CHALLENGE_TURNS : 1),
       )
     : null;
-  return { id: v.nextId, kind, target, need, have: 0, reward, helper, dealtAt: v.moves, turns, ...(v.challenge ? { challenge: true as const } : {}) };
+  const depth = kind === "make" && target ? depthOf.get(target) : undefined;
+  return {
+    id: v.nextId, kind, target, need, have: 0, reward, helper, dealtAt: v.moves, turns,
+    ...(v.challenge ? { challenge: true as const } : {}),
+    ...(depth != null ? { depth } : {}),
+  };
 }
 
 /** One resolved combine, as missions see it. */

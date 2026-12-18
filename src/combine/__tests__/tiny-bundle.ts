@@ -43,3 +43,24 @@ export function tinyBundle(recipes: CombineRecipe[], base: string[], kinds: Reco
     outBand: new Map(recipes.map((rc) => [rc.out, rc.band])),
   } as ThemeBundle;
 }
+
+/**
+ * `chains` chains `depth` deep off base a, b and a tool t{i} per chain:
+ * c{i}d1 = b + t{i}, c{i}d{k} = c{i}d{k-1} + a. Every chain end is terminal.
+ * Kinds: depth 1 "substance/metal", the rest "object/toy".
+ */
+export function deepBundle(chains: number, depth: number): ThemeBundle {
+  const recipes: CombineRecipe[] = [];
+  const kinds: Record<string, string> = {};
+  const base = ["a", "b"];
+  for (let i = 0; i < chains; i++) {
+    base.push(`t${i}`);
+    recipes.push(r(`b+t${i}`, `c${i}d1`));
+    kinds[`c${i}d1`] = "substance/metal";
+    for (let k = 2; k <= depth; k++) {
+      recipes.push(r(`c${i}d${k - 1}+a`, `c${i}d${k}`));
+      kinds[`c${i}d${k}`] = "object/toy";
+    }
+  }
+  return tinyBundle(recipes, base, kinds);
+}
