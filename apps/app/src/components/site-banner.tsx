@@ -7,6 +7,7 @@ import { Text } from '@/components/text';
 import { Border, Fonts } from '@/constants/theme';
 import { useColorScheme } from '@/hooks/use-color-scheme';
 import { useTheme } from '@/hooks/use-theme';
+import { useUpdateBannerShown } from '@/components/update-banner';
 import { api, type ActiveBanner } from '@/lib/api';
 import { deviceStore } from '@/lib/device-store';
 
@@ -71,6 +72,8 @@ export function SiteBanner() {
   const [dismissed, setDismissed] = useState<string | null>(null);
   const insets = useSafeAreaInsets();
   const pathname = usePathname();
+  // One strip at a time: the update banner goes first (T-0837).
+  const updateShown = useUpdateBannerShown();
   const suppressed = SUPPRESS_PREFIXES.some((p) => pathname === p || pathname.startsWith(p + '/'));
   useEffect(() => {
     if (Date.now() - fetchedAt > STALE_MS) void refreshBanner();
@@ -81,7 +84,7 @@ export function SiteBanner() {
     });
     return () => sub.remove();
   }, []);
-  if (suppressed || !b || dismissed === b.id || (b.dismissible && deviceStore.get(DISMISS_PREFIX + b.id))) return null;
+  if (updateShown || suppressed || !b || dismissed === b.id || (b.dismissible && deviceStore.get(DISMISS_PREFIX + b.id))) return null;
   const tone = TONES[b.severity];
   const ink = tone.ink ?? c.ink;
   return (

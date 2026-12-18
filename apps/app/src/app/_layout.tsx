@@ -13,6 +13,7 @@ import { SafeAreaProvider } from 'react-native-safe-area-context';
 import { VersionGate } from '@/components/version-gate';
 import { SignInSheet } from '@/components/sign-in-sheet';
 import { SiteBanner } from '@/components/site-banner';
+import { UpdateBanner } from '@/components/update-banner';
 import { ToastHost } from '@/components/toast';
 import { Welcome } from '@/components/welcome';
 import { Colors, Fonts } from '@/constants/theme';
@@ -97,6 +98,8 @@ export default function RootLayout() {
             {/* The site banner, pinned at the top of the app under the status
                 bar (C71); nothing when there's no banner. */}
             <SiteBanner />
+            {/* "Update ready · Restart" once an EAS Update has downloaded (T-0837). */}
+            <UpdateBanner />
             {/* A provider of its own, so the screens' safe area starts under
                 the banner (it measures its own place on screen). */}
             <SafeAreaProvider style={{ flex: 1 }}>

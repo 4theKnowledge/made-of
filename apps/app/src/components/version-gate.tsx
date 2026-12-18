@@ -5,6 +5,7 @@ import Constants from 'expo-constants';
 import { Text } from '@/components/text';
 import { Spacing } from '@/constants/theme';
 import { useTheme } from '@/hooks/use-theme';
+import { lookForUpdate } from '@/lib/update-ready';
 import { checkVersion, type GateVerdict } from '@/lib/version-gate';
 import { Button } from '@/screens/link/parts';
 
@@ -21,8 +22,9 @@ function storeUrl(): string | null {
  * The version gate (T-0578): checks `/api/version` at launch and whenever
  * the app comes back to the foreground. A build older than the server's
  * `minAppVersion` gets a blocking screen over everything; an engine
- * mismatch pulls an EAS Update (lib/version-gate.ts). Renders nothing
- * otherwise.
+ * mismatch pulls an EAS Update (lib/version-gate.ts). Then it looks for
+ * any other update, which the update banner offers (T-0837). Renders
+ * nothing otherwise.
  */
 export function VersionGate() {
   const [verdict, setVerdict] = useState<GateVerdict>('ok');
@@ -31,7 +33,10 @@ export function VersionGate() {
     let last = 0;
     const run = () => {
       last = Date.now();
-      void checkVersion().then(setVerdict);
+      void checkVersion().then((v) => {
+        setVerdict(v);
+        if (v === 'ok') void lookForUpdate();
+      });
     };
     run();
     const sub = AppState.addEventListener('change', (state) => {
