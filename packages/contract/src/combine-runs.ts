@@ -177,6 +177,8 @@ export const ThinState = z.looseObject({
   redraws: NonNegInt.optional(),
   /** Missions finished in a row (T-0722). Absent before engine 17. */
   missionStreak: z.number().int().nonnegative().optional(),
+  /** The level's focus, a kind or sub-kind code (T-0839). Absent before engine 22. */
+  focus: z.string().min(1).nullable().optional(),
   /** Level-up rewards on offer (T-0720): pick one with `pick-reward`. */
   levelReward: z
     .array(

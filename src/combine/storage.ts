@@ -164,6 +164,9 @@ export interface StoredGame {
   missionLog?: GameState["missionLog"];
   /** T-0722 / T-0720. Absent on older saves. */
   missionStreak?: number;
+  /** T-0839: the level's focus and the last two. Absent before engine 22. */
+  focus?: string | null;
+  focusHistory?: string[];
   levelReward?: GameState["levelReward"];
   /** T-0723. Absent = 1. */
   startLevel?: number;
@@ -262,6 +265,8 @@ function toStored(state: GameState): StoredGame {
     lives: state.lives,
     missionLog: state.missionLog.map((e) => ({ ...e })),
     missionStreak: state.missionStreak ?? 0,
+    ...(state.focus !== undefined ? { focus: state.focus } : {}),
+    ...(state.focusHistory ? { focusHistory: state.focusHistory.slice() } : {}),
     levelReward: state.levelReward ? state.levelReward.map((r) => ({ ...r })) : null,
     ...(state.startLevel ? { startLevel: state.startLevel } : {}),
     ...(state.redraws != null ? { redraws: state.redraws } : {}),
@@ -523,6 +528,8 @@ export function hydrateGame(s: StoredGame): GameState {
     lives: s.lives ?? null,
     missionLog: s.missionLog ? s.missionLog.map((e) => ({ ...e })) : [],
     missionStreak: s.missionStreak ?? 0,
+    ...(s.focus !== undefined ? { focus: s.focus } : {}),
+    ...(s.focusHistory ? { focusHistory: s.focusHistory.slice() } : {}),
     levelReward: s.levelReward ? s.levelReward.map((r) => ({ ...r })) : null,
     ...(s.startLevel ? { startLevel: s.startLevel } : {}),
     ...(s.redraws != null ? { redraws: s.redraws } : {}),

@@ -64,3 +64,17 @@ export function deepBundle(chains: number, depth: number): ThemeBundle {
   }
   return tinyBundle(recipes, base, kinds);
 }
+
+/** Two sub-kinds one make away: m{i} = b + t{i} (metal), g{i} = a + t{i} (dish), `n` of each. */
+export function twoKindBundle(n: number): ThemeBundle {
+  const recipes: CombineRecipe[] = [];
+  const kinds: Record<string, string> = {};
+  const base = ["a", "b"];
+  for (let i = 0; i < n; i++) {
+    base.push(`t${i}`);
+    recipes.push(r(`b+t${i}`, `m${i}`), r(`a+t${i}`, `g${i}`));
+    kinds[`m${i}`] = "substance/metal";
+    kinds[`g${i}`] = "food/dish";
+  }
+  return tinyBundle(recipes, base, kinds);
+}

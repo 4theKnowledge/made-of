@@ -119,6 +119,48 @@ export interface MissionView {
   /** Levels climbed this run, for pay (T-0839): the level less a head
    *  start's. Missing = `level`. */
   climbed?: number;
+  /** The level's focus, a kind or sub-kind code (T-0839). */
+  focus?: string | null;
+}
+
+/* Level focus (T-0839). Each level picks a kind or sub-kind the player can
+ * nearly reach; its cards lean to it, but never all of them. */
+/** A focus needs at least this many outputs in the level's depth window. */
+export const FOCUS_MIN_OUTPUTS = 3;
+/** Make targets (and kind missions) in the focus are this many times as likely. */
+export const FOCUS_WEIGHT = 3;
+/** At most this many cards on show are in the focus. */
+export const FOCUS_MAX_CARDS = 2;
+/** Weight on a focus the last two levels had. */
+const RECENT_FOCUS_WEIGHT = 0.25;
+
+/** The focus code an item counts towards: its sub-kind, else its kind. */
+function focusCode(bundle: ThemeBundle, id: string): string | null {
+  const it = bundle.items.get(id);
+  return it ? it.subkind ?? it.kind ?? null : null;
+}
+
+/** Pick a level's focus, or null when no code has enough outputs in reach. */
+export function pickFocus(v: { bundle: ThemeBundle; rng: RngState; reach: Reach; level: number; recent: readonly string[] }): string | null {
+  const { min, max } = depthWindow(v.level);
+  const outs = new Map<string, number>();
+  for (const out of v.bundle.outputs) {
+    const d = v.reach.depth(out);
+    if (d < min || d > max) continue;
+    const code = focusCode(v.bundle, out);
+    if (code) outs.set(code, (outs.get(code) ?? 0) + 1);
+  }
+  const codes = [...outs.keys()].filter((c) => outs.get(c)! >= FOCUS_MIN_OUTPUTS).sort();
+  if (codes.length === 0) return null;
+  const weights = codes.map((c) => (ROOT_KINDS.has(c) ? ROOT_MISSION_WEIGHT : 1) * (v.recent.includes(c) ? RECENT_FOCUS_WEIGHT : 1));
+  return pickWeightedFrom(v.rng, codes, weights);
+}
+
+/** Is card `m` in focus `focus`? */
+function inFocus(bundle: ThemeBundle, m: Mission, focus: string): boolean {
+  if (m.kind === "make") return !!m.target && isOfKind(bundle, m.target, focus);
+  if (m.kind === "kind") return m.target === focus;
+  return false;
 }
 
 /* Challenges (T-0724). Every CHALLENGE_EVERY levels the three cards give
@@ -301,6 +343,12 @@ export function drawMission(v: MissionView): Mission | null {
   }
 
   const level = Math.max(0, v.level ?? 0);
+  // The level focus (T-0839): lean to it until FOCUS_MAX_CARDS are on show,
+  // then keep it off this card.
+  const focus = v.focus ?? null;
+  const focusFull = !!focus && v.active.filter((m) => inFocus(bundle, m, focus)).length >= FOCUS_MAX_CARDS;
+  const focusOk = (o: string) => !focus || !focusFull || !isOfKind(bundle, o, focus);
+  const focusPull = (inIt: boolean) => (focus && !focusFull && inIt ? FOCUS_WEIGHT : 1);
   // make (T-0839): an output not made this run whose depth from what the
   // player holds is in the level's window, widened a step at a time when
   // the window is empty. The target's own recipe size sets the reward.
@@ -309,7 +357,7 @@ export function drawMission(v: MissionView): Mission | null {
   for (const out of bundle.outputs) {
     if (found.has(out) || activeTargets.has(out)) continue;
     const d = v.reach.depth(out);
-    if (d <= REACH_CAP) depthOf.set(out, d);
+    if (d <= REACH_CAP && focusOk(out)) depthOf.set(out, d);
   }
   let lo = window.min;
   let hi = window.max;
@@ -335,7 +383,7 @@ export function drawMission(v: MissionView): Mission | null {
     }
   }
   const kindPool = [...outsByKind.entries()]
-    .filter(([k, s]) => s.size >= 2 && !activeTargets.has(k))
+    .filter(([k, s]) => s.size >= 2 && !activeTargets.has(k) && !(focusFull && k === focus))
     .map(([k]) => k)
     .sort();
   const canShip = recipes.some((r) => isFinishedThing(bundle, r.out));
@@ -386,7 +434,8 @@ export function drawMission(v: MissionView): Mission | null {
     const weights = makePool.map(
       (o) =>
         ((lifetime.has(o) ? 1 : LIFETIME_NEW_WEIGHT) / (1 + Math.abs(depthOf.get(o)! - window.lean))) *
-        kindVariety(kindOfItem(o), shownKinds, madeByKind),
+        kindVariety(kindOfItem(o), shownKinds, madeByKind) *
+        focusPull(!!focus && isOfKind(bundle, o, focus)),
     );
     let r = rand(rng) * weights.reduce((a, w) => a + w, 0);
     target = makePool[makePool.length - 1];
@@ -399,7 +448,7 @@ export function drawMission(v: MissionView): Mission | null {
     }
     reward = MISSION_MAKE_REWARD * tierOf(bundle, target) * Math.max(2, sizeOf(target));
   } else if (kind === "kind") {
-    target = pickWeightedFrom(rng, kindPool, kindPool.map((k) => kindVariety(k, shownKinds, madeByKind)));
+    target = pickWeightedFrom(rng, kindPool, kindPool.map((k) => kindVariety(k, shownKinds, madeByKind) * focusPull(k === focus)));
     need = 2;
   } else if (kind === "ship") {
     need = 2;

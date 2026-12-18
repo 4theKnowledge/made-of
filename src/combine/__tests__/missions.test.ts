@@ -612,3 +612,101 @@ describe("make targets by depth (T-0839)", () => {
     }
   });
 });
+
+describe("level focus (T-0839)", () => {
+  const load = async () => {
+    const m = await import("../missions");
+    const { reachFrom } = await import("@made-of/core/combine/engine/reach");
+    const { makeRng } = await import("@made-of/core/combine/engine/rng");
+    const t = await import("./tiny-bundle");
+    return { ...m, reachFrom, makeRng, ...t };
+  };
+
+  it("picks a code with at least FOCUS_MIN_OUTPUTS outputs in the level's window", async () => {
+    const { pickFocus, reachFrom, makeRng, twoKindBundle, tinyBundle, r } = await load();
+    const b = twoKindBundle(4);
+    const reach = reachFrom(b, new Set(b.base));
+    for (let seed = 1; seed <= 30; seed++) expect(["metal", "dish"]).toContain(pickFocus({ bundle: b, rng: makeRng(seed), reach, level: 0, recent: [] }));
+    // Only two dishes: nothing qualifies.
+    const thin = tinyBundle([r("a+b", "x"), r("a+c", "y")], ["a", "b", "c"], { x: "food/dish", y: "food/dish" });
+    expect(pickFocus({ bundle: thin, rng: makeRng(1), reach: reachFrom(thin, new Set(thin.base)), level: 0, recent: [] })).toBeNull();
+  });
+
+  it("uses the top-level kind for items with no sub-kind", async () => {
+    const { pickFocus, reachFrom, makeRng, tinyBundle, r } = await load();
+    const b = tinyBundle([r("a+b", "x"), r("a+c", "y"), r("b+c", "z")], ["a", "b", "c"], { x: "tool", y: "tool", z: "tool" });
+    expect(pickFocus({ bundle: b, rng: makeRng(3), reach: reachFrom(b, new Set(b.base)), level: 0, recent: [] })).toBe("tool");
+  });
+
+  it("rarely repeats a recent focus", async () => {
+    const { pickFocus, reachFrom, makeRng, twoKindBundle } = await load();
+    const b = twoKindBundle(4);
+    const reach = reachFrom(b, new Set(b.base));
+    let fresh = 0;
+    let recent = 0;
+    for (let seed = 1; seed <= 200; seed++) {
+      if (pickFocus({ bundle: b, rng: makeRng(seed), reach, level: 0, recent: [] }) === "metal") fresh++;
+      if (pickFocus({ bundle: b, rng: makeRng(seed), reach, level: 0, recent: ["metal"] }) === "metal") recent++;
+    }
+    expect(recent).toBeLessThan(fresh / 2);
+  });
+
+  it("never puts all three cards in the focus, and leans to it", async () => {
+    const { drawMission, isOfKind, reachFrom, makeRng, twoKindBundle, MISSION_SLOTS, FOCUS_MAX_CARDS } = await load();
+    const b = twoKindBundle(8);
+    const reach = reachFrom(b, new Set(b.base));
+    let inFocus = 0;
+    let makes = 0;
+    for (let seed = 1; seed <= 50; seed++) {
+      const rng = makeRng(seed);
+      const active: Mission[] = [];
+      for (let n = 0; n < 30; n++) {
+        const m = drawMission({ bundle: b, rng, found: [], lifetimeKnown: [], board: [], hold: [], moves: 0, active, nextId: n, deadlines: false, level: 0, reach, focus: "dish" });
+        if (!m) continue;
+        if (m.kind === "make") {
+          makes++;
+          if (isOfKind(b, m.target!, "dish")) inFocus++;
+        }
+        active.push(m);
+        if (active.length > MISSION_SLOTS) active.shift();
+        const shown = active.filter((x) => (x.kind === "make" && isOfKind(b, x.target!, "dish")) || (x.kind === "kind" && x.target === "dish"));
+        expect(shown.length).toBeLessThanOrEqual(FOCUS_MAX_CARDS);
+      }
+    }
+    // Even split would be half; the focus pulls it higher.
+    expect(inFocus / makes).toBeGreaterThan(0.55);
+  });
+
+  it("deals a card outside the focus when two focus cards are on show (review focus 5: redraw)", async () => {
+    const { drawMission, isOfKind, reachFrom, makeRng, twoKindBundle } = await load();
+    const b = twoKindBundle(8);
+    const reach = reachFrom(b, new Set(b.base));
+    const card = (id: number, target: string): Mission => ({ id, kind: "make", target, need: 1, have: 0, reward: 100, helper: null, dealtAt: 0, turns: null });
+    for (let seed = 1; seed <= 40; seed++) {
+      const m = drawMission({ bundle: b, rng: makeRng(seed), found: [], lifetimeKnown: [], board: [], hold: [], moves: 0, active: [card(1, "g0"), card(2, "g1"), card(3, "m0")], nextId: 4, deadlines: false, level: 0, reach, focus: "dish" });
+      if (m?.kind === "make") expect(isOfKind(b, m.target!, "dish")).toBe(false);
+      if (m?.kind === "kind") expect(m.target).not.toBe("dish");
+    }
+  });
+});
+
+describe("level focus in a game (T-0839)", () => {
+  it("runs on a bundle with no sub-kinds, with a top-level focus or none (review focus 1)", () => {
+    const kinds = new Set([...everything.items.values()].map((it) => it.kind));
+    let s = fresh(11);
+    expect(s.focus === null || kinds.has(s.focus!)).toBe(true);
+    for (let i = 0; i < 200 && !s.over; i++) {
+      const slot = s.tray.findIndex((x) => x != null);
+      const cell = s.board.findIndex((x) => x == null);
+      if (slot < 0 || cell < 0) break;
+      s = reduce(s, everything, { type: "place", slot, cell }).state;
+      expect(s.focus === null || s.focus === undefined || kinds.has(s.focus)).toBe(true);
+    }
+  });
+
+  it("has no focus on a challenge level", () => {
+    const s = fresh(5, { startLevel: CHALLENGE_EVERY });
+    expect(isChallengeLevel(s.chapter)).toBe(true);
+    expect(s.focus ?? null).toBeNull();
+  });
+});

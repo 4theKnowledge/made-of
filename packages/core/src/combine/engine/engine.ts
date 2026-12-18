@@ -46,6 +46,7 @@ import {
   advanceMission,
   isChallengeLevel,
   drawMission,
+  pickFocus,
   missionTargets,
   type Mission,
 } from "./missions";
@@ -449,8 +450,14 @@ export interface GameState {
    *  missions games only; missing = 0. */
   redraws?: number;
   /** The level a head-start game began at (T-0723), 1-based. Missing = 1.
-   *  Recorded only: the reducer never reads it. */
+   *  Since T-0839 the reducer reads it: a head start's missions draw on the
+   *  lifetime collection, and pay counts levels climbed from it. */
   startLevel?: number;
+  /** The level's focus, a kind or sub-kind code its cards lean to (T-0839).
+   *  Null on a challenge level or when nothing qualifies. */
+  focus?: string | null;
+  /** The last two focuses, so a level rarely repeats one (T-0839). */
+  focusHistory?: string[];
 }
 
 /** One level-up reward on offer (T-0720). */
@@ -1110,6 +1117,7 @@ function dealMission(state: GameState, bundle: ThemeBundle, challenge = false): 
     deadlines: state.lives != null,
     level: state.chapter,
     reach: reachFrom(bundle, runHave(state, bundle)),
+    focus: state.focus ?? null,
     ...(challenge ? { challenge: true } : {}),
   });
   if (m) state.nextMissionId++;
@@ -1120,14 +1128,26 @@ function dealMission(state: GameState, bundle: ThemeBundle, challenge = false): 
  *  challenge. Nothing fits (or a blind prediction): the usual three. */
 function startChallenge(state: GameState, bundle: ThemeBundle, events: Event[]): void {
   state.missions = [];
+  state.focus = null;
   state.levelProgress = 0;
   const m = dealMission(state, bundle, true);
   if (m) {
     state.missions.push(m);
     events.push({ type: "challenge", mission: { ...m } });
   } else {
+    setFocus(state, bundle);
     dealMissions(state, bundle);
   }
+}
+
+/** Pick the level's focus (T-0839), before its cards are dealt. Never on
+ *  a blind RNG: the focus is the server's to draw, like the cards. */
+function setFocus(state: GameState, bundle: ThemeBundle): void {
+  if (state.rng.blind) return;
+  const recent = state.focusHistory ?? [];
+  const focus = pickFocus({ bundle, rng: state.rng, reach: reachFrom(bundle, runHave(state, bundle)), level: state.chapter, recent });
+  state.focus = focus;
+  if (focus) state.focusHistory = [...recent, focus].slice(-2);
 }
 
 /** Fill the mission row with fresh cards. */
@@ -1293,7 +1313,11 @@ function afterMove(
       grants = { mv: 0, swap: 0, clear: 0, hint: 0, shore: 0, pluck: 0, pull: 0 };
       // T-0724: every fifth level is a challenge; after one, fresh cards.
       if (isChallengeLevel(state.chapter)) startChallenge(state, bundle, events);
-      else if (state.missions.length === 0) dealMissions(state, bundle);
+      else {
+        // T-0839: each level picks its focus; cards still on show stay.
+        setFocus(state, bundle);
+        if (state.missions.length === 0) dealMissions(state, bundle);
+      }
     } else {
       grants = helperGrants(helperMilestoneIndex(state.found.length));
       applyHelperGrants(state, grants);
@@ -1317,7 +1341,10 @@ function afterMove(
       if (m.challenge) {
         // Missed (T-0724): back to the usual cards at this level.
         state.missions.length = 0;
-        if (state.lives > 0) dealMissions(state, bundle);
+        if (state.lives > 0) {
+          setFocus(state, bundle);
+          dealMissions(state, bundle);
+        }
         events.push({ type: "mission-failed", mission: { ...m }, next: state.missions[0] ?? null, lives: state.lives });
         if (state.lives <= 0) {
           state.over = true;
@@ -1810,7 +1837,10 @@ export function newGame(
   // head start to a challenge level begins with its challenge (T-0724).
   if (state.missions) {
     if (startLevel > 1 && isChallengeLevel(state.chapter)) startChallenge(state, bundle, events);
-    else dealMissions(state, bundle);
+    else {
+      setFocus(state, bundle);
+      dealMissions(state, bundle);
+    }
   }
 
   dealTray(dealerViewFromState(state, bundle));
