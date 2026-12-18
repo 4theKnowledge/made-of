@@ -88,7 +88,7 @@ const TIER_POINTS: Record<string, number> = { F: 1, N: 1, M: 2, C: 3, P: 4, S: 5
 // No "chain" missions in the deal for now: chains are rare enough that
 // the sim player waited ~100 turns for one. The kind stays defined so
 // saved runs and the UI still understand it.
-const KIND_WEIGHTS: Array<[MissionKind, number]> = [
+export const KIND_WEIGHTS: Array<[MissionKind, number]> = [
   ["make", 0.55],
   ["kind", 0.15],
   ["fresh", 0.15],
