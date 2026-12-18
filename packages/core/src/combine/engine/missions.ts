@@ -64,9 +64,20 @@ export function isOfKind(bundle: ThemeBundle, id: string, kind: string | null): 
   return !!it && !!kind && (it.kind === kind || it.subkind === kind);
 }
 
-/** Is `id` a finished thing: nothing uses it, and it's a made object? */
+/** Kinds whose every sub-kind is a finished thing (T-0839). */
+const FINISHED_ANY = new Set(["object", "tool", "information"]);
+/** Sub-kinds of other kinds that are finished: food made to be eaten,
+ *  parts built to be fitted. Not produce, ingredients or body parts. */
+const FINISHED_SUBKINDS = new Set(["dish", "baking", "sweet", "drink", "component", "electronic-part"]);
+
+/** Is `id` a finished thing: nothing uses it, and it's a made thing to use?
+ *  By sub-kind where the item has one (T-0839), else by `FINISHED_KINDS`. */
 export function isFinishedThing(bundle: ThemeBundle, id: string): boolean {
-  return bundle.terminal.has(id) && FINISHED_KINDS.has(bundle.items.get(id)?.kind ?? "");
+  if (!bundle.terminal.has(id)) return false;
+  const it = bundle.items.get(id);
+  if (!it) return false;
+  if (it.subkind) return FINISHED_ANY.has(it.kind) || FINISHED_SUBKINDS.has(it.subkind);
+  return FINISHED_KINDS.has(it.kind);
 }
 
 const TIER_POINTS: Record<string, number> = { F: 1, N: 1, M: 2, C: 3, P: 4, S: 5 };

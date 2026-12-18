@@ -527,3 +527,26 @@ describe("early-game variety (T-0615)", () => {
     expect(a.board.filter(Boolean).length).toBeGreaterThan(0);
   });
 });
+
+describe("finished things follow sub-kinds (T-0839)", () => {
+  it("counts made things to use, not produce, ingredients or body parts", async () => {
+    const { isFinishedThing } = await import("../missions");
+    const { r, tinyBundle } = await import("./tiny-bundle");
+    const kinds: Record<string, string> = {
+      toy: "object/toy", dish: "food/dish", apple: "food/produce", flour: "food/ingredient",
+      gear: "part/component", heart: "part/body-part", bread: "food", lamp: "object",
+    };
+    const outs = Object.keys(kinds);
+    const b = tinyBundle([...outs.map((o) => r("a+b", o)), r("lamp+a", "lampshade")], ["a", "b"], kinds);
+    expect(isFinishedThing(b, "toy")).toBe(true);
+    expect(isFinishedThing(b, "dish")).toBe(true);
+    expect(isFinishedThing(b, "apple")).toBe(false);
+    expect(isFinishedThing(b, "flour")).toBe(false);
+    expect(isFinishedThing(b, "gear")).toBe(true);
+    expect(isFinishedThing(b, "heart")).toBe(false);
+    // No sub-kind: the old kind list.
+    expect(isFinishedThing(b, "bread")).toBe(true);
+    // Not terminal: something uses it.
+    expect(isFinishedThing(b, "lamp")).toBe(false);
+  });
+});
