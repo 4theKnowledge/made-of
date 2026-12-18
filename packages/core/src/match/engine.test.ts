@@ -11,6 +11,7 @@ import {
   isLegal,
   legalMoves,
   makes,
+  MATCH_SIZE,
   newGame,
   play,
   raiseStars,
@@ -339,6 +340,9 @@ describe('the starter levels', () => {
     let wins = 0;
     // The most goal items one swap made, cascades included (T-0820).
     let biggest = 0;
+    // The longest cascade, and the most of the board one item ever held (T-0833).
+    let longest = 0;
+    let crowd = 0;
     const games = 20;
     for (let seed = 1; seed <= games; seed++) {
       let s = newGame(level, seed);
@@ -346,7 +350,12 @@ describe('the starter levels', () => {
         const h = hint(level, s);
         if (!h) break;
         const before = goalProgress(level, s).reduce((n, g) => n + g.have, 0);
-        s = play(level, s, h[0], h[1])!.state;
+        const r = play(level, s, h[0], h[1])!;
+        s = r.state;
+        longest = Math.max(longest, r.steps.filter((x) => x.kind === 'combine').length);
+        const counts = new Map<string, number>();
+        for (const t of s.board.flat()) counts.set(t.item, (counts.get(t.item) ?? 0) + 1);
+        crowd = Math.max(crowd, ...counts.values());
         biggest = Math.max(biggest, goalProgress(level, s).reduce((n, g) => n + g.have, 0) - before);
       }
       if (s.status === 'won') wins++;
@@ -355,5 +364,19 @@ describe('the starter levels', () => {
     // No single swap cascades through two thirds of a level's goal.
     const total = level.goals.reduce((n, g) => n + g.count, 0);
     expect(biggest).toBeLessThan(Math.max(2, (total * 2) / 3));
+    // A cascade dies out well before the round cap (a dead-board revive once looped to it).
+    expect(longest).toBeLessThan(20);
+    // The refill keeps the board mixed: no item floods it (the filler once reached 85%).
+    expect(crowd / (MATCH_SIZE * MATCH_SIZE)).toBeLessThan(0.6);
+  });
+
+  // Tiles a player mixes up at a glance never share a board (T-0833 playtest:
+  // kiln and furnace, two red arches, read as each other).
+  it('never put look-alike tiles on one board', () => {
+    const lookAlikes = [['kiln', 'furnace']];
+    for (const level of MATCH_LEVELS) {
+      const onBoard = new Set([...level.base, ...level.recipes.map((r) => r.makes)]);
+      for (const set of lookAlikes) expect(set.filter((x) => onBoard.has(x)).length, `${level.id}: ${set.join(', ')}`).toBeLessThan(2);
+    }
   });
 });

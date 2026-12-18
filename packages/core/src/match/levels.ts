@@ -132,7 +132,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { parts: ['clay', 'kiln'], makes: 'brick' },
     ],
     goals: [{ item: 'brick', count: 24 }],
-    moves: 29,
+    moves: 25,
   },
   {
     id: 'gloves',
@@ -143,7 +143,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { parts: ['leather', 'thread'], makes: 'gloves' },
     ],
     goals: [{ item: 'gloves', count: 24 }],
-    moves: 29,
+    moves: 25,
   },
   {
     id: 'bakery',
@@ -155,7 +155,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { parts: ['egg', 'flour'], makes: 'pasta' },
     ],
     goals: [{ item: 'pasta', count: 24 }],
-    moves: 25,
+    moves: 29,
   },
   {
     id: 'glassworks',
@@ -170,7 +170,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { item: 'jar', count: 8 },
       { item: 'window', count: 16 },
     ],
-    moves: 32,
+    moves: 26,
   },
   {
     id: 'spinning',
@@ -185,7 +185,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { item: 'thread', count: 12 },
       { item: 'rope', count: 12 },
     ],
-    moves: 38,
+    moves: 35,
   },
   {
     id: 'workshop',
@@ -197,7 +197,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { parts: ['saw', 'wood'], makes: 'knitting needles' },
     ],
     goals: [{ item: 'knitting needles', count: 12 }],
-    moves: 40,
+    moves: 28,
   },
   {
     id: 'chocolate',
@@ -209,7 +209,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { parts: ['cocoa', 'sugar'], makes: 'chocolate' },
     ],
     goals: [{ item: 'chocolate', count: 24 }],
-    moves: 25,
+    moves: 29,
   },
   {
     id: 'soap',
@@ -222,7 +222,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { parts: ['lye', 'olive oil'], makes: 'soap' },
     ],
     goals: [{ item: 'soap', count: 16 }],
-    moves: 38,
+    moves: 45,
   },
   // T-0822: levels 9 on, checked against production 17 Dec 2026.
   {
@@ -234,7 +234,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { parts: ['cake', 'candle'], makes: 'birthday cake' },
     ],
     goals: [{ item: 'birthday cake', count: 24 }],
-    moves: 29,
+    moves: 25,
   },
   {
     id: 'weaving',
@@ -246,7 +246,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { parts: ['loom', 'thread'], makes: 'fabric' },
     ],
     goals: [{ item: 'fabric', count: 24 }],
-    moves: 25,
+    moves: 29,
   },
   {
     id: 'copper',
@@ -257,23 +257,23 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { parts: ['plastic', 'refined copper'], makes: 'copper wire' },
     ],
     goals: [{ item: 'copper wire', count: 28 }],
-    moves: 33,
+    moves: 28,
   },
   {
     id: 'foundry',
     title: 'Foundry',
-    base: ['bronze', 'glass', 'furnace', 'clay', 'kiln', 'rock'],
+    base: ['bronze', 'glass', 'furnace', 'wood', 'rock'],
     recipes: [
       { parts: ['bronze', 'furnace'], makes: 'bell' },
       { parts: ['furnace', 'glass'], makes: 'bottle' },
-      { parts: ['clay', 'kiln'], makes: 'brick' },
+      { parts: ['glass', 'wood'], makes: 'window' },
     ],
     goals: [
-      { item: 'bell', count: 8 },
-      { item: 'bottle', count: 8 },
-      { item: 'brick', count: 8 },
+      { item: 'bell', count: 10 },
+      { item: 'bottle', count: 10 },
+      { item: 'window', count: 10 },
     ],
-    moves: 30,
+    moves: 32,
   },
   {
     id: 'sailmaker',
@@ -284,7 +284,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { parts: ['linen', 'rope'], makes: 'sail' },
     ],
     goals: [{ item: 'sail', count: 28 }],
-    moves: 33,
+    moves: 28,
   },
   {
     id: 'carpentry',
@@ -299,7 +299,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { item: 'table', count: 10 },
       { item: 'hammer', count: 10 },
     ],
-    moves: 36,
+    moves: 33,
   },
   {
     id: 'paper',
@@ -311,11 +311,11 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { parts: ['fridge', 'water'], makes: 'ice' },
     ],
     goals: [
-      { item: 'paper', count: 5 },
-      { item: 'charcoal', count: 5 },
-      { item: 'ice', count: 5 },
+      { item: 'paper', count: 10 },
+      { item: 'charcoal', count: 10 },
+      { item: 'ice', count: 10 },
     ],
-    moves: 39,
+    moves: 33,
   },
   {
     id: 'wheelwright',
@@ -328,7 +328,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { parts: ['spinning wheel', 'wool'], makes: 'thread' },
     ],
     goals: [{ item: 'thread', count: 12 }],
-    moves: 41,
+    moves: 34,
   },
   {
     id: 'birthday',
@@ -341,7 +341,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { parts: ['cake', 'candle'], makes: 'birthday cake' },
     ],
     goals: [{ item: 'birthday cake', count: 16 }],
-    moves: 29,
+    moves: 36,
   },
   // T-0825: recipes of three and four ingredients, lined up in a row or column. Checked against production 18 Dec 2026.
   {
@@ -351,7 +351,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
     recipes: [{ parts: ['cucumber', 'salt', 'vinegar'], makes: 'pickle' }],
     goals: [{ item: 'pickle', count: 18 }],
     refill: 0.3,
-    moves: 19,
+    moves: 16,
   },
   {
     id: 'gunpowder',
@@ -363,7 +363,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
     ],
     goals: [{ item: 'gunpowder', count: 16 }],
     refill: 0.2,
-    moves: 21,
+    moves: 20,
   },
   {
     id: 'bread',
@@ -375,7 +375,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { parts: ['flour', 'oven', 'water'], makes: 'bread' },
     ],
     goals: [{ item: 'bread', count: 10 }],
-    moves: 18,
+    moves: 20,
   },
   {
     id: 'cafe',
@@ -390,7 +390,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { item: 'coffee', count: 10 },
     ],
     refill: 0.3,
-    moves: 24,
+    moves: 36,
   },
   {
     id: 'sandwich',
@@ -402,7 +402,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { parts: ['bread', 'butter', 'cheese'], makes: 'sandwich' },
     ],
     goals: [{ item: 'sandwich', count: 10 }],
-    moves: 31,
+    moves: 23,
   },
   {
     id: 'brewery',
@@ -413,7 +413,7 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { parts: ['barrel', 'malt', 'water', 'yeast'], makes: 'beer' },
     ],
     goals: [{ item: 'beer', count: 12 }],
-    moves: 21,
+    moves: 14,
   },
   {
     id: 'pancakes',
@@ -425,6 +425,6 @@ export const MATCH_LEVELS: MatchLevel[] = [
       { parts: ['egg', 'flour', 'frying pan', 'milk'], makes: 'pancake' },
     ],
     goals: [{ item: 'pancake', count: 8 }],
-    moves: 19,
+    moves: 22,
   },
 ];

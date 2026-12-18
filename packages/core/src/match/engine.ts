@@ -311,25 +311,24 @@ export function hasMove(board: Grid, index: Map<string, string>): boolean {
 
 /**
  * A refill that would leave a dead board (no pending run, no legal swap)
- * changes one of its new tiles to an item that opens a swap, without
- * completing a run where it can (T-0827): a reshuffle read as a bug.
- * No random draws, so boards that were alive play exactly as before.
+ * changes one of its new tiles to an item that opens a swap (T-0827): a
+ * reshuffle read as a bug. Never by completing a run: that run clears, the
+ * same gap refills dead, and the cascade loops to MAX_ROUNDS (T-0833: one
+ * swap made 30 bottles). When no quiet change opens a swap, the board stays
+ * dead and the move ends in a shuffle. No random draws.
  */
 function revive(out: (Tile | null)[][], gaps: Cell[], level: MatchLevel, index: Map<string, string>): void {
   const g = out as Grid;
   if (!gaps.length || findGroups(g, index, []).length > 0 || hasMove(g, index)) return;
   const size = out.length;
-  for (const quiet of [true, false]) {
-    for (const [r, c] of gaps) {
-      const was = out[r][c]!;
-      for (const item of level.base) {
-        if (item === was.item) continue;
-        if (quiet && completes(out, size, index, [r, c], item, false)) continue;
-        out[r][c] = { id: was.id, item };
-        if (hasMove(g, index)) return;
-      }
-      out[r][c] = was;
+  for (const [r, c] of gaps) {
+    const was = out[r][c]!;
+    for (const item of level.base) {
+      if (item === was.item || completes(out, size, index, [r, c], item, false)) continue;
+      out[r][c] = { id: was.id, item };
+      if (hasMove(g, index)) return;
     }
+    out[r][c] = was;
   }
 }
 
@@ -340,6 +339,15 @@ function revive(out: (Tile | null)[][], gaps: Cell[], level: MatchLevel, index: 
  * cascades help without finishing a level (T-0822).
  */
 export const REFILL_PAIR_CHANCE = 0.7;
+/**
+ * Each later round of one swap's cascade keeps this share of the round
+ * before's pair chance, so chains run a few rounds and then die out. With
+ * the board kept mixed (T-0833) an undamped cascade fed itself and one swap
+ * could clear the level.
+ */
+export const CASCADE_FADE = 0.5;
+/** From this round of a cascade on, results are collected even when they are ingredients. */
+export const CASCADE_REST = 10;
 /**
  * How many combine rounds one swap needs at least to climb the level's
  * longest recipe chain (rock + wood → mill, mill + wheat → flour, egg +
@@ -368,8 +376,55 @@ export function chainDepth(level: MatchLevel): number {
  */
 export const bonusRounds = (level: MatchLevel) => chainDepth(level) + 2;
 
+/**
+ * The share of the board a level's fillers (base items in no recipe) hold
+ * between them; the ingredients split the rest evenly. Fillers keep falling
+ * tiles from meeting partners: with less, one swap's cascade could run
+ * through the whole goal.
+ */
+export const FILLER_SHARE = 0.3;
+
+const targetCache = new WeakMap<MatchLevel, Map<string, number>>();
+
+/** How many tiles of each base item the refill aims for on a board of `cells`. */
+function targets(level: MatchLevel, cells: number): Map<string, number> {
+  const known = targetCache.get(level);
+  if (known) return known;
+  const used = new Set(level.recipes.flatMap((r) => r.parts));
+  const fillers = level.base.filter((b) => !used.has(b));
+  const parts = level.base.filter((b) => used.has(b));
+  const fillerCells = fillers.length && parts.length ? cells * FILLER_SHARE : fillers.length ? cells : 0;
+  const out = new Map<string, number>();
+  for (const f of fillers) out.set(f, Math.ceil(fillerCells / fillers.length));
+  for (const p of parts) out.set(p, Math.ceil((cells - fillerCells) / parts.length));
+  targetCache.set(level, out);
+  return out;
+}
+
+/**
+ * Draw a new base tile, favouring what the board is short of. An even draw
+ * let the tiles that never combine (fillers, spare partners) pile up, since
+ * ingredients leave the board and they don't: by move 20 one item held most
+ * of the board (T-0833 playtest). Each item's weight is how far it sits
+ * below its target, so one at or over it isn't drawn at all (a gentler
+ * floor still let the filler creep up: ingredients that drop in often
+ * combine in the same cascade, the filler never does). If every item is at
+ * its target, the draw is even.
+ */
+function drawBase(items: readonly string[], counts: Map<string, number>, target: Map<string, number>, rng: Rng): string {
+  const weights = items.map((item) => Math.max(0, target.get(item)! - (counts.get(item) ?? 0)));
+  const total = weights.reduce((a, b) => a + b, 0);
+  if (total === 0) return items[rng.int(items.length)];
+  let roll = rng.int(total);
+  for (let i = 0; i < weights.length; i++) {
+    roll -= weights[i];
+    if (roll < 0) return items[i];
+  }
+  return items[items.length - 1];
+}
+
 /** Tiles fall to fill gaps; new base tiles drop in from the top, mostly not beside a partner. */
-function settle(board: (Tile | null)[][], level: MatchLevel, rng: Rng, nextId: number): { board: Grid; nextId: number } {
+function settle(board: (Tile | null)[][], level: MatchLevel, rng: Rng, nextId: number, round: number): { board: Grid; nextId: number } {
   const size = board.length;
   const index = recipeIndex(level);
   const out: (Tile | null)[][] = Array.from({ length: size }, () => new Array<Tile | null>(size).fill(null));
@@ -382,18 +437,23 @@ function settle(board: (Tile | null)[][], level: MatchLevel, rng: Rng, nextId: n
   }
   const gaps: Cell[] = [];
   let id = nextId;
+  const counts = new Map<string, number>();
+  for (const row of out) for (const t of row) if (t) counts.set(t.item, (counts.get(t.item) ?? 0) + 1);
+  const target = targets(level, size * size);
+  const pairChance = Math.round((level.refill ?? REFILL_PAIR_CHANCE) * CASCADE_FADE ** (round - 1) * 1000);
   // Fill from the bottom of each gap up, so each new tile sees the tiles it lands on.
   for (let r = size - 1; r >= 0; r--) {
     for (let c = 0; c < size; c++) {
       if (out[r][c]) continue;
       gaps.push([r, c]);
       const fits = (item: string) => !completes(out, size, index, [r, c], item, false);
-      let item = level.base[rng.int(level.base.length)];
-      if (!fits(item) && rng.int(1000) >= (level.refill ?? REFILL_PAIR_CHANCE) * 1000) {
+      let item = drawBase(level.base, counts, target, rng);
+      if (!fits(item) && rng.int(1000) >= pairChance) {
         const ok = level.base.filter(fits);
-        if (ok.length) item = ok[rng.int(ok.length)];
+        if (ok.length) item = drawBase(ok, counts, target, rng);
       }
       out[r][c] = { id: id++, item };
+      counts.set(item, (counts.get(item) ?? 0) + 1);
     }
   }
   revive(out, gaps, level, index);
@@ -428,6 +488,7 @@ export function play(level: MatchLevel, state: MatchState, a: Cell, b: Cell): { 
   if (!isLegal(state.board, index, a, b)) return null;
   const rng = new Rng(state.seed);
   const keepers = ingredients(level);
+  const size = state.board.length;
   const made = { ...state.made };
   let nextId = state.nextId;
   let board = swapped(state.board, a, b);
@@ -441,17 +502,25 @@ export function play(level: MatchLevel, state: MatchState, a: Cell, b: Cell): { 
     if (groups.length === 0) break;
     const next: (Tile | null)[][] = clone(board);
     const frame: NonNullable<MatchStep['made']> = [];
+    for (const p of groups) for (const [r, c] of p.cells) next[r][c] = null;
     for (const p of groups) {
-      for (const [r, c] of p.cells) next[r][c] = null;
-      next[p.keep[0]][p.keep[1]] = { id: nextId++, item: p.makes };
+      // In a cascade (not the swap's own run) a result that would pair
+      // straight away lands on another cell of its run if one is quiet:
+      // results landing beside their next partner kept a mixed board
+      // chaining for twenty-odd rounds (T-0833).
+      const keep = round === 0 ? p.keep : ([p.keep, ...p.cells].find((x) => !completes(next, size, index, x, p.makes, false)) ?? p.keep);
+      next[keep[0]][keep[1]] = { id: nextId++, item: p.makes };
       made[p.makes] = (made[p.makes] ?? 0) + 1;
-      frame.push({ item: p.makes, at: p.keep, collected: !keepers.has(p.makes) });
+      // Late in a long cascade every result pops: an ingredient left on the
+      // board could pair again (Workshop's saw and wood made each other for
+      // thirty rounds).
+      frame.push({ item: p.makes, at: keep, collected: !keepers.has(p.makes) || round + 1 >= CASCADE_REST });
     }
     // The frame shows each result where it was made; collected ones then pop.
     rounds = round + 1;
     steps.push({ kind: 'combine', board: clone(next as Grid), made: frame, round: rounds });
     for (const f of frame) if (f.collected) next[f.at[0]][f.at[1]] = null;
-    const settled = settle(next, level, rng, nextId);
+    const settled = settle(next, level, rng, nextId, rounds);
     board = settled.board;
     nextId = settled.nextId;
     steps.push({ kind: 'settle', board });
