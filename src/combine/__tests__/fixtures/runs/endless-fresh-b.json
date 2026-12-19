@@ -1,7 +1,7 @@
 {
  "name": "endless-fresh-b",
  "description": "Everything, new player, steady play, another seed.",
- "engineVersion": 21,
+ "engineVersion": 22,
  "bundle": "everything-endless",
  "start": {
   "theme": "everything",
@@ -306,9 +306,9 @@
   }
  ],
  "expect": {
-  "initialStateHash": "49d79dd850ed2a3c",
-  "finalStateHash": "07244f94c8ed2a3c",
-  "eventsHash": "fe654b0bdcd56bfc",
+  "initialStateHash": "58eeb0b550ed2a3c",
+  "finalStateHash": "2a25921ac8ed2a3c",
+  "eventsHash": "b99ba169dcd56bfc",
   "summary": {
    "score": 4225,
    "moves": 46,

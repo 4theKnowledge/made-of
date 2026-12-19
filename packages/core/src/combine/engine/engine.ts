@@ -149,7 +149,7 @@ export function repeatScoreFactor(n: number): number {
  * It is fine (and expected) to skip bumping for pure refactors that
  * leave the reducer's output-for-input identical.
  */
-export const ENGINE_VERSION = 21;
+export const ENGINE_VERSION = 22;
 
 /**
  * Combine engine changes come in two kinds (CLAUDE.md):
@@ -166,7 +166,9 @@ export const ENGINE_VERSION = 21;
  * Revisions: 1 = T-0580, `historyLevel` (the level each history item was
  * first had at). 2 = T-0692, `historyTurn` (the turn it was first had on).
  * 3 = T-0716, `scoreBy` (points by source). 4 = T-0723, `startLevel`
- * (a head start's level) and the `startLevel` new-game option.
+ * (a head start's level) and the `startLevel` new-game option. Engine 22
+ * (T-0839, a breaking bump) reads `startLevel` for play and adds `focus`
+ * and `focusHistory`, so those are not additive.
  */
 export const ENGINE_REVISION = 4;
 
