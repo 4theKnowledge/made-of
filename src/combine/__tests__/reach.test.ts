@@ -54,6 +54,7 @@ describe("reach: steps from what the player holds (T-0839)", () => {
     // 77% from level 1.
     const state = { found: ["x"], board: ["a", null], hold: [null], lifetimeKnown: ["w"], startLevel: undefined as number | undefined };
     expect([...runHave(state, bundle)].sort()).toEqual(["a", "b", "c", "x"]);
-    expect([...runHave({ ...state, startLevel: 25 }, bundle)].sort()).toEqual(["a", "b", "c", "x"]);
+    const headStart: Parameters<typeof runHave>[0] & { startLevel: number } = { ...state, startLevel: 25 };
+    expect([...runHave(headStart, bundle)].sort()).toEqual(["a", "b", "c", "x"]);
   });
 });
