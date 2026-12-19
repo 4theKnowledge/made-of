@@ -553,16 +553,18 @@ describe("make targets by depth (T-0839)", () => {
     expect(depthWindow(3)).toEqual({ min: 1, max: 2, lean: 1 });
     expect(depthWindow(5)).toEqual({ min: 1, max: 2, lean: 2 });
     expect(depthWindow(9)).toEqual({ min: 2, max: 3, lean: 2 });
-    expect(depthWindow(19)).toEqual({ min: 2, max: 3, lean: 3 });
-    expect(depthWindow(29)).toEqual({ min: 3, max: 4, lean: 3 });
+    expect(depthWindow(19)).toEqual({ min: 2, max: 3, lean: 2 });
+    expect(depthWindow(29)).toEqual({ min: 2, max: 3, lean: 3 });
+    expect(depthWindow(39)).toEqual({ min: 3, max: 4, lean: 3 });
   });
 
   it("keeps escalating counts and turns past level 10", async () => {
     const { extraNeed, turnsScale } = await import("../missions");
     expect(extraNeed(20)).toBe(4);
     expect(extraNeed(40)).toBe(4);
-    expect(turnsScale(16)).toBeCloseTo(0.6);
-    expect(turnsScale(30)).toBeCloseTo(0.6);
+    expect(turnsScale(11)).toBeCloseTo(0.725);
+    expect(turnsScale(12)).toBeCloseTo(0.7);
+    expect(turnsScale(30)).toBeCloseTo(0.7);
   });
 
   it("deals make targets inside the level's window, with turns for the whole path", async () => {
@@ -677,6 +679,29 @@ describe("level focus (T-0839)", () => {
     // Even split would be half; the focus pulls it higher. Every draw here
     // stays on show, so the two-card cap binds and the share tops out near 2/3.
     expect(inFocus / makes).toBeGreaterThan(0.55);
+  });
+
+  it("pulls kind missions to the focus only when enough of it can be made now", async () => {
+    const { drawMission, reachFrom, makeRng, tinyBundle, r } = await load();
+    // Two dishes can be made now, four metals.
+    const b = tinyBundle(
+      [r("a+b", "x"), r("a+c", "y"), r("b+c", "m1"), r("b+d", "m2"), r("c+d", "m3"), r("a+d", "m4")],
+      ["a", "b", "c", "d"],
+      { x: "food/dish", y: "food/dish", m1: "metal", m2: "metal", m3: "metal", m4: "metal" },
+    );
+    const reach = reachFrom(b, new Set(b.base));
+    let dish = 0;
+    let kinds = 0;
+    for (let seed = 1; seed <= 300; seed++) {
+      const m = drawMission({ bundle: b, rng: makeRng(seed), found: [], lifetimeKnown: [], board: [], hold: [], moves: 0, active: [], nextId: 1, deadlines: false, level: 0, reach, focus: "dish" });
+      if (m?.kind !== "kind") continue;
+      kinds++;
+      if (m.target === "dish") dish++;
+    }
+    expect(kinds).toBeGreaterThan(20);
+    // Three kinds qualify (food, dish, metal): unpulled, dish is about a
+    // third; a ×3 pull would make it three in five.
+    expect(dish / kinds).toBeLessThan(0.45);
   });
 
   it("deals a card outside the focus when two focus cards are on show (review focus 5: redraw)", async () => {

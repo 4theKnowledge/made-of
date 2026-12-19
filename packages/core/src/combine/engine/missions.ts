@@ -197,8 +197,10 @@ export const ESCALATE_NEED_EVERY = 5;
 export const ESCALATE_NEED_MAX = 4;
 /** Turn budgets shrink by this share a level… */
 export const ESCALATE_TURNS_STEP = 0.025;
-/** …down to this share of the level-1 budget (T-0839: was 0.75). */
-export const ESCALATE_TURNS_FLOOR = 0.6;
+/** …down to this share of the level-1 budget (T-0839: was 0.75, reached at
+ *  level 11; 0.6 left level-25 head starts finishing 30% of cards in the
+ *  sim, 0.75 36%, so 0.7: still tightening to level 13). */
+export const ESCALATE_TURNS_FLOOR = 0.7;
 /** Rewards grow by this share a level. */
 export const ESCALATE_REWARD_STEP = 0.1;
 
@@ -216,17 +218,17 @@ export function startLevels(best: number): number[] {
 /**
  * How deep a make target may be at `level` (0-based), in makes from what
  * the player holds (T-0839), and the depth it leans to. Levels 1-3 ask for
- * one make; 4-9 one or two (two from level 6); 10-29 two or three, leaning
- * to three from level 20; 30 on three or four. Tuned on the mission sim
- * (prod Everything, 19 Dec 2026): depth 2 finished as often as depth 1,
- * depth 3 far less (8% of make cards in level-25 head starts when every
- * card was 3-4), so three-step targets arrive late and mixed with twos.
+ * one make; 4-9 one or two (two from level 6); 10-39 two or three, leaning
+ * to three from level 30; 40 on three or four. Tuned on the mission sim
+ * (prod Everything, 19 Dec 2026): organic play finished about half its
+ * depth-2 targets and a quarter of depth-3; level-25 head starts finished
+ * 9% of depth-3, so three-step targets stay a minority until level 30.
  */
 export function depthWindow(level: number): { min: number; max: number; lean: number } {
   const l = Math.max(0, level);
   if (l < 3) return { min: 1, max: 1, lean: 1 };
   if (l < 9) return { min: 1, max: 2, lean: l < 5 ? 1 : 2 };
-  if (l < 29) return { min: 2, max: 3, lean: l < 19 ? 2 : 3 };
+  if (l < 39) return { min: 2, max: 3, lean: l < 29 ? 2 : 3 };
   return { min: 3, max: Math.min(4, REACH_CAP), lean: 3 };
 }
 
@@ -459,7 +461,11 @@ export function drawMission(v: MissionView): Mission | null {
     }
     reward = MISSION_MAKE_REWARD * tierOf(bundle, target) * Math.max(2, sizeOf(target));
   } else if (kind === "kind") {
-    target = pickWeightedFrom(rng, kindPool, kindPool.map((k) => kindVariety(k, shownKinds, madeByKind) * focusPull(k === focus)));
+    // The focus pulls a kind mission only when enough of it can be made
+    // now: a focus is picked for its deeper targets, and "make 4 dishes"
+    // with two makeable stalls (T-0839 sim: kind cards fell to 16% done).
+    const focusNow = !!focus && (outsByKind.get(focus)?.size ?? 0) >= FOCUS_MIN_OUTPUTS;
+    target = pickWeightedFrom(rng, kindPool, kindPool.map((k) => kindVariety(k, shownKinds, madeByKind) * focusPull(focusNow && k === focus)));
     need = 2;
   } else if (kind === "ship") {
     need = 2;
