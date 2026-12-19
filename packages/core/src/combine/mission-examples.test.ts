@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { knownNewestFirst, missionExamples, missionNote, missionTitle } from "./mission-examples";
+import { focusName, knownNewestFirst, missionExamples, missionNote, missionTitle } from "./mission-examples";
 
 const kinds: Record<string, string> = { sun: "cosmic", star: "cosmic", moon: "cosmic", bread: "food", rock: "mineral" };
 const kindOf = (id: string) => kinds[id];
@@ -73,5 +73,17 @@ describe("mission titles (T-0679)", () => {
     for (const k of ["cosmic", "element", "mineral", "living", "substance", "food", "energy", "part", "object", "tool", "place", "information"]) {
       expect(t("kind", k, 2)).not.toMatch(/ thing things$/);
     }
+  });
+});
+
+describe("focusName (T-0839)", () => {
+  it("names a level focus by its kind's plural, capitalised", () => {
+    expect(focusName("dish")).toBe("Dishes");
+    expect(focusName("kitchen-home")).toBe("Kitchen or home tools");
+    expect(focusName("electronic-part")).toBe("Electronic parts");
+    expect(focusName("place")).toBe("Places");
+  });
+  it("falls back to the top-level label for a code with no noun", () => {
+    expect(focusName("zzz-unknown")).toBe("Zzz-unknown things");
   });
 });

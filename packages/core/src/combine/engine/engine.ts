@@ -1127,6 +1127,7 @@ function dealMission(state: GameState, bundle: ThemeBundle, challenge = false): 
     reach: reachFrom(bundle, runHave(state, bundle)),
     focus: state.focus ?? null,
     climbed: levelsClimbed(state),
+    collection: (state.startLevel ?? 1) > 1,
     ...(challenge ? { challenge: true } : {}),
   });
   if (m) state.nextMissionId++;
@@ -1154,7 +1155,7 @@ function startChallenge(state: GameState, bundle: ThemeBundle, events: Event[]):
 function setFocus(state: GameState, bundle: ThemeBundle): void {
   if (state.rng.blind) return;
   const recent = state.focusHistory ?? [];
-  const focus = pickFocus({ bundle, rng: state.rng, reach: reachFrom(bundle, runHave(state, bundle)), level: state.chapter, recent });
+  const focus = pickFocus({ bundle, rng: state.rng, reach: reachFrom(bundle, runHave(state, bundle)), level: state.chapter, recent, found: state.found, active: state.missions ?? [] });
   state.focus = focus;
   if (focus) state.focusHistory = [...recent, focus].slice(-2);
 }

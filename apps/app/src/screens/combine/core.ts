@@ -33,6 +33,7 @@ export {
   MISSION_EXAMPLES_SHOWN,
   missionNote,
   missionTitle,
+  focusName,
 } from '../../../../../packages/core/src/combine/mission-examples';
 
 // The engine, for device prediction (T-0647): the app predicts moves

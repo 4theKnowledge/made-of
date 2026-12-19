@@ -1,6 +1,5 @@
 import type { CatalogItem, CombineView, Mission } from './api';
-import { missionTitle, type LevelReward } from './core';
-import { kindLabel } from '@/lib/taxonomy';
+import { focusName, missionTitle, type LevelReward } from './core';
 
 /**
  * Display text and constants the board shows, mirrored from the web board
@@ -54,12 +53,10 @@ export function missionLabel(m: Mission, items: ReadonlyMap<string, CatalogItem>
   return cap(missionTitle(m, (id) => items.get(id)?.name));
 }
 
-/** The level focus's name (T-0839): a sub-kind's label as its items carry
- *  it ("Toy"), else the top-level kind's ("Rock"). */
-export function focusLabel(code: string | null | undefined, items: ReadonlyMap<string, CatalogItem>): string | null {
-  if (!code) return null;
-  for (const it of items.values()) if (it.subkind === code && it.subkindLabel) return it.subkindLabel;
-  return kindLabel(code);
+/** The level focus's name (T-0839): the kind cards' plural ("Dishes"),
+ *  from the shared noun table, so it never depends on which items are on show. */
+export function focusLabel(code: string | null | undefined): string | null {
+  return code ? focusName(code) : null;
 }
 
 /** "3 steps" under a make card that is more than one make away (T-0839). */

@@ -717,6 +717,60 @@ describe("level focus (T-0839)", () => {
   });
 });
 
+describe("review fixes (T-0839)", () => {
+  const load = async () => {
+    const m = await import("../missions");
+    const { reachFrom } = await import("@made-of/core/combine/engine/reach");
+    const { makeRng } = await import("@made-of/core/combine/engine/rng");
+    const t = await import("./tiny-bundle");
+    return { ...m, reachFrom, makeRng, ...t };
+  };
+
+  it("never deals a make target more than one step away on levels 1-3", async () => {
+    const { drawMission, reachFrom, makeRng, tinyBundle, r } = await load();
+    // x is made already; only y (two steps: a+b → x, x+c → y) is left.
+    const b = tinyBundle([r("a+b", "x"), r("x+c", "y"), r("a+c", "z")], ["a", "b", "c"], { x: "tool", y: "tool", z: "tool" });
+    const reach = reachFrom(b, new Set(b.base));
+    for (let level = 0; level < 3; level++)
+      for (let seed = 1; seed <= 40; seed++) {
+        const m = drawMission({ bundle: b, rng: makeRng(seed), found: ["x", "z"], lifetimeKnown: [], board: [], hold: [], moves: 0, active: [], nextId: 1, deadlines: true, level, reach });
+        if (m?.kind === "make") expect(m.depth ?? 1).toBe(1);
+      }
+  });
+
+  it("picks a focus only from things still to make", async () => {
+    const { pickFocus, reachFrom, makeRng, tinyBundle, r } = await load();
+    const b = tinyBundle([r("a+b", "x"), r("a+c", "y"), r("b+c", "z")], ["a", "b", "c"], { x: "food/dish", y: "food/dish", z: "food/dish" });
+    const reach = reachFrom(b, new Set(b.base));
+    expect(pickFocus({ bundle: b, rng: makeRng(1), reach, level: 0, recent: [] })).toBe("dish");
+    expect(pickFocus({ bundle: b, rng: makeRng(1), reach, level: 0, recent: [], found: ["x"] })).toBeNull();
+    const card: Mission = { id: 1, kind: "make", target: "y", need: 1, have: 0, reward: 100, helper: null, dealtAt: 0, turns: null };
+    expect(pickFocus({ bundle: b, rng: makeRng(1), reach, level: 0, recent: [], active: [card] })).toBeNull();
+  });
+
+  it("counts the collection for kind cards on a head start", async () => {
+    const { drawMission, reachFrom, makeRng, tinyBundle, r } = await load();
+    // c and d are in the collection; only they make metals.
+    const b = tinyBundle(
+      [r("a+b", "c"), r("a+a", "d"), r("c+d", "m1"), r("c+c", "m2"), r("d+d", "m3")],
+      ["a", "b"],
+      { c: "tool", d: "tool", m1: "metal", m2: "metal", m3: "metal" },
+    );
+    const have = new Set([...b.base, "c", "d"]);
+    const reach = reachFrom(b, have);
+    const metal = (collection: boolean) => {
+      let n = 0;
+      for (let seed = 1; seed <= 200; seed++) {
+        const m = drawMission({ bundle: b, rng: makeRng(seed), found: [], lifetimeKnown: ["c", "d"], board: [], hold: [], moves: 0, active: [], nextId: 1, deadlines: false, level: 5, reach, collection });
+        if (m?.kind === "kind" && m.target === "metal") n++;
+      }
+      return n;
+    };
+    expect(metal(false)).toBe(0);
+    expect(metal(true)).toBeGreaterThan(0);
+  });
+});
+
 describe("level focus in a game (T-0839)", () => {
   it("runs on a bundle with no sub-kinds, with a top-level focus or none (review focus 1)", () => {
     const kinds = new Set([...everything.items.values()].map((it) => it.kind));

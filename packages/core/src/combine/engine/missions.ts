@@ -119,6 +119,9 @@ export interface MissionView {
   /** Levels climbed this run, for pay (T-0839): the level less a head
    *  start's. Missing = `level`. */
   climbed?: number;
+  /** A head start (T-0839, spec 4): the collection counts as held for the
+   *  count cards, as it does for reach. */
+  collection?: boolean;
   /** The level's focus, a kind or sub-kind code (T-0839). */
   focus?: string | null;
 }
@@ -145,10 +148,23 @@ function focusCode(bundle: ThemeBundle, id: string): string | null {
 }
 
 /** Pick a level's focus, or null when no code has enough outputs in reach. */
-export function pickFocus(v: { bundle: ThemeBundle; rng: RngState; reach: Reach; level: number; recent: readonly string[] }): string | null {
+export function pickFocus(v: {
+  bundle: ThemeBundle;
+  rng: RngState;
+  reach: Reach;
+  level: number;
+  recent: readonly string[];
+  /** Made this run, and the cards on show: the make pool leaves both out,
+   *  so the focus counts only what is still to make. */
+  found?: readonly string[];
+  active?: readonly Mission[];
+}): string | null {
   const { min, max } = depthWindow(v.level);
+  const done = new Set(v.found ?? []);
+  for (const m of v.active ?? []) if (m.target) done.add(m.target);
   const outs = new Map<string, number>();
   for (const out of v.bundle.outputs) {
+    if (done.has(out)) continue;
     const d = v.reach.depth(out);
     if (d < min || d > max) continue;
     const code = focusCode(v.bundle, out);
@@ -304,6 +320,7 @@ function pickWeightedFrom<T>(rng: RngState, xs: T[], weights: number[]): T {
 function makeableRecipes(v: MissionView): CombineRecipe[] {
   const ok = new Set<string>(v.bundle.base);
   for (const id of v.found) ok.add(id);
+  if (v.collection) for (const id of v.lifetimeKnown) ok.add(id);
   for (const x of v.board) if (x) ok.add(x);
   for (const x of v.hold) if (x) ok.add(x);
   return v.bundle.recipes.filter((r) => r.all.every((x) => ok.has(x)));
@@ -373,9 +390,12 @@ export function drawMission(v: MissionView): Mission | null {
   let lo = window.min;
   let hi = window.max;
   let makePool = [...depthOf.keys()].filter((o) => depthOf.get(o)! >= lo && depthOf.get(o)! <= hi).sort();
-  while (makePool.length === 0 && (lo > 1 || hi < REACH_CAP)) {
+  // Levels 1-3 never widen upward: a new player gets one-step targets or
+  // a count card, never a deep one (review, T-0839).
+  const capHi = level < 3 ? 1 : REACH_CAP;
+  while (makePool.length === 0 && (lo > 1 || hi < capHi)) {
     lo = Math.max(1, lo - 1);
-    hi = Math.min(REACH_CAP, hi + 1);
+    hi = Math.min(capHi, hi + 1);
     makePool = [...depthOf.keys()].filter((o) => depthOf.get(o)! >= lo && depthOf.get(o)! <= hi).sort();
   }
   const sizeOf = (o: string) => {

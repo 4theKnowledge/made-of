@@ -214,7 +214,7 @@ export function Progress({
     const streakPct = Math.round(STREAK_STEP * Math.min(streak, STREAK_MAX) * 100);
     const chal = view.missions.find((m) => m.challenge) ?? null;
     // T-0839: the level's focus, after the bar (or the streak).
-    const focus = focusLabel(view.focus, items);
+    const focus = focusLabel(view.focus);
     return (
       <View style={styles.missionsWrap}>
       <View style={styles.missions}>

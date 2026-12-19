@@ -97,6 +97,13 @@ function kindNoun(kind: string | null): { one: string; many: string; a: string }
   return { one, many: `${one}s`, a: "a" };
 }
 
+/** A level focus's name (T-0839): its kind's plural, capitalised
+ *  ("Dishes", "Kitchen or home tools"), the noun the kind cards use. */
+export function focusName(code: string): string {
+  const many = kindNoun(code).many;
+  return many.charAt(0).toUpperCase() + many.slice(1);
+}
+
 /** "2 elements" or "an element". */
 function count(n: number, noun: { one: string; many: string; a: string }): string {
   return n === 1 ? `${noun.a} ${noun.one}` : `${n} ${noun.many}`;
