@@ -62,6 +62,9 @@ export interface Mission {
   turns: number | null;
   /** A challenge level's one card (T-0724). */
   challenge?: true;
+  /** Make cards: how many makes the target is from what the player had
+   *  when it was dealt (T-0839). Absent before engine 22. */
+  depth?: number;
 }
 
 /** One picker option, as the server cuts it down (T-0557): the output
@@ -139,6 +142,9 @@ export interface CombineView {
   startLevel?: number;
   /** Redraw charges (T-0725): endless missions games only. */
   redraws?: number;
+  /** The level's focus, a kind or sub-kind code (T-0839): its missions
+   *  lean towards it. Absent before engine 22; null on a level with none. */
+  focus?: string | null;
   /** Missions finished in a row (T-0722). Absent before engine 17. */
   missionStreak?: number;
   /** Level-up rewards on offer (T-0720): the sheet makes the player pick. */

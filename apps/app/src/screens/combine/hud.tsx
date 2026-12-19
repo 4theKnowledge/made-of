@@ -8,7 +8,7 @@ import { Fonts, TierFill, TileInk, type Palette } from '@/constants/theme';
 
 import type { CatalogItem, CombineView, Mission } from './api';
 import { STREAK_MAX, STREAK_STEP } from './core';
-import { MISSIONS_PER_LEVEL, missionLabel, missionReward, START_LIVES, turnsLeft, URGENT_TURNS } from './format';
+import { focusLabel, MISSIONS_PER_LEVEL, missionLabel, missionReward, START_LIVES, turnsLeft, URGENT_TURNS } from './format';
 import { TileFace } from './tile';
 import type { HelperMode } from './use-combine-run';
 import { Glow } from '@/components/glow';
@@ -213,6 +213,8 @@ export function Progress({
     const streak = view.missionStreak ?? 0;
     const streakPct = Math.round(STREAK_STEP * Math.min(streak, STREAK_MAX) * 100);
     const chal = view.missions.find((m) => m.challenge) ?? null;
+    // T-0839: the level's focus, after the bar (or the streak).
+    const focus = focusLabel(view.focus, items);
     return (
       <View style={styles.missionsWrap}>
       <View style={styles.missions}>
@@ -295,7 +297,7 @@ export function Progress({
               <Pressable
                 onPress={onOpen}
                 accessibilityRole="progressbar"
-                accessibilityLabel={`Level ${level}. ${toNext} mission${toNext === 1 ? '' : 's'} to the next level.`}
+                accessibilityLabel={`Level ${level}. ${toNext} mission${toNext === 1 ? '' : 's'} to the next level.${focus ? ` Focus: ${focus}.` : ''}`}
                 accessibilityValue={{ min: 0, max: MISSIONS_PER_LEVEL, now: view.levelProgress }}
                 hitSlop={6}
                 style={[styles.levelBar, { backgroundColor: colors.line }]}>
@@ -307,6 +309,16 @@ export function Progress({
                   accessibilityLabel={`${streak} mission${streak === 1 ? '' : 's'} in a row. The next one pays ${streakPct}% more.`}
                   style={[styles.streak, { color: streak >= 2 ? colors.accent : colors.muted }]}>
                   {streak}-mission streak · +{streakPct}% pay
+                </Text>
+              ) : null}
+              {focus ? (
+                <Text
+                  numberOfLines={1}
+                  maxFontSizeMultiplier={PILL_MAX_SCALE}
+                  importantForAccessibility="no"
+                  accessibilityElementsHidden
+                  style={[styles.streak, styles.focus, { color: colors.muted }]}>
+                  {focus}
                 </Text>
               ) : null}
             </>
@@ -470,6 +482,7 @@ const styles = StyleSheet.create({
   levelRow: { flexDirection: 'row', alignItems: 'center', gap: 8, height: 14 },
   levelBar: { flex: 1, height: 3, borderRadius: 2, overflow: 'hidden' },
   streak: { fontFamily: Fonts.mono, fontSize: 11, lineHeight: 14 },
+  focus: { flexShrink: 1, maxWidth: '40%' },
   levelFill: { height: 3 },
   level: { borderWidth: 1.5, borderRadius: 5, paddingHorizontal: 7, alignItems: 'center', justifyContent: 'center', gap: 3 },
   levelText: { fontFamily: Fonts.bold, fontSize: 12 },

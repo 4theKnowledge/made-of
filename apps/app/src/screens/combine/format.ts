@@ -1,5 +1,6 @@
 import type { CatalogItem, CombineView, Mission } from './api';
 import { missionTitle, type LevelReward } from './core';
+import { kindLabel } from '@/lib/taxonomy';
 
 /**
  * Display text and constants the board shows, mirrored from the web board
@@ -51,6 +52,19 @@ export function missionReward(m: Mission): string {
 /** Short text for a mission card: the shared missionTitle, the same as the web (T-0679). */
 export function missionLabel(m: Mission, items: ReadonlyMap<string, CatalogItem>): string {
   return cap(missionTitle(m, (id) => items.get(id)?.name));
+}
+
+/** The level focus's name (T-0839): a sub-kind's label as its items carry
+ *  it ("Toy"), else the top-level kind's ("Rock"). */
+export function focusLabel(code: string | null | undefined, items: ReadonlyMap<string, CatalogItem>): string | null {
+  if (!code) return null;
+  for (const it of items.values()) if (it.subkind === code && it.subkindLabel) return it.subkindLabel;
+  return kindLabel(code);
+}
+
+/** "3 steps" under a make card that is more than one make away (T-0839). */
+export function missionSteps(m: Mission): string | null {
+  return m.kind === 'make' && (m.depth ?? 1) > 1 ? `${m.depth} steps` : null;
 }
 
 export function formatDuration(ms: number): string {

@@ -101,6 +101,11 @@ export function combineHowToPlay(mode: 'endless' | 'daily', missions: boolean): 
       },
       {
         glyph: (c) => <GlyphLevel c={c} />,
+        title: 'Each level has a focus',
+        body: 'Each level has a focus, shown beside the level bar, and its missions lean towards it. Deeper levels ask for things several steps away; the card says how many. A head start pays as if you began at level 1.',
+      },
+      {
+        glyph: (c) => <GlyphLevel c={c} />,
         title: `A challenge every ${CHALLENGE_EVERY} levels`,
         body: `Levels ${CHALLENGE_EVERY}, ${CHALLENGE_EVERY * 2}, ${CHALLENGE_EVERY * 3} and so on open with a challenge instead of three missions: one dark card asking for more than usual (${CHALLENGE_NEED_EXTRA} more new things, things of a kind or finished things) with fewer turns than a mission, as it's the only card (${Math.round(CHALLENGE_TURNS * 100)}% of one). While it's on, the board is framed in red, tiles crumble ${CHALLENGE_CRUMBLE === 1 ? 'a turn' : `${CHALLENGE_CRUMBLE} turns`} sooner and the challenge music plays. Beat it for ${CHALLENGE_REWARD}× a mission's reward and the next level straight away. Miss it and you lose a life, then play the level out with three missions as usual. A challenge can't be redrawn. Past a challenge level, beaten or not, you pick a reward: helpers, redraws, more time, points or every life back.`,
       },

@@ -13,7 +13,7 @@ import { useSetting, useSettings } from '@/lib/settings';
 import { displayOrder, optionKeys, pickerId } from './choice-keys';
 import type { CatalogItem, CombineTheme, CombineView, Mission, TutorialStep } from './api';
 import { groupHistoryByLetter, groupHistoryByLevel, kindName, MISSION_EXAMPLES_LEAD, MISSION_EXAMPLES_SHOWN, missionNote } from './core';
-import { cap, formatDuration, MISSIONS_PER_LEVEL, missionLabel, missionReward, pullBlocked, START_LIVES, turnsLeft, URGENT_TURNS, WIPE_UNLOCK_CHAPTER } from './format';
+import { cap, formatDuration, MISSIONS_PER_LEVEL, missionLabel, missionReward, pullBlocked, START_LIVES, turnsLeft, URGENT_TURNS, WIPE_UNLOCK_CHAPTER, missionSteps } from './format';
 import { Lives } from './hud';
 import { ManifestGrid, ManifestTile, ManifestTiles, NextDailyCountdown } from './manifest';
 import { openSoundSheet } from './sound';
@@ -894,6 +894,8 @@ function MissionCard({
         <Text style={[styles.jTitle, { color: colors.ink }]}>{cap(missionLabel(m, items))}</Text>
         <Text style={[styles.jMeta, styles.shrink, muted]}>{missionReward(m)}</Text>
       </View>
+      {/* T-0839: a target several makes away says how many. */}
+      {missionSteps(m) ? <Text style={[styles.jMeta, muted]}>{missionSteps(m)}</Text> : null}
       {left != null ? (
         <View style={styles.jTime}>
           <View style={[styles.jBar, { borderColor: urgent ? colors.bad : colors.ink }]} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
