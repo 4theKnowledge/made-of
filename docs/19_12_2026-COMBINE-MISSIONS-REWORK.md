@@ -215,3 +215,21 @@ Targets:
   - pay counts levels climbed
   - finished things by sub-kind
   - the blind device never draws a mission
+
+## Changed after tuning (19 Dec 2026)
+
+The mission simulator (`src/combine/__tests__/mission-sim.ts`, on a read-only export of the live Everything theme) moved these numbers and one rule. Full results are on T-0839.
+
+- **Head starts ease in and don't count the collection as held.** Counting the collection made even one-step targets hard: the parts still had to be dealt. Head starts at 25 finished about 40% of cards and ended about 4 levels in. Now targets are measured from what's in play, as in a game from level 1. A head start's first level plays like half its level, and each level climbed catches up three (`missionLevel`). The collection still decides what is new to the player. Level-25 starts then finish 57–84% of cards at levels 25–29. Your call, 19 Dec 2026.
+- **Depth windows:**
+  - Levels 1–3: one step only. The window never widens up.
+  - Levels 10–39: 2–3 steps, leaning to 2 until level 29.
+  - Level 40 and up: 3–4 steps.
+- **Turn floor 0.7**, not 0.6.
+- **Focus:**
+  - Make cards draw from the focus first 70% of the time; a ×3 weight was too faint.
+  - Never a root kind such as cosmic or element.
+  - Kind cards lean to the focus only when 3 or more of it can be made now.
+  - A focus counts only things still to make.
+  - Its label is the kind cards' plural ("Dishes").
+- **Chain missions stay off.** They finished 3% in the simulator.

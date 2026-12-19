@@ -81,15 +81,18 @@ export function reachFrom(bundle: ThemeBundle, have: ReadonlySet<string>): Reach
   };
 }
 
-/** What a part can come from without making it, for this run. */
+/** What a part can come from without making it, for this run: base
+ *  ingredients, this run's finds and what's in play. Never the lifetime
+ *  collection, even on a head start: a collection item still has to be
+ *  dealt before it can be used (T-0839 tuning; the sim's head starts
+ *  finished half as many one-step targets when it counted). */
 export function runHave(
-  state: { found: readonly string[]; board: ReadonlyArray<string | null>; hold: ReadonlyArray<string | null>; lifetimeKnown: readonly string[]; startLevel?: number },
+  state: { found: readonly string[]; board: ReadonlyArray<string | null>; hold: ReadonlyArray<string | null> },
   bundle: ThemeBundle,
 ): Set<string> {
   const have = new Set<string>(bundle.base);
   for (const id of state.found) have.add(id);
   for (const x of state.board) if (x) have.add(x);
   for (const x of state.hold) if (x) have.add(x);
-  if ((state.startLevel ?? 1) > 1) for (const id of state.lifetimeKnown) if (bundle.items.has(id)) have.add(id);
   return have;
 }

@@ -119,9 +119,6 @@ export interface MissionView {
   /** Levels climbed this run, for pay (T-0839): the level less a head
    *  start's. Missing = `level`. */
   climbed?: number;
-  /** A head start (T-0839, spec 4): the collection counts as held for the
-   *  count cards, as it does for reach. */
-  collection?: boolean;
   /** The level's focus, a kind or sub-kind code (T-0839). */
   focus?: string | null;
 }
@@ -320,7 +317,6 @@ function pickWeightedFrom<T>(rng: RngState, xs: T[], weights: number[]): T {
 function makeableRecipes(v: MissionView): CombineRecipe[] {
   const ok = new Set<string>(v.bundle.base);
   for (const id of v.found) ok.add(id);
-  if (v.collection) for (const id of v.lifetimeKnown) ok.add(id);
   for (const x of v.board) if (x) ok.add(x);
   for (const x of v.hold) if (x) ok.add(x);
   return v.bundle.recipes.filter((r) => r.all.every((x) => ok.has(x)));

@@ -3,7 +3,7 @@ import { loadKnowledgeBase } from "../../data/load";
 import { toRows } from "../../data/rows";
 import { buildSnapshot } from "../../graph/snapshot";
 import { buildThemeBundle } from "../data";
-import { HELPER_CAP, holdCapacity, newGame, reduce, streakBonus, type GameState } from "../engine";
+import { HELPER_CAP, holdCapacity, missionLevel, newGame, reduce, streakBonus, type GameState } from "../engine";
 import { reachFrom, runHave } from "@made-of/core/combine/engine/reach";
 import { CHALLENGE_EVERY, MISSION_SLOTS, MISSIONS_PER_LEVEL, ROOT_KINDS, advanceMission, drawMission, isChallengeLevel, startLevels, type Mission } from "../missions";
 
@@ -439,15 +439,16 @@ describe("endless missions (T-0458)", () => {
   });
 
   it("a head start's level is read for play since T-0839 (was recorded only, T-0723)", () => {
-    // Stripping it changes the game: missions draw on the collection and
-    // pay counts levels climbed (T-0839). A game from level 1 never has it.
+    // Stripping it changes the game: missions ease in from half the level
+    // (missionLevel) and pay counts levels climbed (T-0839). A game from
+    // level 1 never has it.
     expect(fresh(11).startLevel).toBeUndefined();
     const collection = [...everything.outputs].sort().filter((_, i) => i % 3 === 0);
     const a = fresh(11, { startLevel: 25, lifetimeKnown: collection });
     const b: GameState = { ...a };
     delete b.startLevel;
     const draw = (s: GameState, startLevel: number | undefined) =>
-      drawMission({ bundle: everything, rng: { ...s.rng }, found: s.found, lifetimeKnown: s.lifetimeKnown, board: s.board, hold: s.hold, moves: 0, active: [], nextId: 9, deadlines: true, level: s.chapter, reach: reachFrom(everything, runHave({ ...s, startLevel }, everything)) });
+      drawMission({ bundle: everything, rng: { ...s.rng }, found: s.found, lifetimeKnown: s.lifetimeKnown, board: s.board, hold: s.hold, moves: 0, active: [], nextId: 9, deadlines: true, level: missionLevel({ chapter: s.chapter, startLevel }), reach: reachFrom(everything, runHave(s, everything)) });
     let differs = 0;
     for (let seed = 1; seed <= 20; seed++) {
       const s = fresh(seed, { startLevel: 25, lifetimeKnown: collection });
@@ -748,27 +749,6 @@ describe("review fixes (T-0839)", () => {
     expect(pickFocus({ bundle: b, rng: makeRng(1), reach, level: 0, recent: [], active: [card] })).toBeNull();
   });
 
-  it("counts the collection for kind cards on a head start", async () => {
-    const { drawMission, reachFrom, makeRng, tinyBundle, r } = await load();
-    // c and d are in the collection; only they make metals.
-    const b = tinyBundle(
-      [r("a+b", "c"), r("a+a", "d"), r("c+d", "m1"), r("c+c", "m2"), r("d+d", "m3")],
-      ["a", "b"],
-      { c: "tool", d: "tool", m1: "metal", m2: "metal", m3: "metal" },
-    );
-    const have = new Set([...b.base, "c", "d"]);
-    const reach = reachFrom(b, have);
-    const metal = (collection: boolean) => {
-      let n = 0;
-      for (let seed = 1; seed <= 200; seed++) {
-        const m = drawMission({ bundle: b, rng: makeRng(seed), found: [], lifetimeKnown: ["c", "d"], board: [], hold: [], moves: 0, active: [], nextId: 1, deadlines: false, level: 5, reach, collection });
-        if (m?.kind === "kind" && m.target === "metal") n++;
-      }
-      return n;
-    };
-    expect(metal(false)).toBe(0);
-    expect(metal(true)).toBeGreaterThan(0);
-  });
 });
 
 describe("level focus in a game (T-0839)", () => {
@@ -806,9 +786,10 @@ describe("the dealer feeds a deep target's path (T-0839)", () => {
   });
 
   it("keeps a mid-path card through a level up and feeds its next step (review focus 4)", () => {
-    // A 2-step make card: find one in a dealt game at level 4+.
+    // A 2-step make card: find one in a dealt game at level 4+ (a level-16
+    // head start eases in at level 8, missionLevel).
     for (let seed = 1; seed <= 200; seed++) {
-      const s = fresh(seed, { startLevel: 6 });
+      const s = fresh(seed, { startLevel: 16 });
       const card = s.missions?.find((m) => m.kind === "make" && (m.depth ?? 1) >= 2);
       if (!card) continue;
       // Level up with the card still open.
@@ -829,27 +810,33 @@ describe("head starts and fair pay (T-0839)", () => {
   const sorted = [...everything.outputs].sort();
   const collection = sorted.filter((_, i) => i % 3 === 0);
 
-  it("deals deeper targets through the collection at a head start", () => {
-    let deep = 0;
-    let viaCollection = 0;
-    for (let seed = 1; seed <= 40; seed++) {
-      const s = fresh(seed, { startLevel: 25, lifetimeKnown: collection });
-      const reach = reachFrom(everything, runHave(s, everything));
-      const runOnly = reachFrom(everything, runHave({ ...s, startLevel: undefined }, everything));
-      const m = drawMission({ bundle: everything, rng: s.rng, found: s.found, lifetimeKnown: s.lifetimeKnown, board: s.board, hold: s.hold, moves: 0, active: [], nextId: 9, deadlines: true, level: s.chapter, reach });
-      if (m?.kind !== "make") continue;
-      if ((m.depth ?? 0) >= 3) deep++;
-      if (runOnly.depth(m.target!) > (m.depth ?? 0)) viaCollection++;
-    }
-    expect(deep).toBeGreaterThan(0);
-    expect(viaCollection).toBeGreaterThan(0);
-  });
-
   it("starts a head start with its challenge even with no collection (review focus 2)", () => {
     for (let seed = 1; seed <= 20; seed++) {
       const s = fresh(seed, { startLevel: 5, lifetimeKnown: [] });
       expect(s.missions!.length).toBeGreaterThan(0);
     }
+  });
+
+  it("eases a head start in: half its level, catching up three levels a level", async () => {
+    const { missionLevel } = await import("../engine");
+    // From level 1: the level itself.
+    expect(missionLevel({ chapter: 7, startLevel: undefined })).toBe(7);
+    // Level 25 (chapter 24): plays like chapter 12, then 15, 18, 21, 24, 27, then level.
+    expect([24, 25, 26, 27, 28, 29, 30, 31].map((chapter) => missionLevel({ chapter, startLevel: 25 }))).toEqual([12, 15, 18, 21, 24, 27, 30, 31]);
+    // Level 5 (chapter 4): chapter 2, then the level from the next one.
+    expect([4, 5, 6].map((chapter) => missionLevel({ chapter, startLevel: 5 }))).toEqual([2, 5, 6]);
+  });
+
+  it("deals a head start's first cards at the eased level", async () => {
+    const { drawMission, extraNeed } = await import("../missions");
+    expect(extraNeed(12)).toBeLessThan(extraNeed(24));
+    let eased = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const s = fresh(seed, { startLevel: 26, lifetimeKnown: collection });
+      for (const m of s.missions ?? []) if (m.kind !== "make" && m.need <= 3 + extraNeed(12)) eased++;
+    }
+    expect(eased).toBeGreaterThan(0);
+    void drawMission;
   });
 
   it("pays by levels climbed, not the level number", async () => {

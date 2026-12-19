@@ -48,9 +48,12 @@ describe("reach: steps from what the player holds (T-0839)", () => {
     expect(new Set(reach.path("p").map((rc) => rc.out))).toEqual(new Set(["x", "z", "w", "p"]));
   });
 
-  it("adds the lifetime collection to what the player holds only for a head start", () => {
+  it("never counts the collection as held, head start or not (T-0839 tuning)", () => {
+    // A collection item still has to be dealt before it can be used: counted
+    // as held, a head start's one-step targets finished 51% in the sim, against
+    // 77% from level 1.
     const state = { found: ["x"], board: ["a", null], hold: [null], lifetimeKnown: ["w"], startLevel: undefined as number | undefined };
     expect([...runHave(state, bundle)].sort()).toEqual(["a", "b", "c", "x"]);
-    expect([...runHave({ ...state, startLevel: 25 }, bundle)].sort()).toEqual(["a", "b", "c", "w", "x"]);
+    expect([...runHave({ ...state, startLevel: 25 }, bundle)].sort()).toEqual(["a", "b", "c", "x"]);
   });
 });

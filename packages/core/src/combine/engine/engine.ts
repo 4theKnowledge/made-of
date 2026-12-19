@@ -1108,6 +1108,16 @@ export function levelsClimbed(state: Pick<GameState, "chapter" | "startLevel">):
   return Math.max(0, state.chapter - ((state.startLevel ?? 1) - 1));
 }
 
+/** The level missions are drawn at (T-0839). From level 1, the level. A
+ *  head start eases in: its first level plays like half its level, and
+ *  each level climbed catches up three, so a level-25 start reaches full
+ *  difficulty after six levels. Pay still follows `levelsClimbed`. */
+export function missionLevel(state: Pick<GameState, "chapter" | "startLevel">): number {
+  if ((state.startLevel ?? 1) <= 1) return state.chapter;
+  const start = (state.startLevel ?? 1) - 1;
+  return Math.min(state.chapter, Math.floor(start / 2) + 3 * levelsClimbed(state));
+}
+
 /** Deal a mission into the run (T-0458). */
 function dealMission(state: GameState, bundle: ThemeBundle, challenge = false): Mission | null {
   // Predicted on the device (T-0647): the next mission is the server's to draw.
@@ -1123,11 +1133,10 @@ function dealMission(state: GameState, bundle: ThemeBundle, challenge = false): 
     active: state.missions ?? [],
     nextId: state.nextMissionId,
     deadlines: state.lives != null,
-    level: state.chapter,
+    level: missionLevel(state),
     reach: reachFrom(bundle, runHave(state, bundle)),
     focus: state.focus ?? null,
     climbed: levelsClimbed(state),
-    collection: (state.startLevel ?? 1) > 1,
     ...(challenge ? { challenge: true } : {}),
   });
   if (m) state.nextMissionId++;
@@ -1155,7 +1164,7 @@ function startChallenge(state: GameState, bundle: ThemeBundle, events: Event[]):
 function setFocus(state: GameState, bundle: ThemeBundle): void {
   if (state.rng.blind) return;
   const recent = state.focusHistory ?? [];
-  const focus = pickFocus({ bundle, rng: state.rng, reach: reachFrom(bundle, runHave(state, bundle)), level: state.chapter, recent, found: state.found, active: state.missions ?? [] });
+  const focus = pickFocus({ bundle, rng: state.rng, reach: reachFrom(bundle, runHave(state, bundle)), level: missionLevel(state), recent, found: state.found, active: state.missions ?? [] });
   state.focus = focus;
   if (focus) state.focusHistory = [...recent, focus].slice(-2);
 }
