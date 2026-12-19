@@ -53,6 +53,12 @@ function options(state: GameState, bundle: ThemeBundle): { action: Action; out: 
       if (m) out.push({ action: { type: state.board[i] == null ? "place" : "drop-on", slot: s, cell: i }, out: m.recipe.out });
     }
   }
+  // One-part recipes are made by promoting a board tile (mammals → cow).
+  for (let j = 0; j < state.board.length; j++) {
+    const tile = state.board[j];
+    if (!tile) continue;
+    for (const rc of bundle.byIngredient.get(tile) ?? []) if (rc.all.length === 1) out.push({ action: { type: "promote", cell: j }, out: rc.out });
+  }
   return out;
 }
 
@@ -85,6 +91,7 @@ function main() {
   };
   const kindDone = new Map<string, { dealt: number; done: number }>();
   const dealtTargets = new Set<string>();
+  const byDepth = new Map<number, { dealt: number; done: number; turns: number }>();
   const doneTargets = new Set<string>();
   let reached10 = 0;
 
@@ -107,6 +114,9 @@ function main() {
           s.targets.add(m.target);
           s.makes++;
           s.depthSum += m.depth ?? 1;
+          const bd = byDepth.get(m.depth ?? 1) ?? { dealt: 0, done: 0, turns: 0 };
+          bd.dealt++;
+          byDepth.set(m.depth ?? 1, bd);
           dealtTargets.add(m.target);
         }
       };
@@ -126,7 +136,13 @@ function main() {
         const value = (out: string) => (advances(out) ? 3000 : 0) + (steps.has(out) ? 1500 : 0) + (state.found.includes(out) ? 0 : 200) + (bundle.terminal.has(out) ? 20 : 0);
         let action: Action | null = null;
         if (state.levelReward?.length) action = { type: "pick-reward", index: 0 };
-        else if (state.choosing) action = { type: "choose", outputIndex: 0 };
+        else if (state.choosing) {
+          // Pick the output a mission wants (a promote picker or a shared recipe).
+          const o = state.choosing.options;
+          let best = 0;
+          for (let k = 1; k < o.length; k++) if (value(o[k].out) > value(o[best].out)) best = k;
+          action = { type: "choose", outputIndex: best };
+        }
         else {
           const opts = options(state, bundle).sort((a, b) => value(b.out) - value(a.out));
           if (opts.length && (value(opts[0].out) >= 1500 || state.board.filter(Boolean).length > state.board.length * 0.7)) action = opts[0].action;
@@ -159,7 +175,14 @@ function main() {
             s.turns += res.state.moves - e.mission.dealtAt;
             const kd = kindDone.get(e.mission.kind)!;
             if (kd) kd.done++;
-            if (e.mission.kind === "make" && e.mission.target) doneTargets.add(e.mission.target);
+            if (e.mission.kind === "make" && e.mission.target) {
+              doneTargets.add(e.mission.target);
+              const bd = byDepth.get(e.mission.depth ?? 1);
+              if (bd) {
+                bd.done++;
+                bd.turns += res.state.moves - e.mission.dealtAt;
+              }
+            }
           }
         }
         state = res.state;
@@ -179,8 +202,12 @@ function main() {
     );
   }
   for (const [k, v] of kindDone) console.log(`kind ${k}: ${v.done}/${v.dealt} done (${Math.round((100 * v.done) / Math.max(1, v.dealt))}%)`);
+  for (const d of [...byDepth.keys()].sort()) {
+    const v = byDepth.get(d)!;
+    console.log(`make depth ${d}: ${v.done}/${v.dealt} done (${Math.round((100 * v.done) / Math.max(1, v.dealt))}%), ${(v.turns / Math.max(1, v.done)).toFixed(1)} turns each`);
+  }
   console.log(`reached level 10: ${reached10}/${runs}`);
   console.log(`make targets never finished: ${[...dealtTargets].filter((t) => !doneTargets.has(t)).length} of ${dealtTargets.size}`);
 }
 
-main();
+if (process.argv[1]?.endsWith("mission-sim.ts")) main();

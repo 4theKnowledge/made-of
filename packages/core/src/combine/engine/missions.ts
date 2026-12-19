@@ -127,8 +127,12 @@ export interface MissionView {
  * nearly reach; its cards lean to it, but never all of them. */
 /** A focus needs at least this many outputs in the level's depth window. */
 export const FOCUS_MIN_OUTPUTS = 3;
-/** Make targets (and kind missions) in the focus are this many times as likely. */
+/** Kind missions on the focus are this many times as likely. */
 export const FOCUS_WEIGHT = 3;
+/** Share of make cards drawn from the focus first, while it has room and
+ *  targets (T-0839: a ×3 weight left the focus on about one card in eight
+ *  in the sim, too faint to notice). */
+export const FOCUS_SHARE = 0.7;
 /** At most this many cards on show are in the focus. */
 export const FOCUS_MAX_CARDS = 2;
 /** Weight on a focus the last two levels had. */
@@ -150,9 +154,11 @@ export function pickFocus(v: { bundle: ThemeBundle; rng: RngState; reach: Reach;
     const code = focusCode(v.bundle, out);
     if (code) outs.set(code, (outs.get(code) ?? 0) + 1);
   }
-  const codes = [...outs.keys()].filter((c) => outs.get(c)! >= FOCUS_MIN_OUTPUTS).sort();
+  // Never a root kind (stars, elements): a "Cosmic" level is the early game
+  // the focus is meant to move past.
+  const codes = [...outs.keys()].filter((c) => outs.get(c)! >= FOCUS_MIN_OUTPUTS && !ROOT_KINDS.has(c)).sort();
   if (codes.length === 0) return null;
-  const weights = codes.map((c) => (ROOT_KINDS.has(c) ? ROOT_MISSION_WEIGHT : 1) * (v.recent.includes(c) ? RECENT_FOCUS_WEIGHT : 1));
+  const weights = codes.map((c) => (v.recent.includes(c) ? RECENT_FOCUS_WEIGHT : 1));
   return pickWeightedFrom(v.rng, codes, weights);
 }
 
@@ -210,14 +216,17 @@ export function startLevels(best: number): number[] {
 /**
  * How deep a make target may be at `level` (0-based), in makes from what
  * the player holds (T-0839), and the depth it leans to. Levels 1-3 ask for
- * one make; 4-9 one or two (two from level 6); 10-19 two or three (three
- * from level 15); 20 on three or four.
+ * one make; 4-9 one or two (two from level 6); 10-29 two or three, leaning
+ * to three from level 20; 30 on three or four. Tuned on the mission sim
+ * (prod Everything, 19 Dec 2026): depth 2 finished as often as depth 1,
+ * depth 3 far less (8% of make cards in level-25 head starts when every
+ * card was 3-4), so three-step targets arrive late and mixed with twos.
  */
 export function depthWindow(level: number): { min: number; max: number; lean: number } {
   const l = Math.max(0, level);
   if (l < 3) return { min: 1, max: 1, lean: 1 };
   if (l < 9) return { min: 1, max: 2, lean: l < 5 ? 1 : 2 };
-  if (l < 19) return { min: 2, max: 3, lean: l < 14 ? 2 : 3 };
+  if (l < 29) return { min: 2, max: 3, lean: l < 19 ? 2 : 3 };
   return { min: 3, max: Math.min(4, REACH_CAP), lean: 3 };
 }
 
@@ -429,13 +438,15 @@ export function drawMission(v: MissionView): Mission | null {
   let need = 1;
   let reward = MISSION_FLAT_REWARD;
   if (kind === "make") {
+    // FOCUS_SHARE of make cards come from the focus when it has room.
+    const inFocusPool = focus && !focusFull ? makePool.filter((o) => isOfKind(bundle, o, focus)) : [];
+    if (inFocusPool.length > 0 && rand(rng) < FOCUS_SHARE) makePool = inFocusPool;
     // Favour the window's lean depth (T-0839), lifetime-new outputs, and
     // kinds not already on show or made a lot (T-0615).
     const weights = makePool.map(
       (o) =>
         ((lifetime.has(o) ? 1 : LIFETIME_NEW_WEIGHT) / (1 + Math.abs(depthOf.get(o)! - window.lean))) *
-        kindVariety(kindOfItem(o), shownKinds, madeByKind) *
-        focusPull(!!focus && isOfKind(bundle, o, focus)),
+        kindVariety(kindOfItem(o), shownKinds, madeByKind),
     );
     let r = rand(rng) * weights.reduce((a, w) => a + w, 0);
     target = makePool[makePool.length - 1];

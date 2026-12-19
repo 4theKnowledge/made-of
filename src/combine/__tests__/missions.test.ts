@@ -553,7 +553,8 @@ describe("make targets by depth (T-0839)", () => {
     expect(depthWindow(3)).toEqual({ min: 1, max: 2, lean: 1 });
     expect(depthWindow(5)).toEqual({ min: 1, max: 2, lean: 2 });
     expect(depthWindow(9)).toEqual({ min: 2, max: 3, lean: 2 });
-    expect(depthWindow(19)).toEqual({ min: 3, max: 4, lean: 3 });
+    expect(depthWindow(19)).toEqual({ min: 2, max: 3, lean: 3 });
+    expect(depthWindow(29)).toEqual({ min: 3, max: 4, lean: 3 });
   });
 
   it("keeps escalating counts and turns past level 10", async () => {
@@ -565,6 +566,7 @@ describe("make targets by depth (T-0839)", () => {
   });
 
   it("deals make targets inside the level's window, with turns for the whole path", async () => {
+    // Level 12's window is 2-3 (depthWindow).
     const { drawMission, missionTurns, turnsScale, MISSION_MAKE_REWARD } = await import("../missions");
     const { reachFrom } = await import("@made-of/core/combine/engine/reach");
     const { makeRng } = await import("@made-of/core/combine/engine/rng");
@@ -625,6 +627,12 @@ describe("level focus (T-0839)", () => {
     expect(pickFocus({ bundle: thin, rng: makeRng(1), reach: reachFrom(thin, new Set(thin.base)), level: 0, recent: [] })).toBeNull();
   });
 
+  it("never picks a root kind (stars, elements)", async () => {
+    const { pickFocus, reachFrom, makeRng, tinyBundle, r } = await load();
+    const b = tinyBundle([r("a+b", "x"), r("a+c", "y"), r("b+c", "z")], ["a", "b", "c"], { x: "cosmic", y: "cosmic", z: "cosmic" });
+    expect(pickFocus({ bundle: b, rng: makeRng(1), reach: reachFrom(b, new Set(b.base)), level: 0, recent: [] })).toBeNull();
+  });
+
   it("uses the top-level kind for items with no sub-kind", async () => {
     const { pickFocus, reachFrom, makeRng, tinyBundle, r } = await load();
     const b = tinyBundle([r("a+b", "x"), r("a+c", "y"), r("b+c", "z")], ["a", "b", "c"], { x: "tool", y: "tool", z: "tool" });
@@ -666,7 +674,8 @@ describe("level focus (T-0839)", () => {
         expect(shown.length).toBeLessThanOrEqual(FOCUS_MAX_CARDS);
       }
     }
-    // Even split would be half; the focus pulls it higher.
+    // Even split would be half; the focus pulls it higher. Every draw here
+    // stays on show, so the two-card cap binds and the share tops out near 2/3.
     expect(inFocus / makes).toBeGreaterThan(0.55);
   });
 
